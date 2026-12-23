@@ -2594,8 +2594,8 @@ pub enum Effect {
     /// Destroy the permanent in `slot`; its controller may search for a basic land card and put it
     /// onto the battlefield tapped (Sundering Eruption).
     DestroyControllerMayFetchBasicTapped(u8),
-    /// "Creatures without flying can't block this turn." (Sundering Eruption): the creatures on
-    /// the battlefield without flying as it resolves.
+    /// "Creatures without flying can't block this turn." (Sundering Eruption): whichever
+    /// have no flying as blocks are declared (CR 611.2c; `Game::nonfliers_cant_block_turn`).
     CreaturesWithoutFlyingCantBlockThisTurn,
     /// Put the creature card in graveyard `slot` onto the battlefield under your control; it gains
     /// haste, and it's exiled at the beginning of the next end step (Puppeteer Clique).
@@ -2831,7 +2831,8 @@ pub enum Effect {
     /// Kaalia of the Vast: you may put a creature card with one of these subtypes from your hand onto
     /// the battlefield tapped and attacking (`Decision::CreatureFromHandAttacking`).
     CreatureFromHandAttacking(&'static [&'static str]),
-    /// Command Beacon: put your commander into your hand from the command zone.
+    /// Command Beacon: put your commander into your hand from the command zone; with two there, you
+    /// choose one (`Decision::CommanderToHand`).
     CommanderFromCommandZoneToHand,
     /// Exile the top `n` cards of your library (Mystic Forge: 1).
     ExileTopCards(u8),
@@ -5378,6 +5379,9 @@ pub enum Condition {
     TotalToughnessAtLeast(i32),
     /// It's your main phase.
     YourMainPhase,
+    /// "If you cast this spell during your main phase" (Unbreakable Formation), read as an instant or
+    /// sorcery resolves: `YourMainPhase`, and it isn't a copy, which isn't cast (CR 707.10).
+    YouCastThisSpellInYourMainPhase,
     /// You have exactly this many cards in your hand (Triskaidekaphile).
     HandSizeExactly(u8),
     /// You control a creature with the greatest power, or tied for it, among all creatures.

@@ -1,0 +1,22 @@
+# Push 4 core, lane bugs6: live behaviour that changes on purpose. Not compiled or run yet.
+
+# 86d80cdf: with two commanders in the command zone, its controller is asked which one goes to hand.
+Command Beacon	BUGS6: the player chooses which of two commanders goes to hand
+
+# 0737560d: cast bestowed, a spell is an Aura spell and no creature spell (CR 702.103b): Danitha, Hero of Iroas and
+# Transcendent Envoy make it cheaper, Codsworth's mana pays for it, taxes on noncreature spells apply, and what
+# makes creature spells cheaper or pays only for them doesn't. Named by the live bestow cards.
+Boon Satyr	BUGS6: cast bestowed, an Aura spell for its cost and its mana
+Chromanticore	BUGS6: cast bestowed, an Aura spell for its cost and its mana
+Ghostblade Eidolon	BUGS6: cast bestowed, an Aura spell for its cost and its mana
+Nighthowler	BUGS6: cast bestowed, an Aura spell for its cost and its mana
+Springheart Nantuko	BUGS6: cast bestowed, an Aura spell for its cost and its mana
+
+# b3fc5f70: a copy isn't cast (CR 707.10).
+Unbreakable Formation	BUGS6: a copy has no addendum
+
+# da0c8f9e: whichever creatures have no flying as blocks are declared (CR 611.2c).
+Sundering Eruption // Volcanic Fissure	BUGS6: creatures that enter or gain flying later count too
+
+# eeec8def: leaving looks back in time (CR 603.10a).
+Skittering Precursor	BUGS6: sees itself and what is sacrificed with it

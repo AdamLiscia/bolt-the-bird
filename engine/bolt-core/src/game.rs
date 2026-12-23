@@ -1453,6 +1453,8 @@ pub enum Decision {
     ShockLand { card: ObjId },
     /// `Pick` a creature card in hand to put onto the battlefield tapped and attacking, or `No`.
     PutCreatureAttacking,
+    /// `Pick` one of `cards`, your commanders in the command zone, to put into your hand.
+    CommanderToHand { cards: Vec<ObjId> },
     /// Unleash: `Yes` for a +1/+1 counter on it, or `No`.
     Unleash { card: ObjId },
     /// `Pick` a land to sacrifice, or `No` to sacrifice `source` (The Gitrog Monster).
@@ -3526,6 +3528,13 @@ pub struct Game {
     pub no_max_hand_turn: Seats<u32>,
     /// Venser, the Sojourner's -1: creatures can't be blocked during this turn (0: none).
     pub all_unblockable_turn: u32,
+    /// "Creatures without flying can't block this turn" (Sundering Eruption): the turn. A rule of
+    /// the turn, not a set of creatures (CR 611.2c).
+    pub nonfliers_cant_block_turn: u32,
+    /// Permanents with `When::YouSacrificeNontoken` sacrificed in the event going on, and by whom:
+    /// they see what is sacrificed with them (CR 603.10a). Cleared as the next effect or action
+    /// begins.
+    pub sacrificed_watchers: Vec<(ObjId, PlayerId)>,
     /// Semester's End: (card, its zone-change count) to return under its owner's control at the
     /// beginning of the next end step, with an additional +1/+1 counter if it's a creature and an
     /// additional loyalty counter if it's a planeswalker.
@@ -4118,6 +4127,8 @@ impl Game {
             chosen_combat_damage: Vec::new(),
             no_max_hand_turn: [0; MAX_SEATS],
             all_unblockable_turn: 0,
+            nonfliers_cant_block_turn: 0,
+            sacrificed_watchers: Vec::new(),
             delayed_returns_plus_counter: Vec::new(),
             s13: s13::S13State::default(),
             s16: s16::S16State::default(),
@@ -5203,6 +5214,15 @@ impl Game {
     /// out static abilities, so they don't depend on each other).
     fn has_base_subtype(&self, id: ObjId, s: &str) -> bool {
         let o = self.obj(id);
+        if o.bestowed {
+            // CR 702.103b: the Aura subtype, and no creature types.
+            if s == "Aura" {
+                return true;
+            }
+            if !NONCREATURE_SUBTYPES.contains(&s) {
+                return false;
+            }
+        }
         // Roaming Throne: "This creature is the chosen type in addition to its other types."
         if o.zone == Zone::Battlefield
             && self.def_of(id).doubles_chosen_type_triggers
@@ -8188,6 +8208,24 @@ impl Game {
         }
     }
 
+    /// `When::YouSacrificeNontoken` of the permanents `p` sacrificed in this same event, the one just
+    /// sacrificed included: leaving looks back in time (CR 603.10a).
+    fn fire_sacrificed_watchers(&mut self, p: PlayerId) {
+        for (x, q) in self.sacrificed_watchers.clone() {
+            if q != p || self.obj(x).zone == Zone::Battlefield {
+                continue;
+            }
+            for n in 0..self.def_of(x).triggers.len() {
+                if self.def_of(x).triggers[n].when == When::YouSacrificeNontoken {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        ..Game::casting(x, p)
+                    });
+                }
+            }
+        }
+    }
+
     /// `id` was just sacrificed by `p` (it's already moved): "whenever you sacrifice" and "whenever
     /// a player sacrifices" triggers.
     fn sacrificed(&mut self, id: ObjId, p: PlayerId) {
@@ -8199,6 +8237,10 @@ impl Game {
         }
         if self.w3cf.on {
             self.w3cf_sacrificed(id, p); // Jenny Flint (game/w3c_f.rs)
+        }
+        let watches = |t: &crate::effect::Trigger| t.when == When::YouSacrificeNontoken;
+        if self.def_of(id).triggers.iter().any(watches) {
+            self.sacrificed_watchers.push((id, p));
         }
         self.fire(p, When::YouSacrifice, None);
         if self.types_of(id).land {
@@ -8225,6 +8267,7 @@ impl Game {
         } else {
             let before = self.triggered.len();
             self.fire(p, When::YouSacrificeNontoken, None);
+            self.fire_sacrificed_watchers(p);
             self.fire_opponents_of(p, When::OpponentSacrificesNontoken, None);
             self.fill_triggering(before, id);
         }
@@ -13785,7 +13828,8 @@ impl Game {
             cost.colorless = 0;
         }
         w3cd.mark(&cost);
-        if !def.types.creature || mode.mode == Some(OMEN_MODE) {
+        let bestowed = mode.alt && def.mana_ext.bestow; // an Aura spell (CR 702.103b)
+        if !def.types.creature || mode.mode == Some(OMEN_MODE) || bestowed {
             // Thalia, Guardian of Thraben: "Noncreature spells cost {1} more to cast." (anyone's)
             let tax: u32 = self
                 .battlefield
@@ -13826,7 +13870,8 @@ impl Game {
     fn mana_ext_discount(&self, p: PlayerId, c: ObjId, mode: CastMode) -> u8 {
         let def = self.def_of(c);
         let t = def.types;
-        let creature = t.creature && mode.mode != Some(OMEN_MODE);
+        let bestowed = mode.alt && def.mana_ext.bestow; // an Aura spell (CR 702.103b)
+        let creature = t.creature && mode.mode != Some(OMEN_MODE) && !bestowed;
         let room = def.zones.room; // a Room's right door is an enchantment spell, not an Omen half
         let mut n = 0usize;
         for x in self.permanents(p) {
@@ -13854,7 +13899,12 @@ impl Game {
                 n += self.grpd_discount_from(x, c); // Grand Arbiter, Herald of War (game/gr_pd.rs)
             }
             if let Some((sub, less)) = e.subtype_spell_discount {
-                if mode.mode != Some(OMEN_MODE) && def.subtypes.iter().any(|s| s == sub) {
+                let is = if bestowed {
+                    sub == "Aura"
+                } else {
+                    def.subtypes.iter().any(|s| s == sub)
+                };
+                if mode.mode != Some(OMEN_MODE) && is {
                     n += less as usize; // Nogi: Dragon spells
                 }
             }
@@ -14126,6 +14176,13 @@ impl Game {
         {
             let mut h = self.clone();
             h.obj_mut(c).x = mode.x;
+            return h.mode_affordable_now(p, c, mode);
+        }
+        // CR 702.103b: bestowed, it's an Aura spell and no creature spell for its cost and for what
+        // may pay it (Codsworth), as `cast` has it on the stack.
+        if mode.alt && self.def_of(c).mana_ext.bestow && !self.obj(c).bestowed {
+            let mut h = self.clone();
+            h.obj_mut(c).bestowed = true;
             return h.mode_affordable_now(p, c, mode);
         }
         let mut cost = self.spell_cost(p, c, mode, &[]);
@@ -14858,7 +14915,8 @@ impl Game {
             .filter(|s| self.lppb_mana_may_pay(s.0, spell)) // part-3 mana dorks (game/lp_pb.rs)
             .filter(|s| {
                 !self.def_of(s.0).mana_only_for_creatures
-                    || matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature)
+                    || matches!(spell, PayFor::Spell(c)
+                        if self.def_of(c).types.creature && !self.obj(c).bestowed)
             })
             .filter(|s| {
                 // Powerstone: "This mana can't be spent to cast a nonartifact spell."
@@ -17978,6 +18036,7 @@ impl Game {
             || self.keywords(blocker).has(Keywords::CANT_BLOCK)
             || self.keywords(attacker).has(Keywords::UNBLOCKABLE)
             || self.all_unblockable_turn == self.turn
+            || (self.nonfliers_cant_block_turn == self.turn && !self.keywords(blocker).has(Keywords::FLYING))
             || (self.keywords(attacker).has(Keywords::FORESTWALK)
                 && self
                     .permanents(self.obj(blocker).controller)
@@ -18727,6 +18786,9 @@ impl Game {
             return Err(RulesError::Illegal(action));
         }
         self.work = 0;
+        if matches!(self.pending, Pending::Priority(_)) {
+            self.sacrificed_watchers.clear();
+        }
         // A cast or activation that turns out unpayable rolls back to here (`cast_guard`).
         if self.cast_guard && Game::begins_payment(action) {
             self.cast_snapshot = None;
@@ -22152,6 +22214,7 @@ impl Game {
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
+            self.sacrificed_watchers.clear();
             self.run_effect(&item, &legal, e);
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
@@ -24224,6 +24287,7 @@ impl Game {
                 v.push(Action::No);
                 v
             }
+            Decision::CommanderToHand { cards } => cards.iter().map(|&c| Action::Pick(c)).collect(),
             Decision::OpponentShufflesOne { cards, .. } => cards.iter().map(|&c| Action::Pick(c)).collect(),
             Decision::GraveyardToHand { .. } => {
                 let mut v: Vec<Action> = self.players[p]
@@ -26269,6 +26333,7 @@ impl Game {
                 }
             }
             (Decision::SearchMonoNames { picked }, Action::No) => self.finish_mono_search(p, picked),
+            (Decision::CommanderToHand { .. }, Action::Pick(c)) => self.move_to(c, Zone::Hand),
             (Decision::OpponentShufflesOne { cards, caster }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Library);
                 self.shuffle_library(caster);
@@ -38188,25 +38253,7 @@ impl Game {
                     );
                 }
             }
-            Effect::CreaturesWithoutFlyingCantBlockThisTurn => {
-                let ids: Vec<ObjId> = self
-                    .battlefield
-                    .iter()
-                    .copied()
-                    .filter(|&c| self.types_of(c).creature && !self.keywords(c).has(Keywords::FLYING))
-                    .collect();
-                for id in ids {
-                    let zcc = self.obj(id).zcc;
-                    self.until_eot.push(Modifier {
-                        obj: id,
-                        zcc,
-                        power: 0,
-                        toughness: 0,
-                        keywords: Keywords::CANT_BLOCK,
-                        dies: None,
-                    });
-                }
-            }
+            Effect::CreaturesWithoutFlyingCantBlockThisTurn => self.nonfliers_cant_block_turn = self.turn,
             Effect::CreateRoleAttached { def, slot } => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     if self.obj(c).zone == Zone::Battlefield {
@@ -39450,13 +39497,16 @@ impl Game {
             }
             Effect::CommanderFromCommandZoneToHand => {
                 let p = item.controller;
-                let mine = self
+                let cards: Vec<ObjId> = self
                     .command
                     .iter()
                     .copied()
-                    .find(|&c| self.obj(c).owner == p && self.is_commander(c));
-                if let Some(c) = mine {
-                    self.move_to(c, Zone::Hand);
+                    .filter(|&c| self.obj(c).owner == p && self.is_commander(c))
+                    .collect();
+                match cards[..] {
+                    [] => {}
+                    [c] => self.move_to(c, Zone::Hand),
+                    _ => self.ask(p, Decision::CommanderToHand { cards }), // partners: one of them
                 }
             }
             Effect::ExileTopCards(n) => {
@@ -39911,6 +39961,14 @@ impl Game {
             Some(Condition::TotalToughnessAtLeast(n)) => self.total_toughness(controller) >= *n,
             Some(Condition::YourMainPhase) => {
                 self.active == controller && matches!(self.step, Step::Main1 | Step::Main2)
+            }
+            Some(Condition::YouCastThisSpellInYourMainPhase) => {
+                self.active == controller
+                    && matches!(self.step, Step::Main1 | Step::Main2)
+                    && self
+                        .resolving
+                        .as_ref()
+                        .is_some_and(|r| r.item.source == source && r.item.kind == StackKind::Spell)
             }
             Some(Condition::ControlGreatestPower) => {
                 let all: Vec<ObjId> = self
