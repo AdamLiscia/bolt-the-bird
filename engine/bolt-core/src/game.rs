@@ -15946,6 +15946,7 @@ impl Game {
                 if a.w3c_h.from_chosen() {
                     let from = self.w3ch_cost_from(p, id, &a.w3c_h);
                     v.extend(from.into_iter().map(|c| Action::ActivateWith(id, n, c)));
+                    continue;
                 }
                 if self.w4ca.on && self.w4ca_asks(id, n) {
                     v.extend(self.w4ca_offers(p, id, n)); // game/w4c_actcost.rs
