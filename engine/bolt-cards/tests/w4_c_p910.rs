@@ -29,6 +29,12 @@ fn cid(name: &str) -> usize {
         .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
 }
 
+fn tapped_lands(g: &Game, p: usize) -> usize {
+    g.permanents(p)
+        .filter(|&x| g.obj(x).tapped && g.def_of(x).types.land)
+        .count()
+}
+
 fn supported(name: &str) {
     assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
 }
