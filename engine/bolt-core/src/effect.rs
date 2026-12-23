@@ -313,6 +313,8 @@ pub struct Filter {
     pub lppa_not_commander: bool,
     /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
     pub w3ce: crate::game::w3c_e::W3cECards,
+    /// Push 4 core, lane GYRETURN: only these cards, in `Game::slot_ok` (game/w4c_gyreturn.rs).
+    pub w4c_gyreturn: crate::game::w4c_gyreturn::W4cGyreturnCards,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -499,6 +501,7 @@ impl Filter {
         w3ch_counter: None,
         lppa_not_commander: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
+        w4c_gyreturn: crate::game::w4c_gyreturn::W4cGyreturnCards::Any,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4182,6 +4185,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane GYRETURN: special returns, cards exiled with a permanent (game/w4c_gyreturn.rs).
+    LaneW4cGyreturn(crate::game::w4c_gyreturn::W4cGyreturnEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6628,6 +6633,8 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Push 4 core, lane GYRETURN: combat damage to a player (game/w4c_gyreturn.rs).
+    W4cGyreturn(crate::game::w4c_gyreturn::W4cGyreturnWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

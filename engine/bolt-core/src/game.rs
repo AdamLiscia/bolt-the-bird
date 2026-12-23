@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane GYRETURN: special returns from the graveyard, cards exiled with a permanent.
+pub mod w4c_gyreturn;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2555,6 +2557,9 @@ pub enum Decision {
     /// cast it. Otherwise, as its effect resolves: `Pick` the card to exile, or `Yes`/`No` to exile
     /// the card `source`.
     W3cE { source: ObjId, cost: bool },
+    /// Push 4 core, lane GYRETURN (game/w4c_gyreturn.rs): which token the Aura or Equipment `card`
+    /// returns attached to: `Pick` one of `hosts` (more than one was created).
+    W4cGyreturnHost { card: ObjId, hosts: Vec<ObjId> },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3642,6 +3647,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core, lane GYRETURN (game/w4c_gyreturn.rs).
+    pub w4c_gyreturn: w4c_gyreturn::W4cGyreturnState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4162,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4c_gyreturn: w4c_gyreturn::W4cGyreturnState::default(),
         }
     }
 
@@ -4362,6 +4370,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4c_gyreturn_note_def(def); // game/w4c_gyreturn.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8639,6 +8648,13 @@ impl Game {
         {
             to = Zone::Exile;
         }
+        // Quintorius, Loremaster: the bottom of its owner's library instead (game/w4c_gyreturn.rs).
+        let gyreturn_bottom = !self.w4c_gyreturn.bottom.is_empty()
+            && (from, to) == (Zone::Stack, Zone::Graveyard)
+            && self.w4c_gyreturn_to_bottom(id);
+        if gyreturn_bottom {
+            to = Zone::Library;
+        }
         // Rest in Peace, Leyline of the Void (CR 614.1a; game/lp_pb.rs).
         if to == Zone::Graveyard && self.lppb.lock_seen && self.lppb_exiled_instead(id, owner) {
             to = Zone::Exile;
@@ -8715,6 +8731,13 @@ impl Game {
             {
                 to = Zone::Exile;
             }
+        }
+        // A finality counter lane GYRETURN gave, on a permanent of any type (game/w4c_gyreturn.rs).
+        if (from, to) == (Zone::Battlefield, Zone::Graveyard)
+            && !self.w4c_gyreturn.finality.is_empty()
+            && self.w4c_gyreturn_finality(id)
+        {
+            to = Zone::Exile;
         }
         // Leaving: dropped whatever face it shows now (it may have transformed, turned face up or
         // become a copy since it was listed); entering: listed by the face it enters with.
@@ -8979,6 +9002,10 @@ impl Game {
             let mut lib = std::mem::take(&mut self.players[owner].library);
             self.rng.shuffle(&mut lib);
             self.players[owner].library = lib;
+        }
+        if gyreturn_bottom && to == Zone::Library {
+            self.players[owner].library.pop();
+            self.players[owner].library.insert(0, id);
         }
         self.events.push(Event::Moved { card: id, from, to });
         if let (Some(v), Zone::Exile) = (valgavoth, self.obj(id).zone) {
@@ -9945,6 +9972,9 @@ impl Game {
             if self.w3cg.on {
                 self.w3cg_entered(id); // Neverwinter Hydra (game/w3c_g.rs)
             }
+            if self.w4c_gyreturn.on {
+                self.w4c_gyreturn_entered(id); // Primo, the Unbounded (game/w4c_gyreturn.rs)
+            }
             if def.zones.enters_with_greatest_other_power_counters {
                 self.enter_with_greatest_other_power(id); // Prime Speaker Zegana
             }
@@ -10565,6 +10595,9 @@ impl Game {
                 }
                 if self.draws_this_turn[p] == 2 {
                     self.fire(p, When::YouDrawSecond, None);
+                    if self.w4c_gyreturn.on {
+                        self.w4c_gyreturn_second_draw(p); // Wolfbat (game/w4c_gyreturn.rs)
+                    }
                     self.fire_opponents_of(p, When::OpponentDrawsSecond, None);
                     if self.lppc.chaos_game {
                         self.lppc_second_draw(p); // Ian Malcolm (game/lp_pc.rs)
@@ -11177,6 +11210,10 @@ impl Game {
                         // Captain N'ghathrod (lane P)
                         && (!f.milled_artifact_or_creature_this_turn || self.lpp_milled_artifact_or_creature(id));
                 }
+                if o.zone == Zone::Exile && f.w4c_gyreturn == w4c_gyreturn::W4cGyreturnCards::ExiledWithSource
+                {
+                    return true; // which cards: `slot_ok` (game/w4c_gyreturn.rs)
+                }
                 if o.zone != Zone::Battlefield {
                     return false;
                 }
@@ -11416,6 +11453,12 @@ impl Game {
                     .map(|&id| Target::Object(id)),
             )
             .chain(graveyards.map(|&id| Target::Object(id)))
+            .chain(
+                self.exile
+                    .iter()
+                    .filter(|_| f.w4c_gyreturn == w4c_gyreturn::W4cGyreturnCards::ExiledWithSource)
+                    .map(|&id| Target::Object(id)),
+            )
             .chain(self.ability_sources().filter(|_| f.abilities).map(Target::Object))
             .filter(|&t| self.target_ok(f, controller, t))
             .collect()
@@ -11741,6 +11784,9 @@ impl Game {
         }
         if f.different_mana_value && !self.lpw_different_mana_value_ok(item, x) {
             return false; // Agadeem's Awakening (game/lp_w.rs)
+        }
+        if !self.w4c_gyreturn_slot_ok(f.w4c_gyreturn, item, x) {
+            return false; // game/w4c_gyreturn.rs
         }
         true
     }
@@ -24487,6 +24533,7 @@ impl Game {
             | Decision::LpGuArtifactFromHand) => self.lpgu_answers(p, d),
             d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }) => self.lppb_legal(d),
             Decision::W3cE { cost, .. } => self.w3ce_legal(*cost), // game/w3c_e.rs
+            Decision::W4cGyreturnHost { hosts, .. } => hosts.iter().copied().map(Action::Pick).collect(),
             Decision::GrowUntapOneNonbasic { lands } => lands.iter().copied().map(Action::Pick).collect(),
             Decision::GrowSacrificeArtifactsForCost { chosen, .. } => {
                 let mut v: Vec<Action> = self
@@ -27809,6 +27856,7 @@ impl Game {
             }
             (Decision::LaneW3cG(k), a) => self.w3cg_decide(p, k, a), // game/w3c_g.rs
             (Decision::W3cE { .. }, a) => self.w3ce_answer(p, a),    // game/w3c_e.rs
+            (Decision::W4cGyreturnHost { card, .. }, a) => self.w4c_gyreturn_host_chosen(p, card, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -37142,6 +37190,7 @@ impl Game {
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e), // game/w3c_e.rs
+            Effect::LaneW4cGyreturn(e) => self.w4c_gyreturn_effect(item, legal, e), // game/w4c_gyreturn.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -41882,6 +41931,9 @@ impl Game {
         self.lppb_cipher_hits(&hit_player); // cipher (game/lp_pb.rs)
         if self.lppb.events_seen {
             self.lppb_grenzo_hits(&hit_player); // Grenzo (game/lp_pb.rs)
+        }
+        if self.w4c_gyreturn.on {
+            self.w4c_gyreturn_combat_hits(&hit_whom); // game/w4c_gyreturn.rs
         }
         for (a, amount) in hit_player {
             if self.w3cf.on {
