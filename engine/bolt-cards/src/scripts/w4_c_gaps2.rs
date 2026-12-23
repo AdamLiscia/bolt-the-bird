@@ -65,7 +65,6 @@ pub(super) fn script(name: &str) -> Option<Script> {
         ),
         "Vish Kal, Blood Arbiter" => s(
             &[
-                "Flying, lifelink",
                 "Sacrifice a creature: Put X +1/+1 counters on Vish Kal, where X is the sacrificed creature's power.",
                 "Remove all +1/+1 counters from Vish Kal: Target creature gets -1/-1 until end of turn for each +1/+1 counter removed this way.",
             ],
@@ -108,7 +107,6 @@ pub(super) fn script(name: &str) -> Option<Script> {
         ),
         "Wasitora, Nekoru Queen" => s(
             &[
-                "Flying, trample",
                 "Whenever Wasitora deals combat damage to a player, that player sacrifices a creature of their choice. If the player can't, you create a 3/3 black, red, and green Cat Dragon creature token with flying.",
             ],
             |d, t| {
