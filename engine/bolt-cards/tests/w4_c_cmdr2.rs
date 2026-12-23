@@ -1000,6 +1000,21 @@ fn winter_attaches_the_aura_it_puts_onto_the_battlefield() {
     }
 }
 
+#[test]
+fn winter_puts_a_curse_on_a_player() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Winter, Cynical Opportunist");
+        let c = ["Paradox Haze", "Lightning Bolt", "Sol Ring", "Plains"].map(|c| graveyard(&mut g, 0, c));
+        let mut answers: Vec<Action> = c.iter().map(|&x| Action::Pick(x)).collect();
+        answers.extend([Action::Yes, Action::Pick(c[0]), Action::ChoosePlayer(n - 1)]);
+        assert_eq!(winter_end(&mut g, &answers), 7, "{n} seats");
+        assert_eq!(g.obj(c[0]).zone, Zone::Battlefield);
+        assert_eq!(g.obj(c[0]).enchanted_player, Some(n - 1));
+        assert!(g.obj(c[0]).finality);
+    }
+}
+
 // ---- Estrid, the Masked ----
 
 /// A planeswalker for `p` with `loyalty`.
@@ -1116,6 +1131,73 @@ fn estrid_returns_the_enchantments_and_then_the_auras() {
         want.sort();
         assert_eq!(hosts, want);
         assert_eq!(g.obj(rancor).attached_to.map(|a| a.0), Some(eidolon));
+    }
+}
+
+#[test]
+fn estrid_returns_auras_onto_players_and_creature_cards() {
+    // CR 303.4f-g: a returning Aura is attached to an object or player its controller chooses.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let estrid = walker(&mut g, 0, "Estrid, the Masked", 7);
+        let haze = graveyard(&mut g, 0, "Paradox Haze");
+        let animate = graveyard(&mut g, 0, "Animate Dead");
+        let pacifism = graveyard(&mut g, 0, "Pacifism"); // no creature to enchant: it stays
+        let angel = graveyard(&mut g, n - 1, "Serra Angel");
+        let mut players = Vec::new();
+        loyalty_ability(&mut g, estrid, 2, |g| {
+            let l = g.legal_actions();
+            if l.contains(&Action::ChoosePlayer(n - 1)) {
+                players = l;
+                Action::ChoosePlayer(n - 1)
+            } else {
+                assert_eq!(l, [Action::Pick(angel)]);
+                Action::Pick(angel)
+            }
+        });
+        let all: Vec<Action> = (0..n).map(Action::ChoosePlayer).collect();
+        assert_eq!(players, all, "{n} seats");
+        assert_eq!(g.obj(haze).zone, Zone::Battlefield);
+        assert_eq!(g.obj(haze).enchanted_player, Some(n - 1));
+        assert_eq!(g.obj(animate).attached_to.map(|a| a.0), Some(angel));
+        assert_eq!(
+            (g.obj(angel).zone, g.obj(angel).controller),
+            (Zone::Battlefield, 0)
+        );
+        assert_eq!(g.obj(pacifism).zone, Zone::Graveyard, "nothing to enchant");
+    }
+}
+
+#[test]
+fn estrid_returns_necromancy_with_the_other_enchantments() {
+    // Not an Aura card: it returns first, and its trigger works as it enters.
+    let mut g = game2();
+    let estrid = walker(&mut g, 0, "Estrid, the Masked", 7);
+    let necromancy = graveyard(&mut g, 0, "Necromancy");
+    let angel = graveyard(&mut g, 1, "Serra Angel");
+    loyalty_ability(&mut g, estrid, 2, pick(vec![obj(angel)]));
+    assert_eq!(g.obj(necromancy).zone, Zone::Battlefield);
+    assert_eq!(
+        (g.obj(angel).zone, g.obj(angel).controller),
+        (Zone::Battlefield, 0)
+    );
+}
+
+#[test]
+fn retether_enchants_only_creatures() {
+    // "Only creatures can be enchanted this way": no player, and no creature card in a graveyard.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bear = put(&mut g, n - 1, "Runeclaw Bear");
+        let haze = graveyard(&mut g, 0, "Paradox Haze");
+        let animate = graveyard(&mut g, 0, "Animate Dead");
+        let pacifism = graveyard(&mut g, 0, "Pacifism");
+        let angel = graveyard(&mut g, n - 1, "Serra Angel");
+        cast(&mut g, "Retether", first);
+        for c in [haze, animate, angel] {
+            assert_eq!(g.obj(c).zone, Zone::Graveyard, "{n} seats");
+        }
+        assert_eq!(g.obj(pacifism).attached_to.map(|a| a.0), Some(bear));
     }
 }
 
