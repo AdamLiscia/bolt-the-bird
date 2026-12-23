@@ -40909,6 +40909,7 @@ impl Game {
 
     fn enter(&mut self, step: Step) {
         self.step = step;
+        self.w4cf3_new_event(); // game/w4c_fill3.rs
         if self.w4cp2.on {
             self.w4cp2_refresh(); // "until your next turn" (game/w4c_p2.rs)
         }
@@ -43011,6 +43012,7 @@ impl Game {
             self.lppa_control_while(); // Sower of Temptation (game/lp_pa.rs)
         }
         loop {
+            self.w4cf3_new_event(); // game/w4c_fill3.rs
             if self.w4cp2.on {
                 self.w4cp2_refresh(); // game/w4c_p2.rs
             }
