@@ -309,7 +309,6 @@ fn every_lane_w3_tok_card_is_supported() {
     // Brimaz, King of Oreskos: [needs:other] a token that's blocking the blocked creature.
     // Sophia, Dogged Detective: [needs:cost] "Sacrifice an artifact token" (only any-token).
     // Lord of the Nazgul: [needs:other] protection from Ring-bearers; nine-Wraiths base 9/9.
-    // In the Darkness Bind Them: [needs:multiplayer] IV, for each opponent gain control of up to one target creature.
     // Preston Garvey, Minuteman: [needs:other] untap each enchanted permanent you control (Settlement token grown).
     // Kimoyo Beads: [needs:choice] "choose one that hasn't been chosen".
     // Wasitora, Nekoru Queen: [needs:branch] sacrifice, or if the player can't, you create the Cat Dragon (token grown).
@@ -325,7 +324,6 @@ fn every_lane_w3_tok_card_is_supported() {
     // Splinter, the Mentor: [needs:keyword-trigger] "this or another nontoken creature you control leaves".
     // Grismold, the Dreadsower: [needs:keyword-trigger] "whenever a creature token dies".
     // Launch the Fleet: [needs:cost] strive. Ulasht: [needs:counters] enters with counters per other red and green creature. Night Soil: [needs:cost] exile two creature cards from a single graveyard.
-    // Trynn, Champion of Freedom: already on lane-w3-d2.
     for name in bolt_cards::scripts::W3_TOK_SCRIPTED {
         supported(name);
     }
