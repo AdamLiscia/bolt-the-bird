@@ -120,7 +120,9 @@ impl Game {
                 min <= n && n <= max
             }
             W4cCond2::SourceEquipped => self.lpf_equipped(source),
-            W4cCond2::SourceHasACounter => self.has_counter(source),
+            W4cCond2::SourceHasACounter => {
+                self.has_counter(source) || !self.w3ch_counters(source).is_empty()
+            }
             W4cCond2::DuringCombat => matches!(
                 self.step,
                 Step::BeginCombat
