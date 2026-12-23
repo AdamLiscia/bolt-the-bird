@@ -8946,6 +8946,8 @@ pub enum W3cBEffect {
     },
     /// "Put X +1/+1 counters on the creature in `slot`", X the item's X (Repulsive Mutation).
     CountersX(u8),
+}
+
 /// Cards push 3, core lane F's effects ([`Effect::LaneW3cF`]), resolved in game/w3c_f.rs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W3cFEffect {

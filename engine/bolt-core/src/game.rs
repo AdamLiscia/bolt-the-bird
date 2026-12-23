@@ -27808,7 +27808,7 @@ impl Game {
                 self.lppb_decide(p, d, a)
             }
             (Decision::LaneW3cG(k), a) => self.w3cg_decide(p, k, a), // game/w3c_g.rs
-            (Decision::W3cE { .. }, a) => self.w3ce_answer(p, a), // game/w3c_e.rs
+            (Decision::W3cE { .. }, a) => self.w3ce_answer(p, a),    // game/w3c_e.rs
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
