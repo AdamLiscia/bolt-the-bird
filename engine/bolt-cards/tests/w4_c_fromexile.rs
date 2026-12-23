@@ -1593,3 +1593,40 @@ fn hit_the_mother_lode_makes_nothing_for_a_player_who_left() {
             .all(|p| tokens(&g, p, "Treasure").is_empty()));
     }
 }
+
+/// CR 800.4d: a stolen Lucius's promise is over once the player it was made to has left. Someone else's
+/// leaving is only the chosen creature leaving the battlefield.
+#[test]
+fn lucius_stays_in_exile_for_a_player_who_left() {
+    for (n, q) in TABLES {
+        for leaves in [false, true] {
+            let mut g = game_n(n);
+            let lucius = put(&mut g, 0, "Lucius the Eternal");
+            g.objects[lucius.0 as usize].controller = q;
+            let bears = put(&mut g, if n > 2 { 1 } else { 0 }, "Grizzly Bears");
+            kill(&mut g, lucius, pick(vec![obj(bears)]));
+            assert_eq!(zone(&g, lucius), Zone::Exile);
+            if leaves {
+                g.concede(q);
+                if n == 2 {
+                    assert!(g.is_over());
+                    continue;
+                }
+            }
+            kill(&mut g, bears, first);
+            let there = if leaves { Zone::Exile } else { Zone::Battlefield };
+            assert_eq!((zone(&g, lucius), o(&g, lucius).controller), (there, 0));
+        }
+    }
+    let mut g = game_n(4);
+    let lucius = put(&mut g, 0, "Lucius the Eternal");
+    let bears = put(&mut g, 3, "Grizzly Bears");
+    kill(&mut g, lucius, pick(vec![obj(bears)]));
+    g.concede(3);
+    settle(&mut g);
+    assert_eq!(zone(&g, bears), Zone::Left);
+    assert_eq!(
+        (zone(&g, lucius), o(&g, lucius).controller),
+        (Zone::Battlefield, 0)
+    );
+}
