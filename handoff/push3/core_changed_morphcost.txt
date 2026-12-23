@@ -1,2 +1,2 @@
 # Push 4 core, lane morphcost: casting a card face down (morph, megamorph, disguise) costs {3} and no longer 2 life as well (CR 702.37c).
-@text	\b([Mm]orph|[Mm]egamorph|[Dd]isguise)\b	MORPHCOST: a face-down cast costs {3} and no life
+@text	\b([Mm]orph|[Mm]egamorph|[Dd]isguise) \{	MORPHCOST: a face-down cast costs {3} and no life
