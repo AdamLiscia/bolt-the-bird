@@ -11,7 +11,8 @@
 //!   changing the targets of a spell or ability (CR 115.7). Targets picked at random or by the effect
 //!   that makes a copy are chosen by nobody.
 //! - "Enters tapped" and "enters untapped" are replacement effects; with one of each, the entering
-//!   permanent's controller chooses the order, so which it is (CR 616.1). A permanent an effect puts
+//!   permanent's controller chooses the order, so which it is (CR 616.1): asked by lane bugs16's
+//!   `Game::w4bugs16_ask_enters_untapped`, once whatever has it enter either way. A permanent an effect puts
 //!   onto the battlefield tapped has no such replacement effect: "enters untapped" wins (ruling on
 //!   Archelos). Neither applies to what enters together with Archelos.
 //! - Channel's payment is a special thing done whenever a mana ability could be activated, also while
@@ -49,13 +50,6 @@ pub enum W4cGaps7Effect {
     PreparedIfPower { slot: u8, at_least: i32 },
 }
 
-/// What `LpPbWhy::W4cGaps7Pick` asks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum W4cGaps7Ask {
-    /// `Yes`: `source` enters untapped; `No`: it enters tapped.
-    EntersUntapped,
-}
-
 /// A spell or ability a player chose targets for.
 #[derive(Clone, Debug)]
 pub struct W4cGaps7Chosen {
@@ -64,16 +58,12 @@ pub struct W4cGaps7Chosen {
     pub item: StackItem,
 }
 
-/// A permanent that has just entered.
+/// A permanent that has just entered the way an Archelos is.
 #[derive(Clone, Copy, Debug)]
 pub struct W4cGaps7Entering {
     pub id: ObjId,
     pub zcc: u32,
-    /// A replacement effect has it enter tapped; one has it enter untapped.
-    pub taps: bool,
-    pub untaps: bool,
-    /// Whether it enters tapped is still being asked (a shock land, Vesuva).
-    pub asked: bool,
+    pub tapped: bool,
 }
 
 /// This lane's state on [`Game`].
@@ -96,12 +86,6 @@ pub struct W4cGaps7State {
     /// An Archelos was added to the game.
     pub archelos: bool,
     pub entering: Vec<W4cGaps7Entering>,
-    /// An effect puts this permanent onto the battlefield tapped.
-    pub put_tapped: Option<ObjId>,
-    /// Permanents whose controller chooses whether they enter tapped.
-    pub choices: Vec<(ObjId, u32)>,
-    /// Who gets priority after that.
-    pub then: PlayerId,
     /// Channels that resolved: (player, the spell, turn).
     pub channels: Vec<(PlayerId, ObjId, u32)>,
 }
@@ -289,44 +273,28 @@ impl Game {
 
     // ---- Archelos ----
 
-    /// `id` is about to enter: if an effect puts it there tapped, that's no replacement effect.
-    pub(super) fn w4g7_enters(&mut self, id: ObjId) {
-        let list = &mut self.grpd.enter_tapped;
-        self.w4g7.put_tapped = list.contains(&id).then_some(id);
-        list.retain(|&x| x != id);
-    }
-
-    /// `id` has entered, tapped only if a replacement effect says so; `untaps`: another says untapped.
-    pub(super) fn w4g7_entered(&mut self, id: ObjId, untaps: bool) {
-        let put = self.w4g7.put_tapped.take() == Some(id);
-        let zcc = self.obj(id).zcc;
-        let taps = self.obj(id).tapped;
-        let asked = self.obj(id).shock_pending || self.obj(id).land_copy_pending;
-        let mut e = W4cGaps7Entering {
-            id,
-            zcc,
-            taps,
-            untaps,
-            asked,
-        };
-        for &a in &self.battlefield {
-            let o = self.obj(a);
-            let together = self.w4g7.entering.iter().any(|x| (x.id, x.zcc) == (a, o.zcc));
-            if a != id
-                && !together
+    /// Whether an Archelos that's `tapped` (or untapped) has the other permanent `id` enter that way.
+    pub(super) fn w4g7_has_it_enter(&self, id: ObjId, tapped: bool) -> bool {
+        self.battlefield.iter().any(|&a| {
+            a != id
+                && self.obj(a).tapped == tapped
                 && self.def_of(a).lp_pb.w4c_gaps7.others_enter_as_this_is
                 && !self.lost_abilities(a)
-            {
-                e.taps |= o.tapped;
-                e.untaps |= !o.tapped;
-            }
-        }
-        self.obj_mut(id).tapped = e.taps || (put && !e.untaps);
-        self.w4g7.entering.push(e);
+                && !self.w4bugs16.together.contains(&a) // they entered together
+        })
     }
 
-    /// What entered is there now: whatever put it onto the battlefield tapped has done so. What enters
-    /// from now on enters later.
+    /// `id` has entered. If its controller has nothing to choose, it stays the way an Archelos has it
+    /// enter, whatever the effect that puts it there says next ("create a tapped token").
+    pub(super) fn w4g7_entered(&mut self, id: ObjId) {
+        let zcc = self.obj(id).zcc;
+        let tapped = self.w4g7_has_it_enter(id, true);
+        if (tapped || self.w4g7_has_it_enter(id, false)) && !self.w4bugs16.asks.contains(&(id, zcc)) {
+            self.w4g7.entering.push(W4cGaps7Entering { id, zcc, tapped });
+        }
+    }
+
+    /// What entered is there now: whatever put it onto the battlefield tapped has done so.
     pub(super) fn w4g7_settle(&mut self) {
         for e in std::mem::take(&mut self.w4g7.entering) {
             let o = self.obj_mut(e.id);
@@ -334,42 +302,21 @@ impl Game {
                 continue;
             }
             if o.shock_pending || o.land_copy_pending {
-                self.w4g7.entering.push(e);
+                self.w4g7.entering.push(e); // still being asked about
                 continue;
             }
-            let taps = e.taps || (e.asked && o.tapped);
-            match (taps, e.untaps) {
-                (true, true) => self.w4g7.choices.push((e.id, e.zcc)),
-                (true, false) => o.tapped = true,
-                (false, true) => o.tapped = false,
-                (false, false) => {}
-            }
+            o.tapped = e.tapped;
         }
     }
 
-    /// Asks the controller of the next permanent that enters both ways. True if it asked.
-    pub(super) fn w4g7_ask_entering(&mut self, then: PlayerId) -> bool {
-        while !self.w4g7.choices.is_empty() {
-            let (source, zcc) = self.w4g7.choices.remove(0);
-            let o = self.obj(source);
-            if o.zone != Zone::Battlefield || o.zcc != zcc {
-                continue;
-            }
-            let player = o.controller;
-            self.w4g7.then = then;
-            let why = LpPbWhy::W4cGaps7Pick(W4cGaps7Ask::EntersUntapped);
-            self.ask(player, Decision::LpPbAsk { source, player, why });
-            if self.decision.is_some() {
-                return true;
-            }
+    /// An effect of what's resolving is done: what the next one puts there enters later (a Vesuva
+    /// among them still has to be asked about).
+    pub(super) fn w4g7_effect_done(&mut self) {
+        self.w4g7_settle();
+        let there = &self.w4bugs16.together;
+        if !there.iter().any(|&x| self.obj(x).land_copy_pending) {
+            self.w4bugs16.together.clear();
         }
-        false
-    }
-
-    /// `LpPbWhy::W4cGaps7Pick`'s answer.
-    pub(super) fn w4g7_answer(&mut self, source: ObjId, a: Action) {
-        self.obj_mut(source).tapped = a != Action::Yes;
-        self.give_priority(self.w4g7.then);
     }
 
     // ---- Channel ----

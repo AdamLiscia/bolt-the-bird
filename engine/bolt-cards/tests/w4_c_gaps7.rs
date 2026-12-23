@@ -12,7 +12,6 @@ mod common;
 use bolt_cards::set;
 use bolt_core::game::LpPbWhy;
 use bolt_core::game::MAX_SEATS;
-use bolt_core::W4cGaps7Ask;
 use bolt_core::{
     Action, CommanderOptions, Decision, Event, Game, Keywords, ObjId, Pending, Step, Target, Zone,
 };
@@ -326,14 +325,14 @@ fn hands(g: &Game) -> Vec<usize> {
     (0..g.n_players()).map(|p| g.players[p].hand.len()).collect()
 }
 
-/// The lane's question being asked, and whom.
-fn asked(g: &Game) -> Option<(W4cGaps7Ask, usize)> {
+/// The permanent whose controller is asked whether it enters untapped, and who that is.
+fn asked(g: &Game) -> Option<(ObjId, usize)> {
     match g.decision {
         Some(Decision::LpPbAsk {
-            why: LpPbWhy::W4cGaps7Pick(ask),
+            why: LpPbWhy::W4Bugs16EntersUntapped,
+            source,
             player,
-            ..
-        }) => Some((ask, player)),
+        }) => Some((source, player)),
         _ => None,
     }
 }
@@ -587,11 +586,8 @@ fn play(g: &mut Game, a: Action, untapped: bool, also: &[Action]) -> Vec<(ObjId,
     let mut asks = Vec::new();
     act(g, a);
     run(g, |g| {
-        if let Some((W4cGaps7Ask::EntersUntapped, p)) = asked(g) {
-            let Some(Decision::LpPbAsk { source, .. }) = g.decision else {
-                unreachable!()
-            };
-            asks.push((source, p));
+        if let Some(ask) = asked(g) {
+            asks.push(ask);
             return if untapped { Action::Yes } else { Action::No };
         }
         prefer(g, also)
@@ -627,21 +623,100 @@ fn archelos_untapped_has_other_permanents_enter_untapped() {
 #[test]
 fn archelos_and_a_shock_land() {
     for (n, q) in TABLES {
-        for (pays, untapped) in [(true, true), (false, true), (false, false)] {
+        // Untapped: it enters untapped without the 2 life if its controller wants that.
+        for untapped in [true, false] {
             let mut g = game_n(n);
             put(&mut g, q, "Archelos, Lagoon Mystic");
+            let grave = hand(&mut g, 0, "Watery Grave");
+            let asks = play(&mut g, Action::PlayLand(grave), untapped, &[]);
+            assert_eq!(asks, vec![(grave, 0)]);
+            assert_eq!(g.pending, Pending::Priority(0));
+            assert_eq!((o(&g, grave).tapped, g.players[0].life), (!untapped, 40));
+        }
+        // Tapped: it enters tapped, paid for or not.
+        for pays in [true, false] {
+            let mut g = game_n(n);
+            let archelos = put(&mut g, q, "Archelos, Lagoon Mystic");
+            g.objects[archelos.0 as usize].tapped = true;
             let grave = hand(&mut g, 0, "Watery Grave");
             act(&mut g, Action::PlayLand(grave));
             assert!(matches!(g.decision, Some(Decision::ShockLand { .. })));
             act(&mut g, if pays { Action::Yes } else { Action::No });
-            if pays {
-                assert_eq!((g.decision.is_none(), g.players[0].life), (true, 38));
-            } else {
-                assert_eq!(asked(&g), Some((W4cGaps7Ask::EntersUntapped, 0)));
-                act(&mut g, if untapped { Action::Yes } else { Action::No });
-            }
             assert_eq!(g.pending, Pending::Priority(0));
-            assert_eq!(o(&g, grave).tapped, !untapped);
+            assert!(o(&g, grave).tapped);
+        }
+    }
+}
+
+/// Archelos and Spelunking in one game: a permanent that enters both ways is asked about once.
+#[test]
+fn archelos_and_spelunking_ask_one_question() {
+    for (n, q) in TABLES {
+        for owner in [0, q] {
+            for untapped in [true, false] {
+                let table = |tapped: bool| {
+                    let mut g = game_n(n);
+                    let archelos = put(&mut g, owner, "Archelos, Lagoon Mystic");
+                    g.objects[archelos.0 as usize].tapped = tapped;
+                    put(&mut g, 0, "Spelunking");
+                    g
+                };
+                // Both have it enter untapped, the land itself (or nothing) tapped.
+                let mut g = table(false);
+                let bog = hand(&mut g, 0, "Bojuka Bog");
+                let asks = play(&mut g, Action::PlayLand(bog), untapped, &[]);
+                assert_eq!(asks, vec![(bog, 0)]);
+                assert_eq!(o(&g, bog).tapped, !untapped);
+                let mut g = table(false);
+                let forest = hand(&mut g, 0, "Forest");
+                assert!(play(&mut g, Action::PlayLand(forest), untapped, &[]).is_empty());
+                assert!(!o(&g, forest).tapped);
+                // Archelos has it enter tapped, Spelunking untapped; the land itself tapped too.
+                for land in ["Forest", "Bojuka Bog", "Watery Grave"] {
+                    let mut g = table(true);
+                    let c = hand(&mut g, 0, land);
+                    let asks = play(&mut g, Action::PlayLand(c), untapped, &[]);
+                    assert_eq!(asks, vec![(c, 0)], "{land}");
+                    assert_eq!(g.pending, Pending::Priority(0));
+                    assert_eq!((o(&g, c).tapped, g.players[0].life), (!untapped, 40), "{land}");
+                }
+                // Vesuva: tapped by Archelos and as a copy; asked after what it copies.
+                for tapped in [true, false] {
+                    let mut g = table(tapped);
+                    let vesuva = hand(&mut g, 0, "Vesuva");
+                    let island = named(&g, 0, "Island")[0];
+                    let play_it = Action::PlayLand(vesuva);
+                    let asks = play(&mut g, play_it, untapped, &[Action::Pick(island)]);
+                    assert_eq!(asks, vec![(vesuva, 0)]);
+                    assert_eq!(g.def_of(vesuva).name, "Island");
+                    assert_eq!(o(&g, vesuva).tapped, !untapped);
+                }
+                // Spelunking says nothing about a creature.
+                let mut g = table(true);
+                let bears = hand(&mut g, 0, "Grizzly Bears");
+                assert!(play(&mut g, Action::Cast(bears), untapped, &[]).is_empty());
+                assert!(o(&g, bears).tapped);
+            }
+        }
+    }
+}
+
+/// An effect that puts a land there tapped has nothing to order (Farseek, Gerrard's Hourglass
+/// Pendant), with Spelunking as with an untapped Archelos.
+#[test]
+fn a_land_returned_tapped_enters_untapped_without_a_question() {
+    for (n, q) in TABLES {
+        for (owner, name) in [(0, "Spelunking"), (q, "Archelos, Lagoon Mystic")] {
+            let mut g = game_n(n);
+            put(&mut g, owner, name);
+            let pendant = put(&mut g, 0, "Gerrard's Hourglass Pendant");
+            let forest = named(&g, 0, "Forest")[0];
+            zap(&mut g, "Stone Rain", forest, first);
+            assert_eq!(zone(&g, forest), Zone::Graveyard);
+            untap_basics(&mut g);
+            assert!(play(&mut g, Action::Activate(pendant, 0), false, &[]).is_empty());
+            assert_eq!(zone(&g, forest), Zone::Battlefield);
+            assert!(!o(&g, forest).tapped, "{name}");
         }
     }
 }
