@@ -24,7 +24,7 @@ mod common;
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
-use common::{act, obj, resolve_all};
+use common::act;
 
 fn cid(name: &str) -> usize {
     set("CMD")
@@ -279,11 +279,11 @@ fn pt(g: &Game, x: ObjId) -> (i32, i32) {
 }
 
 fn counters(g: &Game, x: ObjId) -> i32 {
-    obj(g, x).counters
+    g.obj(x).counters
 }
 
 fn zone(g: &Game, x: ObjId) -> Zone {
-    obj(g, x).zone
+    g.obj(x).zone
 }
 
 /// Passes to the next step or phase, resolving anything on the stack.
@@ -324,7 +324,7 @@ fn mardu_ascendancy() {
         1,
         "one nontoken attacker, and the Goblin isn't declared"
     );
-    assert!(obj(&g, goblins[0]).tapped);
+    assert!(g.obj(goblins[0]).tapped);
     assert_eq!(g.defending_player(goblins[0]), 3);
     act(&mut g, Action::Activate(m, 0));
     run(&mut g, first);
@@ -372,7 +372,7 @@ fn raiyuu_storms_edge() {
     let mut g = game2();
     let r = put(&mut g, 0, "Raiyuu, Storm's Edge");
     attack(&mut g, &[(r, 1)]);
-    assert!(!obj(&g, r).tapped, "untapped");
+    assert!(!g.obj(r).tapped, "untapped");
     // An additional combat; attacking alone again only untaps it.
     advance(&mut g, |g| {
         g.step == Step::DeclareAttackers
@@ -380,7 +380,7 @@ fn raiyuu_storms_edge() {
             && g.combats_this_turn == 2
     });
     attack(&mut g, &[(r, 1)]);
-    assert!(!obj(&g, r).tapped);
+    assert!(!g.obj(r).tapped);
     let turn = g.turn;
     advance(&mut g, |g| g.turn > turn || g.step == Step::Main2);
     assert_eq!((g.turn, g.combats_this_turn, g.players[1].life), (turn, 2, 34));
@@ -389,12 +389,12 @@ fn raiyuu_storms_edge() {
     let r = put(&mut g, 0, "Raiyuu, Storm's Edge");
     let bears = put(&mut g, 0, "Grizzly Bears");
     attack(&mut g, &[(r, 1), (bears, 1)]);
-    assert!(obj(&g, r).tapped);
+    assert!(g.obj(r).tapped);
     let mut g = game2();
     put(&mut g, 0, "Raiyuu, Storm's Edge");
     let bears = put(&mut g, 0, "Grizzly Bears");
     attack(&mut g, &[(bears, 1)]);
-    assert!(obj(&g, bears).tapped);
+    assert!(g.obj(bears).tapped);
 }
 
 #[test]
@@ -430,7 +430,7 @@ fn windreader_sphinx() {
     declare(&mut g, &[(angel, 1), (thopter, 3), (bears, 0)]);
     assert_eq!(g.items.len(), 2);
     let mut asked = 0;
-    run(&mut g, |g| {
+    run(&mut g, |_| {
         asked += 1;
         if asked == 1 {
             Action::Yes
@@ -453,7 +453,7 @@ fn gimlis_reckless_might() {
     assert_eq!(object_targets(&g), [maw], "an attacking creature you control");
     run(&mut g, pick(vec![o(maw), o(theirs)]));
     assert_eq!(zone(&g, theirs), Zone::Graveyard);
-    assert_eq!(obj(&g, maw).damage, 4);
+    assert_eq!(g.obj(maw).damage, 4);
     // Total power 7: no trigger. "Up to one": the fight can be declined.
     let mut g = game2();
     put(&mut g, 0, "Gimli's Reckless Might");
@@ -469,7 +469,7 @@ fn gimlis_reckless_might() {
     let theirs = put(&mut g, 1, "Serra Angel");
     declare(&mut g, &[(maw, 1)]);
     run(&mut g, no_or_first);
-    assert_eq!((zone(&g, theirs), obj(&g, maw).damage), (Zone::Battlefield, 0));
+    assert_eq!((zone(&g, theirs), g.obj(maw).damage), (Zone::Battlefield, 0));
 }
 
 #[test]
@@ -489,7 +489,7 @@ fn minion_of_the_mighty() {
         _ => first(g),
     });
     assert_eq!(zone(&g, dragon), Zone::Battlefield);
-    assert!(obj(&g, dragon).tapped);
+    assert!(g.obj(dragon).tapped);
     advance(&mut g, |g| g.step == Step::Main2);
     assert_eq!(life(&g), [40, 34, 35, 40]);
     // Total power 5 isn't enough, whatever else you control.
@@ -555,17 +555,17 @@ fn akki_battle_squad() {
     declare(&mut g, &[(a, 1), (bears, 1), (lions, 1)]);
     assert_eq!(g.items.len(), 1, "one or more: once");
     run(&mut g, first);
-    let tapped = |g: &Game| [a, bears, lions].map(|x| obj(g, x).tapped);
+    let tapped = |g: &Game| [a, bears, lions].map(|x| g.obj(x).tapped);
     assert_eq!(tapped(&g), [false, false, true]);
     advance(&mut g, |g| {
         g.combats_this_turn == 2 && matches!(g.pending, Pending::DeclareAttackers(_))
     });
     attack(&mut g, &[(a, 1)]);
-    assert!(obj(&g, a).tapped, "only once each turn");
+    assert!(g.obj(a).tapped, "only once each turn");
     let mut g = game2();
     let a = put(&mut g, 0, "Akki Battle Squad");
     attack(&mut g, &[(a, 1)]);
-    assert!(obj(&g, a).tapped, "not modified");
+    assert!(g.obj(a).tapped, "not modified");
 }
 
 #[test]
@@ -578,7 +578,11 @@ fn kami_of_celebration() {
     let bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Library);
     attack(&mut g, &[(bears, 1), (lions, 1)]);
     assert_eq!(zone(&g, bolt), Zone::Exile);
-    assert_eq!(g.players[0].exile.len(), 1, "one modified attacker");
+    assert_eq!(
+        g.objects.iter().filter(|o| o.zone == Zone::Exile).count(),
+        1,
+        "one modified attacker"
+    );
     priority(&mut g, 0);
     act(&mut g, Action::Cast(bolt));
     run(&mut g, pick(vec![Target::Player(1), o(k)]));
@@ -656,7 +660,7 @@ fn elite_scaleguard() {
     declare(&mut g, &[(lions, 2), (bears, 1)]);
     assert_eq!(object_targets(&g), [two], "the defending player's creature");
     run(&mut g, first);
-    assert!(obj(&g, two).tapped && !obj(&g, one).tapped);
+    assert!(g.obj(two).tapped && !g.obj(one).tapped);
 }
 
 #[test]
@@ -743,7 +747,7 @@ fn curses_on_the_attacked_player() {
     let mut g = multi(4);
     let c = hand(&mut g, 0, "Curse of Predation");
     cast_with(&mut g, c, pick(vec![Target::Player(1)]));
-    assert_eq!(obj(&g, c).enchanted_player, Some(1));
+    assert_eq!(g.obj(c).enchanted_player, Some(1));
     enchanting(&mut g, 0, "Curse of the Forsaken", 1);
     let bears = put(&mut g, 2, "Grizzly Bears");
     let lions = put(&mut g, 2, "Savannah Lions");
@@ -759,13 +763,13 @@ fn finest_hour() {
     put(&mut g, 0, "Finest Hour");
     let bears = put(&mut g, 0, "Grizzly Bears");
     attack(&mut g, &[(bears, 1)]);
-    assert_eq!((pt(&g, bears), obj(&g, bears).tapped), ((3, 3), false));
+    assert_eq!((pt(&g, bears), g.obj(bears).tapped), ((3, 3), false));
     advance(&mut g, |g| {
         g.combats_this_turn == 2 && matches!(g.pending, Pending::DeclareAttackers(_))
     });
     attack(&mut g, &[(bears, 1)]);
     assert_eq!(
-        (pt(&g, bears), obj(&g, bears).tapped),
+        (pt(&g, bears), g.obj(bears).tapped),
         ((4, 4), true),
         "only in the first combat"
     );
@@ -774,7 +778,7 @@ fn finest_hour() {
     let bears = put(&mut g, 0, "Grizzly Bears");
     let lions = put(&mut g, 0, "Savannah Lions");
     attack(&mut g, &[(bears, 1), (lions, 1)]);
-    assert_eq!((pt(&g, bears), obj(&g, bears).tapped), ((2, 2), true));
+    assert_eq!((pt(&g, bears), g.obj(bears).tapped), ((2, 2), true));
 }
 
 #[test]
@@ -808,14 +812,14 @@ fn tactical_officer() {
     act(&mut g, Action::Cast(kill));
     run(&mut g, pick(vec![o(maw)]));
     assert_eq!(
-        (zone(&g, maw), counters(&g, t), obj(&g, t).tapped),
+        (zone(&g, maw), counters(&g, t), g.obj(t).tapped),
         (Zone::Graveyard, 1, false)
     );
     let mut g = game2();
     let t = put(&mut g, 0, "Tactical Officer");
     put(&mut g, 0, "Serra Angel");
     attack(&mut g, &[(t, 1)]);
-    assert_eq!((counters(&g, t), obj(&g, t).tapped), (0, true));
+    assert_eq!((counters(&g, t), g.obj(t).tapped), (0, true));
 }
 
 // ---- A player is attacked ----
@@ -869,9 +873,9 @@ fn archnemesis() {
     let mut no = g.clone();
     declare(&mut no, &[(x, 0)]);
     run(&mut no, no_or_first);
-    assert_eq!(obj(&no, c).enchanted_player, Some(1));
+    assert_eq!(no.obj(c).enchanted_player, Some(1));
     attack(&mut g, &[(x, 0)]);
-    assert_eq!(obj(&g, c).enchanted_player, Some(2));
+    assert_eq!(g.obj(c).enchanted_player, Some(2));
     assert_eq!(zone(&g, c), Zone::Battlefield);
 }
 
@@ -933,7 +937,7 @@ fn lulu_stern_guardian() {
     declare(&mut g, &[(a, 0), (b, 1)]);
     assert_eq!(object_targets(&g), [a], "a creature attacking you");
     run(&mut g, first);
-    assert_eq!((obj(&g, a).stun, obj(&g, b).stun), (1, 0));
+    assert_eq!((g.obj(a).stun, g.obj(b).stun), (1, 0));
     priority(&mut g, 0);
     act(&mut g, Action::Activate(l, 0));
     run(&mut g, |g| {
@@ -943,7 +947,7 @@ fn lulu_stern_guardian() {
             no_or_first(g)
         }
     });
-    assert_eq!(obj(&g, a).stun, 2, "proliferated");
+    assert_eq!(g.obj(a).stun, 2, "proliferated");
     // Nobody attacks you: nothing.
     let mut g = multi(4);
     put(&mut g, 0, "Lulu, Stern Guardian");
@@ -968,7 +972,7 @@ fn tectonic_giant() {
     act(&mut g, Action::Mode(0));
     assert_eq!(g.items.last().map(|i| i.source), Some(t), "above the spell");
     run(&mut g, first);
-    assert_eq!((life(&g), obj(&g, t).damage), (vec![40, 37, 37, 37], 2));
+    assert_eq!((life(&g), g.obj(t).damage), (vec![40, 37, 37, 37], 2));
     // Your own spell doesn't trigger it.
     cast(&mut g, 0, "Giant Growth", &[t]);
     assert_eq!(life(&g), [40, 37, 37, 37]);
@@ -1035,7 +1039,7 @@ fn diffusion_sliver() {
         let mut payer = None;
         run(&mut g, |g| {
             if matches!(g.decision, Some(Decision::PayOrCountered { .. })) {
-                payer = Some(g.pending.clone());
+                payer = Some(g.pending);
                 return if pays { Action::Yes } else { Action::No };
             }
             pick(vec![o(x)])(g)
@@ -1073,7 +1077,7 @@ fn diffusion_sliver() {
         }
         pick(vec![o(d)])(g)
     });
-    assert_eq!((asked, obj(&g, d).damage), (true, 0));
+    assert_eq!((asked, g.obj(d).damage), (true, 0));
 }
 
 #[test]
@@ -1081,7 +1085,7 @@ fn frost_titan() {
     let mut g = game2();
     let theirs = put(&mut g, 1, "Serra Angel");
     let f = cast(&mut g, 0, "Frost Titan", &[theirs]);
-    assert!(obj(&g, theirs).tapped);
+    assert!(g.obj(theirs).tapped);
     let kill = hand(&mut g, 1, "Murder");
     priority(&mut g, 1);
     act(&mut g, Action::Cast(kill));
@@ -1096,16 +1100,16 @@ fn frost_titan() {
     assert_eq!((asked, zone(&g, f)), (true, Zone::Battlefield));
     turn_of(&mut g, 4, 1);
     assert!(
-        obj(&g, theirs).tapped,
+        g.obj(theirs).tapped,
         "it doesn't untap in its controller's next untap step"
     );
     turn_of(&mut g, 5, 0);
     let ring = put(&mut g, 1, "Sol Ring");
     declare(&mut g, &[(f, 1)]);
     run(&mut g, pick(vec![o(ring)]));
-    assert!(obj(&g, ring).tapped, "any permanent, as it attacks");
+    assert!(g.obj(ring).tapped, "any permanent, as it attacks");
     turn_of(&mut g, 6, 1);
-    assert!(!obj(&g, theirs).tapped && obj(&g, ring).tapped);
+    assert!(!g.obj(theirs).tapped && g.obj(ring).tapped);
 }
 
 #[test]
@@ -1212,7 +1216,7 @@ fn isolation_cell() {
         act(&mut g, Action::Cast(c));
         let mut asked = None;
         run(&mut g, |g| {
-            asked = Some(g.pending.clone());
+            asked = Some(g.pending);
             if pays {
                 Action::Yes
             } else {
@@ -1263,18 +1267,18 @@ fn traxos_scourge_eternal() {
     let tap = |g: &mut Game| g.objects[t.0 as usize].tapped = true;
     tap(&mut g);
     turn_of(&mut g, 5, 0);
-    assert!(obj(&g, t).tapped, "it doesn't untap");
+    assert!(g.obj(t).tapped, "it doesn't untap");
     cast(&mut g, 0, "Opt", &[]);
-    assert!(obj(&g, t).tapped);
+    assert!(g.obj(t).tapped);
     let m = hand(&mut g, 0, "Memnite");
     act(&mut g, Action::Cast(m));
     assert_eq!(g.items.len(), 2, "an artifact creature: once");
     run(&mut g, first);
-    assert!(!obj(&g, t).tapped);
+    assert!(!g.obj(t).tapped);
     for name in ["Sol Ring", "Grizzly Bears"] {
         tap(&mut g);
         cast(&mut g, 0, name, &[]);
-        assert!(!obj(&g, t).tapped, "{name}");
+        assert!(!g.obj(t).tapped, "{name}");
     }
 }
 
@@ -1292,8 +1296,9 @@ fn repartee(name: &str) {
             act(g, Action::Target(at));
         }
         // On the stack, or asking for its target.
-        let n = g.items.iter().filter(|i| i.source == x).count()
-            + usize::from(matches!(g.pending, Pending::ChooseTarget(_)));
+        let n = usize::from(
+            g.items.iter().any(|i| i.source == x) || matches!(g.pending, Pending::ChooseTarget(_)),
+        );
         run(g, first);
         n
     };
@@ -1341,7 +1346,7 @@ fn graduation_day() {
     let bears = put(&mut g, 0, "Grizzly Bears");
     let theirs = put(&mut g, 1, "Colossal Dreadmaw");
     cast(&mut g, 0, "Shock", &[theirs, bears]);
-    assert_eq!((counters(&g, bears), obj(&g, theirs).damage), (1, 2));
+    assert_eq!((counters(&g, bears), g.obj(theirs).damage), (1, 2));
 }
 
 #[test]
@@ -1526,7 +1531,13 @@ fn aurora_phoenix() {
     assert_eq!(zone(&g, a), Zone::Graveyard);
     let mut g = game_with(2, 8);
     let ring = g.add_card(0, cid("Sol Ring"), Zone::Library);
-    let a = cast(&mut g, 0, "Aurora Phoenix", &[]);
+    let a = hand(&mut g, 0, "Aurora Phoenix");
+    act(&mut g, Action::Cast(a));
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Cast(ring));
+    settle(&mut g);
     assert_eq!(
         (zone(&g, ring), zone(&g, a)),
         (Zone::Battlefield, Zone::Battlefield)
@@ -1541,6 +1552,7 @@ fn endless_ranks_of_hydra() {
     let v = tokens(&g, 0, "Villain");
     assert_eq!((v.len(), pt(&g, v[0])), (3, (2, 1)));
     assert!(g.keywords(v[0]).has(Keywords::MENACE));
+    g.objects[v[0].0 as usize].since_turn = 0;
     let angel = put(&mut g, 0, "Serra Angel");
     g.commanders[0] = Some(angel);
     let mut no = g.clone();
@@ -1614,7 +1626,7 @@ fn ruthless_deathfang() {
     let mut who = None;
     run(&mut g, |g| {
         if can(g, Action::Pick(keep)) {
-            who = Some(g.pending.clone());
+            who = Some(g.pending);
             return Action::Pick(theirs[1][1]);
         }
         pick(vec![Target::Player(2)])(g)
@@ -1680,18 +1692,18 @@ fn piper_wright_publick_reporter() {
 fn baloth_prime() {
     let mut g = game2();
     let b = cast(&mut g, 0, "Baloth Prime", &[]);
-    assert_eq!((obj(&g, b).tapped, obj(&g, b).stun), (true, 6));
+    assert_eq!((g.obj(b).tapped, g.obj(b).stun), (true, 6));
     let orb = put(&mut g, 0, "Zuran Orb");
     let plains = named(&g, 0, "Plains")[0];
     act(&mut g, Action::ActivateWith(orb, 0, plains));
     run(&mut g, first);
     let beasts = tokens(&g, 0, "Beast");
     assert_eq!(
-        (beasts.len(), pt(&g, beasts[0]), obj(&g, beasts[0]).tapped),
+        (beasts.len(), pt(&g, beasts[0]), g.obj(beasts[0]).tapped),
         (1, (4, 4), true)
     );
     assert_eq!(
-        (obj(&g, b).tapped, obj(&g, b).stun),
+        (g.obj(b).tapped, g.obj(b).stun),
         (true, 5),
         "a stun counter is removed instead"
     );
@@ -1700,14 +1712,14 @@ fn baloth_prime() {
     act(&mut g, Action::ActivateWith(b, 0, plains));
     run(&mut g, first);
     assert_eq!(
-        (g.players[0].life, obj(&g, b).stun, tokens(&g, 0, "Beast").len()),
+        (g.players[0].life, g.obj(b).stun, tokens(&g, 0, "Beast").len()),
         (life + 2, 4, 2)
     );
     let bears = put(&mut g, 0, "Grizzly Bears");
     let seer = put(&mut g, 0, "Viscera Seer");
     act(&mut g, Action::ActivateWith(seer, 0, bears));
     run(&mut g, first);
-    assert_eq!(obj(&g, b).stun, 4, "a land only");
+    assert_eq!(g.obj(b).stun, 4, "a land only");
 }
 
 #[test]
@@ -1749,27 +1761,27 @@ fn staff_of_the_storyteller() {
     let mut g = game2();
     let s = cast(&mut g, 0, "Staff of the Storyteller", &[]);
     let spirits = tokens(&g, 0, "Spirit");
-    assert_eq!((spirits.len(), obj(&g, s).kind_counters), (1, 1));
+    assert_eq!((spirits.len(), g.obj(s).kind_counters), (1, 1));
     assert!(g.keywords(spirits[0]).has(Keywords::FLYING));
     // Several at once: one counter. A noncreature token: none. An opponent's: none.
     let goblins = hand(&mut g, 0, "Goblin Instigator");
     cast_with(&mut g, goblins, first);
-    assert_eq!(obj(&g, s).kind_counters, 2);
+    assert_eq!(g.obj(s).kind_counters, 2);
     let party = hand(&mut g, 0, "Party Dude");
     cast_with(&mut g, party, first);
-    assert_eq!(obj(&g, s).kind_counters, 2);
+    assert_eq!(g.obj(s).kind_counters, 2);
     put(&mut g, 1, "Mardu Ascendancy");
     let n = hand_size(&g, 0);
     act(&mut g, Action::Activate(s, 0));
     run(&mut g, first);
     assert_eq!(
-        (hand_size(&g, 0), obj(&g, s).kind_counters, obj(&g, s).tapped),
+        (hand_size(&g, 0), g.obj(s).kind_counters, g.obj(s).tapped),
         (n + 1, 1, true)
     );
     let bears = put(&mut g, 1, "Grizzly Bears");
     turn_of(&mut g, 4, 1);
     attack(&mut g, &[(bears, 0)]);
-    assert_eq!((tokens(&g, 1, "Goblin").len(), obj(&g, s).kind_counters), (1, 1));
+    assert_eq!((tokens(&g, 1, "Goblin").len(), g.obj(s).kind_counters), (1, 1));
 }
 
 #[test]
@@ -1778,7 +1790,7 @@ fn staff_counts_one_batch_once() {
     let s = put(&mut g, 0, "Staff of the Storyteller");
     let e = hand(&mut g, 0, "Endless Ranks of HYDRA");
     cast_with(&mut g, e, first);
-    assert_eq!((tokens(&g, 0, "Villain").len(), obj(&g, s).kind_counters), (3, 1));
+    assert_eq!((tokens(&g, 0, "Villain").len(), g.obj(s).kind_counters), (3, 1));
 }
 
 #[test]
@@ -1896,7 +1908,7 @@ fn foe_razer_regent() {
             pick(vec![o(theirs)])(g)
         }
     });
-    assert_eq!((zone(&g, theirs), obj(&g, f).damage), (Zone::Graveyard, 2));
+    assert_eq!((zone(&g, theirs), g.obj(f).damage), (Zone::Graveyard, 2));
     assert_eq!(counters(&g, f), 0, "not until the end step");
     until_step(&mut g, Step::End);
     assert_eq!(counters(&g, f), 2);
