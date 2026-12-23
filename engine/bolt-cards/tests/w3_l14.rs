@@ -338,3 +338,63 @@ fn wild_wasteland_skips_the_draw_and_exiles_two_to_play() {
     assert_eq!(hand_len(&g, 0), h, "no draw step");
     assert_eq!(exiled(&g), e + 2);
 }
+
+/// Answers with the first of `want` that is legal (as a target or a pick), else Yes, else the
+/// first legal action.
+fn prefer(want: Vec<Action>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .copied()
+            .find(|a| l.contains(a))
+            .unwrap_or_else(|| yes_or_first(g))
+    }
+}
+
+#[test]
+fn everglades_bounces_an_untapped_swamp() {
+    let mut g = game2();
+    let swamp = named(&g, 0, "Swamp")[0];
+    let e = hand(&mut g, 0, "Everglades");
+    act(&mut g, Action::PlayLand(e));
+    run(&mut g, prefer(vec![Action::Pick(swamp)]));
+    assert_eq!(g.obj(e).zone, Zone::Battlefield);
+    assert!(g.obj(e).tapped);
+    assert_eq!(g.obj(swamp).zone, Zone::Hand);
+}
+
+#[test]
+fn dream_eater_surveils_then_bounces_a_nonland_permanent() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let d = hand(&mut g, 0, "Dream Eater");
+    cast_with(&mut g, d, prefer(vec![Action::Target(Target::Object(bear))]));
+    assert_eq!(g.obj(bear).zone, Zone::Hand);
+}
+
+#[test]
+fn cavalier_of_thorns_digs_a_land_and_stacks_a_card_on_death() {
+    let mut g = game2();
+    let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+    let lands = g.permanents(0).filter(|&x| g.types_of(x).land).count();
+    let gy = g.players[0].graveyard.len();
+    let c = hand(&mut g, 0, "Cavalier of Thorns");
+    cast_with(&mut g, c, first);
+    assert_eq!(
+        g.permanents(0).filter(|&x| g.types_of(x).land).count(),
+        lands + 1,
+        "a Plains onto the battlefield"
+    );
+    assert_eq!(g.players[0].graveyard.len(), gy + 4, "the other four revealed");
+    let kill = hand(&mut g, 0, "Doom Blade");
+    cast_with(
+        &mut g,
+        kill,
+        prefer(vec![
+            Action::Target(Target::Object(c)),
+            Action::Target(Target::Object(bolt)),
+        ]),
+    );
+    assert_eq!(g.obj(c).zone, Zone::Exile);
+    assert_eq!(g.obj(bolt).zone, Zone::Library);
+}
