@@ -8809,7 +8809,9 @@ impl Game {
             // The Aura's own ability does the sacrificing (Sigarda looks at its controller, not at
             // a spell that's resolving).
             if o.zcc == z && o.zone == Zone::Battlefield && !self.cant_be_sacrificed_by(c, last_controller) {
+                let by = self.obj(c).controller;
                 self.move_to(c, Zone::Graveyard);
+                self.sacrificed(c, by);
             }
         }
         let turn = self.turn;
@@ -16536,6 +16538,7 @@ impl Game {
             } else if a.sacrifice_two_others {
                 if self.obj(v).zone == Zone::Battlefield {
                     self.move_to(v, Zone::Graveyard);
+                    self.sacrificed(v, p);
                 }
                 let second = self
                     .creatures(p)
@@ -16543,6 +16546,7 @@ impl Game {
                     .min_by_key(|&c| self.power(c));
                 if let Some(c) = second {
                     self.move_to(c, Zone::Graveyard);
+                    self.sacrificed(c, p);
                 }
             } else if a.discard_creature_card
                 || a.discard_any_card
@@ -16601,6 +16605,7 @@ impl Game {
                 for x in std::iter::once(v).chain(second) {
                     if self.obj(x).zone == Zone::Battlefield {
                         self.move_to(x, Zone::Graveyard);
+                        self.sacrificed(x, p);
                     }
                 }
             } else if a.lpcl_ninjutsu {
@@ -26994,7 +26999,9 @@ impl Game {
             }
             (Decision::PayUpkeep { source, .. }, _) => {
                 if self.obj(source).zone == Zone::Battlefield && !self.cant_be_sacrificed(source) {
+                    let by = self.obj(source).controller;
                     self.move_to(source, Zone::Graveyard);
+                    self.sacrificed(source, by);
                 }
                 if !self.lppd.kataki_left.is_empty() {
                     self.lppd_kataki_next(); // Kataki, War's Wage (game/lp_pd.rs)
@@ -27256,6 +27263,7 @@ impl Game {
             (Decision::BraidsSacrifice, Action::Pick(c)) => {
                 let types = self.types_of(c);
                 self.move_to(c, Zone::Graveyard);
+                self.sacrificed(c, p);
                 self.braids_next(p, self.next_seat(p), types);
             }
             (Decision::BraidsSacrifice, _) => {}
@@ -28228,7 +28236,9 @@ impl Game {
             .filter(|&x| !self.types_of(x).land && !kept.contains(&x) && !self.cant_be_sacrificed(x))
             .collect();
         for x in doomed {
+            let by = self.obj(x).controller;
             self.move_to(x, Zone::Graveyard);
+            self.sacrificed(x, by);
         }
     }
 
@@ -28345,7 +28355,9 @@ impl Game {
             .filter(|&x| !self.types_of(x).land && !kept.contains(&x) && !self.cant_be_sacrificed(x))
             .collect();
         for x in doomed {
+            let by = self.obj(x).controller;
             self.move_to(x, Zone::Graveyard);
+            self.sacrificed(x, by);
         }
     }
 
@@ -28520,7 +28532,9 @@ impl Game {
             .filter(|&x| self.types_of(x).creature && !kept.contains(&x) && !self.cant_be_sacrificed(x))
             .collect();
         for x in doomed {
+            let by = self.obj(x).controller;
             self.move_to(x, Zone::Graveyard);
+            self.sacrificed(x, by);
         }
     }
 
@@ -28636,6 +28650,7 @@ impl Game {
         }
         for c in chosen {
             self.move_to(c, Zone::Graveyard);
+            self.sacrificed(c, p);
         }
     }
 
@@ -32115,7 +32130,9 @@ impl Game {
                 {
                     self.ask(p, Decision::SacrificeLandOrThis { source: src });
                 } else if self.obj(src).zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
+                    let by = self.obj(src).controller;
                     self.move_to(src, Zone::Graveyard);
+                    self.sacrificed(src, by);
                 }
             }
             Effect::MilledCreatureToBattlefield => {
@@ -33095,7 +33112,9 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield && self.obj(src).time_counters > 0 {
                     self.obj_mut(src).time_counters -= 1;
                     if self.obj(src).time_counters == 0 && !self.cant_be_sacrificed(src) {
+                        let by = self.obj(src).controller;
                         self.move_to(src, Zone::Graveyard); // CR 702.63a: sacrifice it
+                        self.sacrificed(src, by);
                     }
                 }
             }
@@ -36024,6 +36043,7 @@ impl Game {
                     .collect();
                 for c in all {
                     self.move_to(c, Zone::Graveyard);
+                    self.sacrificed(c, item.controller);
                 }
             }
             Effect::SacrificeSourceUnlessEscaped => {
@@ -36032,7 +36052,9 @@ impl Game {
                     && !self.entered_escaped.contains(&(src, zcc))
                     && !self.cant_be_sacrificed(src)
                 {
+                    let by = self.obj(src).controller;
                     self.move_to(src, Zone::Graveyard);
+                    self.sacrificed(src, by);
                 }
             }
             Effect::PlayFromYourGraveyardThisTurn => {
@@ -36215,7 +36237,9 @@ impl Game {
                 let o = self.obj(src);
                 let evoked = self.evoked.contains(&(src, o.zcc));
                 if evoked && o.zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
+                    let by = self.obj(src).controller;
                     self.move_to(src, Zone::Graveyard);
+                    self.sacrificed(src, by);
                 }
             }
             Effect::DrawPerCreatureYouControlOfColor(color) => {
@@ -36591,7 +36615,9 @@ impl Game {
             }
             Effect::SacrificeSource => {
                 if self.obj(src).zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
+                    let by = self.obj(src).controller;
                     self.move_to(src, Zone::Graveyard);
+                    self.sacrificed(src, by);
                 }
             }
             Effect::StopUnlessCondition => {
@@ -36861,6 +36887,7 @@ impl Game {
                 for x in doomed {
                     let (q, land) = (self.obj(x).controller, self.types_of(x).land);
                     self.move_to(x, Zone::Graveyard);
+                    self.sacrificed(x, q);
                     if land {
                         lands[q] = lands[q].saturating_add(1);
                     }
@@ -40903,7 +40930,9 @@ impl Game {
                     .filter(|&c| self.obj(c).sacrifice_end_combat && !self.cant_be_sacrificed(c))
                     .collect();
                 for c in doomed {
+                    let by = self.obj(c).controller;
                     self.move_to(c, Zone::Graveyard);
+                    self.sacrificed(c, by);
                 }
                 // "At end of combat, exile this token." (Delina, Mirage Phalanx)
                 let gone: Vec<ObjId> = self
@@ -41039,7 +41068,9 @@ impl Game {
                     .filter(|&c| self.obj(c).sacrifice_at_end && !self.cant_be_sacrificed(c))
                     .collect();
                 for c in doomed {
+                    let by = self.obj(c).controller;
                     self.move_to(c, Zone::Graveyard);
+                    self.sacrificed(c, by);
                 }
                 // "Exile them at the beginning of the next end step."
                 let exiled: Vec<ObjId> = self
