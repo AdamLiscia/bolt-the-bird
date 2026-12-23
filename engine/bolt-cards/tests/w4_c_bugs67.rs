@@ -511,3 +511,79 @@ fn another_mana_creature_pays_for_it() {
         assert_eq!(g.players[q].life, 39);
     }
 }
+
+// ---- Fault 4: counters cease to exist as a permanent leaves (CR 122.2, 400.7) ----
+
+#[test]
+fn a_permanent_that_comes_back_has_only_its_new_counters() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        let boar = cast(&mut g, "Woolly Razorback", first);
+        assert_eq!(o(&g, boar).kind_counters, 3);
+        zap(&mut g, "Unsummon", boar, first);
+        assert_eq!((zone(&g, boar), o(&g, boar).kind_counters), (Zone::Hand, 0));
+        untap_basics(&mut g);
+        cast_with(&mut g, boar, first);
+        assert_eq!(
+            (zone(&g, boar), o(&g, boar).kind_counters),
+            (Zone::Battlefield, 3)
+        );
+    }
+}
+
+#[test]
+fn the_counters_it_had_are_still_known() {
+    for (n, _) in TABLES {
+        // "When this land is put into a graveyard from the battlefield, for each hatchling counter".
+        let mut g = multi(n);
+        let hatchery = put(&mut g, 0, "Eumidian Hatchery");
+        g.objects[hatchery.0 as usize].kind_counters = 3;
+        zap(&mut g, "Stone Rain", hatchery, first);
+        assert_eq!(token_count(&g, 0), 3);
+        assert_eq!(o(&g, hatchery).kind_counters, 0);
+
+        // Sacrificed for its own cost.
+        let mut g = multi(n);
+        let zone_land = put(&mut g, 0, "Blast Zone");
+        g.objects[zone_land.0 as usize].kind_counters = 2;
+        let knight = put(&mut g, 0, "Worthy Knight");
+        let mystic = put(&mut g, 0, "Elvish Mystic");
+        activate(&mut g, zone_land, 1, first);
+        assert_eq!(zone(&g, zone_land), Zone::Graveyard);
+        assert_eq!(zone(&g, knight), Zone::Graveyard);
+        assert_eq!(zone(&g, mystic), Zone::Battlefield);
+        assert_eq!(o(&g, zone_land).kind_counters, 0);
+    }
+}
+
+#[test]
+fn an_ability_uses_the_counters_of_the_object_it_came_from() {
+    // CR 608.2h: Yisan left (and here also came back, a new object) in response.
+    for (n, _) in TABLES {
+        for spell in ["Unsummon", "Cloudshift"] {
+            let mut g = multi(n);
+            let yisan = put(&mut g, 0, "Yisan, the Wanderer Bard");
+            g.objects[yisan.0 as usize].kind_counters = 1;
+            let knight = library(&mut g, 0, "Worthy Knight"); // mana value 2
+            act(&mut g, Action::Activate(yisan, 0));
+            assert_eq!(o(&g, yisan).kind_counters, 2);
+            zap(&mut g, spell, yisan, |g| prefer(g, &[Action::Pick(knight)]));
+            assert_eq!(zone(&g, knight), Zone::Battlefield, "{spell}");
+            assert_eq!(o(&g, yisan).kind_counters, 0, "{spell}");
+        }
+    }
+}
+
+#[test]
+fn communal_brewings_last_counters_still_count() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        let brewing = put(&mut g, 0, "Communal Brewing");
+        g.objects[brewing.0 as usize].kind_counters = 2;
+        let mystic = hand(&mut g, 0, "Elvish Mystic");
+        act(&mut g, Action::Cast(mystic));
+        zap(&mut g, "Disenchant", brewing, first);
+        assert_eq!(zone(&g, brewing), Zone::Graveyard);
+        assert_eq!((zone(&g, mystic), o(&g, mystic).counters), (Zone::Battlefield, 2));
+    }
+}
