@@ -24,6 +24,7 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+mod w4c_bugs97;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -20194,7 +20195,7 @@ impl Game {
             self.grpc11_played(p, card); // Apple of Eden (game/gr_pc11.rs)
         }
         // A card cast face down is a creature spell (CR 702.37c), a land card too.
-        let face_down = mode.alt && self.def_of(card).morph.is_some();
+        let face_down = self.w4b97_morphs(card, mode);
         if self.lppd.seen2 & lp_pd::SEEN2_PRELATE != 0
             && !face_down
             && self.lppd_prelate_forbids(card, mode.x)
@@ -20401,7 +20402,7 @@ impl Game {
             self.move_to(x, Zone::Graveyard); // offering (game/w3c_f.rs)
             self.sacrificed(x, p);
         }
-        if mode.alt && self.def_of(card).morph.is_some() {
+        if self.w4b97_morphs(card, mode) {
             self.obj_mut(card).face_down = true; // before its cost is paid (CR 601.2a, 601.2h, 702.37c)
         }
         self.pay_mana_for(p, &cost, harmonized, pay_for_spell(card, item.mode));

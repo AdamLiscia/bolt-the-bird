@@ -577,7 +577,7 @@ impl Game {
                     ..Types::default()
                 }
             };
-        } else if self.obj(c).face_down || (mode.alt && d.morph.is_some() && d.alt_cost.is_none()) {
+        } else if self.obj(c).face_down || self.w4b97_morphs(c, mode) {
             // CR 708.4: a 2/2 creature spell with no name, mana cost, subtypes or color.
             s.face_down = true;
             s.colors = [false; 5];
