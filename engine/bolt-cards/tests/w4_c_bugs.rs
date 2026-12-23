@@ -2708,3 +2708,47 @@ fn a_bestowed_spirit_is_not_counted_as_a_spirit() {
         );
     }
 }
+
+// ---------------------------------------------------------------- ninjutsu (CR 702.49c)
+
+#[test]
+fn a_ninja_attacks_the_player_the_returned_creature_attacked() {
+    // CR 702.49c: "the creature with ninjutsu enters attacking the same player, planeswalker, or
+    // battle as the creature that was returned".
+    supported("Yuffie, Materia Hunter");
+    for n in [2, 4] {
+        for q in 1..n {
+            let mut g = multi(n);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let yuffie = hand(&mut g, 0, "Yuffie, Materia Hunter");
+            while g.pending != Pending::DeclareAttackers(0) {
+                act(&mut g, Action::PassPriority);
+            }
+            let how = if n == 2 {
+                Action::Attack(bears)
+            } else {
+                Action::AttackPlayer(bears, q)
+            };
+            act(&mut g, how);
+            act(&mut g, Action::FinishAttacks);
+            advance(&mut g, |g| {
+                g.step == Step::DeclareBlockers && g.pending == Pending::Priority(0)
+            });
+            let ninjutsu = g
+                .legal_actions()
+                .into_iter()
+                .find(|a| matches!(a, Action::ActivateWith(c, _, x) if (*c, *x) == (yuffie, bears)))
+                .expect("ninjutsu");
+            act(&mut g, ninjutsu);
+            settle(&mut g);
+            assert!(alive(&g, yuffie) && g.obj(yuffie).tapped);
+            assert_eq!(g.obj(bears).zone, Zone::Hand);
+            assert_eq!(g.defending_player(yuffie), q);
+            let hit = g.power(yuffie);
+            finish_combat(&mut g);
+            let mut want = vec![40; n];
+            want[q] -= hit;
+            assert_eq!(life(&g), want, "seat {q} was attacked");
+        }
+    }
+}
