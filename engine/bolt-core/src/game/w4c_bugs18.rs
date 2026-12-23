@@ -477,4 +477,69 @@ mod tests {
             }
         }
     }
+
+    /// A Watcher that isn't one any more once it leaves: a Bear that's a copy of one, or a card with one
+    /// on its back face; or a real one.
+    fn put_watcher(g: &mut Game, how: usize) -> ObjId {
+        let x = g.add_card(0, [WATCHER, BEAR, FACES][how], Zone::Battlefield);
+        let o = g.obj_mut(x);
+        match how {
+            1 => (o.def, o.printed_def) = (WATCHER, Some(BEAR)),
+            2 => o.transformed = true,
+            _ => {}
+        }
+        assert_eq!(g.def_of(x).name, "Watcher");
+        x
+    }
+
+    #[test]
+    fn a_copy_or_a_back_face_sees_what_leaves_with_it() {
+        // As a real one, and the game isn't copied more often for it.
+        for n in [2, 4] {
+            for first in [true, false] {
+                let mut made = Vec::new();
+                for how in 0..3 {
+                    let what = format!("{n} seats, first: {first}, {how}");
+                    let mut g = game(n, 5);
+                    let other = (!first).then(|| g.add_card(1, WATCHER, Zone::Battlefield));
+                    let x = put_watcher(&mut g, how);
+                    let other = other.unwrap_or_else(|| g.add_card(1, WATCHER, Zone::Battlefield));
+                    for p in [0, 1, 1] {
+                        g.add_card(p, BEAR, Zone::Battlefield);
+                    }
+                    made.push(copies(|| wipe(&mut g)));
+                    let gain = vec![Effect::GainLife { who: Who::You, n: 1 }];
+                    assert_eq!(waiting(&g, x), vec![gain.clone(); 4], "{what}");
+                    assert_eq!(waiting(&g, other), vec![gain; 4], "{what}");
+                    let before = g.players[0].life;
+                    let mut guard = 0;
+                    while !g.triggered.is_empty() || !g.items.is_empty() {
+                        guard += 1;
+                        assert!(guard < 500, "stuck at {:?}", g.pending);
+                        let a = g.legal_actions()[0];
+                        let pass = matches!(g.pending, Pending::Priority(_));
+                        g.apply(if pass { Action::PassPriority } else { a }).unwrap();
+                    }
+                    assert_eq!(g.players[0].life, before + 4, "{what}");
+                }
+                assert_eq!(made, [made[0]; 3], "{n} seats, first: {first}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_copy_that_leaves_alone_keeps_the_triggers_it_has_waiting() {
+        for n in [2, 4] {
+            for how in 0..3 {
+                let mut g = game(n, 5);
+                let x = put_watcher(&mut g, how);
+                let bear = g.add_card(1, BEAR, Zone::Battlefield);
+                let made = copies(|| {
+                    g.move_to(bear, Zone::Graveyard);
+                    g.move_to(x, Zone::Graveyard);
+                });
+                assert_eq!((waiting(&g, x).len(), made), (1, 0), "{n} seats, {how}");
+            }
+        }
+    }
 }

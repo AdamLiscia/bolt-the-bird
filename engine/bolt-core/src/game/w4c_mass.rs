@@ -469,16 +469,19 @@ impl Game {
             })
             .collect();
         let mut gone: Vec<ObjId> = Vec::new();
+        // The same for those that are other cards once they have left (game/w4c_bugs73.rs).
+        let mut changed: Vec<ObjId> = Vec::new();
         for (x, power, toughness, lost_abilities, name) in last {
             if self.obj(x).zone != Zone::Battlefield {
                 continue; // it already went with something else (an Aura's creature)
             }
-            let before = self.triggered.len();
-            let look_back = pre.as_ref().filter(|_| !gone.is_empty()).map(|pre| {
+            let before = self.w4bugs73_own_last(x);
+            let any = !(gone.is_empty() && changed.is_empty());
+            let look_back = pre.as_ref().filter(|_| any).map(|pre| {
                 let mut g = pre.w4bugs18_copy();
                 g.triggered = self.triggered.clone();
                 g.triggered_once_turn = self.triggered_once_turn.clone();
-                for &w in &gone {
+                for &w in gone.iter().chain(&changed) {
                     let used = self.obj(w).once_each_turn;
                     g.obj_mut(w).once_each_turn = used;
                 }
@@ -499,13 +502,19 @@ impl Game {
                 g.w4cmass_leave_one(x, how);
                 self.w4cmass_take_triggers(&g, &gone, before);
                 self.w4bugs73_take_abilities(&g, &gone, before); // game/w4c_bugs73.rs
+                self.w4bugs73_take_as_it_was(&g, &changed, before);
                 self.w4bugs73_numbers_from(&mut g);
                 self.w4bugs2_take_doubled(&g, &gone); // "only once each turn", doubled
+                self.w4bugs2_take_doubled(&g, &changed);
             }
-            // A permanent that isn't the same card any more once it left (a copy, a back face) has
-            // no such trigger to put on the stack.
-            if watchers.contains(&x) && self.def_of(x).name == name {
-                gone.push(x);
+            // A permanent that isn't the same card any more once it left (a copy, a back face) needs
+            // its triggers' abilities kept.
+            if watchers.contains(&x) {
+                if self.def_of(x).name == name {
+                    gone.push(x);
+                } else {
+                    changed.push(x);
+                }
             }
         }
     }

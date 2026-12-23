@@ -280,3 +280,58 @@ fn lane_p1s_watcher_triggers_once_for_each() {
         }
     }
 }
+
+/// Seat 0 casts a Phyrexian Metamorph that enters as a copy of `of`.
+fn metamorph(g: &mut Game, of: ObjId) -> ObjId {
+    supported("Phyrexian Metamorph");
+    let id = hand(g, 0, "Phyrexian Metamorph");
+    cast_with(g, id, aim(vec![of]));
+    assert_eq!(g.def_of(id).name, g.def_of(of).name);
+    id
+}
+
+#[test]
+fn a_copy_of_blood_artist_sees_every_creature_a_wipe_destroys() {
+    for n in [2, 4] {
+        let q = seat(n);
+        for last in [true, false] {
+            let mut g = multi(n);
+            let artist = put(&mut g, 0, "Blood Artist");
+            let copy = metamorph(&mut g, artist);
+            let mut dying = 4;
+            if !last {
+                put(&mut g, 0, "Blood Artist"); // it goes after the copy
+                dying += 1;
+            }
+            put(&mut g, 0, "Grizzly Bears");
+            put(&mut g, q, "Grizzly Bears");
+            let theirs = life(&g)[q];
+            let asked = wipe(&mut g, "Day of Judgment", q);
+            assert_eq!(g.obj(copy).zone, Zone::Graveyard);
+            // "Whenever this creature or another creature dies": each Artist sees all of them.
+            let want = dying * (dying - 2);
+            assert_eq!(asked[0], want, "{n} seats, last: {last}");
+            assert_eq!(life(&g)[q], theirs - want as i32, "{n} seats, last: {last}");
+        }
+    }
+}
+
+#[test]
+fn a_copy_of_blood_artist_sees_itself_die() {
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = multi(n);
+        let artist = put(&mut g, 0, "Blood Artist");
+        let copy = metamorph(&mut g, artist);
+        let theirs = life(&g)[q];
+        let c = hand(&mut g, 0, "Murder");
+        let at = [Target::Object(copy), Target::Player(q)];
+        cast_with(&mut g, c, |g: &Game| {
+            let l = g.legal_actions();
+            let a = at.iter().map(|&t| Action::Target(t)).find(|a| l.contains(a));
+            a.unwrap_or(l[0])
+        });
+        assert_eq!(g.obj(copy).zone, Zone::Graveyard);
+        assert_eq!(life(&g)[q], theirs - 2, "{n} seats: the Artist's and its own");
+    }
+}

@@ -10688,18 +10688,21 @@ impl Game {
         if from == Zone::Battlefield && to != Zone::Battlefield {
             self.obj_mut(id).suspend_haste = false;
         }
-        // A copy leaving the battlefield is its own card again (CR 707.2). Its leave triggers were
-        // collected from the copied card; they'd now point at the wrong abilities, so they're dropped.
+        // A copy leaving the battlefield is its own card again (CR 707.2). Its waiting triggers were
+        // collected from the copied card; they'd now point at the wrong abilities, so each keeps the one
+        // it has (game/w4c_bugs73.rs).
         if from == Zone::Battlefield && to != Zone::Battlefield {
+            if self.obj(id).printed_def.is_some() || self.obj(id).transformed {
+                self.w4bugs73_keep_own(id);
+            }
             self.w3cc_left(id); // sets its leave triggers apart, if core lane C made the copy
             if let Some(d) = self.obj_mut(id).printed_def.take() {
                 self.obj_mut(id).def = d;
-                self.triggered
-                    .retain(|t| !(t.source == id && matches!(t.kind, StackKind::Trigger(_))));
+                self.w4bugs73_drop_own(id); // game/w4c_bugs73.rs
             }
             self.w3cc_left_triggers();
-            // CR 711.8: a transformed permanent that leaves is front face up again; leave triggers
-            // collected from its back face would point at the front's abilities, so they're dropped.
+            // CR 712.8a: a transformed permanent that leaves is front face up again; its triggers were
+            // kept with its back face's abilities above.
             self.obj_mut(id).copy_exceptions = false;
             self.obj_mut(id).face_down = false;
             self.obj_mut(id).unearthed = false;
@@ -10711,8 +10714,7 @@ impl Game {
             self.obj_mut(id).prototyped = false;
             if self.obj(id).transformed {
                 self.obj_mut(id).transformed = false;
-                self.triggered
-                    .retain(|t| !(t.source == id && matches!(t.kind, StackKind::Trigger(_))));
+                self.w4bugs73_drop_own(id); // game/w4c_bugs73.rs
                 if dies {
                     self.lph_died_transformed(id, last_controller); // Polukranos (game/lp_h.rs)
                 }

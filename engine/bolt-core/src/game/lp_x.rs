@@ -174,9 +174,10 @@ impl Game {
         if !self.lpx_is_melded(id) {
             return;
         }
-        // Leave triggers collected from the meld result would point at the card's own abilities.
-        self.triggered
-            .retain(|t| !(t.source == id && matches!(t.kind, StackKind::Trigger(_))));
+        // Triggers collected from the meld result would point at the card's own abilities: each keeps
+        // the one it has (game/w4c_bugs73.rs).
+        self.w4bugs73_keep_own(id);
+        self.w4bugs73_drop_own(id);
         self.lpx_split(id, to);
     }
 

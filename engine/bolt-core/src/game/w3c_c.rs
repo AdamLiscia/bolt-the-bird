@@ -1185,7 +1185,7 @@ impl Game {
                     self.triggered.push(t);
                     continue;
                 };
-                let own = t.source == id && t.source_zcc.is_none();
+                let own = t.source == id && t.source_zcc.is_none() && !self.w4bugs73_kept_by_its_lane(id, n); // lane p1 puts its own back
                 let ability = self.def_of(id).triggers.get(n).map(|x| x.ability.clone());
                 match ability {
                     Some(a) if own && a.modes.is_empty() => {
