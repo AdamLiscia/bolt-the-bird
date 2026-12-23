@@ -8740,20 +8740,6 @@ impl Game {
                 to = Zone::Exile;
             }
         }
-        // Leaving: dropped whatever face it shows now (it may have transformed, turned face up or
-        // become a copy since it was listed); entering: listed by the face it enters with.
-        if from == Zone::Battlefield {
-            self.static_sources.retain(|&x| x != id);
-        }
-        if to == Zone::Battlefield
-            && !self.def_of(id).statics.is_empty()
-            && !self.static_sources.contains(&id)
-        {
-            self.static_sources.push(id);
-        }
-        if from == Zone::Battlefield || to == Zone::Battlefield {
-            self.recount_ability_loss();
-        }
         if from == Zone::Battlefield {
             let p = self.power(id);
             self.obj_mut(id).last_power = p;
@@ -8807,6 +8793,21 @@ impl Game {
             Vec::new()
         };
         let was_artifact = from == Zone::Battlefield && self.types_of(id).artifact;
+        // Leaving (once what it last was is noted, its own static abilities included, CR 608.2h):
+        // dropped whatever face it shows now (it may have transformed, turned face up or become a
+        // copy since it was listed); entering: listed by the face it enters with.
+        if from == Zone::Battlefield {
+            self.static_sources.retain(|&x| x != id);
+        }
+        if to == Zone::Battlefield
+            && !self.def_of(id).statics.is_empty()
+            && !self.static_sources.contains(&id)
+        {
+            self.static_sources.push(id);
+        }
+        if from == Zone::Battlefield || to == Zone::Battlefield {
+            self.recount_ability_loss();
+        }
         let list = self.zone_list(owner, from);
         let pos = list.iter().position(|&x| x == id).expect("object is in its zone");
         list.remove(pos);
