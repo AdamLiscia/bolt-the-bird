@@ -7,6 +7,20 @@ pub struct W4cB5State {
     /// Creatures that died in the event going on: cleared as each effect, state-based action check
     /// and player action begins.
     pub died_now: Vec<ObjId>,
+    /// Exerted permanents that won't untap in the exerting player's next untap step.
+    pub exerted: Vec<Exerted>,
+    /// Attackers of the declaration going on whose "you may exert" is answered.
+    pub exert_asked: Vec<ObjId>,
+}
+
+/// A permanent `player` exerted (CR 701.43a). `Object::skip_untap` is set too; `other`: it was set
+/// already, by an effect of its own.
+#[derive(Clone, Copy, Debug)]
+pub struct Exerted {
+    pub id: ObjId,
+    pub zcc: u32,
+    pub player: PlayerId,
+    pub other: bool,
 }
 
 impl Game {
@@ -96,5 +110,113 @@ impl Game {
         if self.w4b5_bigger(c, src, gone) {
             self.add_counters(src, 1);
         }
+    }
+
+    /// `p` exerts `c`: it won't untap during `p`'s next untap step (CR 701.43a).
+    pub(super) fn w4b5_exert(&mut self, c: ObjId, p: PlayerId) {
+        let (turn, zcc) = (self.turn, self.obj(c).zcc);
+        let known = self.w4b5.exerted.iter().any(|e| (e.id, e.zcc) == (c, zcc));
+        let other = self.obj(c).skip_untap && !known;
+        let o = self.obj_mut(c);
+        o.exerted_turn = Some(turn);
+        o.skip_untap = true;
+        let e = Exerted {
+            id: c,
+            zcc,
+            player: p,
+            other,
+        };
+        self.w4b5
+            .exerted
+            .retain(|e| (e.id, e.zcc, e.player) != (c, zcc, p));
+        self.w4b5.exerted.push(e);
+    }
+
+    /// `a`'s untap step begins: what another player exerted untaps now (CR 701.43a: "your next untap
+    /// step"). `skipped`: this untap step is skipped, so it isn't the next one.
+    pub(super) fn w4b5_untap_begins(&mut self, a: PlayerId, skipped: bool) {
+        let all = std::mem::take(&mut self.w4b5.exerted);
+        for e in all {
+            let o = self.obj(e.id);
+            if o.zone != Zone::Battlefield || o.zcc != e.zcc {
+                continue; // a new object (CR 400.7)
+            }
+            let due = e.player == a && !skipped;
+            if (!due || o.controller != a) && !e.other {
+                self.obj_mut(e.id).skip_untap = false;
+            }
+            if !due {
+                self.w4b5.exerted.push(e);
+            }
+        }
+    }
+
+    /// `a`'s untap step is done: the permanents still exerted are marked again.
+    pub(super) fn w4b5_untap_done(&mut self, a: PlayerId) {
+        for i in 0..self.w4b5.exerted.len() {
+            let e = self.w4b5.exerted[i];
+            if self.obj(e.id).controller == a {
+                self.w4b5.exerted[i].other = false; // that effect's untap step was this one
+            }
+            self.obj_mut(e.id).skip_untap = true;
+        }
+    }
+
+    /// The ability "When you do" of a creature that may be exerted as it attacks (Combat Celebrant):
+    /// a trigger only the exerting fires.
+    fn w4b5_exert_trigger(&self, c: ObjId) -> Option<usize> {
+        self.def_of(c)
+            .triggers
+            .iter()
+            .position(|t| t.when == When::Never && t.ability.effects.contains(&Effect::ExertSelfUntapOthers))
+    }
+
+    /// The next attacker whose exerting is still to be asked: "If this creature hasn't been exerted
+    /// this turn, you may exert it as it attacks", an optional cost to attack (CR 508.1g, 701.43d).
+    pub(super) fn w4b5_exert_next(&self) -> Option<ObjId> {
+        let combat = self.combat.as_ref()?;
+        combat.attackers.iter().copied().find(|&c| {
+            !self.w4b5.exert_asked.contains(&c)
+                && self.w4b5_exert_trigger(c).is_some()
+                && self.obj(c).zone == Zone::Battlefield
+                && self.obj(c).exerted_turn != Some(self.turn)
+                && !self.lost_abilities(c)
+        })
+    }
+
+    /// The attackers are chosen: asks about exerting the next one.
+    pub(super) fn w4b5_ask_exert(&mut self, p: PlayerId) {
+        if let Some(c) = self.w4b5_exert_next() {
+            self.ask(
+                p,
+                Decision::LpPbAsk {
+                    source: c,
+                    player: p,
+                    why: LpPbWhy::W4cB5Exert,
+                },
+            );
+        }
+    }
+
+    /// The answer; then the declaration goes on (the next question, or the attack triggers).
+    pub(super) fn w4b5_exert_answered(&mut self, p: PlayerId, c: ObjId, a: Action) {
+        self.w4b5.exert_asked.push(c);
+        if a == Action::Yes {
+            self.w4b5_exert(c, p);
+            if let Some(n) = self.w4b5_exert_trigger(c) {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    ..Game::casting(c, p)
+                });
+            }
+        }
+        self.pending = Pending::DeclareAttackers(p);
+        if self.w4b5_exert_next().is_some() {
+            return self.w4b5_ask_exert(p);
+        }
+        let mut events = std::mem::take(&mut self.events);
+        events.extend(self.apply(Action::FinishAttacks).expect("the attack was legal"));
+        self.events = events;
+        self.w4b5.exert_asked.clear();
     }
 }

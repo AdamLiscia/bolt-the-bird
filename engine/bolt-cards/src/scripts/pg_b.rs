@@ -362,10 +362,8 @@ pub fn script(name: &str) -> Option<Script> {
         "Combat Celebrant" => s(
             &["If this creature hasn't been exerted this turn, you may exert it as it attacks. When you do, untap all other creatures you control and after this phase, there is an additional combat phase."],
             |d, _| {
-                // The exert choice is made as the attack trigger resolves.
-                let mut a = Ability::new(vec![], vec![Effect::ExertSelfUntapOthers, Effect::AdditionalCombatAfterThisPhase]).optional();
-                a.condition = Some(Condition::NotExertedThisTurn);
-                d.triggers.push(Trigger { when: When::Attacks, ability: a });
+                // Asked as attackers are declared; "when you do" fires then (game/w4c_bugs5.rs).
+                on(d, When::Never, vec![], vec![Effect::ExertSelfUntapOthers, Effect::AdditionalCombatAfterThisPhase]);
             },
         ),
         "Hellkite Tyrant" => s(

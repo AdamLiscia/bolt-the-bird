@@ -148,3 +148,5 @@ Hulkling, Burgeoning Bruiser	evolve only triggers for a bigger creature, and sti
 Pollywog Prodigy	evolve only triggers for a bigger creature, and still counts one that left
 Ray Fillet, Wave Warrior	evolve only triggers for a bigger creature, and still counts one that left
 Scurry Oak	evolve only triggers for a bigger creature, and still counts one that left
+Combat Celebrant	exerted (or not) as attackers are declared, not as a trigger resolves; exerted, it misses only the exerting player's next untap step
+Arena of Glory	exerted, it misses only the exerting player's next untap step

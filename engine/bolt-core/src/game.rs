@@ -2683,6 +2683,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Combat Celebrant (core lane bugs5): exert the attacking `source` as attackers are declared?
+    W4cB5Exert,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -19241,6 +19243,9 @@ impl Game {
                     self.declare_attacker(c);
                 }
             }
+            (Pending::DeclareAttackers(p), Action::FinishAttacks) if self.w4b5_exert_next().is_some() => {
+                self.w4b5_ask_exert(p); // Combat Celebrant (game/w4c_bugs5.rs)
+            }
             (Pending::DeclareAttackers(_), Action::FinishAttacks) => {
                 let before = self.triggered.len();
                 if self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty()) {
@@ -24791,6 +24796,14 @@ impl Game {
         if let (Decision::ChooseCastX { card, mode, .. }, Action::Amount(x)) = (&d, a) {
             let (card, mode) = (*card, *mode);
             return self.cast(p, card, CastMode { x, ..mode });
+        }
+        if let Decision::LpPbAsk {
+            source,
+            why: LpPbWhy::W4cB5Exert,
+            ..
+        } = d
+        {
+            return self.w4b5_exert_answered(p, source, a); // game/w4c_bugs5.rs
         }
         if let Decision::LpPbAsk {
             source,
@@ -35553,12 +35566,7 @@ impl Game {
                 }
             }
             Effect::ExertSelfUntapOthers => {
-                if self.obj(src).zone == Zone::Battlefield {
-                    let turn = self.turn;
-                    let o = self.obj_mut(src);
-                    o.exerted_turn = Some(turn);
-                    o.skip_untap = true;
-                }
+                // Exerted as it attacked (game/w4c_bugs5.rs).
                 for c in self.creatures(item.controller).collect::<Vec<_>>() {
                     if c != src {
                         self.untap_by_effect(c);
@@ -40744,6 +40752,9 @@ impl Game {
                 if self.w3cg.stay_tapped != 0 {
                     self.w3cg_untap_step(a); // Pollen Lullaby (game/w3c_g.rs)
                 }
+                let skipped =
+                    self.skip_next_untap[a] || (!self.lppa.watch.is_empty() && self.lppa_skip_untap());
+                self.w4b5_untap_begins(a, skipped); // exerted permanents (game/w4c_bugs5.rs)
                 let savor = std::mem::take(&mut self.skip_next_untap[a]);
                 if savor || (!self.lppa.watch.is_empty() && self.lppa_skip_untap()) {
                     for id in self.permanents(a).collect::<Vec<_>>() {
@@ -40831,6 +40842,7 @@ impl Game {
                         }
                     }
                 }
+                self.w4b5_untap_done(a); // game/w4c_bugs5.rs
                 self.players[a].lands_played = 0;
                 if moon_lands.len() > 1 {
                     // Winter Moon / Winter Orb: the player picks the one to untap (CR 502.3); then the upkeep.

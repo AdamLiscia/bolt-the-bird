@@ -1136,6 +1136,7 @@ impl Game {
                     self.lppb_villain_next(source);
                 }
                 LpPbWhy::AssistWho => {} // answered before resolution (`lppb_assist_chosen`)
+                LpPbWhy::W4cB5Exert => {} // answered in `decide` (game/w4c_bugs5.rs)
                 LpPbWhy::SearchLibraryToo => {
                     let subs = self.lppb.search_subs.take().unwrap_or(&[]);
                     let library = a == Action::Yes;
@@ -1357,6 +1358,7 @@ impl Game {
                 LpPbWhy::FriendOrFoe
                 | LpPbWhy::VillainousChoice
                 | LpPbWhy::SearchLibraryToo
+                | LpPbWhy::W4cB5Exert
                 | LpPbWhy::VoteRedhornOrMoria
                 | LpPbWhy::LeftOrRight
                 | LpPbWhy::GrowArtifactOrEnchantment => vec![Action::Yes, Action::No],
