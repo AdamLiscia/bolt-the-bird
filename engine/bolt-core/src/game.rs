@@ -10913,6 +10913,7 @@ impl Game {
                 if self.w4ct.on {
                     self.w4ct_options(c, &mut options); // target lists (game/w4c_targets.rs)
                 }
+                let can_stop = can_stop && !(self.w4ct.on && self.w4ct_must_continue(c)); // "X target ..."
                 let mut v: Vec<Action> = options.into_iter().map(Action::Target).collect();
                 if can_stop {
                     v.push(Action::No); // "up to": stop choosing
@@ -12716,6 +12717,9 @@ impl Game {
                 .collect();
             if self.grpc.on {
                 v.extend(self.grpc11_pitch_modes(p, c)); // Disrupting Shoal (game/gr_pc11.rs)
+            }
+            if self.w4ct.on {
+                v.retain(|m| self.w4ct_x_ok(p, c, m.1.x)); // "X target ..." (game/w4c_targets.rs)
             }
             return v;
         }
@@ -21411,6 +21415,7 @@ impl Game {
         let done = c.item.targets.len() >= self.ability_of(&c.item).targets.len() || exact;
         // Lane PD: per-player slots end once no player is left with a legal target (game/lp_pd.rs).
         let done = self.lppd_target_chosen() || done;
+        let done = (self.w4ct.on && self.w4ct_target_chosen()) || done; // game/w4c_targets.rs
         if done {
             self.finish_choosing();
         }
@@ -21420,6 +21425,11 @@ impl Game {
         let mut c = self.choosing.take().expect("choosing targets");
         let total = self.divide_total(&c.item);
         let k = c.item.targets.len();
+        if self.w4ct.on && self.w4ct_ask_share(&mut c.item) {
+            self.pending = Pending::Divide(c.item.controller); // Lathiel (game/w4c_targets.rs)
+            self.choosing = Some(c);
+            return;
+        }
         if total > 0 && k > 0 && c.item.division.len() < k {
             if c.item.division.len() + 1 < k {
                 self.pending = Pending::Divide(c.item.controller);
@@ -23728,6 +23738,9 @@ impl Game {
                 v.push(Action::No);
                 v
             }
+            Decision::DistributeCounters { .. } if self.w4ct_distribute_options(p).is_some() => {
+                self.w4ct_distribute_options(p).unwrap_or_default() // the Hydras (game/w4c_targets.rs)
+            }
             Decision::DistributeCounters { .. } => self.creatures(p).map(Action::Pick).collect(),
             Decision::ReturnOwnCreatureOfColor { color } => self
                 .creatures(p)
@@ -24610,6 +24623,12 @@ impl Game {
 
     fn decide(&mut self, p: PlayerId, a: Action) {
         let d = self.decision.take().expect("a decision");
+        if self.w4ct.on && self.w4ct_decide(p, &d, a) {
+            if self.decision.is_none() {
+                self.continue_resolving(); // Numa, Yannik (game/w4c_targets.rs)
+            }
+            return;
+        }
         if self.w3cb.pending.is_some() && self.w3cb_decide(p, &d, a) {
             // Push 3 core lane B: a branch's "may" (game/w3c_b.rs).
             if self.decision.is_none() {

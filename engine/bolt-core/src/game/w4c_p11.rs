@@ -29,6 +29,7 @@
 //! answer while `W4cP11State::returning` is that Aura.
 
 use super::*;
+use crate::W3cHKinds;
 
 /// One restriction on a target or card (`Filter::w4c_p11`). A characteristic is the object's in the
 /// zone it's in: a permanent's as it is now, a card's printed ones, a spell's of the half being cast.
@@ -68,6 +69,19 @@ pub enum W4cP11Check {
     /// Mana value at most the ability's amount. In a "whenever you cast a spell" trigger, that's the
     /// spell's mana value as it was cast (Hammerhead Tyrant). Only at the top of the list.
     ManaValueAtMostAmount,
+    /// Mana value equal to the ability's amount, as `ManaValueAtMostAmount` (Krile Baldesion). Only at
+    /// the top of the list.
+    ManaValueEqualsAmount,
+    /// Mana value at most the number of counters among permanents you control (Dimension X Pizzasaur).
+    ManaValueAtMostYourCounters,
+    /// Has no activated or triggered mana ability (CR 605.1; Midnight Arsonist).
+    NoManaAbilities,
+    /// A creature blocking the creature the source is attached to: the one it was attached to as the
+    /// target was chosen (Plasma Caster). Only at the top of the list.
+    BlockingEquipped,
+    /// In the same graveyard as each other target of the same word (Spurnmage Advocate). The first is
+    /// legal only if a second could follow it.
+    SameGraveyard,
     /// A card in the graveyard of the player in this target slot ("from their graveyard").
     GraveyardOf(u8),
     /// Shares a creature type with each other target of the same word (Secret Tunnel). The first is
@@ -226,6 +240,36 @@ impl Game {
             C::ManaValueAtLeast(n) => self.w4c_p11_mana_value(id) >= n,
             C::ManaValueAtMost(n) => self.w4c_p11_mana_value(id) <= n,
             C::ManaValueAtMostAmount => i64::from(self.w4c_p11_mana_value(id)) <= i64::from(item?.amount),
+            C::ManaValueEqualsAmount => i64::from(self.w4c_p11_mana_value(id)) == i64::from(item?.amount),
+            C::ManaValueAtMostYourCounters => {
+                let on = |x| self.w3ch_count_on(x, W3cHKinds::Any).max(0);
+                self.w4c_p11_mana_value(id) as i32 <= self.permanents(p).map(on).sum::<i32>()
+            }
+            C::NoManaAbilities => here && !self.w4c_p11_has_mana_ability(id),
+            C::BlockingEquipped => {
+                let item = item?;
+                let now = || self.obj(item.source).attached_to.map(|a| a.0);
+                let equipped = if item.targets.is_empty() {
+                    now()
+                } else {
+                    item.extra
+                };
+                let blocks = |on| self.combat.as_ref().is_some_and(|b| b.blocks.contains(&(id, on)));
+                here && equipped.is_some_and(blocks)
+            }
+            C::SameGraveyard => {
+                let item = item?;
+                let others = self.w4c_p11_other_targets(item, f, id);
+                if others.is_empty() && !item.targets.contains(&Chosen::Object(id, o.zcc)) {
+                    let mut probe = item.clone();
+                    probe.targets.push(Chosen::Object(id, o.zcc));
+                    self.candidates(f, p)
+                        .into_iter()
+                        .any(|t| matches!(t, Target::Object(y) if y != id && self.slot_ok(&probe, f, t)))
+                } else {
+                    others.iter().all(|&y| self.obj(y).owner == o.owner)
+                }
+            }
             C::GraveyardOf(slot) => match *item?.targets.get(slot as usize)? {
                 Chosen::Player(q) => o.zone == Zone::Graveyard && o.owner == q,
                 Chosen::Object(..) => false,
@@ -311,6 +355,37 @@ impl Game {
             }
             C::Not(c) => !self.w4c_p11_check(*c, f, p, id, item)?,
         })
+    }
+
+    /// Whether the permanent `id` has a mana ability now, activated or triggered (CR 605.1), printed or
+    /// given to it.
+    fn w4c_p11_has_mana_ability(&self, id: ObjId) -> bool {
+        let (d, t) = (self.def_of(id), self.types_of(id));
+        if !self.lost_abilities(id) {
+            let e = &d.mana_ext;
+            let triggered = d.lands_add_same
+                || e.enchanted_land_extra_any
+                || e.enchanted_land_extra_color.is_some()
+                || e.your_subtype_lands_add.is_some()
+                || e.all_lands_add_same
+                || e.your_creatures_add.is_some()
+                || e.basic_lands_add_extra
+                || e.imprinted_name_lands_add_same
+                || e.chosen_color_basics_add
+                || e.chosen_color_lands_add
+                || e.colorless_adds_c;
+            if triggered || Game::has_mana_ability(d) {
+                return true;
+            }
+        }
+        // A land's own, or one another permanent gives it: whether it could tap for mana if untapped.
+        (t.land || t.creature) && {
+            let mut g = self.clone();
+            let o = g.obj_mut(id);
+            (o.tapped, o.since_turn) = (false, 0);
+            let p = o.controller;
+            g.single_sources(p).iter().any(|s| s.0 == id)
+        }
     }
 
     /// The other objects chosen for the same "target" word (slots with the same filter, as
@@ -518,11 +593,10 @@ impl Game {
     /// of those with a target limited by it (`W4cP11Check::ManaValueAtMostAmount`).
     pub(super) fn w4c_p11_note_spell(&mut self, before: usize, item: &StackItem) {
         for i in before..self.triggered.len() {
-            let limited = self
-                .ability_of(&self.triggered[i])
-                .targets
-                .iter()
-                .any(|f| f.w4c_p11.contains(&W4cP11Check::ManaValueAtMostAmount));
+            let limited = self.ability_of(&self.triggered[i]).targets.iter().any(|f| {
+                f.w4c_p11.contains(&W4cP11Check::ManaValueAtMostAmount)
+                    || f.w4c_p11.contains(&W4cP11Check::ManaValueEqualsAmount)
+            });
             if limited {
                 self.triggered[i].amount = self.w4c_p11_cast_mana_value(item) as i32;
             }
