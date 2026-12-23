@@ -26,6 +26,7 @@ mod subtype_depth;
 mod w4c_bugs;
 mod w4c_bugs35;
 mod w4c_bugs45;
+mod w4c_bugs48;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3673,6 +3674,8 @@ pub struct Game {
     pub w4bugs: w4c_bugs::W4BugsState,
     /// Push 4, lane bugs35 (game/w4c_bugs35.rs).
     pub w4b35: w4c_bugs35::W4Bugs35State,
+    /// Push 4 core lane bugs48's state (the spell being cast): game/w4c_bugs48.rs.
+    pub w4b48: w4c_bugs48::W4b48State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4189,6 +4192,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4bugs: w4c_bugs::W4BugsState::default(),
             w4b35: w4c_bugs35::W4Bugs35State::default(),
+            w4b48: w4c_bugs48::W4b48State::default(),
         }
     }
 
@@ -5081,9 +5085,9 @@ impl Game {
             return [false, false, true, false, false]; // a black Zombie
         }
         let printed = self.def_of(id).colors;
-        if self.def_of(id).subsystems.split_card && self.obj(id).zone == Zone::Stack {
-            if let Some(half) = self.split_half_colors(id) {
-                return half; // CR 709.3: only the half being cast
+        if self.obj(id).zone == Zone::Stack {
+            if let Some(cast) = self.w4b48_spell_colors(id) {
+                return cast; // only the half that was cast: game/w4c_bugs48.rs
             }
         }
         if self.obj(id).zone != Zone::Battlefield {
@@ -20403,6 +20407,7 @@ impl Game {
         if self.pay_failed.is_some() {
             return; // unpayable: `apply` rolls the cast back
         }
+        self.w4b48.casting = Some((card, mode)); // game/w4c_bugs48.rs
         if self.w3ce.on {
             self.w3ce_pay(p, card); // game/w3c_e.rs
         }
@@ -20497,7 +20502,7 @@ impl Game {
             self.pay_life(p, self.def_of(card).mana_ext.warp_life); // Timeline Culler's warp
         }
         let veyran_from = self.triggered.len(); // Veyran (game/lp_pa.rs)
-        if self.w3ck_cast_types(card, cast_mode).is_permanent() && self.def_of(card).colors[4] {
+        if self.w3ck_cast_types(card, cast_mode).is_permanent() && self.colors_of(card)[4] {
             self.fire(p, When::YouCastGreenPermanent, None);
         }
         // Expend: "as you spend your Nth total mana to cast spells during a turn".
@@ -20998,6 +21003,7 @@ impl Game {
             self.grpc.finale_copies = true;
         }
         self.push_item(item);
+        self.w4b48.casting = None;
         if casts_this {
             // Storm counts the spells cast before this one, as it's cast (CR 702.40a).
             let before = self.triggered.len();

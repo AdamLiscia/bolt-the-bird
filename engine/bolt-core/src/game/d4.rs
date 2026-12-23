@@ -280,23 +280,6 @@ impl Game {
         }
     }
 
-    /// A split card on the stack: the colors of the half being cast, from its mana cost (CR 709.3,
-    /// 105.2), or None if its stack entry isn't found.
-    pub(super) fn split_half_colors(&self, id: ObjId) -> Option<[bool; 5]> {
-        let cost = self.split_half_cost(id)?;
-        let mut c = [false; 5];
-        for (i, x) in c.iter_mut().enumerate() {
-            *x = cost.colored[i] > 0 || cost.twobrid[i] > 0;
-        }
-        for (k, &(a, b)) in crate::mana::PAIRS.iter().enumerate() {
-            if cost.hybrid[k] > 0 {
-                c[a] = true;
-                c[b] = true;
-            }
-        }
-        Some(c)
-    }
-
     /// Rolls a die with `sides` sides (CR 706.1): 1 through `sides`.
     pub fn roll_die(&mut self, sides: u32) -> u32 {
         self.rng.below(sides.max(1) as usize) as u32 + 1

@@ -253,6 +253,10 @@ const BIRGI: &str = "Birgi, God of Storytelling // Harnfel, Horn of Bounty"; // 
 const TERGRID: &str = "Tergrid, God of Fright // Tergrid's Lantern"; // creature {3}{B}{B}; artifact {3}{B}
 const ARCHAIC: &str = "Wandering Archaic // Explore the Vastlands"; // creature {5}; sorcery {3}
 const STUDIOUS: &str = "Studious First-Year // Rampant Growth"; // creature {G}; prepares sorcery {1}{G}
+const SOMNOPHAGE: &str = "Cruel Somnophage // Can't Wake Up"; // creature {1}{B}; sorcery {1}{U}
+const DECADENT: &str = "Decadent Dragon // Expensive Taste"; // creature {2}{R}{R}; instant {2}{B}
+const CLEARCUTTER: &str = "Cradle Clearcutter"; // artifact creature {6}; prototype {2}{G}
+const HELLKITE: &str = "Imperial Hellkite"; // creature, Dragon, {5}{R}{R}, flying; morph
 
 /// A way to cast a card.
 #[derive(Clone, Copy, Debug)]
@@ -418,6 +422,163 @@ fn an_adventure_isnt_the_creature_spell_kolaghan_and_bloodbond_march_look_for() 
             let c = hand(&mut g, 0, BEANSTALK);
             cast_as(&mut g, c, way);
             assert_eq!(zone(&g, other) == Zone::Battlefield, back, "{n} seats, {way:?}");
+        }
+    }
+}
+
+// ----- 2. The colors of the spell -----
+
+/// Targets for the spells here: the opponent (seat 2 of four), then these permanents of theirs.
+fn targets(g: &mut Game, q: usize) -> Vec<Target> {
+    let mut v = vec![Target::Player(q)];
+    for name in ["Grizzly Bears", "Sol Ring", "Glorious Anthem"] {
+        v.push(obj(put(g, q, name)));
+    }
+    v
+}
+
+/// What `count` says after seat 0 casts `name` this way with `watcher` on their side.
+fn seen_by(n: usize, watcher: &str, name: &str, way: Way, count: impl Fn(&Game, ObjId) -> i32) -> i32 {
+    let mut g = multi(n);
+    let want = targets(&mut g, foe(n));
+    let w = put(&mut g, 0, watcher);
+    let c = hand(&mut g, 0, name);
+    let before = count(&g, w);
+    act(&mut g, by(c, way));
+    run(&mut g, pick(want));
+    count(&g, w) - before
+}
+
+/// Ardbert: "Whenever you cast a white spell", "Whenever you cast a black spell".
+#[test]
+fn a_white_or_black_spell_is_the_half_that_was_cast() {
+    for n in [2, 4] {
+        for (name, way, times) in [
+            (ARKENSTONE, Front, 0), // colorless
+            (ARKENSTONE, Half, 1),
+            (DECADENT, Front, 0), // red
+            (DECADENT, Half, 1),
+            (TWINMAW, Front, 1),
+            (TWINMAW, Half, 0), // red
+            (WEAR, Front, 0),   // red, though Tear is white
+            (WEAR, Half, 1),
+            (WEAR, Fused, 1),
+            (EGON, Back, 1),
+            ("Grizzly Bears", Front, 0),
+        ] {
+            let grown = seen_by(n, "Ardbert, Warrior of Darkness", name, way, |g, w| {
+                g.obj(w).counters
+            });
+            assert_eq!(grown, times, "{n} seats, {name} {way:?}");
+        }
+    }
+}
+
+/// Hero of Precinct One: "Whenever you cast a multicolored spell".
+#[test]
+fn one_half_isnt_multicolored() {
+    for n in [2, 4] {
+        for (name, way, made) in [
+            (FIRE, Front, 0),
+            (FIRE, Half, 0),
+            (WEAR, Front, 0),
+            (WEAR, Fused, 1), // CR 702.102b
+            (SOMNOPHAGE, Half, 0),
+            ("Goblin Electromancer", Front, 1),
+        ] {
+            let count = |g: &Game, _| tokens(g, 0, "Human").len() as i32;
+            let tokens = seen_by(n, "Hero of Precinct One", name, way, count);
+            assert_eq!(tokens, made, "{n} seats, {name} {way:?}");
+        }
+    }
+}
+
+/// Forsaken Monument: "Whenever you cast a colorless spell, you gain 2 life."
+#[test]
+fn a_colorless_spell_is_the_half_that_was_cast() {
+    for n in [2, 4] {
+        for (name, way, gained) in [
+            (ARKENSTONE, Front, 2),
+            (ARKENSTONE, Half, 0),
+            (CLEARCUTTER, Front, 2),
+            (CLEARCUTTER, Alternative, 0), // a green prototype (CR 719.3b)
+            (HELLKITE, Alternative, 2),    // face down (CR 708.4)
+            (ARCHAIC, Back, 5), // each player gains 3 life
+        ] {
+            let count = |g: &Game, _| g.players[0].life;
+            let life = seen_by(n, "Forsaken Monument", name, way, count);
+            assert_eq!(life, gained, "{n} seats, {name} {way:?}");
+        }
+    }
+}
+
+/// Seat 0 casts `name` this way; `q` has priority with it on the stack.
+fn on_the_stack(g: &mut Game, name: &str, way: Way, q: usize) -> ObjId {
+    let mut answer = pick(targets(g, q));
+    let c = hand(g, 0, name);
+    act(g, by(c, way));
+    while !matches!(g.pending, Pending::Priority(_)) {
+        let a = answer(g);
+        act(g, a);
+    }
+    while g.pending != Pending::Priority(q) {
+        act(g, Action::PassPriority);
+    }
+    assert_eq!(zone(g, c), Zone::Stack, "{name} {way:?}");
+    c
+}
+
+/// Veil of Summer: "Draw a card if an opponent has cast a blue or black spell this turn."
+#[test]
+fn veil_of_summer_remembers_the_colors_of_the_half_that_was_cast() {
+    for n in [2, 4] {
+        let q = foe(n);
+        for (name, way, draws) in [
+            (FIRE, Front, false),
+            (FIRE, Half, true),
+            (DECADENT, Front, false),
+            (DECADENT, Half, true),
+            (ARKENSTONE, Half, false),
+            (TERGRID, Back, true),
+            ("Grizzly Bears", Front, false),
+        ] {
+            let mut g = multi(n);
+            on_the_stack(&mut g, name, way, q);
+            let veil = hand(&mut g, q, "Veil of Summer");
+            act(&mut g, Action::Cast(veil));
+            while zone(&g, veil) == Zone::Stack {
+                act(&mut g, Action::PassPriority);
+            }
+            assert_eq!(hand_len(&g, q) == 1, draws, "{n} seats, {name} {way:?}");
+        }
+    }
+}
+
+/// Red Elemental Blast: "Counter target blue spell."
+#[test]
+fn a_blue_spell_on_the_stack_is_the_half_that_was_cast() {
+    for n in [2, 4] {
+        let q = foe(n);
+        for (name, way, blue) in [
+            (SOMNOPHAGE, Front, false),
+            (SOMNOPHAGE, Half, true),
+            (FIRE, Front, false),
+            (FIRE, Half, true),
+            (ARKENSTONE, Half, false),
+        ] {
+            let mut g = multi(n);
+            let blast = hand(&mut g, q, "Red Elemental Blast");
+            let c = on_the_stack(&mut g, name, way, q);
+            assert_eq!(
+                can(&g, Action::CastModal(blast, 0)),
+                blue,
+                "{n} seats, {name} {way:?}"
+            );
+            if blue {
+                act(&mut g, Action::CastModal(blast, 0));
+                run(&mut g, pick(vec![obj(c)]));
+                assert_eq!(zone(&g, c), Zone::Graveyard, "{n} seats, {name}: countered");
+            }
         }
     }
 }
