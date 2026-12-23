@@ -548,3 +548,38 @@ fn gryffs_boon_finds_itself_after_returning_itself() {
         assert_eq!(g.power(theirs), 3, "{seats} seats");
     }
 }
+
+// ---- An Aura that's also a creature ----
+
+#[test]
+fn an_aura_that_became_a_creature_isnt_attached() {
+    // CR 303.4d: by its own ability, and by Ajani's Chosen.
+    for seats in [2, 4] {
+        let mut g = game_with(seats, 8);
+        let lions = put(&mut g, 0, "Savannah Lions");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let umbra = put(&mut g, 0, "Felidar Umbra");
+        on(&mut g, umbra, lions);
+        act(&mut g, Action::Activate(umbra, 0));
+        act(&mut g, Action::Target(obj(bears)));
+        animate(&mut g, umbra);
+        settle(&mut g);
+        assert_ne!(holder(&g, umbra), Some(bears), "{seats} seats");
+
+        let mut g = game_with(seats, 8);
+        put(&mut g, 0, "Ajani's Chosen");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let rancor = hand(&mut g, 0, "Rancor");
+        act(&mut g, Action::Cast(rancor));
+        act(&mut g, Action::Target(obj(bears)));
+        advance(&mut g, |g| {
+            g.obj(rancor).zone == Zone::Battlefield && g.items.len() == 1
+        });
+        animate(&mut g, rancor);
+        run(&mut g, |g| {
+            assert!(!can_say_yes(g), "{seats} seats: nothing to attach");
+            first(g)
+        });
+        assert_eq!(tokens(&g, 0, "Cat").len(), 1, "{seats} seats");
+    }
+}
