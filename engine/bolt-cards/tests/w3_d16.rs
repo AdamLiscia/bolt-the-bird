@@ -218,7 +218,6 @@ fn every_lane_w3_d16_card_is_supported() {
     // Irma, Part-Time Mutant: a copy keeps only activated abilities of its own card, not a triggered one.
     // Capricious Efreet: no "destroy one of the targets at random".
     // Zimone, Infinite Analyst: no first-spell-with-{X} discount or trigger.
-    // Quintorius, Field Historian: no token "a 3/2 red and white Spirit creature token".
     // Protector of the Wastes: monstrosity only as MonstrosityX, no fixed "Monstrosity 3".
     // Psychomancer: no trigger for a nontoken artifact put into exile from the battlefield.
     // Ruthless Deathfang: no "whenever you sacrifice a creature" trigger (only by color, or with artifacts).
@@ -239,7 +238,7 @@ fn every_lane_w3_d16_card_is_supported() {
     // Valentin, Dean of the Vein: no exile-instead for opponents' nontoken creatures with its "when you do".
     // Kyler, Sigardian Emissary: no static scale by the counters on the source.
     // Cybermat: skulk isn't implemented; its trigger also misses attacks on planeswalkers.
-    // Vernal Sovereign: no token "a green and white Elemental creature token" sized by your creatures.
+    // Vernal Sovereign: [needs:token=green and white Elemental with "This token's power and toughness are each equal to the number of creatures you control."][needs:count] such a static only adds to a 0/0 base instead of setting it
     // From Under the Floorboards: madness costs can't have {X}.
     // Sage of the Maze: no "becomes an X/X Citizen, X twice the number of Gates you control".
     // Oath of Jace: no scry X for planeswalkers you control.

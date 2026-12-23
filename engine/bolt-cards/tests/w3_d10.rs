@@ -308,7 +308,7 @@ fn every_lane_w3_d10_card_is_supported() {
     // Sinister Gnarlbark: no mandatory blight (only "you may blight")
     // Ohran Viper: no "deals combat damage to a creature: destroy it at end of combat" for the source itself (Sosuke's flag is Warriors)
     // Custodi Lich: no "whenever you become the monarch" trigger
-    // Hazezon, Shaper of Sand: no desertwalk, no Desert plays from the graveyard; token "1/1 red, green, and white Sand Warrior"
+    // Hazezon, Shaper of Sand: no desertwalk, no Desert plays from the graveyard (sand_warrior_1_1_red_green_white exists)
     // Perception Bobblehead: no look at X cards by subtype count with a free cast of mana value 3 or less
     // Creeping Renaissance: no choice of a permanent type
     // Wall of Stolen Identity: no copy-except (Wall, defender) with a tap-and-hold on the copied creature

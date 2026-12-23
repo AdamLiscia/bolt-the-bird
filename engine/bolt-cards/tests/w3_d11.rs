@@ -278,9 +278,7 @@ fn hand_len(g: &Game, p: usize) -> usize {
 // Kami of Celebration: modified-creature attack trigger
 // Gerrard, Weatherlight Hero: return artifact and creature cards that died this turn, untapped
 // Tanuki Transplanter: equipped creature's power as {G}, kept through steps
-// Termagant Swarm: token 1/1 green Tyranid
 // Lovestruck Beast // Heart's Desire: [needs:other] "can't attack unless you control a 1/1 creature"
-// Vitu-Ghazi Guildmage: token 3/3 green Centaur
 // Bag of Tricks: d8, creature of exactly that mana value
 // Kang Dynasty: per-creature watched damage trigger; +1/+1 per card in hand
 // Fugitive of the Judoon: tokens 1/1 white Human with ward {2} and 4/4 white Alien Rhino; exile-two-then-search

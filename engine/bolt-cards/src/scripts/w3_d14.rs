@@ -252,6 +252,28 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].crew = 2;
             },
         ),
+        // Entwine as Goblin War Party's (w2_l1).
+        "One Dozen Eyes" => s(
+            &[
+                "Choose one —",
+                "• Create a 5/5 green Beast creature token.",
+                "• Create five 1/1 green Insect creature tokens.",
+                "Entwine {G}{G}{G}",
+            ],
+            |d, t| {
+                let beast = Effect::CreateToken { who: Who::You, def: t.grown("beast_5_5_green"), n: 1 };
+                let insects = Effect::CreateToken { who: Who::You, def: t.grown("insect_1_1_green"), n: 5 };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![], vec![beast]),
+                        Ability::new(vec![], vec![insects]),
+                        Ability::new(vec![], vec![beast, insects]), // entwined
+                    ],
+                );
+                d.entwine = ManaCost::parse("{G}{G}{G}");
+            },
+        ),
         _ => None,
     }
 }
@@ -272,4 +294,5 @@ pub const W3_D14_SCRIPTED: &[&str] = &[
     "Fireflux Squad",
     "Itzquinth, Firstborn of Gishath",
     "Royal Talon Fighter Jet",
+    "One Dozen Eyes",
 ];

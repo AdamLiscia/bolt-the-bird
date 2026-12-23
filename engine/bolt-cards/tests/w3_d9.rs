@@ -343,7 +343,6 @@ fn every_lane_w3_d9_card_is_supported() {
     // Space Marine Devastator: squad
     // Zephyrim: squad
     // Nantuko Cultivator: discarding any number of land cards for that many counters and cards
-    // Syr Armont, the Redeemer: token "Monster Role, a colorless Aura Role enchantment token with enchant creature and enchanted creature gets +1/+1 and has trample"
     // Felothar the Steadfast: all your creatures assigning combat damage by toughness and attacking despite defender; drawing by the sacrificed creature's toughness, then discarding by its power
     // Felix Five-Boots: doubling triggers caused by your creatures' combat damage to a player
     // Peema Trailblazer: energy equal to the combat damage dealt

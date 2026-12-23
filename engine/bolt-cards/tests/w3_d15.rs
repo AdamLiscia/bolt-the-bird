@@ -269,7 +269,6 @@ fn every_lane_w3_d15_card_is_supported() {
     // Rowan Kenrith: no damage to each tapped creature of a target player, no next-turn attack rule.
     // Leinore, Autumn Sovereign: no coven condition on an effect.
     // She-Hulk, Wallbreaker: no trigger for any Hero becoming blocked, with counters per blocker.
-    // Mobilization: the shared 1/1 Soldier is colorless; token "Soldier, white, Soldier, 1/1, none".
     // Bill Potts: no "targets only this" cast or activation trigger.
     // Ezzaroot Channeler: no creature spell discount by life gained this turn.
     // The Fugitive Doctor: flashback is granted for the card's own mana cost only.
