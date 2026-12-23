@@ -193,6 +193,7 @@ impl Game {
         }
         let o = self.obj_mut(id);
         o.def = def;
+        o.w4c_merged = None; // game/w4c_mutate.rs
         o.printed_def = None;
         o.copy_token = false;
         o.card_copy = false;

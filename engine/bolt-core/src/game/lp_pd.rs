@@ -994,6 +994,7 @@ impl Game {
     /// as it's created).
     fn lppd_one_one_copy(&mut self, p: PlayerId, of: ObjId) {
         let def = self.obj(of).def;
+        let def = self.w4cmut_or(of, def); // merged
         for _ in 0..self.token_doubling(p) {
             let id = self.add_card(p, def, Zone::Hand);
             let zcc = self.obj(id).zcc + 1;
@@ -1239,6 +1240,7 @@ impl Game {
     /// in addition to its other colors and types (exceptions are copiable values, CR 707.9b).
     fn lppd_ratadrabik_copy(&mut self, p: PlayerId, dead: ObjId) {
         let def = self.obj(dead).def;
+        let def = self.w4cmut_last(dead, def); // merged
         let mut colors = self.defs[def].colors;
         colors[2] = true; // black (WUBRG)
         for _ in 0..self.token_doubling(p) {

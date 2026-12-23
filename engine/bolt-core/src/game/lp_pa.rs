@@ -1090,6 +1090,7 @@ impl Game {
                 if let Some(card) = Game::slot_object(item, legal, slot) {
                     if self.obj(src).zone == Zone::Battlefield && self.obj(card).zone == Zone::Battlefield {
                         let (zcc, before, of) = (self.obj(src).zcc, self.obj(src).def, self.obj(card).def);
+                        let (before, of) = (self.w4cmut_or(src, before), self.w4cmut_or(card, of)); // merged
                         self.copy_until_eot.push((src, zcc, before));
                         self.become_copy(src, of);
                         self.obj_mut(src).copy_exceptions = true; // its name, and legendary
@@ -3407,6 +3408,7 @@ impl Game {
             return;
         }
         let of = self.obj(chosen).def;
+        let of = self.w4cmut_or(chosen, of); // merged
         let others: Vec<ObjId> = self
             .permanents(p)
             .filter(|&x| x != chosen && self.is_token(x))

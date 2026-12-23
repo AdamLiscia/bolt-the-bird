@@ -715,6 +715,7 @@ impl Game {
                     legal.get(slot as usize).copied().unwrap_or(false),
                 ) {
                     let def = self.obj(src).def;
+                    let def = self.w4cmut_or(src, def); // merged
                     self.last_created.clear();
                     for _ in 0..self.token_doubling(q) {
                         let id = self.add_card(q, def, Zone::Hand);
@@ -793,6 +794,7 @@ impl Game {
                         && self.obj(o).zone == Zone::Battlefield
                     {
                         let (zcc, before, def) = (self.obj(t).zcc, self.obj(t).def, self.obj(o).def);
+                        let (before, def) = (self.w4cmut_or(t, before), self.w4cmut_or(o, def)); // merged
                         self.copy_until_eot.push((t, zcc, before));
                         self.become_copy(t, def);
                         if artifact {
@@ -920,6 +922,7 @@ impl Game {
             LpPbEffect::CastCipherCopy => {
                 if self.obj(src).zone == Zone::Exile {
                     let def = self.obj(src).def;
+                    let def = self.w4cmut_or(src, def); // merged
                     let copy = self.add_card(p, def, Zone::Exile);
                     let o = self.obj_mut(copy);
                     o.card_copy = true;

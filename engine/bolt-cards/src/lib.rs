@@ -766,6 +766,8 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
     // The Kindred card type (CR 308), which `Types` doesn't keep (Rendmaw counts it; lane PA).
     def.lp_pa.kindred = o.type_line.contains("Kindred") || o.type_line.contains("Tribal");
     def.phyrexian = phyrexian;
+    let star = |s: &Option<String>| s.as_deref().is_some_and(|v| v.contains('*'));
+    def.mana_ext.w4c_mutate.star = (star(&o.power), star(&o.toughness)); // bolt-core game/w4c_mutate.rs
     def.mana_ext.phyrexian_hybrid = phyrexian_hybrid;
     // An Omen's spell half: its lines must be claimed too, written "Omen: <line>" in the script.
     if let Some(face) = &o.omen {
@@ -1432,6 +1434,7 @@ mod tests {
             scripts::W4_C_TRIGCOND_SCRIPTED,
             scripts::W4_C_FACEDOWN_SCRIPTED,
             scripts::W4_C_TOKCARDS_SCRIPTED,
+            scripts::W4_C_MUTATE_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t

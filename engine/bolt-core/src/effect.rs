@@ -315,6 +315,8 @@ pub struct Filter {
     pub w3ce: crate::game::w3c_e::W3cECards,
     /// Lane facedown: face-down permanents only (Kaust, Eyes of the Glade).
     pub w4c_facedown: bool,
+    /// Lane mutate: what a mutating spell or its cards may target (game/w4c_mutate.rs).
+    pub w4c_mutate: crate::game::w4c_mutate::W4cMutateFilter,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -502,6 +504,7 @@ impl Filter {
         lppa_not_commander: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
         w4c_facedown: false,
+        w4c_mutate: crate::game::w4c_mutate::W4cMutateFilter::No,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4191,6 +4194,8 @@ pub enum Effect {
     LaneW4cFacedown(crate::game::w4c_facedown::W4cFacedownEffect),
     /// Push 4 core, lane tokcards' effects: game/w4c_tokcards.rs.
     LaneW4cTokcards(crate::game::w4c_tokcards::W4cTokcardsEffect),
+    /// Push 4 core, lane mutate's effects: game/w4c_mutate.rs.
+    LaneW4cMutate(crate::game::w4c_mutate::W4cMutateEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6647,6 +6652,8 @@ pub enum When {
     W4cTrigcond(crate::game::w4c_trigcond::W4cTrigcondWhen),
     /// Push 4 core, lane facedown's trigger conditions: game/w4c_facedown.rs.
     W4cFacedown(crate::game::w4c_facedown::W4cFacedownWhen),
+    /// Push 4 core, lane mutate's trigger conditions: game/w4c_mutate.rs.
+    W4cMutate(crate::game::w4c_mutate::W4cMutateWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

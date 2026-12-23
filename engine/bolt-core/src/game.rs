@@ -192,6 +192,8 @@ pub mod w4c_trigcond;
 pub mod w4c_facedown;
 // Push 4 core, lane tokcards: two effects for cards that waited for a token (game/w4c_tokcards.rs).
 pub mod w4c_tokcards;
+// Push 4 core, lane mutate: mutate and merged permanents (game/w4c_mutate.rs).
+pub mod w4c_mutate;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -607,6 +609,9 @@ pub struct Object {
     pub last_chosen_type: Option<String>,
     /// Core lane C: its copiable values, when a copy exception makes them no card's (game/w3c_c.rs).
     pub w3cc: w3c_c::W3cObj,
+    /// It's a merged permanent, or a copy of one: its definition's number in `Game::defs` (`def` is its
+    /// top card's; game/w4c_mutate.rs).
+    pub w4c_merged: Option<usize>,
 }
 
 /// One resolved effect's change to a permanent's characteristics (lane d3's type-changing store):
@@ -2567,6 +2572,15 @@ pub enum Decision {
     /// Lane facedown: `card` returns from your graveyard to the battlefield face up (`Mode(0)`) or
     /// face down (`Mode(1)`), or stays (`No`; Deathmist Raptor).
     W4cFacedownReturn { card: ObjId },
+    /// Lane mutate (game/w4c_mutate.rs): the mutating creature spell `spell` goes on top of `host`
+    /// (`Mode(0)`) or underneath it (`Mode(1)`), CR 702.140c.
+    W4cMutateTopOrBottom { host: ObjId, spell: ObjId },
+    /// Lane mutate: the exiled `card` goes onto the battlefield (`Mode(0)`) or into your hand
+    /// (`Mode(1)`; Illuna, Apex of Wishes).
+    W4cMutateFieldOrHand { card: ObjId },
+    /// Lane mutate: `Pick` which of a merged permanent's `cards`, just put into your library, goes
+    /// highest, after those `placed` (CR 731.3a).
+    W4cMutateLibraryOrder { cards: Vec<ObjId>, placed: Vec<ObjId> },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -2761,7 +2775,7 @@ type SpentMana = (Vec<(crate::mana::ManaCost, Vec<ManaSource>)>, u8);
 
 #[derive(Clone, Debug)]
 pub struct Game {
-    pub defs: Arc<Vec<CardDef>>,
+    pub defs: w4c_mutate::W4cMutateDefs,
     pub objects: Vec<Object>,
     pub players: Seats<Player>,
     /// How many of `players` are seated (multiplayer phase 1a: always 2 so far). Read it with
@@ -3658,6 +3672,8 @@ pub struct Game {
     pub w4ctc: w4c_trigcond::W4cTrigcondState,
     /// Push 4 core, lane facedown: game/w4c_facedown.rs. Untouched without that lane's cards.
     pub w4cfd: w4c_facedown::W4cFacedownState,
+    /// Push 4 core, lane mutate: game/w4c_mutate.rs. Untouched without that lane's cards.
+    pub w4cmut: w4c_mutate::W4cMutateState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3803,6 +3819,7 @@ impl Game {
     /// A game with no cards, for building test positions with [`Game::add_card`] and
     /// [`Game::start_turn`].
     pub fn empty(defs: Arc<Vec<CardDef>>, seed: u64, first: PlayerId) -> Game {
+        let defs = w4c_mutate::W4cMutateDefs::from(defs); // game/w4c_mutate.rs
         Game {
             defs,
             objects: Vec::new(),
@@ -4173,6 +4190,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4ctc: w4c_trigcond::W4cTrigcondState::default(),
             w4cfd: w4c_facedown::W4cFacedownState::default(),
+            w4cmut: w4c_mutate::W4cMutateState::default(),
         }
     }
 
@@ -4382,11 +4400,15 @@ impl Game {
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4ctc_note_def(def); // game/w4c_trigcond.rs
         self.w4cfd_note_def(def); // game/w4c_facedown.rs
+        self.w4cmut_note_def(def); // game/w4c_mutate.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
     /// battlefield have been there since before turn 1, so they can attack.
     pub fn add_card(&mut self, owner: PlayerId, def: usize, zone: Zone) -> ObjId {
+        if self.defs.w4cmut_is_merged(def) {
+            return self.w4cmut_add(owner, def, zone); // a copy of a merged permanent (game/w4c_mutate.rs)
+        }
         assert!(def < self.defs.len(), "no card definition {def}");
         if self.objects.len() >= MAX_OBJECTS {
             self.runaway("engine loop cap: over MAX_OBJECTS objects (tokens without end)");
@@ -4545,6 +4567,7 @@ impl Game {
             copy_changeling: false,
             last_chosen_type: None,
             w3cc: w3c_c::W3cObj::default(),
+            w4c_merged: None,
         });
         self.zone_list(owner, zone).push(id);
         if zone == Zone::Battlefield {
@@ -4572,6 +4595,11 @@ impl Game {
     #[inline]
     pub fn def_of(&self, id: ObjId) -> &CardDef {
         let o = self.obj(id);
+        if let Some(k) = o.w4c_merged.filter(|_| o.w3cc.form == 0) {
+            if let Some(d) = self.defs.w4cmut_face(k, o.face_down, o.transformed) {
+                return d; // a merged permanent, or a copy of one (game/w4c_mutate.rs)
+            }
+        }
         if o.face_down {
             return self.face_down_def_of(id);
         }
@@ -5187,6 +5215,11 @@ impl Game {
         // Being a token isn't a copiable value (CR 707.2): a card that became a copy of a token is
         // still a card, so this reads its own card while it's a copy.
         let o = self.obj(id);
+        if self.w4cmut.on {
+            if let Some(token) = self.w4cmut_token(id) {
+                return token; // CR 731.2d (game/w4c_mutate.rs)
+            }
+        }
         self.defs[o.printed_def.unwrap_or(o.def)].token || o.copy_token
     }
 
@@ -6200,6 +6233,7 @@ impl Game {
             self.mirrormind_used[p] = self.turn; // a token copy is a token creation too
         }
         let def = self.obj(of).def;
+        let def = self.w4cmut_or(of, def); // merged
         let id = self.add_card(p, def, Zone::Hand);
         self.obj_mut(id).copy_token = true;
         self.w3cc_inherit(of, id);
@@ -6245,6 +6279,7 @@ impl Game {
             .collect();
         for id in ids {
             let (zcc, def) = (self.obj(id).zcc, self.obj(id).def);
+            let def = self.w4cmut_or(id, def); // merged
             self.triggered.push(StackItem {
                 kind: StackKind::UpkeepTokenCopy { zcc, def },
                 ..Game::casting(id, p)
@@ -6261,6 +6296,7 @@ impl Game {
             return;
         }
         let def = if here { self.obj(src).def } else { def };
+        let def = if here { self.w4cmut_def(src) } else { def }; // merged
         self.last_created.clear();
         for _ in 0..self.token_doubling(p) * self.creature_token_tripling(p, self.defs[def].types.creature) {
             let id = self.add_card(p, def, Zone::Hand);
@@ -6350,6 +6386,7 @@ impl Game {
     /// Populate: a token copy of the creature token `of` (CR 701.31, 707.2).
     fn populate_copy(&mut self, p: PlayerId, of: ObjId) {
         let def = self.obj(of).def;
+        let def = self.w4cmut_or(of, def); // merged
         self.create_token(p, def);
         for id in self.last_created.clone() {
             self.obj_mut(id).copy_token = true;
@@ -8378,6 +8415,9 @@ impl Game {
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
+        for m in &self.w4cmut.piles {
+            pinned.push(m.host); // its definition is built from its card (game/w4c_mutate.rs)
+        }
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
         // shown) sees which ones they may pick: those keep their identity, and the rest of each such
         // zone is redealt only within it, so no card there becomes pickable or stops being. Their
@@ -9026,6 +9066,16 @@ impl Game {
         // Cleared after the zone's triggers, which see it as it last existed (CR 603.10).
         if !(from == Zone::Stack && self.obj(id).zone == Zone::Battlefield) {
             self.obj_mut(id).bestowed = false;
+        }
+        // Merged permanents (game/w4c_mutate.rs): every card goes where the permanent went; an effect
+        // that finds one of them there finds them all.
+        if self.w4cmut.on {
+            if from == Zone::Battlefield && to != Zone::Battlefield {
+                let follow = if to == Zone::Command { lpx_uncommanded } else { to };
+                self.w4cmut_left(id, follow, shuffle);
+            } else if matches!(from, Zone::Exile | Zone::Graveyard) && !self.w4cmut.apart.is_empty() {
+                self.w4cmut_follow(id, from);
+            }
         }
         // Meld (lane X): a melded permanent that left is two cards again, both put where it went
         // (game/lp_x.rs). Nothing to do in a game without one.
@@ -11052,6 +11102,9 @@ impl Game {
                 if let Some(e) = copied {
                     return mode_of(&e.3, item.mode);
                 }
+                if w4c_mutate::W4C_MUTATE_KEPT.contains(&n) {
+                    return mode_of(self.w4cmut_kept(n), item.mode); // game/w4c_mutate.rs
+                }
                 let printed = &self.defs[self.obj(item.source).def];
                 let trigger = def
                     .triggers
@@ -11601,6 +11654,9 @@ impl Game {
                 return false;
             }
         }
+        if f.w4c_mutate != w4c_mutate::W4cMutateFilter::No && !self.w4cmut_slot_ok(item, f, t) {
+            return false; // game/w4c_mutate.rs
+        }
         if (f.lppa_not_about || f.lppa_not_commander) && !self.lppa_slot_ok(item, f, t) {
             return false; // The Lord of Pain, Lozhan (game/lp_pa.rs)
         }
@@ -11803,6 +11859,7 @@ impl Game {
         }
         // A melded permanent's trigger too (lane X): it's its card's own again once it leaves.
         let snapshot = self.obj(item.source).printed_def.is_some() || self.lpx_is_melded(item.source);
+        let snapshot = snapshot || self.obj(item.source).w4c_merged.is_some(); // game/w4c_mutate.rs
         if let (StackKind::Trigger(n), true) = (item.kind, snapshot) {
             if let Some(t) = self.def_of(item.source).triggers.get(n) {
                 let (src, zcc, a) = (item.source, self.obj(item.source).zcc, t.ability.clone());
@@ -11959,6 +12016,7 @@ impl Game {
         let from_graveyard = self.players[p].graveyard.iter().copied().filter(move |&c| {
             self.graveyard_cast_permitted(p, c, conduit_ok)
                 || self.def_of(c).mana_ext.warp_from_graveyard
+                || self.def_of(c).mana_ext.w4c_mutate.from_graveyard // Brokkos: its mutate only
                 || self.lppb_mayhem_ok(p, c) // mayhem (game/lp_pb.rs)
                                              // Timeline Culler: its warp only
         });
@@ -12196,6 +12254,12 @@ impl Game {
                 && !from_graveyard
                 && self.obj(c).zone == Zone::Graveyard
                 && !self.graveyard_cast_permitted(p, c, self.spells_cast[p] == 0);
+            // Brokkos: from the graveyard only with its mutate (game/w4c_mutate.rs).
+            let warp_only = warp_only
+                || (def.mana_ext.w4c_mutate.from_graveyard
+                    && !from_graveyard
+                    && self.obj(c).zone == Zone::Graveyard
+                    && !self.graveyard_cast_permitted(p, c, self.spells_cast[p] == 0));
             for (action, mode) in self.s16_with_conspire(p, c, self.cast_modes(p, c, from_graveyard)) {
                 if behold_flash && !mode.kicked {
                     continue;
@@ -13147,6 +13211,7 @@ impl Game {
                     && (!def.mana_ext.prowl || self.lpd_prowl_ok(p, c)) // lane D
                     // Mindbreak Trap (game/gr_pd.rs)
                     && (!def.gr_pd.alt_cost_if_opponent_cast_three || self.opponents(p).any(|q| self.spells_cast[q] >= 3));
+                let commander_ok = commander_ok && (!self.w4cmut.on || self.w4cmut_castable(c)); // game/w4c_mutate.rs
                 if let (Some((_, needed)), true) = (def.alt_cost, commander_ok) {
                     let creatures = self
                         .battlefield
@@ -19902,6 +19967,7 @@ impl Game {
             o.printed_def = Some(o.def);
         }
         o.def = of;
+        self.w4cmut_became_copy(id, of); // merged definitions (game/w4c_mutate.rs)
         self.note_def_gates(of); // the lanes' O(1) gates
         self.resync_static_source(id); // the copied statics (CR 707.2)
         if self.obj(id).zone == Zone::Battlefield {
@@ -20808,6 +20874,7 @@ impl Game {
             for mut t in new {
                 t.extra = Some(card); // "that spell" (Sarkhan's Unsealing)
                 let cond = match t.kind {
+                    StackKind::Trigger(n) if n >= w4c_mutate::W4C_MUTATE_KEPT.start => None, // delayed, or a lane's own
                     StackKind::Trigger(n) => self.def_of(t.source).triggers[n].ability.condition.clone(),
                     _ => None,
                 };
@@ -21965,6 +22032,9 @@ impl Game {
             item.targets.clear();
             legal.clear();
         }
+        if self.w4cmut.on {
+            self.w4cmut_illegal_target(&mut item, &mut legal); // CR 702.140b (game/w4c_mutate.rs)
+        }
         let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b);
         let is_trigger = matches!(item.kind, StackKind::Trigger(_));
         let condition_failed = is_trigger
@@ -22019,14 +22089,26 @@ impl Game {
             }
             self.w4cfd_new_event(); // game/w4c_facedown.rs
             self.run_effect(&item, &legal, e);
+            if !self.w4cmut.apart.is_empty() {
+                self.w4cmut_mirror(); // every card of a merged permanent (game/w4c_mutate.rs)
+            }
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
         let then = self.mana_ability_then.take().unwrap_or(self.active);
         let r = self.resolving.take().expect("resolving");
         let source = r.item.source;
+        let r = if self.w4cmut.on {
+            match self.w4cmut_resolving(r) {
+                Some(r) => r,
+                None => return, // top or underneath? (game/w4c_mutate.rs)
+            }
+        } else {
+            r
+        };
         // CR 707.10f: a copy of a permanent spell becomes a token as it resolves.
         if r.item.kind == StackKind::SpellCopy && r.acts && self.types_of(source).is_permanent() {
             let def = self.obj(source).def;
+            let def = self.w4cmut_or(source, def); // merged
             let id = self.add_card(r.item.controller, def, Zone::Hand);
             self.obj_mut(id).copy_token = true;
             if self.w3cc.on {
@@ -22324,6 +22406,7 @@ impl Game {
             let is_ability = !matches!(copy.kind, StackKind::Spell | StackKind::SpellCopy)
                 && !self.ability_of(&copy).targets.iter().any(|f| f.triggering);
             let targeted = d.spell.is_some() || copy.mode.is_some() || is_ability;
+            let targeted = targeted || (self.w4cmut.on && self.w4cmut_mutating(&copy)); // game/w4c_mutate.rs
             if targeted && !self.ability_of(&copy).targets.is_empty() {
                 let mut fresh = copy.clone();
                 fresh.targets.clear();
@@ -23967,6 +24050,15 @@ impl Game {
             }
             Decision::ChooseMode => {
                 let (item, _) = self.mode_pending.as_ref().expect("a modal trigger");
+                if self.w4cmut.on && item.source_zcc.is_some() {
+                    // A merged permanent's trigger once it has left (game/w4c_mutate.rs).
+                    let modes = &self.ability_of(item).modes;
+                    return (0..modes.len())
+                        .filter(|&m| self.trigger_can_target(item, &modes[m]))
+                        .filter(|&m| !self.mode_chosen_this_turn(item.source, m as u8))
+                        .map(|m| Action::Mode(m as u8))
+                        .collect();
+                }
                 let StackKind::Trigger(n) = item.kind else {
                     unreachable!("only triggers are modal here")
                 };
@@ -24574,6 +24666,9 @@ impl Game {
             d @ (Decision::W4cFacedownFromHand | Decision::W4cFacedownReturn { .. }) => {
                 self.w4cfd_answers(p, d)
             }
+            d @ (Decision::W4cMutateTopOrBottom { .. }
+            | Decision::W4cMutateFieldOrHand { .. }
+            | Decision::W4cMutateLibraryOrder { .. }) => self.w4cmut_answers(d),
             Decision::GrowUntapOneNonbasic { lands } => lands.iter().copied().map(Action::Pick).collect(),
             Decision::GrowSacrificeArtifactsForCost { chosen, .. } => {
                 let mut v: Vec<Action> = self
@@ -24767,6 +24862,7 @@ impl Game {
             };
             if let Action::Pick(of) = a {
                 let def = self.obj(of).def;
+                let def = self.w4cmut_or(of, def); // merged
                 let printed = self.obj(card).def;
                 let eot = self.defs[printed].copy_until_eot_haste;
                 self.become_copy(card, def);
@@ -27908,6 +28004,16 @@ impl Game {
             (d @ (Decision::W4cFacedownFromHand | Decision::W4cFacedownReturn { .. }), a) => {
                 self.w4cfd_decide(p, d, a) // game/w4c_facedown.rs
             }
+            (
+                d @ (Decision::W4cMutateTopOrBottom { .. }
+                | Decision::W4cMutateFieldOrHand { .. }
+                | Decision::W4cMutateLibraryOrder { .. }),
+                a,
+            ) => {
+                if self.w4cmut_decide(p, d, a) {
+                    return; // outside a resolution (game/w4c_mutate.rs)
+                }
+            }
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -30138,6 +30244,7 @@ impl Game {
                     .collect();
                 for card in linked {
                     let def = self.obj(card).def;
+                    let def = self.w4cmut_or(card, def); // merged
                     let id = self.add_card(item.controller, def, Zone::Hand);
                     self.obj_mut(id).copy_token = true;
                     self.move_to(id, Zone::Battlefield);
@@ -30154,6 +30261,7 @@ impl Game {
                     if self.obj(card).zone == Zone::Graveyard {
                         self.move_to(card, Zone::Exile);
                         let def = self.obj(card).def;
+                        let def = self.w4cmut_or(card, def); // merged
                         let copy = self.add_card(item.controller, def, Zone::Exile);
                         let o = self.obj_mut(copy);
                         o.card_copy = true;
@@ -30341,6 +30449,7 @@ impl Game {
             }
             Effect::OffspringCopy => {
                 let def = self.obj(src).def;
+                let def = self.w4cmut_or(src, def); // merged
                 self.last_created.clear();
                 for _ in 0..self.token_doubling(item.controller) {
                     let id = self.add_card(item.controller, def, Zone::Hand);
@@ -30366,6 +30475,7 @@ impl Game {
                 if let Some(t) = Game::slot_object(item, legal, slot) {
                     let n = if self.has_subtype(t, sub) { 2 } else { 1 };
                     let def = self.obj(t).def;
+                    let def = self.w4cmut_or(t, def); // merged
                     let copy = self.obj(t).copy_token || !self.defs[def].token;
                     let base = self.obj(t).copy_base_pt;
                     for _ in 0..n {
@@ -30455,9 +30565,11 @@ impl Game {
             Effect::OthersBecomeCopyOfTarget(slot) => {
                 if let Some(t) = Game::slot_object(item, legal, slot) {
                     let def = self.obj(t).def;
+                    let def = self.w4cmut_or(t, def); // merged
                     let others: Vec<ObjId> = self.creatures(item.controller).filter(|&x| x != t).collect();
                     for id in others {
                         let (zcc, before) = (self.obj(id).zcc, self.obj(id).def);
+                        let before = self.w4cmut_or(id, before); // merged
                         self.copy_until_eot.push((id, zcc, before));
                         self.become_copy(id, def);
                     }
@@ -30573,6 +30685,7 @@ impl Game {
                 let lands = self.permanents(p).filter(|&x| self.types_of(x).land).count();
                 if lands >= 6 {
                     let original = self.obj(src).def;
+                    let original = self.w4cmut_or(src, original); // merged
                     for _ in 0..self.token_doubling(p) {
                         let id = self.add_card(p, original, Zone::Hand);
                         self.obj_mut(id).copy_token = true;
@@ -30639,7 +30752,7 @@ impl Game {
                 }
             }
             Effect::TransformSelf => {
-                let d = &self.defs[self.obj(src).def];
+                let d = &self.defs[self.w4cmut_def(src)]; // merged: any of its cards (game/w4c_mutate.rs)
                 if self.obj(src).zone == Zone::Battlefield && d.back.is_some() {
                     let o = self.obj_mut(src);
                     o.transformed = !o.transformed;
@@ -31543,6 +31656,7 @@ impl Game {
                 {
                     let p = item.controller;
                     let def = self.obj(card).def;
+                    let def = self.w4cmut_or(card, def); // merged
                     let copy = self.add_card(p, def, Zone::Exile);
                     let o = self.obj_mut(copy);
                     o.card_copy = true;
@@ -31601,6 +31715,7 @@ impl Game {
                 if let Some(card) = Game::slot_object(item, legal, n) {
                     if self.obj(src).zone == Zone::Battlefield {
                         let (zcc, before, of) = (self.obj(src).zcc, self.obj(src).def, self.obj(card).def);
+                        let (before, of) = (self.w4cmut_or(src, before), self.w4cmut_or(card, of)); // merged
                         self.copy_until_eot.push((src, zcc, before));
                         self.become_copy(src, of);
                     }
@@ -31884,6 +31999,7 @@ impl Game {
                         self.move_to(card, Zone::Exile);
                         if self.obj(card).zone == Zone::Exile {
                             let def = self.obj(card).def;
+                            let def = self.w4cmut_or(card, def); // merged
                             for _ in 0..self.token_doubling(item.controller) {
                                 let id = self.add_card(item.controller, def, Zone::Hand);
                                 let o = self.obj_mut(id);
@@ -31986,6 +32102,7 @@ impl Game {
             Effect::CopyTokenX(slot) => {
                 if let Some(t) = Game::slot_object(item, legal, slot) {
                     let def = self.obj(t).def;
+                    let def = self.w4cmut_or(t, def); // merged
                     let copy = self.obj(t).copy_token || !self.defs[def].token;
                     let base = self.obj(t).copy_base_pt;
                     let enchantment_only = self.obj(t).copy_enchantment_only;
@@ -32387,6 +32504,7 @@ impl Game {
                 for o in toks {
                     // CR 707.2: the copiable values: its card or token definition, and offspring's 1/1.
                     let def = self.obj(o).def;
+                    let def = self.w4cmut_or(o, def); // merged
                     let base = self.obj(o).copy_base_pt;
                     let card_copy = self.obj(o).copy_token;
                     for _ in 0..self.token_doubling(item.controller) {
@@ -34837,6 +34955,7 @@ impl Game {
                     // CR 707.2: the copy takes the original's printed values (its card), not its
                     // counters or other effects.
                     let def = self.obj(o).def;
+                    let def = self.w4cmut_or(o, def); // merged
                     self.last_created.clear();
                     for _ in 0..self.token_doubling(item.controller) {
                         let id = self.add_card(item.controller, def, Zone::Hand);
@@ -35564,6 +35683,7 @@ impl Game {
             }
             Effect::EternalizeSelf => {
                 let def = self.obj(src).def;
+                let def = self.w4cmut_or(src, def); // merged
                 self.last_created.clear();
                 for _ in 0..self.token_doubling(item.controller) {
                     let id = self.add_card(item.controller, def, Zone::Hand);
@@ -35702,6 +35822,7 @@ impl Game {
                     return;
                 }
                 let def = self.obj(c).def;
+                let def = self.w4cmut_or(c, def); // merged
                 self.last_created.clear();
                 for _ in 0..self.token_doubling(item.controller) {
                     let id = self.add_card(item.controller, def, Zone::Hand);
@@ -35758,6 +35879,7 @@ impl Game {
             Effect::LaneW4cTrigcond(e) => self.w4ctc_effect(item, legal, e), // game/w4c_trigcond.rs
             Effect::LaneW4cFacedown(e) => self.w4cfd_effect(item, legal, e),
             Effect::LaneW4cTokcards(e) => self.w4ctk_effect(item, e), // game/w4c_tokcards.rs
+            Effect::LaneW4cMutate(e) => self.w4cmut_effect(item, legal, e), // game/w4c_mutate.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -36821,6 +36943,7 @@ impl Game {
                 };
                 if let (Some(q), Some(o)) = (who, Game::slot_object(item, legal, slot)) {
                     let def = self.obj(o).def;
+                    let def = self.w4cmut_or(o, def); // merged
                     self.last_created.clear();
                     for _ in 0..self.token_doubling(q) {
                         let id = self.add_card(q, def, Zone::Hand);
@@ -37995,6 +38118,7 @@ impl Game {
                 if !self.is_token(src) {
                     // CR 707.2: the copy takes its printed card.
                     let def = self.obj(src).def;
+                    let def = self.w4cmut_or(src, def); // merged
                     self.last_created.clear();
                     for _ in 0..self.token_doubling(item.controller) {
                         let id = self.add_card(item.controller, def, Zone::Hand);
@@ -38220,6 +38344,7 @@ impl Game {
                 for card in cards {
                     self.move_to(card, Zone::Exile);
                     let def = self.obj(card).def;
+                    let def = self.w4cmut_or(card, def); // merged
                     let copy = self.add_card(p, def, Zone::Exile);
                     let o = self.obj_mut(copy);
                     o.card_copy = true;
@@ -40459,6 +40584,9 @@ impl Game {
         if !self.lppd.enter_choices.is_empty() && !self.is_over() && self.lppd_ask_enter_choice(p) {
             return; // "as this enters, choose" however it entered (game/lp_pd.rs)
         }
+        if !self.w4cmut.order.is_empty() && !self.is_over() && self.w4cmut_ask_order(p) {
+            return; // a merged permanent's cards in a library (game/w4c_mutate.rs)
+        }
         // Shock lands: "As this land enters, you may pay 2 life. If you don't, it enters tapped." The
         // choice is asked before anyone can act again, so nothing can use the land in between.
         if !self.is_over() {
@@ -41446,6 +41574,7 @@ impl Game {
         for (id, zcc, before) in std::mem::take(&mut self.copy_until_eot) {
             if self.obj(id).zcc == zcc && self.obj(id).zone == Zone::Battlefield {
                 self.obj_mut(id).def = before;
+                self.w4cmut_copy_ended(id, before); // game/w4c_mutate.rs
                 self.resync_static_source(id);
                 if self.obj(id).printed_def == Some(before) {
                     self.obj_mut(id).printed_def = None;
@@ -42804,6 +42933,9 @@ impl Game {
     fn state_based_actions(&mut self) {
         if !self.lpx.library_follow.is_empty() {
             self.lpx_library_follow(); // a melded permanent's other card joins it (game/lp_x.rs)
+        }
+        if self.w4cmut.on {
+            self.w4cmut_settle(); // merged permanents that left (game/w4c_mutate.rs)
         }
         self.lph_protean_watch(); // Protean Hydra (game/lp_h.rs)
         self.lpq_state_triggers(); // Darksteel Reactor (game/lp_q.rs)

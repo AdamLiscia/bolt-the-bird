@@ -91,6 +91,7 @@ impl Game {
         }
         self.unprepare(c);
         let def = self.obj(c).def;
+        let def = self.w4cmut_or(c, def); // merged
         let copy = self.add_card(p, def, Zone::Exile);
         let o = self.obj_mut(copy);
         o.card_copy = true;

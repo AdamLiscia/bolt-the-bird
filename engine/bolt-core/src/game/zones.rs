@@ -936,6 +936,7 @@ impl Game {
             return;
         }
         let of = self.obj(t).def;
+        let of = self.w4cmut_or(t, of); // merged
         self.become_copy(src, of);
         self.obj_mut(src).copy_exceptions = keep_own;
     }
@@ -1545,6 +1546,7 @@ impl Game {
     /// if it's one of them, is unchanged).
     pub(super) fn nonland_permanents_become_copy(&mut self, p: PlayerId, t: ObjId) {
         let def = self.obj(t).def;
+        let def = self.w4cmut_or(t, def); // merged
         let mine: Vec<ObjId> = self
             .permanents(p)
             .filter(|&x| x != t && !self.types_of(x).land)

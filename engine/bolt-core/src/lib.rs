@@ -104,6 +104,9 @@ pub use game::w3c_e::{
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
 };
 pub use game::w4c_facedown::{W4cFacedownEffect, W4cFacedownExt, W4cFacedownWhen, W4cFacedownWho};
+pub use game::w4c_mutate::{
+    W4cMutateDefs, W4cMutateEffect, W4cMutateExt, W4cMutateFilter, W4cMutatePile, W4cMutateWhen,
+};
 pub use game::w4c_tokcards::W4cTokcardsEffect;
 pub use game::w4c_trigcond::{
     W4cTrigcondAttack, W4cTrigcondCast, W4cTrigcondCondition, W4cTrigcondEffect, W4cTrigcondSpell,
