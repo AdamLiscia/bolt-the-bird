@@ -22079,6 +22079,7 @@ impl Game {
             self.lpjn.not_created = true;
             self.move_to_under(id, r.item.controller);
             self.lpjn.not_created = false;
+            self.room_entered(id, r.item.mode == Some(OMEN_MODE)); // the door that was cast (CR 709.5d)
             if r.item.alt && self.def_of(id).mana_ext.prototype.is_some() {
                 self.obj_mut(id).prototyped = true; // CR 719.3c
             }
