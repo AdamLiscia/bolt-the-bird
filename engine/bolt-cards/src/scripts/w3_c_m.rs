@@ -55,8 +55,10 @@ pub fn script(name: &str) -> Option<Script> {
             power_up(d, "{5}{W}{W}", no_target(vec![put!(1; Effect::KeywordCounterSelf(Keywords::INDESTRUCTIBLE))]));
         }),
         "Hercules, Prince of Power" => s(&["Power-up — {4}{G}: Put a +1/+1 counter on Hercules. He gains vigilance, indestructible, and haste until end of turn."], |d, _| {
-            const GAINS: Keywords = Keywords::VIGILANCE.with(Keywords::INDESTRUCTIBLE).with(Keywords::HASTE);
-            power_up(d, "{4}{G}", no_target(vec![put!(1; Effect::GrantSelf { keywords: GAINS })]));
+            power_up(d, "{4}{G}", no_target(vec![put!(1;
+                Effect::GrantSelf { keywords: Keywords::VIGILANCE };
+                Effect::GrantSelf { keywords: Keywords::INDESTRUCTIBLE };
+                Effect::GrantSelf { keywords: Keywords::HASTE })]));
         }),
         "Quicksilver, Brash Blur" => s(
             &[

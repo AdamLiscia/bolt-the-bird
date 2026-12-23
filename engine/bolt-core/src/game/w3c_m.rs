@@ -650,7 +650,7 @@ mod tests {
         );
         activate(&mut g, other, 0);
         assert_eq!(offered(&g, other), Vec::<usize>::new());
-        let again = g.add_card(0, AGAIN, Zone::Battlefield);
+        g.add_card(0, AGAIN, Zone::Battlefield);
         g.give_priority(0);
         assert_eq!(offered(&g, other), vec![0], "an additional time");
         activate(&mut g, other, 0);
@@ -659,7 +659,6 @@ mod tests {
             (vec![], 2),
             "but only one more"
         );
-        let _ = again;
         g.give_priority(1);
         assert_eq!(
             offered(&g, theirs),

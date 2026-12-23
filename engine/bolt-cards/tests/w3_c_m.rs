@@ -613,10 +613,8 @@ fn abomination_at_four_seats() {
     let mine = put(&mut g, 0, "Runeclaw Bear");
     let near = put(&mut g, 1, "Runeclaw Bear");
     let far = put(&mut g, 2, "Shivan Dragon");
-    let mut offered = Vec::new();
     act(&mut g, Action::Activate(c, 0));
-    let l = object_targets(&g);
-    offered.extend(l);
+    let offered = object_targets(&g);
     assert!(offered.contains(&near) && offered.contains(&far) && !offered.contains(&mine));
     assert!(can(&g, Action::No), "up to one");
     let mut other = g.clone();
