@@ -686,3 +686,174 @@ fn a_doubler_of_every_trigger_doubles_a_chapter() {
         }
     }
 }
+
+// ---- 3. Cast without paying its mana cost ----
+//
+// CR 107.3b: cast "while paying neither its mana cost nor an alternative cost that includes X, then
+// the only legal choice for X is 0." CR 118.9a: "Only one alternative cost can be applied to any one
+// spell as it's being cast", and "without paying its mana cost" is one (CR 118.9). Additional costs
+// are still paid (CR 118.9d). A prototyped cast isn't an alternative cost (CR 719.3a).
+
+/// Seat 0's lands and mana left.
+fn mana(g: &Game) -> usize {
+    let lands = g
+        .permanents(0)
+        .filter(|&x| g.def_of(x).types.land && !g.obj(x).tapped);
+    lands.count() + g.players[0].pool.len()
+}
+
+/// Electrodominance with X = 6 on another player, resolved up to its "you may cast a spell with
+/// mana value X or less from your hand without paying its mana cost".
+fn free_window(g: &mut Game) {
+    let c = hand(g, 0, "Electrodominance");
+    let q = far(g.n_players());
+    act(g, Action::CastX(c, 6));
+    act(g, Action::Target(Target::Player(q)));
+    while g.pending != Pending::FreeCast(0) {
+        act(g, Action::PassPriority);
+    }
+}
+
+/// The values of X offered for `c`.
+fn xs(g: &Game, c: ObjId) -> Vec<u8> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::CastX(x, n) if x == c => Some(n),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_spell_cast_free_has_x_zero() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, far(n), "Shivan Dragon");
+        let ballista = hand(&mut g, 0, "Walking Ballista");
+        let command = hand(&mut g, 0, "Kozilek's Command");
+        let grind = hand(&mut g, 0, "Mind Grind");
+        free_window(&mut g);
+        assert_eq!(xs(&g, ballista), vec![0], "{n} seats");
+        assert_eq!(xs(&g, grind), Vec::<u8>::new(), "X can't be 0: not castable free");
+        // A modal X spell asks for X once a mode is chosen.
+        let modal = g
+            .legal_actions()
+            .into_iter()
+            .find(|a| matches!(*a, Action::CastModal(c, _) if c == command))
+            .expect("Kozilek's Command");
+        let left = mana(&g);
+        act(&mut g, modal);
+        assert!(matches!(g.decision, Some(Decision::ChooseCastX { .. })));
+        assert_eq!(g.legal_actions(), vec![Action::Amount(0)], "{n} seats");
+        settle(&mut g);
+        assert_eq!(mana(&g), left, "free");
+    }
+}
+
+#[test]
+fn a_spell_cast_free_has_no_alternative_cost() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, far(n), "Shivan Dragon"); // a nonland, nonblack target
+        let cards = ["Cyclonic Rift", "Mulldrifter", "Snuff Out"].map(|c| hand(&mut g, 0, c));
+        for c in cards {
+            // Overload, evoke and 4 life are offered for these when they're cast normally.
+            if g.def_of(c).name != "Cyclonic Rift" {
+                assert!(can(&g, Action::CastAlternative(c)), "{}", g.def_of(c).name);
+            }
+        }
+        free_window(&mut g);
+        for c in cards {
+            assert!(can(&g, Action::Cast(c)), "{}, {n} seats", g.def_of(c).name);
+            assert!(
+                !can(&g, Action::CastAlternative(c)),
+                "{}, {n} seats",
+                g.def_of(c).name
+            );
+        }
+        let left = mana(&g);
+        act(&mut g, Action::Cast(cards[1]));
+        settle(&mut g);
+        assert_eq!(zone(&g, cards[1]), Zone::Battlefield, "not evoked");
+        assert_eq!(mana(&g), left, "free");
+    }
+}
+
+#[test]
+fn a_spell_cast_free_may_pay_additional_costs() {
+    for n in [2, 4] {
+        // Kicker {5}.
+        let mut g = multi(n);
+        let dragon = put(&mut g, far(n), "Shivan Dragon");
+        let rite = hand(&mut g, 0, "Rite of Replication");
+        free_window(&mut g);
+        assert!(can(&g, Action::Cast(rite)));
+        let left = mana(&g);
+        act(&mut g, Action::CastKicked(rite));
+        run(&mut g, pick(vec![Target::Object(dragon)]));
+        assert_eq!(mana(&g), left - 5, "{n} seats: only the kicker");
+        assert_eq!(named(&g, 0, "Shivan Dragon").len(), 5);
+        // Multikicker {2}, twice.
+        let mut g = multi(n);
+        let chalice = hand(&mut g, 0, "Everflowing Chalice");
+        free_window(&mut g);
+        let left = mana(&g);
+        act(&mut g, Action::CastX(chalice, 2));
+        settle(&mut g);
+        assert_eq!(zone(&g, chalice), Zone::Battlefield);
+        assert_eq!(mana(&g), left - 4, "{n} seats: only the kicks");
+        // "As an additional cost to cast this spell, pay X life": that X isn't in the mana cost.
+        let mut g = multi(n);
+        let elf = put(&mut g, 0, "Llanowar Elves");
+        let dragon = put(&mut g, far(n), "Shivan Dragon");
+        let deluge = hand(&mut g, 0, "Toxic Deluge");
+        free_window(&mut g);
+        let (left, before) = (mana(&g), g.players[0].life);
+        act(&mut g, Action::CastX(deluge, 3));
+        settle(&mut g);
+        assert_eq!(mana(&g), left, "{n} seats: no mana");
+        assert_eq!(g.players[0].life, before - 3);
+        assert_eq!(zone(&g, elf), Zone::Graveyard);
+        assert_eq!(zone(&g, dragon), Zone::Battlefield, "5/5");
+    }
+}
+
+#[test]
+fn a_spell_cast_free_may_be_prototyped() {
+    for n in [2, 4] {
+        for (small, size) in [(true, (1, 3)), (false, (3, 6))] {
+            let mut g = multi(n);
+            let golem = hand(&mut g, 0, "Cradle Clearcutter");
+            free_window(&mut g);
+            let left = mana(&g);
+            let a = if small {
+                Action::CastAlternative(golem)
+            } else {
+                Action::Cast(golem)
+            };
+            act(&mut g, a);
+            settle(&mut g);
+            assert_eq!((g.power(golem), g.toughness(golem)), size, "{n} seats");
+            assert_eq!(mana(&g), left, "{n} seats: free");
+        }
+    }
+}
+
+#[test]
+fn a_permission_to_cast_free_still_lets_you_pay() {
+    // Omniscience: "You may cast spells from your hand without paying their mana costs." Paying
+    // stays possible, with any X and any alternative cost.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Omniscience");
+        let ballista = hand(&mut g, 0, "Walking Ballista");
+        let drifter = hand(&mut g, 0, "Mulldrifter");
+        assert!(can(&g, Action::CastAlternative(drifter)));
+        assert!(xs(&g, ballista).contains(&0));
+        let left = mana(&g);
+        act(&mut g, Action::CastX(ballista, 3));
+        settle(&mut g);
+        assert_eq!((g.obj(ballista).counters, mana(&g)), (3, left - 6), "{n} seats");
+    }
+}
