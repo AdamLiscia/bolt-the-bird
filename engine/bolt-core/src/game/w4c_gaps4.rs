@@ -514,8 +514,8 @@ impl Game {
 
     /// Whether the targets chosen so far are still there: not those of a player who left.
     fn w4c_gaps4_targets_there(&self) -> bool {
-        let chosen = self.choosing.iter().flat_map(|c| &c.item.targets);
-        chosen.into_iter().all(|t| match *t {
+        let mut chosen = self.choosing.iter().flat_map(|c| &c.item.targets);
+        chosen.all(|t| match *t {
             Chosen::Object(x, z) => self.obj(x).zcc == z,
             Chosen::Player(r) => !self.has_left(r),
         })

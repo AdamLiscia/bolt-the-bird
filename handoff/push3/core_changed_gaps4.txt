@@ -1,0 +1,3 @@
+# Lane gaps4 (core-w4-gaps4): no live card changes, by reading. Limits of its own new cards:
+Eye of Doom	gaps4: proliferate and anything else that counts, moves or removes counters (counter_kinds_on) does not see doom counters; they need a kind of their own
+Whims of the Fates	gaps4: with Karmic Justice, what is sacrificed to it counts as destroyed until core-w4-mass 2a6fb455 is merged (CR 701.21a)
