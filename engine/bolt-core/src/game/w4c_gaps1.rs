@@ -169,6 +169,8 @@ struct GainedDies {
     creature: ObjId,
     zcc: u32,
     ability: Ability,
+    /// What made it lose its abilities already then ([`Game::w4c_gaps1_losses`]).
+    losses: Vec<(ObjId, u32)>,
 }
 
 /// This lane's state on [`Game`].
@@ -345,6 +347,41 @@ impl Game {
         }
     }
 
+    /// The permanents whose effects make `id` lose all abilities now, with their zone-change counts:
+    /// an Aura on it, Dress Down, Tishana's Tidebinder.
+    fn w4c_gaps1_losses(&self, id: ObjId) -> Vec<(ObjId, u32)> {
+        let zcc = self.obj(id).zcc;
+        let dressed_down = self.lpc_dressed_down(id);
+        let sources = self.static_sources.iter().copied();
+        let mut v: Vec<(ObjId, u32)> = sources
+            .filter(|&x| {
+                let d = self.def_of(x);
+                (dressed_down && d.mana_ext.creatures_lose_all_abilities)
+                    || (self.obj(x).attached_to == Some((id, zcc)) && d.statics.iter().any(|s| s.lose_abilities))
+            })
+            .map(|x| (x, self.obj(x).zcc))
+            .collect();
+        if self.grpc.on && self.grpc11_tidebound(id) {
+            let bound = self.grpc.tidebound.iter();
+            v.extend(bound.filter(|e| (e.0, e.1) == (id, zcc)).map(|e| (e.2, e.3)));
+        }
+        v
+    }
+
+    /// Whether its creature lost all abilities after it gained this one (CR 613.7: in layer 6 the later
+    /// effect wins). It became a Demon as it gained it, which dates it among the resolved effects.
+    fn w4c_gaps1_lost_since(&self, e: &GainedDies) -> bool {
+        let now = self.w4c_gaps1_losses(e.creature);
+        let mut lost = now.iter().any(|x| !e.losses.contains(x));
+        for c in self.type_changes(e.creature) {
+            if c.turn == u32::MAX && c.subtypes == ["Demon"] {
+                lost = now.iter().any(|x| !e.losses.contains(x)); // what came before doesn't count
+            }
+            lost |= c.lose_abilities;
+        }
+        lost
+    }
+
     /// Trigger number `n` of the card the resolving `item` is an ability of: that text's, also if its
     /// source was a copy and has left (its own card doesn't have it).
     fn w4c_gaps1_sibling(&self, item: &StackItem, n: usize) -> Option<Ability> {
@@ -388,6 +425,12 @@ impl Game {
     /// `id` is about to leave the battlefield.
     pub(super) fn w4c_gaps1_leaving(&mut self, id: ObjId) {
         let zcc = self.obj(id).zcc;
+        if self.w4c_gaps1.dies.iter().any(|e| e.creature == id) {
+            // An older object's entry goes too.
+            let mut dies = std::mem::take(&mut self.w4c_gaps1.dies);
+            dies.retain(|e| e.creature != id || (e.zcc == zcc && !self.w4c_gaps1_lost_since(e)));
+            self.w4c_gaps1.dies = dies;
+        }
         self.w4c_gaps1.left.retain(|e| e.0 != id);
         if !self.lost_abilities(id) {
             let when = When::W4cGaps1(W4cGaps1When::YouSacrificeCreatureOnceEachTurn);
@@ -679,6 +722,7 @@ impl Game {
                         creature: c,
                         zcc,
                         ability,
+                        losses: self.w4c_gaps1_losses(c),
                     });
                 }
             }
