@@ -1352,7 +1352,10 @@ impl Game {
             && which.yours.is_none_or(|y| y == (c == p))
             && which
                 .subtype
-                .is_none_or(|s| self.has_subtype(id, s) || (died && o.last_subtypes.contains(&s)))
+                .is_none_or(|s| match self.w4c_gaps1_was_borg(id, s).filter(|_| died) {
+                    Some(had) => had, // it was assimilated (game/w4c_gaps1.rs)
+                    None => self.has_subtype(id, s) || (died && o.last_subtypes.contains(&s)),
+                })
     }
 
     // ---------------------------------------------------------------------- entering as a copy

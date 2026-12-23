@@ -226,7 +226,7 @@ impl Game {
             "Aura",
         ];
         self.has_base_subtype(id, sub)
-            || ((self.def_of(id).changeling || self.obj(id).copy_changeling)
+            || (self.w4c_gaps1_changeling(id)
                 && !NOT_CREATURE_TYPES.contains(&sub)
                 && !NONCREATURE_SUBTYPES.contains(&sub))
     }

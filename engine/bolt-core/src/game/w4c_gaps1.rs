@@ -266,12 +266,33 @@ impl Game {
         });
     }
 
+    /// Whether `id` is an assimilated permanent.
+    pub(super) fn w4c_gaps1_assimilated(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        o.zone == Zone::Battlefield && self.w4c_gaps1.borgs.contains(&(id, o.zcc))
+    }
+
+    /// Whether changeling, printed or copied, makes `id` every creature type. Not if it's assimilated:
+    /// changeling applies first in its layer (CR 613.3, 702.73a), then it loses all other creature
+    /// types. Whether it has lost its abilities is for the caller to ask.
+    pub(super) fn w4c_gaps1_changeling(&self, id: ObjId) -> bool {
+        (self.def_of(id).changeling || self.obj(id).copy_changeling) && !self.w4c_gaps1_assimilated(id)
+    }
+
+    /// For `id`, which just left the battlefield, if it was assimilated there: whether it had the
+    /// creature type `s` (CR 603.10a). `None` for any other: its card says it.
+    pub(super) fn w4c_gaps1_was_borg(&self, id: ObjId, s: &str) -> Option<bool> {
+        let o = self.obj(id);
+        let was = o.zone != Zone::Battlefield && o.zcc > 0 && self.w4c_gaps1.borgs.contains(&(id, o.zcc - 1));
+        was.then(|| o.last_subtypes.contains(&s))
+    }
+
     /// Whether `id` has the subtype `s`, if it's assimilated: Borg and what isn't a creature type.
     pub(super) fn w4c_gaps1_borg(&self, id: ObjId, s: &str) -> Option<bool> {
-        let o = self.obj(id);
-        if o.zone != Zone::Battlefield || !self.w4c_gaps1.borgs.contains(&(id, o.zcc)) {
+        if !self.w4c_gaps1_assimilated(id) {
             return None;
         }
+        let o = self.obj(id);
         let printed = NONCREATURE_SUBTYPES.contains(&s) && self.def_of(id).subtypes.iter().any(|x| x == s);
         Some(s == "Borg" || printed || o.extra_subtypes.contains(&s))
     }
