@@ -457,7 +457,7 @@ fn garruks_emblem_grows_what_attacks_its_owner() {
             assert_eq!(pt(&g, bear), (2, 2));
             act(&mut g, Action::AttackPlayer(theirs, q));
             act(&mut g, Action::FinishAttacks);
-            advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+            settle(&mut g); // seat 2 has no creature left to block with
             assert_eq!(pt(&g, theirs), (7, 7));
         } else {
             // Its owner's own attack isn't at them.
@@ -583,6 +583,43 @@ fn prison_term_locks_a_creature_and_may_move() {
 }
 
 #[test]
+fn prison_term_destroyed_before_its_trigger_resolves_moves_nowhere() {
+    // CR 400.7: "An object that moves from one zone to another becomes a new object".
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let elf = put(&mut g, q, "Llanowar Elves");
+        let term = hand(&mut g, 0, "Prison Term");
+        cast_with(&mut g, term, pick(vec![obj(elf)]));
+        assert_eq!(g.obj(term).attached_to.map(|a| a.0), Some(elf));
+        turn_of(&mut g, turn_after(q), q);
+        let bear = hand(&mut g, q, "Grizzly Bears");
+        act(&mut g, Action::Cast(bear));
+        advance(&mut g, |g| {
+            zone(g, bear) == Zone::Battlefield && g.pending == Pending::Priority(q)
+        });
+        let waiting = |g: &Game| g.items.iter().map(|i| i.source).collect::<Vec<_>>();
+        assert_eq!(waiting(&g), vec![term], "its trigger is on the stack");
+        let gone = hand(&mut g, q, "Disenchant");
+        act(&mut g, Action::Cast(gone));
+        while matches!(g.pending, Pending::ChooseTarget(_)) {
+            let a = pick(vec![obj(term)])(&g);
+            act(&mut g, a);
+        }
+        advance(&mut g, |g| zone(g, term) == Zone::Graveyard);
+        assert_eq!(waiting(&g), vec![term], "and stays there without it (CR 113.7a)");
+        run(&mut g, yes_or_first);
+        assert_eq!(zone(&g, term), Zone::Graveyard);
+        assert_eq!(g.obj(term).attached_to, None);
+        assert_eq!(zone(&g, bear), Zone::Battlefield);
+        let l = attacks_on(&mut g, turn_after(q), q);
+        assert!(attack_of(&l, elf).is_some(), "nothing holds the Elves");
+        let l = attacks_on(&mut g, turn_after(q) + n as u32, q);
+        assert!(attack_of(&l, elf).is_some() && attack_of(&l, bear).is_some());
+    }
+}
+
+#[test]
 fn keskit_sacrifices_three_others_and_keeps_two_of_three() {
     for n in [2, 4] {
         let mut g = multi(n);
@@ -692,6 +729,69 @@ fn consuming_vapors_gains_the_toughness_and_rebounds() {
         let vapors = hand(&mut g, 0, "Consuming Vapors");
         cast_with(&mut g, vapors, pick(vec![Target::Player(q)]));
         assert_eq!(life(&g), vec![40; n]);
+    }
+}
+
+#[test]
+fn a_copy_of_consuming_vapors_leaves_the_original_to_rebound() {
+    // CR 702.88a: rebound is for a spell "cast from your hand"; a copy isn't cast. CR 707.10.
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let bear = put(&mut g, q, "Grizzly Bears");
+        let angel = put(&mut g, q, "Serra Angel");
+        let vapors = hand(&mut g, 0, "Consuming Vapors");
+        let answer = |g: &Game| {
+            let picks = [Action::Pick(angel), Action::Pick(bear)];
+            picks
+                .into_iter()
+                .find(|&a| can(g, a))
+                .unwrap_or_else(|| pick(vec![Target::Player(q), obj(vapors)])(g))
+        };
+        let on_stack = |g: &mut Game, c: ObjId| {
+            act(g, Action::Cast(c));
+            while !matches!(g.pending, Pending::Priority(_)) {
+                let a = answer(g);
+                act(g, a);
+            }
+        };
+        on_stack(&mut g, vapors);
+        let reverberate = hand(&mut g, 0, "Reverberate");
+        on_stack(&mut g, reverberate);
+        let zcc = g.obj(vapors).zcc;
+        let left = |g: &Game| g.items.iter().filter(|i| i.source == vapors).count();
+
+        // Reverberate, then the copy: the Angel goes, and the spell itself still waits.
+        let mut most = 0;
+        let mut guard = 0;
+        while zone(&g, angel) == Zone::Battlefield || !matches!(g.pending, Pending::Priority(_)) {
+            guard += 1;
+            assert!(guard < 100, "stuck at {:?} {:?}", g.pending, g.decision);
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ => answer(&g),
+            };
+            act(&mut g, a);
+            most = most.max(left(&g));
+        }
+        assert_eq!((most, left(&g)), (2, 1), "the copy came and went");
+        assert_eq!((zone(&g, vapors), g.obj(vapors).zcc), (Zone::Stack, zcc));
+        assert_eq!((life(&g)[0], zone(&g, bear)), (44, Zone::Battlefield));
+
+        // Its own resolution exiles it, once.
+        run(&mut g, answer);
+        assert_eq!((life(&g)[0], zone(&g, bear)), (46, Zone::Graveyard));
+        assert_eq!((zone(&g, vapors), g.obj(vapors).zcc), (Zone::Exile, zcc + 1));
+        advance(&mut g, |g| matches!(g.pending, Pending::FreeCast(0)));
+        assert_eq!((g.turn, g.step), (3 + n as u32, Step::Upkeep));
+        assert!(can(&g, Action::Cast(vapors)));
+        // Once: declined, it isn't offered again.
+        act(&mut g, Action::PassPriority);
+        advance(&mut g, |g| {
+            assert!(!matches!(g.pending, Pending::FreeCast(_)));
+            (g.turn, g.step) == (3 + n as u32, Step::Main1)
+        });
+        assert_eq!(zone(&g, vapors), Zone::Exile);
     }
 }
 
