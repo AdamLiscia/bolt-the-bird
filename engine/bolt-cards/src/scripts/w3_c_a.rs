@@ -19,6 +19,8 @@ use bolt_core::{LpNEffect, T8Effect};
 // Crystal, Inhuman Princess: [needs:keyword-trigger] "you cast a noncreature spell" doesn't say which spell
 // Rug of Smothering: [needs:keyword-trigger] "a player casts a spell" doesn't say which player at 3+ seats
 // Wingmantle Chaplain: [needs:keyword-trigger] trigger: another creature you control with defender enters
+// Arni, Renowned Champion: [needs:keyword-trigger] the creature that entered, by last-known power once it left: the
+// engine drops an ability whose "that creature" slot is gone (`fizzled` in game.rs)
 // Hamletback Goliath: [needs:keyword-trigger] trigger: another creature enters, anyone's
 // Altar of the Goyf: [needs:keyword-trigger] trigger: a creature you control attacks alone
 // Heartfire Hero: [needs:keyword-trigger] valiant
@@ -40,6 +42,8 @@ use bolt_core::{LpNEffect, T8Effect};
 // Promise of Power: [needs:token=X/X black Demon creature with flying] entwine
 // Formless Genesis: [needs:token=X/X colorless Shapeshifter creature with changeling and deathtouch] retrace
 // Curse of the Swine: [needs:token=2/2 green Boar creature] exile X targets
+// Kessig Cagebreakers: [needs:multiplayer][needs:choice] with three or more players you choose which player each
+// tapped and attacking Wolf attacks; the engine picks one
 // Wingmate Roc: [needs:token=3/4 white Bird creature with flying] raid
 
 /// Count on resolution, then do it.
@@ -115,6 +119,15 @@ fn plot(d: &mut CardDef, cost: &str) {
 }
 
 const ONE: N = N::Fixed(1);
+const PERMANENTS: What = What {
+    land: true,
+    creature: true,
+    artifact: true,
+    enchantment: true,
+    planeswalker: true,
+    battle: true,
+    ..What::ANY
+};
 const BEGIN: When = When::BeginCombatYourTurn;
 const YOUR_UPKEEP: When = When::Upkeep { your_turn_only: true };
 const YOUR_END: When = When::EndStep { your_turn_only: true };
@@ -129,6 +142,21 @@ const TOKENS_ARE_NOT_CARDS: What = What {
 /// The first target of "target ... another target": the second differs (`Filter::lp_pd_pair`).
 const FIRST: u8 = 0x12;
 const SECOND: u8 = 0x02;
+
+/// "deals X damage to [slot 0] and you gain X life, where X is the number of Swamps you control".
+fn swamps() -> Vec<Effect> {
+    let x = N::Permanents(W::You, What::sub(&["Swamp"]));
+    vec![
+        keep(x),
+        run(N::Kept, Do::Damage(To::Slot(0))),
+        run(N::Kept, Do::GainLife(W::You)),
+    ]
+}
+
+fn crew(d: &mut CardDef, n: i32) {
+    let i = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+    d.activated[i].crew = n as _;
+}
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -500,7 +528,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Terisiare's Devastation" => s(&["You lose X life and create X tapped Powerstone tokens. Then all creatures get -1/-1 until end of turn for each artifact you control."], |d, t| {
             spell(d, vec![], vec![
                 run(N::X, Do::LoseLife(W::You)),
-                run(N::X, Do::TokensTapped { def: t.powerstone, attacking: false }),
+                run(N::X, Do::TokensTapped { def: t.powerstone }),
                 pump(N::Permanents(W::You, What::ARTIFACT), On::Each(W::Everyone, What::CREATURE), -1, -1),
             ]);
         }),
@@ -518,7 +546,7 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         "Diregraf Colossus" => s(&["This creature enters with a +1/+1 counter on it for each Zombie card in your graveyard.", "Whenever you cast a Zombie spell, create a tapped 2/2 black Zombie creature token."], |d, t| {
             d.subsystems.w3c_a.enters_counters = Some(N::Cards(W::You, What::sub(&["Zombie"])));
-            let zombie = run(ONE, Do::TokensTapped { def: t.zombie, attacking: false });
+            let zombie = run(ONE, Do::TokensTapped { def: t.zombie });
             on(d, When::YouCastSubtype("Zombie"), vec![], vec![zombie]);
         }),
         "Olivia's Wrath" => s(&["Each non-Vampire creature gets -X/-X until end of turn, where X is the number of Vampires you control."], |d, _| {
@@ -702,6 +730,508 @@ pub fn script(name: &str) -> Option<Script> {
                 up_to(vec![Filter::PLAYER; seats as usize], yards),
             ]);
         }),
+        // ---- Batch 5: continuous ----
+        "Tempest Djinn" => s(&["This creature gets +1/+0 for each basic Island you control."], |d, _| {
+            per(d, Scope::This, 1, 0, N::Permanents(W::You, What { basic: true, ..What::sub(&["Island"]) }));
+        }),
+        "Wight of Precinct Six" => s(&["This creature gets +1/+1 for each creature card in your opponents' graveyards."], |d, _| per(d, Scope::This, 1, 1, N::Cards(W::Opponents, What::CREATURE))),
+        "The Last Ride" => s(&["The Last Ride gets -X/-X, where X is your life total.", "{2}{B}, Pay 2 life: Draw a card.", "Crew 2"], |d, _| {
+            per(d, Scope::This, -1, -1, N::LifeTotal(W::You));
+            let n = activated(d, "{2}{B}", false, vec![], vec![draw(1)]);
+            d.activated[n].life = 2;
+            crew(d, 2);
+        }),
+        "Emissary Escort" => s(&["This creature gets +X/+0, where X is the greatest mana value among other artifacts you control."], |d, _| {
+            per(d, Scope::This, 1, 0, N::Greatest(Stat::ManaValue, W::You, What::ARTIFACT.other()));
+        }),
+        "Commander's Insignia" => s(&["Creatures you control get +1/+1 for each time you've cast your commander from the command zone this game."], |d, _| per(d, Scope::YourCreatures, 1, 1, N::CommanderCasts(W::You))),
+        "Seven Dwarves" => s(&["This creature gets +1/+1 for each other creature named Seven Dwarves you control.", "A deck can have up to seven cards named Seven Dwarves."], |d, _| {
+            let others = What { named: Some("Seven Dwarves"), ..What::CREATURE.other() };
+            per(d, Scope::This, 1, 1, N::Permanents(W::You, others));
+        }),
+        "Xande, Dark Mage" => s(&["Xande gets +1/+1 for each noncreature, nonland card in your graveyard."], |d, _| {
+            let spells = What { noncreature: true, nonland: true, ..What::ANY };
+            per(d, Scope::This, 1, 1, N::Cards(W::You, spells));
+        }),
+        "Academy Instructor" => s(&["This creature gets +1/+0 for each Officer token you control.", "Whenever you cast a noncreature spell, create a 1/1 red Officer creature token."], |d, t| {
+            per(d, Scope::This, 1, 0, N::Permanents(W::You, What { token: true, ..What::sub(&["Officer"]) }));
+            on(d, When::YouCastNoncreature, vec![], vec![tokens(ONE, t.grown("officer_1_1_red"))]);
+        }),
+        // ---- `*` ----
+        "Collective Drone" => s(&["Collective Drone's power is equal to the number of artifact creatures you control."], |d, _| {
+            let n = N::Permanents(W::You, What { artifact_creature: true, ..What::ANY });
+            d.subsystems.w3c_a.cda = Some((Some(n), None));
+        }),
+        "Wilderness Elemental" => s(&["Wilderness Elemental's power is equal to the number of nonbasic lands your opponents control."], |d, _| {
+            let n = N::Permanents(W::Opponents, What { nonbasic: true, ..What::LAND });
+            d.subsystems.w3c_a.cda = Some((Some(n), None));
+        }),
+        "Drove of Elves" => s(&["Drove of Elves's power and toughness are each equal to the number of green permanents you control."], |d, _| {
+            let n = N::Permanents(W::You, What { color: Some(4), ..What::ANY });
+            d.subsystems.w3c_a.cda = Some((Some(n), Some(n)));
+        }),
+        "Kraven, Proud Predator" => s(&["Top of the Food Chain — Kraven's power is equal to the greatest mana value among permanents you control."], |d, _| {
+            d.subsystems.w3c_a.cda = Some((Some(N::Greatest(Stat::ManaValue, W::You, What::ANY)), None));
+        }),
+        "Soulless One" => s(&["Soulless One's power and toughness are each equal to the number of Zombies on the battlefield plus the number of Zombie cards in all graveyards."], |d, _| {
+            const ZOMBIES: N = N::Sum(&[
+                N::Permanents(W::Everyone, What::sub(&["Zombie"])),
+                N::Cards(W::Everyone, What::sub(&["Zombie"])),
+            ]);
+            d.subsystems.w3c_a.cda = Some((Some(ZOMBIES), Some(ZOMBIES)));
+        }),
+        "Rubblehulk" => s(&["Rubblehulk's power and toughness are each equal to the number of lands you control.", "Bloodrush — {1}{R}{G}, Discard this card: Target attacking creature gets +X/+X until end of turn, where X is the number of lands you control."], |d, _| {
+            d.subsystems.w3c_a.cda = Some((Some(YOUR_LANDS), Some(YOUR_LANDS)));
+            let attacker = Filter { attacking: true, ..CREATURE };
+            let n = activated(d, "{1}{R}{G}", false, vec![attacker], vec![pump(YOUR_LANDS, On::Slot(0), 1, 1)]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        // ---- As it enters ----
+        "Luxknight Breacher" => s(&["This creature enters with a +1/+1 counter on it for each other creature and/or artifact you control."], |d, _| {
+            let others = What { artifact: true, ..What::CREATURE.other() };
+            d.subsystems.w3c_a.enters_counters = Some(N::Permanents(W::You, others));
+        }),
+        "Sautekh Immortal" => s(&["Elite Troops — This creature enters with a +1/+1 counter on it for each creature that died this turn."], |d, _| {
+            d.subsystems.w3c_a.counts_deaths = true;
+            d.subsystems.w3c_a.enters_counters = Some(N::CreaturesDied(W::Everyone, false));
+        }),
+        "Marketback Walker" => s(&["This creature enters with X +1/+1 counters on it.", "{4}: Put a +1/+1 counter on this creature.", "When this creature dies, draw a card for each +1/+1 counter on it."], |d, _| {
+            d.enters_with_x_counters = true;
+            activated(d, "{4}", false, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            on(d, When::Dies, vec![], vec![run(N::Source(Stat::PlusCounters), Do::Draw(W::You))]);
+        }),
+        // ---- When it enters ----
+        "Aven Gagglemaster" => s(&["When this creature enters, you gain 2 life for each creature you control with flying."], |d, _| {
+            const FLIERS: N = N::Permanents(W::You, What { keywords: Some(Keywords::FLYING), ..What::CREATURE });
+            on(d, When::Enters, vec![], vec![run(N::Times(2, &FLIERS), Do::GainLife(W::You))]);
+        }),
+        "Earthshaker Dreadmaw" => s(&["When this creature enters, draw a card for each other Dinosaur you control."], |d, _| {
+            let others = N::Permanents(W::You, What::sub(&["Dinosaur"]).other());
+            on(d, When::Enters, vec![], vec![run(others, Do::Draw(W::You))]);
+        }),
+        "Shaman of the Pack" => s(&["When this creature enters, target opponent loses life equal to the number of Elves you control."], |d, _| {
+            let elves = N::Permanents(W::You, What::sub(&["Elf"]));
+            on(d, When::Enters, vec![OPPONENT], vec![run(elves, Do::LoseLife(W::Slot(0)))]);
+        }),
+        "Voice of Many" => s(&["When this creature enters, draw a card for each opponent who controls fewer creatures than you."], |d, _| {
+            on(d, When::Enters, vec![], vec![run(N::OpponentsControllingFewer(What::CREATURE), Do::Draw(W::You))]);
+        }),
+        "Luminollusk" => s(&["Vivid — When this creature enters, you gain life equal to the number of colors among permanents you control."], |d, _| {
+            on(d, When::Enters, vec![], vec![run(N::ColorsAmong(W::You, What::ANY), Do::GainLife(W::You))]);
+        }),
+        "Liliana's Standard Bearer" => s(&["When this creature enters, draw X cards, where X is the number of creatures that died under your control this turn."], |d, _| {
+            d.subsystems.w3c_a.counts_deaths = true;
+            on(d, When::Enters, vec![], vec![run(N::CreaturesDied(W::You, false), Do::Draw(W::You))]);
+        }),
+        "Whiptongue Hydra" => s(&["When this creature enters, destroy all creatures with flying. Put a +1/+1 counter on this creature for each creature destroyed this way."], |d, _| {
+            let fliers = What { keywords: Some(Keywords::FLYING), ..What::CREATURE };
+            let counters = run(N::ThisWay(W::Everyone, What::ANY), Do::Counters(On::Source));
+            on(d, When::Enters, vec![], vec![a(W3cAEffect::Destroy(On::Each(W::Everyone, fliers))), counters]);
+        }),
+        // The card's number doesn't change zone to zone; kept before it moves.
+        "Razor Hippogriff" => s(&["When this creature enters, return target artifact card from your graveyard to your hand. You gain life equal to that card's mana value."], |d, _| {
+            let card = Filter { artifact_cards: true, ..graveyard_cards(false, Controller::You) };
+            let gain = run(N::Kept, Do::GainLife(W::You));
+            on(d, When::Enters, vec![card], vec![keep(N::Slot(0, Stat::ManaValue)), Effect::Bounce(0), gain]);
+        }),
+        "Sister Hospitaller" => s(&["Medicus Ministorum — When this creature enters, return target creature card from your graveyard to the battlefield. You gain life equal to its mana value."], |d, _| {
+            let card = graveyard_cards(true, Controller::You);
+            let gain = run(N::Kept, Do::GainLife(W::You));
+            on(d, When::Enters, vec![card], vec![keep(N::Slot(0, Stat::ManaValue)), Effect::Reanimate(0), gain]);
+        }),
+        "Explosive Prodigy" => s(&["Vivid — When this creature enters, it deals X damage to target creature an opponent controls, where X is the number of colors among permanents you control."], |d, _| {
+            let hit = run(N::ColorsAmong(W::You, What::ANY), Do::Damage(To::Slot(0)));
+            on(d, When::Enters, vec![OPP_CREATURE], vec![hit]);
+        }),
+        "Prophet of the Scarab" => s(&["When this creature enters, draw cards equal to the number of Zombies you control or the number of Zombie cards in your graveyard, whichever is greater."], |d, _| {
+            const MORE: N = N::Max(&[
+                N::Permanents(W::You, What::sub(&["Zombie"])),
+                N::Cards(W::You, What::sub(&["Zombie"])),
+            ]);
+            on(d, When::Enters, vec![], vec![run(MORE, Do::Draw(W::You))]);
+        }),
+        "Memnarch, the Warden" => s(&["When Memnarch enters, create two 1/1 colorless Myr artifact creature tokens.", "Whenever Memnarch attacks, draw a card for each artifact you control."], |d, t| {
+            on(d, When::Enters, vec![], vec![tokens(N::Fixed(2), t.myr)]);
+            on(d, When::Attacks, vec![], vec![run(N::Permanents(W::You, What::ARTIFACT), Do::Draw(W::You))]);
+        }),
+        "Inspired Sphinx" => s(&["When this creature enters, draw cards equal to the number of opponents you have.", "{3}{U}: Create a 1/1 colorless Thopter artifact creature token with flying."], |d, t| {
+            on(d, When::Enters, vec![], vec![run(N::OpponentCount, Do::Draw(W::You))]);
+            activated(d, "{3}{U}", false, vec![], vec![tokens(ONE, t.thopter)]);
+        }),
+        // ---- Attacks and combat damage ----
+        "Rampaging Brontodon" => s(&["Whenever this creature attacks, it gets +1/+1 until end of turn for each land you control."], |d, _| on(d, When::Attacks, vec![], vec![pump(YOUR_LANDS, On::Source, 1, 1)])),
+        "Eagle of the Great Shelf" => s(&["Whenever this creature attacks, it gets +1/+1 until end of turn for each other creature you control."], |d, _| {
+            on(d, When::Attacks, vec![], vec![pump(N::Permanents(W::You, What::CREATURE.other()), On::Source, 1, 1)]);
+        }),
+        "Spider-Mobile" => s(&["Whenever this Vehicle attacks or blocks, it gets +1/+1 until end of turn for each Spider you control.", "Crew 2"], |d, _| {
+            for when in [When::Attacks, When::Blocks] {
+                on(d, when, vec![], vec![pump(N::Permanents(W::You, What::sub(&["Spider"])), On::Source, 1, 1)]);
+            }
+            crew(d, 2);
+        }),
+        "Firebird, Blazing Ranger" => s(&["Whenever Firebird attacks, other attacking creatures get +X/+0 until end of turn, where X is Firebird's power."], |d, _| {
+            let others = On::Each(W::Everyone, What { attacking: true, ..What::CREATURE.other() });
+            on(d, When::Attacks, vec![], vec![pump(N::Source(Stat::Power), others, 1, 0)]);
+        }),
+        "Wild Beastmaster" => s(&["Whenever this creature attacks, each other creature you control gets +X/+X until end of turn, where X is this creature's power."], |d, _| {
+            let others = On::Each(W::You, What::CREATURE.other());
+            on(d, When::Attacks, vec![], vec![pump(N::Source(Stat::Power), others, 1, 1)]);
+        }),
+        "Captain America, Wings of Freedom" => s(&["Flying, first strike, ward {1}", "Whenever Captain America attacks, each other Hero you control gets +X/+X until end of turn, where X is Captain America's toughness."], |d, _| {
+            d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::FIRST_STRIKE);
+            d.ward = ManaCost::parse("{1}");
+            let heroes = On::Each(W::You, What { creature: true, ..What::sub(&["Hero"]).other() });
+            on(d, When::Attacks, vec![], vec![pump(N::Source(Stat::Toughness), heroes, 1, 1)]);
+        }),
+        "Barret Wallace" => s(&["Whenever Barret Wallace attacks, it deals damage equal to the number of equipped creatures you control to defending player."], |d, _| {
+            let equipped = N::Permanents(W::You, What { equipped: true, ..What::CREATURE });
+            on(d, When::Attacks, vec![], vec![run(equipped, Do::Damage(To::Players(W::About)))]);
+        }),
+        "Ancestor Dragon" => s(&["Whenever one or more creatures you control attack, you gain 1 life for each attacking creature."], |d, _| {
+            let attacking = N::Permanents(W::You, What { attacking: true, ..What::CREATURE });
+            on(d, When::YouAttack, vec![], vec![run(attacking, Do::GainLife(W::You))]);
+        }),
+        "Diviner Spirit" => s(&["Whenever this creature deals combat damage to a player, you and that player each draw that many cards."], |d, _| {
+            let both = vec![run(N::Amount, Do::Draw(W::You)), run(N::Amount, Do::Draw(W::About))];
+            on(d, When::DealsCombatDamageToPlayer, vec![], both);
+        }),
+        // ---- Other triggers ----
+        "Cradle of Vitality" => s(&["Whenever you gain life, you may pay {1}{W}. If you do, put a +1/+1 counter on target creature for each 1 life you gained."], |d, _| {
+            let pay = Effect::MayPay(ManaCost::parse("{1}{W}").expect("cost"));
+            on(d, When::YouGainLife, vec![CREATURE], vec![pay, run(N::Amount, Do::Counters(On::Slot(0)))]);
+        }),
+        "Hope Estheim" => s(&["At the beginning of your end step, each opponent mills X cards, where X is the amount of life you gained this turn."], |d, _| on(d, YOUR_END, vec![], vec![run(N::LifeGained(W::You), Do::Mill(W::Opponents))])),
+        "Priest of the Crossing" => s(&["At the beginning of each end step, put X +1/+1 counters on each creature you control, where X is the number of creatures that died under your control this turn."], |d, _| {
+            d.subsystems.w3c_a.counts_deaths = true;
+            let counters = run(N::CreaturesDied(W::You, false), Do::Counters(On::Each(W::You, What::CREATURE)));
+            on(d, When::EndStep { your_turn_only: false }, vec![], vec![counters]);
+        }),
+        "Corpse Augur" => s(&["When this creature dies, you draw X cards and you lose X life, where X is the number of creature cards in target player's graveyard."], |d, _| {
+            on(d, When::Dies, vec![Filter::PLAYER], draw_and_lose(N::Cards(W::Slot(0), What::CREATURE)));
+        }),
+        "Bloodtracker" => s(&["{B}, Pay 2 life: Put a +1/+1 counter on this creature.", "When this creature leaves the battlefield, draw a card for each +1/+1 counter on it."], |d, _| {
+            let n = activated(d, "{B}", false, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            d.activated[n].life = 2;
+            on(d, When::LeavesBattlefield, vec![], vec![run(N::Source(Stat::PlusCounters), Do::Draw(W::You))]);
+        }),
+        "Gempalm Polluter" => s(&["Cycling {B}{B}", "When you cycle this card, you may have target player lose life equal to the number of Zombies on the battlefield."], |d, _| {
+            let n = activated(d, "{B}{B}", false, vec![], vec![draw(1)]);
+            d.activated[n].from_hand_discard = true;
+            let zombies = N::Permanents(W::Everyone, What::sub(&["Zombie"]));
+            may(d, When::YouCycleThis, vec![Filter::PLAYER], vec![run(zombies, Do::LoseLife(W::Slot(0)))]);
+        }),
+        // ---- Activated ----
+        "Shepherd of Rot" => s(&["{T}: Each player loses 1 life for each Zombie on the battlefield."], |d, _| {
+            let zombies = N::Permanents(W::Everyone, What::sub(&["Zombie"]));
+            activated(d, "", true, vec![], vec![run(zombies, Do::LoseLife(W::Everyone))]);
+        }),
+        "Immaculate Magistrate" => s(&["{T}: Put a +1/+1 counter on target creature for each Elf you control."], |d, _| {
+            let elves = N::Permanents(W::You, What::sub(&["Elf"]));
+            activated(d, "", true, vec![CREATURE], vec![run(elves, Do::Counters(On::Slot(0)))]);
+        }),
+        "Timberwatch Elf" => s(&["{T}: Target creature gets +X/+X until end of turn, where X is the number of Elves on the battlefield."], |d, _| {
+            let elves = N::Permanents(W::Everyone, What::sub(&["Elf"]));
+            activated(d, "", true, vec![CREATURE], vec![pump(elves, On::Slot(0), 1, 1)]);
+        }),
+        "Insight Engine" => s(&["{2}, {T}: Put a charge counter on this artifact, then draw a card for each charge counter on it."], |d, _| {
+            let draws = run(N::Source(Stat::KindCounters), Do::Draw(W::You));
+            activated(d, "{2}", true, vec![], vec![Effect::KindCounterSelf(1), draws]);
+        }),
+        "Gran Pulse Ochu" => s(&["{8}: Until end of turn, this creature gets +1/+1 for each permanent card in your graveyard."], |d, _| {
+            activated(d, "{8}", false, vec![], vec![pump(N::Cards(W::You, PERMANENTS), On::Source, 1, 1)]);
+        }),
+        "Hoard-Smelter Dragon" => s(&["{3}{R}: Destroy target artifact. This creature gets +X/+0 until end of turn, where X is that artifact's mana value."], |d, _| {
+            activated(d, "{3}{R}", false, vec![ARTIFACT], vec![
+                keep(N::Slot(0, Stat::ManaValue)),
+                Effect::Destroy(0),
+                pump(N::Kept, On::Source, 1, 0),
+            ]);
+        }),
+        "Hellkite Igniter" => s(&["{1}{R}: This creature gets +X/+0 until end of turn, where X is the number of artifacts you control."], |d, _| {
+            activated(d, "{1}{R}", false, vec![], vec![pump(N::Permanents(W::You, What::ARTIFACT), On::Source, 1, 0)]);
+        }),
+        "Chameleon Colossus" => s(&["Changeling", "Protection from black", "{2}{G}{G}: This creature gets +X/+X until end of turn, where X is its power."], |d, _| {
+            d.changeling = true;
+            static_on(d, Scope::This, false, Keywords::NONE);
+            d.statics.last_mut().expect("just added").protection = [false, false, true, false, false];
+            activated(d, "{2}{G}{G}", false, vec![], vec![pump(N::Source(Stat::Power), On::Source, 1, 1)]);
+        }),
+        "Mercurial Chemister" => s(&["{U}, {T}: Draw two cards.", "{R}, {T}, Discard a card: This creature deals damage to target creature equal to the discarded card's mana value."], |d, _| {
+            activated(d, "{U}", true, vec![], vec![draw(2)]);
+            let hit = run(N::Extra(Stat::ManaValue), Do::Damage(To::Slot(0)));
+            let n = activated(d, "{R}", true, vec![CREATURE], vec![hit]);
+            d.activated[n].discard_any_card = true;
+            d.activated[n].victim_in_extra = true;
+        }),
+        "Empowered Autogenerator" => s(&["This artifact enters tapped.", "{T}: Put a charge counter on this artifact. Add X mana of any one color, where X is the number of charge counters on this artifact."], |d, _| {
+            d.enters_tapped = true;
+            let add = mana(N::Source(Stat::KindCounters), Mana::OneColor);
+            activated(d, "", true, vec![], vec![Effect::KindCounterSelf(1), add]);
+        }),
+        // ---- Spells ----
+        "Borrowing 100,000 Arrows" => s(&["Draw a card for each tapped creature target opponent controls."], |d, _| {
+            let tapped = What { tapped: true, ..What::CREATURE };
+            spell(d, vec![OPPONENT], vec![run(N::Permanents(W::Slot(0), tapped), Do::Draw(W::You))]);
+        }),
+        "Congregate" => s(&["Target player gains 2 life for each creature on the battlefield."], |d, _| {
+            const ALL: N = N::Permanents(W::Everyone, What::CREATURE);
+            spell(d, vec![Filter::PLAYER], vec![run(N::Times(2, &ALL), Do::GainLife(W::Slot(0)))]);
+        }),
+        "Golden Ratio" => s(&["Draw a card for each different power among creatures you control."], |d, _| {
+            spell(d, vec![], vec![run(N::Distinct(Stat::Power, W::You, What::CREATURE), Do::Draw(W::You))]);
+        }),
+        "Rush of Knowledge" => s(&["Draw cards equal to the greatest mana value among permanents you control."], |d, _| {
+            spell(d, vec![], vec![run(N::Greatest(Stat::ManaValue, W::You, What::ANY), Do::Draw(W::You))]);
+        }),
+        "Traverse Eternity" => s(&["Draw cards equal to the greatest mana value among historic permanents you control."], |d, _| {
+            let historic = What { historic: true, ..What::ANY };
+            spell(d, vec![], vec![run(N::Greatest(Stat::ManaValue, W::You, historic), Do::Draw(W::You))]);
+        }),
+        "Crash the Party" => s(&["Create a tapped 4/4 green Rhino Warrior creature token for each tapped creature you control."], |d, t| {
+            let rhinos = Do::TokensTapped { def: t.grown("rhino_warrior_4_4_green") };
+            spell(d, vec![], vec![run(N::Permanents(W::You, What { tapped: true, ..What::CREATURE }), rhinos)]);
+        }),
+        "Deploy to the Front" => s(&["Create X 1/1 white Soldier creature tokens, where X is the number of creatures on the battlefield."], |d, t| {
+            spell(d, vec![], vec![tokens(N::Permanents(W::Everyone, What::CREATURE), t.soldier)]);
+        }),
+        "Villainous Wrath" => s(&["Target opponent loses life equal to the number of creatures they control. Then destroy all creatures."], |d, _| {
+            spell(d, vec![OPPONENT], vec![
+                run(N::Permanents(W::Slot(0), What::CREATURE), Do::LoseLife(W::Slot(0))),
+                a(W3cAEffect::Destroy(On::Each(W::Everyone, What::CREATURE))),
+            ]);
+        }),
+        "Kaya's Wrath" => s(&["Destroy all creatures. You gain life equal to the number of creatures you controlled that were destroyed this way."], |d, _| {
+            spell(d, vec![], vec![
+                a(W3cAEffect::Destroy(On::Each(W::Everyone, What::CREATURE))),
+                run(N::ThisWay(W::You, What::ANY), Do::GainLife(W::You)),
+            ]);
+        }),
+        "Deadly Embrace" => s(&["Destroy target creature an opponent controls. Then draw a card for each creature that died this turn."], |d, _| {
+            d.subsystems.w3c_a.counts_deaths = true;
+            spell(d, vec![OPP_CREATURE], vec![Effect::Destroy(0), run(N::CreaturesDied(W::Everyone, false), Do::Draw(W::You))]);
+        }),
+        "Battle of Wolf 359" => s(&["All nonartifact creatures get -X/-X until end of turn, where X is the number of artifact creatures you control."], |d, _| {
+            let others = On::Each(W::Everyone, What { nonartifact: true, ..What::CREATURE });
+            let x = N::Permanents(W::You, What { artifact_creature: true, ..What::ANY });
+            spell(d, vec![], vec![pump(x, others, -1, -1)]);
+        }),
+        "Parting Thoughts" => s(&["Destroy target creature. You draw X cards and you lose X life, where X is the number of counters on that creature."], |d, _| {
+            let mut fx = vec![keep(N::Slot(0, Stat::AnyCounters)), Effect::Destroy(0)];
+            fx.extend([run(N::Kept, Do::Draw(W::You)), run(N::Kept, Do::LoseLife(W::You))]);
+            spell(d, vec![CREATURE], fx);
+        }),
+        "Tendrils of Corruption" => s(&["Tendrils of Corruption deals X damage to target creature and you gain X life, where X is the number of Swamps you control."], |d, _| spell(d, vec![CREATURE], swamps())),
+        "Consuming Corruption" => s(&["Consuming Corruption deals X damage to target creature or planeswalker and you gain X life, where X is the number of Swamps you control."], |d, _| spell(d, vec![CREATURE_OR_PLANESWALKER], swamps())),
+        "Road Rage" => s(&["Road Rage deals X damage to target creature or planeswalker, where X is 2 plus the number of Mounts and Vehicles you control."], |d, _| {
+            const X: N = N::Sum(&[N::Fixed(2), N::Permanents(W::You, What::sub(&["Mount", "Vehicle"]))]);
+            spell(d, vec![CREATURE_OR_PLANESWALKER], vec![run(X, Do::Damage(To::Slot(0)))]);
+        }),
+        "Slash of Light" => s(&["Slash of Light deals damage equal to the number of creatures you control plus the number of Equipment you control to target creature."], |d, _| {
+            const X: N = N::Sum(&[YOUR_CREATURES, N::Permanents(W::You, What::sub(&["Equipment"]))]);
+            spell(d, vec![CREATURE], vec![run(X, Do::Damage(To::Slot(0)))]);
+        }),
+        "Camaraderie" => s(&["You gain X life and draw X cards, where X is the number of creatures you control. Creatures you control get +1/+1 until end of turn."], |d, _| {
+            spell(d, vec![], vec![
+                keep(YOUR_CREATURES),
+                run(N::Kept, Do::GainLife(W::You)),
+                run(N::Kept, Do::Draw(W::You)),
+                pump(ONE, On::Each(W::You, What::CREATURE), 1, 1),
+            ]);
+        }),
+        "Become the Avalanche" => s(&["Draw a card for each creature you control with power 4 or greater. Then creatures you control get +X/+X until end of turn, where X is the number of cards in your hand."], |d, _| {
+            let big = What { min_power: Some(4), ..What::CREATURE };
+            spell(d, vec![], vec![
+                run(N::Permanents(W::You, big), Do::Draw(W::You)),
+                pump(N::Hand(W::You), On::Each(W::You, What::CREATURE), 1, 1),
+            ]);
+        }),
+        "Ruinous Intrusion" => s(&["Exile target artifact or enchantment. Put X +1/+1 counters on target creature you control, where X is the mana value of the permanent exiled this way."], |d, _| {
+            spell(d, vec![ART_ENCH, YOUR_CREATURE], vec![
+                keep(N::Slot(0, Stat::ManaValue)),
+                a(W3cAEffect::Exile(On::Slot(0))),
+                run(N::Kept, Do::Counters(On::Slot(1))),
+            ]);
+        }),
+        "Ancestral Anger" => s(&["Target creature gains trample and gets +X/+0 until end of turn, where X is 1 plus the number of cards named Ancestral Anger in your graveyard.", "Draw a card."], |d, _| {
+            const X: N = N::Sum(&[ONE, N::Cards(W::You, What { named: Some("Ancestral Anger"), ..What::ANY })]);
+            spell(d, vec![CREATURE], vec![
+                a(W3cAEffect::Grant(On::Slot(0), Keywords::TRAMPLE)),
+                pump(X, On::Slot(0), 1, 0),
+                draw(1),
+            ]);
+        }),
+        "Space-Time Anomaly" => s(&["Target player mills cards equal to your life total."], |d, _| {
+            spell(d, vec![Filter::PLAYER], vec![run(N::LifeTotal(W::You), Do::Mill(W::Slot(0)))]);
+        }),
+        // ---- Batch 6 ----
+        "Glister Bairn" => s(&["Vivid — At the beginning of combat on your turn, another target creature you control gets +X/+X until end of turn, where X is the number of colors among permanents you control."], |d, _| {
+            let other = Filter { other: true, ..YOUR_CREATURE };
+            on(d, BEGIN, vec![other], vec![pump(N::ColorsAmong(W::You, What::ANY), On::Slot(0), 1, 1)]);
+        }),
+        "Collision Course" => s(&["Choose one —", "• Collision Course deals X damage to target creature, where X is the number of permanents you control that are creatures and/or Vehicles.", "• Destroy target artifact."], |d, _| {
+            // Creatures and/or Vehicles: a Vehicle that is a creature counts once.
+            const X: N = N::Sum(&[
+                YOUR_CREATURES,
+                N::Permanents(W::You, What { noncreature: true, ..What::sub(&["Vehicle"]) }),
+            ]);
+            modes(d, vec![
+                Ability::new(vec![CREATURE], vec![run(X, Do::Damage(To::Slot(0)))]),
+                Ability::new(vec![ARTIFACT], vec![Effect::Destroy(0)]),
+            ]);
+        }),
+        "Savanti Romero, Time's Exile" => s(&["At the beginning of combat on your turn, put a +1/+1 counter on Savanti Romero. Then you draw X cards and lose X life, where X is the number of counters on Savanti Romero."], |d, _| {
+            let mut fx = vec![Effect::CountersSelf { n: 1 }];
+            fx.extend(draw_and_lose(N::Source(Stat::AnyCounters)));
+            on(d, BEGIN, vec![], fx);
+        }),
+        "Jirina Kudro" => s(&["When Jirina Kudro enters, create a 1/1 white Human Soldier creature token for each time you've cast a commander from the command zone this game.", "Other Humans you control get +2/+0."], |d, t| {
+            on(d, When::Enters, vec![], vec![tokens(N::CommanderCasts(W::You), t.human_soldier)]);
+            per(d, Scope::OtherYourSubtype("Human"), 2, 0, ONE);
+        }),
+        "Cloud of Darkness" => s(&["Particle Beam — When Cloud of Darkness enters, target creature an opponent controls gets -X/-X until end of turn, where X is the number of permanent cards in your graveyard."], |d, _| {
+            let shrink = pump(N::Cards(W::You, PERMANENTS), On::Slot(0), -1, -1);
+            on(d, When::Enters, vec![OPP_CREATURE], vec![shrink]);
+        }),
+        "Gul Dukat, Colonial Prefect" => s(&["At the beginning of each end step, each opponent loses life equal to the life that player lost this turn. You gain life equal to the life lost this way."], |d, _| {
+            on(d, When::EndStep { your_turn_only: false }, vec![], vec![
+                keep(N::LifeLost(W::Opponents)),
+                run(N::LifeLost(W::Each), Do::LoseLife(W::Opponents)),
+                run(N::Kept, Do::GainLife(W::You)),
+            ]);
+        }),
+        "Borrowed Knowledge" => s(&["Choose one —", "• Discard your hand, then draw cards equal to the number of cards in target opponent's hand.", "• Discard your hand, then draw cards equal to the number of cards discarded this way."], |d, _| {
+            let redraw = vec![keep(N::Hand(W::You)), Effect::YouDiscardHand, run(N::Kept, Do::Draw(W::You))];
+            let match_theirs = vec![Effect::YouDiscardHand, run(N::Hand(W::Slot(0)), Do::Draw(W::You))];
+            modes(d, vec![Ability::new(vec![OPPONENT], match_theirs), Ability::new(vec![], redraw)]);
+        }),
+        "Monoist Circuit-Feeder" => s(&["When this creature enters, until end of turn, target creature you control gets +X/+0 and target creature an opponent controls gets -0/-X, where X is the number of artifacts you control."], |d, _| {
+            on(d, When::Enters, vec![YOUR_CREATURE, OPP_CREATURE], vec![
+                keep(N::Permanents(W::You, What::ARTIFACT)),
+                pump(N::Kept, On::Slot(0), 1, 0),
+                pump(N::Kept, On::Slot(1), 0, -1),
+            ]);
+        }),
+        "Volcanic Vision" => s(&["Return target instant or sorcery card from your graveyard to your hand. Volcanic Vision deals damage equal to that card's mana value to each creature your opponents control. Exile Volcanic Vision."], |d, _| {
+            let card = Filter { instant_or_sorcery: true, ..graveyard_cards(false, Controller::You) };
+            let theirs = To::Objects(On::Each(W::Opponents, What::CREATURE));
+            spell(d, vec![card], vec![
+                keep(N::Slot(0, Stat::ManaValue)),
+                Effect::Bounce(0),
+                run(N::Kept, Do::Damage(theirs)),
+                Effect::ExileSourceSpell,
+            ]);
+        }),
+        "Necromancer's Covenant" => s(&["When this enchantment enters, exile all creature cards from target player's graveyard, then create a 2/2 black Zombie creature token for each card exiled this way.", "Zombies you control have lifelink."], |d, t| {
+            on(d, When::Enters, vec![Filter::PLAYER], vec![
+                a(W3cAEffect::ExileCards(W::Slot(0), What::CREATURE)),
+                tokens(N::ThisWay(W::Everyone, What::ANY), t.zombie),
+            ]);
+            static_on(d, Scope::OtherYourSubtype("Zombie"), false, Keywords::LIFELINK);
+        }),
+        "Haunt the Network" => s(&["Choose target opponent. Create two 1/1 colorless Thopter artifact creature tokens with flying. Then the chosen player loses X life and you gain X life, where X is the number of artifacts you control."], |d, t| {
+            let mut fx = vec![tokens(N::Fixed(2), t.thopter), keep(N::Permanents(W::You, What::ARTIFACT))];
+            fx.extend([run(N::Kept, Do::LoseLife(W::Slot(0))), run(N::Kept, Do::GainLife(W::You))]);
+            spell(d, vec![OPPONENT], fx);
+        }),
+        "Carrion Grub" => s(&["This creature gets +X/+0, where X is the greatest power among creature cards in your graveyard.", "When this creature enters, mill four cards."], |d, _| {
+            per(d, Scope::This, 1, 0, N::GreatestCard(Stat::Power, W::You, What::CREATURE));
+            on(d, When::Enters, vec![], vec![run(N::Fixed(4), Do::Mill(W::You))]);
+        }),
+        "Sally Pride, Lioness Leader" => s(&["When Sally Pride enters, create X 2/2 red Mutant creature tokens, where X is the number of nontoken creatures you control.", "Whenever Sally Pride attacks, put a +1/+1 counter on each creature you control."], |d, t| {
+            on(d, When::Enters, vec![], vec![tokens(N::Permanents(W::You, TOKENS_ARE_NOT_CARDS), t.grown("mutant"))]);
+            on(d, When::Attacks, vec![], vec![run(ONE, Do::Counters(On::Each(W::You, What::CREATURE)))]);
+        }),
+        "Evangel of Heliod" => s(&["When this creature enters, create a number of 1/1 white Soldier creature tokens equal to your devotion to white."], |d, t| {
+            on(d, When::Enters, vec![], vec![tokens(N::Devotion([true, false, false, false, false]), t.soldier)]);
+        }),
+        "Boon of the Spirit Realm" => s(&["Constellation — Whenever this enchantment or another enchantment you control enters, put a blessing counter on this enchantment.", "Creatures you control get +1/+1 for each blessing counter on this enchantment."], |d, _| {
+            on(d, When::EnchantmentYouControlEnters, vec![], vec![Effect::KindCounterSelf(1)]);
+            per(d, Scope::YourCreatures, 1, 1, N::Source(Stat::KindCounters));
+        }),
+        "Faerie Bladecrafter" => s(&["Whenever one or more Faeries you control deal combat damage to a player, put a +1/+1 counter on this creature.", "When this creature dies, each opponent loses X life and you gain X life, where X is its power."], |d, _| {
+            on(d, When::YourSubtypeDealCombatDamageToPlayer("Faerie"), vec![], vec![Effect::CountersSelf { n: 1 }]);
+            on(d, When::Dies, vec![], drain(N::Source(Stat::Power)));
+        }),
+        "Willowdusk, Essence Seer" => s(&["{1}, {T}: Choose another target creature. Put a number of +1/+1 counters on it equal to the amount of life you gained this turn or the amount of life you lost this turn, whichever is greater. Activate only as a sorcery."], |d, _| {
+            const X: N = N::Max(&[N::LifeGained(W::You), N::LifeLost(W::You)]);
+            let other = Filter { other: true, ..CREATURE };
+            let n = activated(d, "{1}", true, vec![other], vec![run(X, Do::Counters(On::Slot(0)))]);
+            d.activated[n].sorcery = true;
+        }),
+        "Graveblade Marauder" => s(&["Whenever this creature deals combat damage to a player, that player loses life equal to the number of creature cards in your graveyard."], |d, _| {
+            on(d, When::DealsCombatDamageToPlayer, vec![], vec![run(CREATURES_IN_YARD, Do::LoseLife(W::About))]);
+        }),
+        "Ooze Patrol" => s(&["When this creature enters, mill two cards, then put a +1/+1 counter on this creature for each artifact and/or creature card in your graveyard."], |d, _| {
+            let cards = N::Cards(W::You, What { artifact: true, ..What::CREATURE });
+            on(d, When::Enters, vec![], vec![run(N::Fixed(2), Do::Mill(W::You)), run(cards, Do::Counters(On::Source))]);
+        }),
+        "Sickbay" => s(&["Whenever a creature you control enters, you gain 1 life.", "At the beginning of combat on your turn, put X +1/+1 counters on target creature you control, where X is one plus the amount of life you gained this turn."], |d, _| {
+            const X: N = N::Sum(&[ONE, N::LifeGained(W::You)]);
+            on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
+            on(d, BEGIN, vec![YOUR_CREATURE], vec![run(X, Do::Counters(On::Slot(0)))]);
+        }),
+        "Bone Devourer" => s(&["This creature enters with a number of +1/+1 counters on it equal to the number of creatures that died this turn.", "When this creature dies, you draw X cards and you lose X life, where X is the number of +1/+1 counters on it."], |d, _| {
+            d.subsystems.w3c_a.counts_deaths = true;
+            d.subsystems.w3c_a.enters_counters = Some(N::CreaturesDied(W::Everyone, false));
+            on(d, When::Dies, vec![], draw_and_lose(N::Source(Stat::PlusCounters)));
+        }),
+        "Pummeler for Hire" => s(&["Ward {2}", "When this creature enters, you gain X life, where X is the greatest power among Giants you control."], |d, _| {
+            d.ward = ManaCost::parse("{2}");
+            let giants = N::Greatest(Stat::Power, W::You, What::sub(&["Giant"]));
+            on(d, When::Enters, vec![], vec![run(giants, Do::GainLife(W::You))]);
+        }),
+        "Gloom Ripper" => s(&["When this creature enters, target creature you control gets +X/+0 until end of turn and up to one target creature an opponent controls gets -0/-X until end of turn, where X is the number of Elves you control plus the number of Elf cards in your graveyard."], |d, _| {
+            const ELVES: N = N::Sum(&[
+                N::Permanents(W::You, What::sub(&["Elf"])),
+                N::Cards(W::You, What::sub(&["Elf"])),
+            ]);
+            let fx = vec![keep(ELVES), pump(N::Kept, On::Slot(0), 1, 0), pump(N::Kept, On::Slot(1), 0, -1)];
+            let mut ability = Ability::new(vec![YOUR_CREATURE, OPP_CREATURE], fx);
+            ability.min_targets = Some(1);
+            d.triggers.push(Trigger { when: When::Enters, ability });
+        }),
+        "Dark Salvation" => s(&["Target player creates X 2/2 black Zombie creature tokens, then up to one target creature gets -1/-1 until end of turn for each Zombie that player controls."], |d, t| {
+            let zombies = run(N::X, Do::Tokens { who: W::Slot(0), def: t.zombie });
+            let shrink = pump(N::Permanents(W::Slot(0), What::sub(&["Zombie"])), On::Slot(1), -1, -1);
+            let mut ability = Ability::new(vec![Filter::PLAYER, CREATURE], vec![zombies, shrink]);
+            ability.min_targets = Some(1);
+            d.spell = Some(ability);
+        }),
+        "Threefold Thunderhulk" => s(&["This creature enters with three +1/+1 counters on it.", "Whenever this creature enters or attacks, create a number of 1/1 colorless Gnome artifact creature tokens equal to its power.", "{2}, Sacrifice another artifact: Put a +1/+1 counter on this creature."], |d, t| {
+            d.enters_counters = Some((3, Condition::Always));
+            for when in [When::Enters, When::Attacks] {
+                on(d, when, vec![], vec![tokens(N::Source(Stat::Power), t.gnome)]);
+            }
+            let n = activated(d, "{2}", false, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            d.activated[n].sacrifice_artifact = true;
+            d.activated[n].sacrifice_another = true;
+        }),
+        "Rhys the Exiled" => s(&["Whenever Rhys attacks, you gain 1 life for each Elf you control.", "{B}, Sacrifice an Elf: Regenerate Rhys."], |d, _| {
+            on(d, When::Attacks, vec![], vec![run(N::Permanents(W::You, What::sub(&["Elf"])), Do::GainLife(W::You))]);
+            let n = activated(d, "{B}", false, vec![], vec![Effect::RegenerateSelf]);
+            d.activated[n].sacrifice_subtype = Some("Elf");
+        }),
+        "Planet Killer" => s(&["This creature attacks each combat if able.", "Whenever this creature deals combat damage to a player, put a +1/+1 counter on it for each land that player controls."], |d, _| {
+            d.must_attack = true;
+            let counters = run(N::Permanents(W::About, What::LAND), Do::Counters(On::Source));
+            on(d, When::DealsCombatDamageToPlayer, vec![], vec![counters]);
+        }),
+        "The Traveler" => s(&["Strange new worlds — The Traveler's power is equal to the number of differently named lands you control."], |d, _| {
+            d.subsystems.w3c_a.cda = Some((Some(N::DistinctNames(W::You, What::LAND)), None));
+        }),
+        "All-Fates Scroll" => s(&["{T}: Add one mana of any color.", "{7}, {T}, Sacrifice this artifact: Draw X cards, where X is the number of differently named lands you control."], |d, _| {
+            d.mana = Some(ManaSource::of(&Color::ALL));
+            let n = activated(d, "{7}", true, vec![], vec![run(N::DistinctNames(W::You, What::LAND), Do::Draw(W::You))]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        "Pah-Wraith" => s(&["Strange new worlds — Whenever this creature attacks, creatures you control get +X/+0 until end of turn, where X is the number of differently named lands you control."], |d, _| {
+            let yours = On::Each(W::You, What::CREATURE);
+            on(d, When::Attacks, vec![], vec![pump(N::DistinctNames(W::You, What::LAND), yours, 1, 0)]);
+        }),
+        "Christine Chapel, Combat Medic" => s(&["Strange new worlds — When Christine Chapel enters, you gain life equal to the number of differently named lands you control.", "Whenever you gain life, put two +1/+1 counters on Christine Chapel."], |d, _| {
+            on(d, When::Enters, vec![], vec![run(N::DistinctNames(W::You, What::LAND), Do::GainLife(W::You))]);
+            on(d, When::YouGainLife, vec![], vec![Effect::CountersSelf { n: 2 }]);
+        }),
         _ => None,
     }
 }
@@ -825,4 +1355,111 @@ pub const W3_C_A_SCRIPTED: &[&str] = &[
     "Syphon Mind",
     "Vault 12: The Necropolis",
     "Thraben Charm",
+    "Tempest Djinn",
+    "Wight of Precinct Six",
+    "The Last Ride",
+    "Emissary Escort",
+    "Commander's Insignia",
+    "Seven Dwarves",
+    "Xande, Dark Mage",
+    "Academy Instructor",
+    "Collective Drone",
+    "Wilderness Elemental",
+    "Drove of Elves",
+    "Kraven, Proud Predator",
+    "Soulless One",
+    "Rubblehulk",
+    "Luxknight Breacher",
+    "Sautekh Immortal",
+    "Marketback Walker",
+    "Aven Gagglemaster",
+    "Earthshaker Dreadmaw",
+    "Shaman of the Pack",
+    "Voice of Many",
+    "Luminollusk",
+    "Liliana's Standard Bearer",
+    "Whiptongue Hydra",
+    "Razor Hippogriff",
+    "Sister Hospitaller",
+    "Explosive Prodigy",
+    "Prophet of the Scarab",
+    "Memnarch, the Warden",
+    "Inspired Sphinx",
+    "Rampaging Brontodon",
+    "Eagle of the Great Shelf",
+    "Spider-Mobile",
+    "Firebird, Blazing Ranger",
+    "Wild Beastmaster",
+    "Captain America, Wings of Freedom",
+    "Barret Wallace",
+    "Ancestor Dragon",
+    "Diviner Spirit",
+    "Cradle of Vitality",
+    "Hope Estheim",
+    "Priest of the Crossing",
+    "Corpse Augur",
+    "Bloodtracker",
+    "Gempalm Polluter",
+    "Shepherd of Rot",
+    "Immaculate Magistrate",
+    "Timberwatch Elf",
+    "Insight Engine",
+    "Gran Pulse Ochu",
+    "Hoard-Smelter Dragon",
+    "Hellkite Igniter",
+    "Chameleon Colossus",
+    "Mercurial Chemister",
+    "Empowered Autogenerator",
+    "Borrowing 100,000 Arrows",
+    "Congregate",
+    "Golden Ratio",
+    "Rush of Knowledge",
+    "Traverse Eternity",
+    "Crash the Party",
+    "Deploy to the Front",
+    "Villainous Wrath",
+    "Kaya's Wrath",
+    "Deadly Embrace",
+    "Battle of Wolf 359",
+    "Parting Thoughts",
+    "Tendrils of Corruption",
+    "Consuming Corruption",
+    "Road Rage",
+    "Slash of Light",
+    "Camaraderie",
+    "Become the Avalanche",
+    "Ruinous Intrusion",
+    "Ancestral Anger",
+    "Space-Time Anomaly",
+    "Glister Bairn",
+    "Collision Course",
+    "Savanti Romero, Time's Exile",
+    "Jirina Kudro",
+    "Cloud of Darkness",
+    "Gul Dukat, Colonial Prefect",
+    "Borrowed Knowledge",
+    "Monoist Circuit-Feeder",
+    "Volcanic Vision",
+    "Necromancer's Covenant",
+    "Haunt the Network",
+    "Carrion Grub",
+    "Sally Pride, Lioness Leader",
+    "Evangel of Heliod",
+    "Boon of the Spirit Realm",
+    "Faerie Bladecrafter",
+    "Willowdusk, Essence Seer",
+    "Graveblade Marauder",
+    "Ooze Patrol",
+    "Sickbay",
+    "Bone Devourer",
+    "Pummeler for Hire",
+    "Gloom Ripper",
+    "Dark Salvation",
+    "Threefold Thunderhulk",
+    "Rhys the Exiled",
+    "Planet Killer",
+    "The Traveler",
+    "All-Fates Scroll",
+    "Pah-Wraith",
+    "Christine Chapel, Combat Medic",
 ];
