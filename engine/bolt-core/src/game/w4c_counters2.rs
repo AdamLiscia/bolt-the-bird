@@ -183,6 +183,8 @@ pub struct W4cCounters2Event {
 pub struct W4cCounters2State {
     /// A card using this lane was added to the game.
     pub on: bool,
+    /// The counters being reported pay a cost: Doubling Season doesn't double Optimization Annex's.
+    pub paying: bool,
     /// Every permanent's counters at the last look: (object, zone-change count, counters). Phased-out
     /// permanents keep theirs.
     seen: Vec<(ObjId, u32, W4cCounters2On)>,
@@ -598,7 +600,11 @@ impl Game {
         if annexes == 0 || !self.types_of(x).artifact || self.w4c_counters2_kind_name(x) != "charge" {
             return 0;
         }
-        self.vorinclex_scale(by, annexes * self.doubling(controller))
+        if self.w4cc2.paying {
+            self.w4c_doublers_cost_puts(by, annexes)
+        } else {
+            self.w4c_doublers_effect_puts(by, x, annexes)
+        }
     }
 
     /// The name of what `kind_counters` counts on `x`: its own kind; else what the source of the

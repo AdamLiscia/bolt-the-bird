@@ -263,6 +263,9 @@ fn every_lane_w3_d5_card_is_supported() {
     // Carmen, Cruel Skymarcher: needs a sacrifice trigger that sees its own sacrifice — sacrificing Carmen itself doesn't trigger it
     // H.E.R.B.I.E., Lovable Robot: needs noncreature spell cast this turn — no such trigger condition
     // Love Song of Night and Day: needs read ahead — no choice of starting chapter
+    // Read ahead, for whoever builds it: also test it with Doubling Season (CR 715.3b, 702.155a). It
+    // enters with twice the chosen number of lore counters, and that turn only a chapter with "exactly the
+    // number of lore counters on it" can trigger: choose 1, and II triggers with two counters, not I.
     // Sporocyst: needs search for X — no search for up to X basic lands with the source's X
     // The Spear of Bashenga: needs monarch conditions — no "if there is no monarch" and no equipped-creature-attacks-the-monarch trigger
     // Archfiend of Spite: needs damage trigger with a choice — no "loses that much life unless they sacrifice that many permanents"

@@ -19,8 +19,11 @@ fn doubling_season_doubles_tokens() {
 
 #[test]
 fn doubling_season_doubles_counters_and_starting_loyalty() {
-    // CR 122.6, 306.5b: a planeswalker entering with loyalty counters gets twice as many; so does
-    // a plus loyalty cost.
+    // CR 122.6, 306.5b: a planeswalker entering with loyalty counters gets twice as many. A plus
+    // loyalty cost doesn't, by Doubling Season's ruling (2024-11-08): "Planeswalkers will enter with
+    // double the normal number of loyalty counters. However, if you activate an ability whose cost has
+    // you put loyalty counters on a planeswalker, the number you put on isn't doubled. This is because
+    // those counters are put on as a cost, not as an effect."
     let mut g = table();
     begin(&mut g);
     put(&mut g, 0, "Doubling Season");
@@ -31,8 +34,8 @@ fn doubling_season_doubles_counters_and_starting_loyalty() {
     act(&mut g, Action::Loyalty(ajani, 0));
     act(&mut g, Action::Target(obj(lions)));
     resolve_all(&mut g, &[]);
-    assert_eq!(g.obj(ajani).loyalty, 10);
-    assert_eq!(g.power(lions), 4);
+    assert_eq!(g.obj(ajani).loyalty, 9);
+    assert_eq!(g.power(lions), 4, "the ability's effect is doubled");
 }
 
 #[test]

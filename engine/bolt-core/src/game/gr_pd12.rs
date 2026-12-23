@@ -379,8 +379,9 @@ impl Game {
                         .filter(|&c| self.types_of(c).creature)
                         .collect();
                     for c in all {
-                        let n = self.minus_counters_for(c, x); // Vizier of Remedies, Melira
+                        let n = self.w4c_doublers_minus_puts(p, c, x);
                         self.obj_mut(c).counters -= n;
+                        self.counters_placed(p, n);
                     }
                 }
             }
@@ -676,8 +677,9 @@ impl Game {
                 if self.obj(src).zone != Zone::Battlefield {
                     return;
                 }
-                self.obj_mut(src).kind_counters += 1; // an age counter
-                self.counters_placed(p, 1);
+                let put = self.w4c_doublers_effect_puts(p, src, 1);
+                self.obj_mut(src).kind_counters += put; // age counters
+                self.counters_placed(p, put);
                 let age = self.obj(src).kind_counters.max(0) as u32;
                 let mut a = start();
                 a.mv = age;
@@ -711,8 +713,9 @@ impl Game {
                 self.move_to(src, Zone::Battlefield);
                 self.grpd.enter_tapped.clear();
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).stun += 2;
-                    self.counters_placed(p, 2);
+                    let n = self.w4c_doublers_effect_puts(p, src, 2);
+                    self.obj_mut(src).stun += n;
+                    self.counters_placed(p, n);
                 }
             }
             GrowPdEffect::LosesFirstStrikeEot(slot) => {
@@ -764,8 +767,9 @@ impl Game {
                 if self.obj(src).zone != Zone::Battlefield {
                     return;
                 }
-                self.obj_mut(src).kind_counters += 1; // an age counter
-                self.counters_placed(p, 1);
+                let put = self.w4c_doublers_effect_puts(p, src, 1);
+                self.obj_mut(src).kind_counters += put; // age counters
+                self.counters_placed(p, put);
                 let age = self.obj(src).kind_counters.clamp(0, 255) as u8;
                 let mut cost = ManaCost::default();
                 cost.colored[crate::Color::Black as usize] = age;
