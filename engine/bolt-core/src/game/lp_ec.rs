@@ -183,7 +183,7 @@ impl Game {
         // The life the same costs pay besides: Terror of the Peaks' tax, Phyrexian pips cast for
         // life, an alternative cost's life, "pay X life".
         let def = self.def_of(card);
-        let mut extra = self.targeted_life_tax(item);
+        let mut extra = self.targeted_life_tax(item) + self.w4copy3_replicate_life(card);
         if item.alt {
             if let Some(alt) = def.mana_ext.alt_cost_ext {
                 extra += alt.life;
