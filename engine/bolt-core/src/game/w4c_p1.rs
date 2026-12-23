@@ -311,6 +311,9 @@ pub struct W4cP1State {
     granted: Vec<(ObjId, u32, u32, W4cP1When, Ability)>,
     /// "At the beginning of the next end step": (source, its zcc, trigger, controller, the first turn).
     delayed: Vec<(ObjId, u32, usize, PlayerId, u32)>,
+    /// Creatures that died though they went to the command zone (CR 903.9a), which
+    /// `Game::creature_died_under` doesn't know of: (the player who controlled it, the turn).
+    commanders_died: Vec<(PlayerId, u32)>,
     /// How many `KEPT_TRIGGERS` numbers are used.
     kept: usize,
     /// A "this way" is being recorded.
@@ -560,6 +563,16 @@ impl Game {
                 self.w4p1.held.push(t);
             }
         }
+        let dies = match to {
+            Zone::Graveyard => true,
+            Zone::Command => headed == Zone::Graveyard && !self.w4cp1_dies_elsewhere(id),
+            _ => false,
+        };
+        if dies && to == Zone::Command && self.types_of(id).creature {
+            let (p, turn) = (self.obj(id).controller, self.turn);
+            self.w4p1.commanders_died.retain(|e| e.1 == turn);
+            self.w4p1.commanders_died.push((p, turn));
+        }
         self.w4cp1_open();
         if !self.w4p1.open {
             return;
@@ -571,11 +584,6 @@ impl Game {
             let v = self.w4cp1_look(id, &subtypes);
             self.w4p1.seen.push(v);
         }
-        let dies = match to {
-            Zone::Graveyard => true,
-            Zone::Command => headed == Zone::Graveyard && !self.w4cp1_dies_elsewhere(id),
-            _ => false,
-        };
         self.w4p1.leaving.push((id, zcc, dies));
     }
 
@@ -1070,7 +1078,9 @@ impl Game {
 
     /// `Condition::W4cP1CreatureDiedUnderOpponent`.
     pub(super) fn w4cp1_died_under_opponent(&self, p: PlayerId) -> bool {
-        self.opponents(p).any(|q| self.creature_died_under[q])
+        let commander = |q| self.w4p1.commanders_died.contains(&(q, self.turn));
+        self.opponents(p)
+            .any(|q| self.creature_died_under[q] || commander(q))
     }
 
     // ---- choices ----
