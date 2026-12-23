@@ -3,7 +3,8 @@
 //! {X} the number is the times it was kicked, as in `Object::x` and `Game::times_kicked`.
 //!
 //! The trigger carries it (`StackItem::x`), so effects, counts and target filters that read an
-//! ability's own X work in it as they do in a spell, also once the permanent has left.
+//! ability's own X work in it as they do in a spell, also once the permanent has left. It carries
+//! whether the permanent was kicked, too (`StackItem::kicked`).
 //!
 //! A copy of a permanent spell has the choices made as the spell was cast (CR 707.10), so the token
 //! it becomes has its X, and was kicked, evoked, or cast for its prowl or offspring cost, as it was.
@@ -72,16 +73,17 @@ impl Game {
         }
     }
 
-    /// `condition_holds` for `item`'s source, where "if X is N or more" is about the X `item` has once
-    /// its source is no longer the object it came from.
+    /// `condition_holds` for `item`'s source, where "if X is N or more" and "if it was kicked" are
+    /// about what `item` has once its source is no longer the object it came from (CR 608.2h).
     pub(super) fn castx_condition_holds(&self, ability: &Ability, item: &StackItem) -> bool {
-        let Some(Condition::XAtLeast(n)) = ability.condition else {
-            return self.condition_holds(ability, item.controller, item.source);
-        };
         let o = self.obj(item.source);
         let there = matches!(o.zone, Zone::Battlefield | Zone::Stack) && self.still_same_source(item);
-        // (`max`: one that left and came back before its trigger was put on the stack.)
-        let x = if there { o.x.max(item.x) } else { item.x };
-        x >= n
+        // (Both `item`'s and the object's: one that left and came back before its trigger was put on
+        // the stack.)
+        match ability.condition {
+            Some(Condition::XAtLeast(n)) => item.x >= n || (there && o.x >= n),
+            Some(Condition::Kicked) => item.kicked || (there && o.kicked),
+            _ => self.condition_holds(ability, item.controller, item.source),
+        }
     }
 }

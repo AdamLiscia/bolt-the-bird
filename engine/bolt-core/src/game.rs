@@ -10432,15 +10432,17 @@ impl Game {
             // Lane PB: "When this enters" abilities that exist only with more than two players.
             let mp_enters = when == When::MpPbEnters && enters && self.n_players() > 2;
             if (when == When::Dies && dies) || (when == When::Enters && enters) || own_death || mp_enters {
-                // CR 107.3m: an enters ability has the X its permanent was cast with.
+                // CR 107.3m: an enters ability has the X its permanent was cast with, and knows whether
+                // it was kicked.
                 let enters = when == When::Enters || mp_enters;
                 let x = if enters { self.castx_entered_x(id) } else { 0 };
+                let kicked = enters && self.obj(id).kicked;
                 self.triggered.push(StackItem {
                     source: id,
                     controller,
                     kind: StackKind::Trigger(n),
                     targets: Vec::new(),
-                    kicked: false,
+                    kicked,
                     flashback: false,
                     extra: None,
                     mode: None,
@@ -24751,10 +24753,12 @@ impl Game {
                     .collect();
                 let controller = self.obj(card).controller;
                 let x = self.castx_entered_x(card); // CR 107.3m
+                let kicked = self.obj(card).kicked;
                 for n in enters {
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
                         x,
+                        kicked,
                         ..Game::casting(card, controller)
                     });
                 }

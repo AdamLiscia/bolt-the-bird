@@ -1512,10 +1512,12 @@ impl Game {
                 .map(|(n, _)| n)
                 .collect();
             let x = self.castx_entered_x(card); // CR 107.3m
+            let kicked = self.obj(card).kicked;
             for n in enters {
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
                     x,
+                    kicked,
                     ..Game::casting(card, c)
                 });
             }

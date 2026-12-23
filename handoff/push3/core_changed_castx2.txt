@@ -1,0 +1,16 @@
+# Push 4 core, lane castx2: "When this enters, if it was kicked" (or the gift was promised) also works once the
+# permanent has left (CR 603.10, 608.2h). It did nothing before. No flag gate; 2-player games change too.
+# Every live card with an enters ability on `Condition::Kicked`, found in the scripts.
+Blood-Sport Champion	castx2: "if it was kicked" also if it left before its enters ability resolved
+Gatekeeper of Malakir	castx2: "if it was kicked" also if it left before its enters ability resolved
+Goblin Bushwhacker	castx2: "if it was kicked" also if it left before its enters ability resolved
+Josu Vess, Lich Knight	castx2: "if it was kicked" also if it left before its enters ability resolved
+Kor Sanctifiers	castx2: "if it was kicked" also if it left before its enters ability resolved
+Mold Shambler	castx2: "if it was kicked" also if it left before its enters ability resolved
+Nullpriest of Oblivion	castx2: "if it was kicked" also if it left before its enters ability resolved
+Octomancer	castx2: "if it was kicked" also if it left before its enters ability resolved
+Scrapshooter	castx2: "if it was kicked" also if it left before its enters ability resolved
+Skyclave Relic	castx2: "if it was kicked" also if it left before its enters ability resolved
+Sprouting Goblin	castx2: "if it was kicked" also if it left before its enters ability resolved
+Sun-Blessed Healer	castx2: "if it was kicked" also if it left before its enters ability resolved
+Verix Bladewing	castx2: "if it was kicked" also if it left before its enters ability resolved
