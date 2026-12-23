@@ -26,6 +26,7 @@ mod subtype_depth;
 mod w4c_bugs;
 mod w4c_bugs26;
 pub mod w4c_bugs34;
+mod w4c_bugs43;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3322,8 +3323,9 @@ pub struct Game {
     /// Ral, Storm Conduit's "when you next cast an instant or sorcery spell this turn": (source, its
     /// trigger number, controller, the turn).
     pub copy_next_instant_sorcery: Vec<(ObjId, usize, PlayerId, u32)>,
-    /// Granted loyalty abilities as they were activated: (planeswalker, ability number, the
-    /// ability), so one still resolves if its granter leaves (Ichormoon Gauntlet).
+    /// Loyalty abilities as they were activated: (planeswalker, ability number, the ability), so
+    /// one still resolves if its granter leaves (Ichormoon Gauntlet), or its source is its own
+    /// card again (game/w4c_bugs43.rs).
     pub loyalty_snapshots: Vec<(ObjId, usize, Ability)>,
     /// While one effect creates its tokens: whether Stridehangar Automaton's Thopter has been made
     /// for it ("one or more artifact tokens": once per event), as `xorn_batch`.
@@ -11038,8 +11040,12 @@ impl Game {
             | StackKind::WardSacrifice { .. } => &WARD_ABILITY,
             // A transformed planeswalker that left (its −N took the last loyalty) is front face up
             // again; its ability still resolves from the back face it was activated on.
-            StackKind::Loyalty(n) => match def.loyalty_abilities.get(n) {
-                Some(a) => &a.1,
+            // (On the stack: as it was activated, game/w4c_bugs43.rs.)
+            StackKind::Loyalty(n) => match self
+                .w4cb43_loyalty(item, n)
+                .or_else(|| def.loyalty_abilities.get(n).map(|a| &a.1))
+            {
+                Some(a) => a,
                 // A granted one (Ichormoon Gauntlet), as it was activated.
                 None if self
                     .loyalty_snapshots
@@ -15309,10 +15315,11 @@ impl Game {
     /// Activates loyalty ability `n` of `id`, with X (a −X cost removes that much).
     fn activate_loyalty_x(&mut self, p: PlayerId, id: ObjId, n: usize, x: u8) {
         let (cost, ability) = self.loyalty_list(id)[n].clone();
-        if n >= self.def_of(id).loyalty_abilities.len() {
-            self.loyalty_snapshots.retain(|e| !(e.0 == id && e.1 == n));
-            self.loyalty_snapshots.push((id, n, ability.clone()));
-        }
+        let own = n < self.def_of(id).loyalty_abilities.len();
+        let mut kept = ability.clone();
+        self.w4cb43_activating(id, own, &mut kept); // game/w4c_bugs43.rs
+        self.loyalty_snapshots.retain(|e| !(e.0 == id && e.1 == n));
+        self.loyalty_snapshots.push((id, n, kept));
         let cost = if cost == crate::card::LOYALTY_MINUS_X {
             -(x as i32)
         } else {
@@ -16368,7 +16375,10 @@ impl Game {
     /// if its source changes before then (Shifting Woodland becoming a copy of a card with other
     /// abilities, or none).
     fn snapshot_activated(&mut self, id: ObjId, n: usize) {
-        let a = self.activated_of(id, n).clone();
+        let mut a = self.activated_of(id, n).clone();
+        let d = self.def_of(id);
+        let own = n < d.activated.len().max(d.mp_mb.activated.len());
+        self.w4cb43_activating(id, own, &mut a.ability); // game/w4c_bugs43.rs
         self.activated_snapshots.retain(|e| !(e.0 == id && e.1 == n));
         self.activated_snapshots.push((id, n, a));
         if self.w3ce.on {

@@ -62,6 +62,16 @@ impl Game {
         kind
     }
 
+    /// Keeps `a` for good (lane bugs43), and returns its number. Equal ones share one.
+    pub(super) fn w4cb34_keep(&mut self, a: Ability) -> usize {
+        let kept = &mut self.w4cb34.kept;
+        let i = kept.iter().position(|k| *k == a).unwrap_or(kept.len());
+        if i == kept.len() {
+            kept.push(a);
+        }
+        KEPT + i
+    }
+
     /// The ability kept under the trigger number `n`, if it's one of these.
     pub(super) fn w4cb34_kept(&self, n: usize) -> Option<&Ability> {
         if !(KEPT..=KEPT_LAST).contains(&n) {
