@@ -106,6 +106,8 @@ pub struct W3cEPlay {
     pub face_down: bool,
     /// The spell cast this way has affinity for artifacts.
     pub affinity: bool,
+    /// The other cards looked at go to the graveyard, not the bottom (Thief of Sanity).
+    pub rest_to_graveyard: bool,
 }
 
 impl W3cEPlay {
@@ -120,6 +122,7 @@ impl W3cEPlay {
             less: 0,
             face_down: false,
             affinity: false,
+            rest_to_graveyard: false,
         }
     }
 
@@ -146,6 +149,14 @@ impl W3cEPlay {
     pub const fn face_down(self) -> W3cEPlay {
         W3cEPlay {
             face_down: true,
+            ..self
+        }
+    }
+
+    /// The other cards looked at go to their owner's graveyard.
+    pub const fn rest_to_graveyard(self) -> W3cEPlay {
+        W3cEPlay {
+            rest_to_graveyard: true,
             ..self
         }
     }
@@ -2168,7 +2179,7 @@ impl Game {
     }
 
     /// `p` looks at the top `n` cards of `q`'s library and exiles one of them.
-    fn w3ce_look_one(&mut self, p: PlayerId, src: ObjId, q: PlayerId, n: usize, play: W3cEPlay) {
+    pub(super) fn w3ce_look_one(&mut self, p: PlayerId, src: ObjId, q: PlayerId, n: usize, play: W3cEPlay) {
         let cards: Vec<ObjId> = self.players[q].library.iter().rev().take(n).copied().collect();
         match cards.as_slice() {
             [] => {}
@@ -2213,7 +2224,11 @@ impl Game {
         self.move_to(c, Zone::Exile);
         self.w3ce_permit(p, &[c], play);
         let rest: Vec<ObjId> = cards.iter().copied().filter(|&x| x != c).collect();
-        if !rest.is_empty() {
+        if play.rest_to_graveyard {
+            for x in rest {
+                self.move_to(x, Zone::Graveyard);
+            }
+        } else if !rest.is_empty() {
             self.put_among_rest(owner, rest, false);
         }
     }

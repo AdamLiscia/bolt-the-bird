@@ -1711,7 +1711,7 @@ impl Game {
         r.item.targets[at as usize] = t.unwrap_or(none);
     }
 
-    fn w3cg_choose(&mut self, p: PlayerId, from: Vec<Chosen>, at: u8, optional: bool) {
+    pub(super) fn w3cg_choose(&mut self, p: PlayerId, from: Vec<Chosen>, at: u8, optional: bool) {
         if from.len() == 1 && !optional {
             return self.w3cg_set_slot(at, from.first().copied()); // nothing to choose
         }
