@@ -1,3 +1,9 @@
 # core lane bugs5 (branch core-w4-bugs5, base a3fa55aa): live cards whose behaviour changes.
 Sycorax Commander	opponents face the villainous choice in APNAP order (three or more players, not on its controller's turn)
 Kozilek's Command	with X = 0, "scries X" is no scry: "whenever you scry" doesn't trigger
+# "Enters with a finality counter" no longer stays with the card once that cast or return is over.
+Meathook Massacre II	a creature it returned, bounced and cast again, has no finality counter
+Scavenger's Talent	a creature it returned, bounced and cast again, has no finality counter
+Hundred-Battle Veteran	countered after a cast from the graveyard, then cast from the hand: no finality counter
+Storied Veteran	countered after a cast from the graveyard, then cast from the hand: no finality counter
+Tarrian's Journal // The Tomb of Aclazotz	a creature spell cast with it and countered has no finality counter when cast again

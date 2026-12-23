@@ -8902,6 +8902,9 @@ impl Game {
                 o.milled_turn = turn;
             }
         }
+        if !matches!(to, Zone::Stack | Zone::Battlefield) {
+            o.enters_with_finality = false; // that cast or return is over (CR 400.7)
+        }
         if from == Zone::Battlefield {
             o.last_counters = (o.counters, o.stun, o.keyword_counters);
             o.last_slime = o.slime;
