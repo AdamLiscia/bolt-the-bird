@@ -32120,7 +32120,7 @@ impl Game {
                 {
                     self.ask(p, Decision::SacrificeLandOrThis { source: src });
                 } else if self.obj(src).zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
-                    self.move_to(src, Zone::Graveyard);
+                    self.w4cb10_sacrifice(src);
                 }
             }
             Effect::MilledCreatureToBattlefield => {
@@ -33100,7 +33100,7 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield && self.obj(src).time_counters > 0 {
                     self.obj_mut(src).time_counters -= 1;
                     if self.obj(src).time_counters == 0 && !self.cant_be_sacrificed(src) {
-                        self.move_to(src, Zone::Graveyard); // CR 702.63a: sacrifice it
+                        self.w4cb10_sacrifice(src); // CR 702.63a: sacrifice it
                     }
                 }
             }
@@ -36037,7 +36037,7 @@ impl Game {
                     && !self.entered_escaped.contains(&(src, zcc))
                     && !self.cant_be_sacrificed(src)
                 {
-                    self.move_to(src, Zone::Graveyard);
+                    self.w4cb10_sacrifice(src);
                 }
             }
             Effect::PlayFromYourGraveyardThisTurn => {
@@ -36220,7 +36220,7 @@ impl Game {
                 let o = self.obj(src);
                 let evoked = self.evoked.contains(&(src, o.zcc));
                 if evoked && o.zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
-                    self.move_to(src, Zone::Graveyard);
+                    self.w4cb10_sacrifice(src);
                 }
             }
             Effect::DrawPerCreatureYouControlOfColor(color) => {
@@ -36596,7 +36596,7 @@ impl Game {
             }
             Effect::SacrificeSource => {
                 if self.obj(src).zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
-                    self.move_to(src, Zone::Graveyard);
+                    self.w4cb10_sacrifice(src);
                 }
             }
             Effect::StopUnlessCondition => {
