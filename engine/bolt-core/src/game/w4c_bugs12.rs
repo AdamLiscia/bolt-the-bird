@@ -40,7 +40,7 @@ pub struct W4cBugs12State {
     /// Token copies whose "those tokens plus ..." extras are still to be created.
     copies: Vec<CopiesMade>,
     /// `Decision::DistributeCounters`: a creature for each counter chosen so far.
-    placing: Vec<ObjId>,
+    pub(super) placing: Vec<ObjId>,
 }
 
 /// Whether the card itself has scavenge (CR 702.97), so its power must be noted as it's exiled.
