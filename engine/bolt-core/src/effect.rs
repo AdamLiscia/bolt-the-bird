@@ -4196,6 +4196,8 @@ pub enum W3cKEffect {
     ShieldCounterOnSlot(u8),
     /// Push 4, lane p4: the top cards of a library, game/w4c_p4.rs.
     LaneW4cP4(crate::game::w4c_p4::W4cP4Effect),
+    /// Push 4 core lane restrict's effects (rules for a while): game/w4c_restrict.rs.
+    LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5153,6 +5155,8 @@ pub enum StaticCondition {
     /// "as long as an artifact entered the battlefield under your control this turn" (Sentinel Sarah
     /// Lyons; game/w3c_f.rs).
     W3cFArtifactEntered,
+    /// The source isn't attacking or blocking (Tromokratis: hexproof; game/w4c_restrict.rs).
+    W4cRestrictNotInCombat,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -6641,6 +6645,9 @@ pub enum When {
     /// "Whenever one or more creatures you control deal combat damage to a player", for an ability
     /// about "them" (Descendants' Fury): once per player, `about`.
     W4cP4YourCreaturesHitPlayer,
+    /// "Whenever an attacking creature dies", anyone's (Kardur, Doomscourge; game/w4c_restrict.rs): the
+    /// creature as `extra`.
+    W4cRestrictAttackingCreatureDies,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

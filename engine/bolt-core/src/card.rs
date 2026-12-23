@@ -2032,6 +2032,9 @@ pub struct ManaExt {
     pub w3c_d: crate::game::w3c_d::W3cDExt,
     /// Push 4, lane p4: game/w4c_p4.rs.
     pub w4c_p4: crate::game::w4c_p4::W4cP4Ext,
+    /// Push 4 core lane restrict's rules on attacking, blocking, casting and drawing, read in
+    /// game/w4c_restrict.rs.
+    pub w4c_restrict: crate::game::w4c_restrict::W4cRestrictExt,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
