@@ -165,7 +165,7 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
-// Push 4 core, lane sunburst: the mana spent on a spell (game/w4c_sunburst.rs).
+// Push 4 core, lane sunburst: the mana spent on a spell, and new protections (game/w4c_sunburst.rs).
 pub mod w4c_sunburst;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
@@ -5800,6 +5800,9 @@ impl Game {
         if self.lppc.chaos_game && self.lpl_planeswalker_protected(id, source) {
             return true; // Eon Frolicker (game/lp_pc_l.rs)
         }
+        if self.w4c_sunburst.prot && self.w4c_sunburst_protected(id, source) {
+            return true; // multicolored, creatures, each color (game/w4c_sunburst.rs)
+        }
         // Emrakul, the World Anew: from spells, and from permanents that were cast this turn.
         if self.def_of(id).mana_ext.protection_from_spells_and_cast_this_turn
             && self.obj(id).zone == Zone::Battlefield
@@ -8589,6 +8592,9 @@ impl Game {
             self.obj_mut(id).last_power = p;
             let t = self.toughness(id);
             self.obj_mut(id).last_toughness = t;
+            if self.w4c_sunburst.on || self.w4c_sunburst.prot {
+                self.w4c_sunburst_leaving(id); // game/w4c_sunburst.rs
+            }
         }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
@@ -9411,6 +9417,9 @@ impl Game {
                 self.lppd_legend_died(id, last_controller); // Ratadrabik of Urborg (game/lp_pd.rs)
             }
             self.lph_nontoken_hydra_died(id, last_controller); // Polukranos (game/lp_h.rs)
+            if self.w4c_sunburst.on {
+                self.w4c_sunburst_died(id, last_controller); // Basri's Lieutenant (game/w4c_sunburst.rs)
+            }
             self.lpq_died_or_command(id, last_controller, true); // Reyhan, Predator Ooze (game/lp_q.rs)
                                                                  // "this creature or another [subtype] you control": as it last existed. (Its own
                                                                  // death is collected with its other own triggers below.)
@@ -36628,7 +36637,7 @@ impl Game {
             Effect::LaneLpR(e) => self.lpr_effect(item, legal, e),
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
-            Effect::LaneW4cSunburst(e) => self.w4c_sunburst_effect(item, e),
+            Effect::LaneW4cSunburst(e) => self.w4c_sunburst_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -41911,6 +41920,9 @@ impl Game {
                             for t in &mut self.triggered[before..] {
                                 t.amount = amount;
                             }
+                            if self.w4c_sunburst.on {
+                                self.w4c_sunburst_hit(p, source); // Teysa (game/w4c_sunburst.rs)
+                            }
                         }
                     }
                     // "Whenever a [subtype] deals damage to you" (Mikaeus: a Human).
@@ -42177,6 +42189,9 @@ impl Game {
                 {
                     self.city_blessing[p] = true;
                 }
+            }
+            if self.w4c_sunburst.on {
+                self.w4c_sunburst_new_event(); // game/w4c_sunburst.rs
             }
             let mut dies = Vec::new();
             for &id in &self.battlefield {

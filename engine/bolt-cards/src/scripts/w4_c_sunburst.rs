@@ -1,8 +1,8 @@
-//! Push 4 core, lane "sunburst": cards that count the mana spent on a spell (bolt-core's
-//! game/w4c_sunburst.rs). Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_sunburst.rs.
+//! Push 4 core, lane "sunburst": cards that count the mana spent on a spell, and new kinds of
+//! protection (bolt-core's game/w4c_sunburst.rs). Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_sunburst.rs.
 
 use super::*;
-use bolt_core::game::w4c_sunburst::{W4cSunburstCondition, W4cSunburstEffect};
+use bolt_core::game::w4c_sunburst::{W4cSunburstCondition, W4cSunburstEffect, W4cSunburstWhen};
 
 /// "that spell gains sunburst": fired by the engine with the spell (`Game::w4c_sunburst_cast`).
 fn grants_sunburst(d: &mut CardDef) {
@@ -89,6 +89,61 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].remove_plus_counters = 4;
             },
         ),
+        "Stonecoil Serpent" => s(
+            &[
+                "Reach, trample, protection from multicolored",
+                "This creature enters with X +1/+1 counters on it.",
+            ],
+            |d, _| {
+                d.keywords = d.keywords.with(Keywords::REACH).with(Keywords::TRAMPLE);
+                d.zones.w4c_sunburst.protection_from_multicolored = true;
+                d.enters_with_x_counters = true;
+            },
+        ),
+        "Basri's Lieutenant" => s(
+            &[
+                "Vigilance, protection from multicolored",
+                "When this creature enters, put a +1/+1 counter on target creature you control.",
+                "Whenever this creature or another creature you control dies, if it had a +1/+1 counter on it, create a 2/2 white Knight creature token with vigilance.",
+            ],
+            |d, t| {
+                d.keywords = d.keywords.with(Keywords::VIGILANCE);
+                d.zones.w4c_sunburst.protection_from_multicolored = true;
+                let counter = Effect::Counters { slot: 0, n: 1 };
+                on(d, When::Enters, vec![YOUR_CREATURE], vec![counter]);
+                let dies = W4cSunburstWhen::YourCreatureWithPlusCounterDies;
+                let who = Who::You;
+                let def = t.grown("knight_2_2_white_vigilance");
+                on(d, When::LaneW4cSunburst(dies), vec![], vec![Effect::CreateToken { who, def, n: 1 }]);
+            },
+        ),
+        "Eldritch Immunity" => s(
+            &[
+                "Target creature you control gains protection from each color until end of turn.",
+                "Overload {4}{C}",
+            ],
+            |d, _| {
+                let gains = |slot| Effect::LaneW4cSunburst(W4cSunburstEffect::ProtectionFromEachColor(slot));
+                spell(d, vec![YOUR_CREATURE], vec![gains(Some(0))]);
+                d.alt_cost = Some((ManaCost::parse("{4}{C}").expect("cost"), 0));
+                d.overload_spell = Some(Ability::new(vec![], vec![gains(None)]));
+            },
+        ),
+        "Teysa, Envoy of Ghosts" => s(
+            &[
+                "Vigilance, protection from creatures",
+                "Whenever a creature deals combat damage to you, destroy that creature. Create a 1/1 white and black Spirit creature token with flying.",
+            ],
+            |d, t| {
+                d.keywords = d.keywords.with(Keywords::VIGILANCE);
+                d.zones.w4c_sunburst.protection_from_creatures = true;
+                let hit = W4cSunburstWhen::CreatureDealsCombatDamageToYou;
+                let destroy = Effect::LaneW4cSunburst(W4cSunburstEffect::DestroyThatCreature);
+                let who = Who::You;
+                let spirit = Effect::CreateToken { who, def: t.spirit_wb, n: 1 };
+                on(d, When::LaneW4cSunburst(hit), vec![], vec![destroy, spirit]);
+            },
+        ),
         _ => return None,
     })
 }
@@ -100,4 +155,8 @@ pub const W4_C_SUNBURST_SCRIPTED: &[&str] = &[
     "Pentad Prism",
     "Solar Array",
     "Etched Oracle",
+    "Stonecoil Serpent",
+    "Basri's Lieutenant",
+    "Eldritch Immunity",
+    "Teysa, Envoy of Ghosts",
 ];

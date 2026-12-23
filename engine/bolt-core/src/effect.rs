@@ -6500,6 +6500,8 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// Push 4 core, lane sunburst: game/w4c_sunburst.rs.
+    LaneW4cSunburst(crate::game::w4c_sunburst::W4cSunburstWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

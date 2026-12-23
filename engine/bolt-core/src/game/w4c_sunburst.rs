@@ -1,4 +1,4 @@
-//! Push 4 core, lane "sunburst": what mana was spent on a spell.
+//! Push 4 core, lane "sunburst": what mana was spent on a spell, and new kinds of protection.
 //!
 //! **Mana spent.** `Object::mana_spent` is the cost's mana value, so it counts convoke; and
 //! `Game::colors_spent` counts convoking creatures and the mana that paid for a Signet. This lane
@@ -12,15 +12,19 @@
 //! for Phyrexian mana (CR 107.4f). A copy of a spell was never cast, so nothing was spent on it
 //! (CR 702.44b, 707.10 and the converge rulings), nor on a permanent that wasn't a spell.
 //!
-//! **Which mana.** The engine pays automatically. When a spell that cares about colors would be paid
-//! with fewer than it could be, its caster is asked which colors to spend
+//! **Which mana.** The engine pays automatically. When a spell that cares about colors could be paid
+//! with more colors than that spends, or fewer, its caster is asked which colors to spend
 //! ([`W4cSunburstAsk::Colors`]); with a Coin of Mastery, which artifacts to use
 //! ([`W4cSunburstAsk::Artifacts`]). Each choice is tried on a copy of the game first, so what's
 //! offered is what gets paid. The choice reaches the payer as a [`W4cSunburstPlan`]: generic and
 //! hybrid pips turned into pips of the chosen colors, and sources left out.
 //!
-//! Every hook is behind [`W4cSunburstState::on`], set only by a card with one of these pieces, so any
-//! other game runs exactly as before.
+//! **Protection** from multicolored, from creatures, and from each color until end of turn, all in
+//! `Game::protected_from_but`, which targeting, damage, blocking and the Aura and Equipment
+//! state-based check share. A source that has left is judged as it last was (CR 608.2h).
+//!
+//! Every hook is behind [`W4cSunburstState::on`] or `prot`, set only by a card with one of these
+//! pieces, so any other game runs exactly as before.
 
 use super::*;
 use crate::mana::PAIRS;
@@ -43,6 +47,18 @@ pub struct W4cSunburstExt {
     pub counters_for_artifact_mana: bool,
     /// "Remove a +1/+1 counter from this creature: Add one mana of any color."
     pub plus_counter_mana: bool,
+    pub protection_from_multicolored: bool,
+    pub protection_from_creatures: bool,
+}
+
+/// This lane's triggers ([`When::LaneW4cSunburst`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cSunburstWhen {
+    /// "Whenever this creature or another creature you control dies, if it had a +1/+1 counter on it".
+    YourCreatureWithPlusCounterDies,
+    /// "Whenever a creature deals combat damage to you": the creature in `extra`, its zone-change
+    /// count in `amount`.
+    CreatureDealsCombatDamageToYou,
 }
 
 /// This lane's conditions ([`Condition::LaneW4cSunburst`]).
@@ -57,13 +73,19 @@ pub enum W4cSunburstCondition {
 pub enum W4cSunburstEffect {
     /// The spell in `extra` (zone-change count in `amount`) gains sunburst, if it's still there.
     GrantSunburst,
+    /// "Destroy that creature": the one in `extra`, if it's still that object. It isn't targeted.
+    DestroyThatCreature,
+    /// The creature in the slot, or each creature you control, gains protection from each color until
+    /// end of turn.
+    ProtectionFromEachColor(Option<u8>),
 }
 
 /// What this lane asks ([`Decision::LaneW4cSunburst`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum W4cSunburstAsk {
-    /// `Mode(i)`: spend mana of exactly the colors `sets[i]` (WUBRG bits). The last set is what the
-    /// automatic payment spends; the others have more colors.
+    /// `Mode(i)`: spend mana of exactly the colors `sets[i]` (WUBRG bits). `sets[0]` is what the
+    /// automatic payment spends, and `Mode(0)` pays that way; the others, each payable, have more
+    /// colors or fewer, the most first.
     Colors { sets: Vec<u8> },
     /// `Pick(a)`: spend mana from artifact `a`, one of `options`, too; `No`: no more, the rest is paid
     /// automatically.
@@ -111,13 +133,31 @@ struct Payment {
 #[derive(Clone, Debug, PartialEq)]
 struct Plan {
     card: ObjId,
-    /// Spend at least these colors.
-    mask: u8,
+    /// Spend mana of exactly these colors; `None`: as the automatic payment does.
+    colors: Option<u8>,
     /// Don't use these.
     hidden: Vec<ObjId>,
     colors_done: bool,
     picked: Vec<ObjId>,
     artifacts_done: bool,
+}
+
+impl Plan {
+    fn automatic(card: ObjId) -> Plan {
+        Plan {
+            card,
+            colors: None,
+            hidden: Vec::new(),
+            colors_done: false,
+            picked: Vec::new(),
+            artifacts_done: false,
+        }
+    }
+}
+
+/// Whether mana `m` can be colorless or one of `colors`.
+fn can_be(m: &ManaSource, colors: u8) -> bool {
+    m.colorless || (0..5).any(|c| m.colors[c] && colors >> c & 1 == 1)
 }
 
 /// The payment tried on a copy of the game.
@@ -126,11 +166,22 @@ struct Trial {
     used: Vec<ObjId>,
 }
 
+/// A permanent as it left the battlefield.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Left {
+    id: ObjId,
+    zcc: u32,
+    colors: [bool; 5],
+    creature: bool,
+}
+
 /// This lane's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W4cSunburstState {
-    /// Some object has been a card that counts mana spent.
+    /// Some object has been a card that counts mana spent, or one with this lane's triggers.
     pub on: bool,
+    /// Some object has been a card with, or that gives, one of this lane's protections.
+    pub prot: bool,
     /// What was spent on each card's latest cast.
     pub spent: Vec<W4cSunburstSpent>,
     now: Vec<Payment>,
@@ -139,6 +190,8 @@ pub struct W4cSunburstState {
     wild: u32,
     devotee: Option<(u8, bool)>,
     plan: Option<Box<Plan>>,
+    /// Floating mana of other colors than the chosen ones, out of the pool while the spell is paid for.
+    aside: Vec<ManaSource>,
     resume: Option<Box<StackItem>>,
     /// Solar Array's delayed triggers: (player, the Array, turn).
     next_artifact: Vec<(PlayerId, ObjId, u32)>,
@@ -148,7 +201,16 @@ pub struct W4cSunburstState {
     pool: Vec<(PlayerId, ManaSource, u32, Step)>,
     /// An artifact's mana ability began: what the pool holds past this length is its mana.
     watch: Option<(PlayerId, usize, u32, Step)>,
+    /// Protection from each color: (creature, its zone-change count, turn).
+    each_color: Vec<(ObjId, u32, u32)>,
+    left: Vec<Left>,
+    /// Creatures with the "dies with a +1/+1 counter" trigger that left since the last state-based
+    /// check: they see what left with them (CR 603.10a). (creature, controller, trigger, its ability).
+    watchers_left: Vec<(ObjId, PlayerId, usize, Ability)>,
 }
+
+const DIES: When = When::LaneW4cSunburst(W4cSunburstWhen::YourCreatureWithPlusCounterDies);
+const HITS_YOU: When = When::LaneW4cSunburst(W4cSunburstWhen::CreatureDealsCombatDamageToYou);
 
 /// Every way to write `cost` so that each color in `want` has a pip of its own: one it has already,
 /// else a generic or hybrid one turned into that color.
@@ -327,9 +389,33 @@ impl Game {
     /// An object is now card `def` (`Game::note_def_gates`).
     pub(super) fn w4c_sunburst_note_def(&mut self, def: usize) {
         let d = &self.defs[def];
-        self.w4c_sunburst.on |= std::iter::once(d)
-            .chain(d.back.as_deref())
-            .any(|f| f.zones.w4c_sunburst != W4cSunburstExt::default());
+        let mut on = false;
+        let mut prot = false;
+        for f in std::iter::once(d).chain(d.back.as_deref()) {
+            let e = &f.zones.w4c_sunburst;
+            let guards = |a: &Ability| {
+                a.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        Effect::LaneW4cSunburst(W4cSunburstEffect::ProtectionFromEachColor(_))
+                    )
+                })
+            };
+            prot |= e.protection_from_multicolored
+                || e.protection_from_creatures
+                || f.spell.as_ref().is_some_and(guards);
+            let mana_only = W4cSunburstExt {
+                protection_from_multicolored: false,
+                protection_from_creatures: false,
+                ..*e
+            };
+            on |= mana_only != W4cSunburstExt::default()
+                || f.triggers
+                    .iter()
+                    .any(|t| matches!(t.when, When::LaneW4cSunburst(_)));
+        }
+        self.w4c_sunburst.on |= on;
+        self.w4c_sunburst.prot |= prot;
     }
 
     fn w4c_sunburst_ext(&self, id: ObjId) -> &W4cSunburstExt {
@@ -628,21 +714,40 @@ impl Game {
         }
     }
 
+    /// The colors its caster chose to spend on `card`, being cast.
+    fn w4c_sunburst_chosen(&self, card: ObjId) -> Option<u8> {
+        let plan = self.w4c_sunburst.plan.as_ref()?;
+        plan.colors.filter(|_| plan.card == card)
+    }
+
     /// What has been spent on `card` by the payments noted so far.
     fn w4c_sunburst_total(&self, p: PlayerId, card: ObjId, pools: u8) -> (u8, u32) {
         let coin = self.w4c_sunburst_coin(p, card);
+        let only = self.w4c_sunburst_chosen(card);
         let mut colors = pools;
         let mut artifact = 0;
         // Mana kept apart from the pool is noted first and is the most flexible: it's counted last.
         for pay in self.w4c_sunburst.now.iter().rev().filter(|e| e.card == card) {
-            let (c, a) = best_split(pay, coin, colors);
+            let mut pay = pay.clone();
+            for u in pay.units.iter_mut().filter(|u| u.mana) {
+                // A source that makes several colors made a chosen one.
+                if let Some(only) = only.filter(|&o| can_be(&u.m, o)) {
+                    for (c, makes) in u.m.colors.iter_mut().enumerate() {
+                        *makes &= only >> c & 1 == 1;
+                    }
+                }
+            }
+            let (c, a) = best_split(&pay, coin, colors);
             colors |= c;
             artifact += a;
         }
         for _ in 0..self.w4c_sunburst.wild {
-            if let Some(c) = (0..5).find(|c| colors >> c & 1 == 0) {
-                colors |= 1 << c;
-            }
+            let missing = |of: u8| (0..5).find(|c| of >> c & 1 == 1 && colors >> c & 1 == 0);
+            let c = match only {
+                Some(only) if only != 0 => missing(only),
+                _ => missing(31),
+            };
+            colors |= c.map_or(0, |c| 1 << c);
         }
         (colors, artifact)
     }
@@ -657,6 +762,8 @@ impl Game {
             .map_or(0, |e| (e.1).1);
         let (colors, artifact) = self.w4c_sunburst_total(p, card, pools);
         let zcc = self.obj(card).zcc;
+        let aside = std::mem::take(&mut self.w4c_sunburst.aside);
+        self.players[p].pool.extend(aside);
         let s = &mut self.w4c_sunburst;
         s.now.clear();
         s.wild = 0;
@@ -698,10 +805,14 @@ impl Game {
         if card.is_some() {
             self.w4c_sunburst.wild += chain.min(1) + any;
         }
-        let mask = match &self.w4c_sunburst.plan {
-            Some(plan) if Some(plan.card) == card => plan.mask & !self.spent_mana_now.1,
-            _ => 0,
-        };
+        let chosen = card.and_then(|c| self.w4c_sunburst_chosen(c));
+        if let Some(only) = chosen {
+            let pool = std::mem::take(&mut self.players[p].pool);
+            let (keep, aside): (Vec<_>, Vec<_>) = pool.into_iter().partition(|m| can_be(m, only));
+            self.players[p].pool = keep;
+            self.w4c_sunburst.aside.extend(aside);
+        }
+        let mask = chosen.unwrap_or(0) & !self.spent_mana_now.1;
         let bill = bills(cost, mask)
             .into_iter()
             .filter(|_| mask != 0)
@@ -784,6 +895,7 @@ impl Game {
         // A payment that fails says so instead of panicking while there's something to roll back to.
         let blank = Game::empty(self.defs.clone(), 0, 0);
         g.cast_snapshot = Some((Box::new(blank), Action::PassPriority));
+        g.cast_guard = true;
         g.fail_next_payment = false;
         g.w4c_sunburst.plan = Some(Box::new(plan.clone()));
         g.w4c_sunburst.now.clear();
@@ -806,45 +918,43 @@ impl Game {
         let mut before = self.clone();
         before.w4c_sunburst.now = std::mem::take(&mut g.w4c_sunburst.now);
         before.w4c_sunburst.wild = g.w4c_sunburst.wild;
+        before.w4c_sunburst.plan = Some(Box::new(plan.clone()));
         let (colors, _) = before.w4c_sunburst_total(p, item.source, g.spent_mana_now.1);
         Some(Trial { colors, used })
     }
 
-    /// The payment that spends exactly the colors `mask`, and nothing convoked if that's what it
-    /// takes.
-    fn w4c_sunburst_color_plan(&self, item: &StackItem, mask: u8) -> Option<Plan> {
+    /// The payment that spends exactly `colors`, with nothing convoked if that's what it takes. It has
+    /// been tried: it pays.
+    fn w4c_sunburst_color_plan(&self, item: &StackItem, colors: u8) -> Option<Plan> {
+        let p = item.controller;
+        let (_, exclude, spell) = self.w4c_sunburst_price(item);
+        let tapped_only = self.w4c_sunburst_tapped_only(p, exclude, spell);
         let mut plan = Plan {
-            card: item.source,
-            mask,
-            hidden: Vec::new(),
+            colors: Some(colors),
             colors_done: true,
-            picked: Vec::new(),
-            artifacts_done: false,
+            hidden: self
+                .payment_sources(p, exclude, spell)
+                .into_iter()
+                .filter(|(id, m)| !tapped_only.contains(id) && !can_be(m, colors))
+                .map(|s| s.0)
+                .collect(),
+            ..Plan::automatic(item.source)
         };
         let exact = |plan: &Plan| {
             self.w4c_sunburst_try(item, plan)
-                .is_some_and(|t| t.colors == mask)
+                .is_some_and(|t| t.colors == colors)
         };
         if exact(&plan) {
             return Some(plan);
         }
-        let (_, exclude, spell) = self.w4c_sunburst_price(item);
-        plan.hidden = self.w4c_sunburst_tapped_only(item.controller, exclude, spell);
-        (!plan.hidden.is_empty() && exact(&plan)).then_some(plan)
+        plan.hidden.extend(&tapped_only);
+        (!tapped_only.is_empty() && exact(&plan)).then_some(plan)
     }
 
-    /// The sets of colors that could be spent on `item`, if some have more than the automatic
-    /// payment's: those, most colors first, then the automatic one's.
+    /// If `item` could be paid for with more or fewer colors than the automatic payment spends: that
+    /// payment's colors, then each set of another size that can be spent.
     fn w4c_sunburst_color_sets(&self, item: &StackItem) -> Vec<u8> {
-        let auto = Plan {
-            card: item.source,
-            mask: 0,
-            hidden: Vec::new(),
-            colors_done: true,
-            picked: Vec::new(),
-            artifacts_done: false,
-        };
-        let Some(auto) = self.w4c_sunburst_try(item, &auto) else {
+        let Some(auto) = self.w4c_sunburst_try(item, &Plan::automatic(item.source)) else {
             return Vec::new();
         };
         let array = self.types_of(item.source).artifact
@@ -878,16 +988,15 @@ impl Game {
             .flat_map(|m| (0..5).filter(move |&c| m.colors[c]))
             .fold(auto.colors, |m, c| m | 1 << c);
         let most = cost.mana_value().min(5);
-        let mut sets: Vec<u8> = (1u8..32)
-            .filter(|m| m & !any == 0)
-            .filter(|m| m.count_ones() > auto.colors.count_ones() && m.count_ones() <= most)
+        let size = auto.colors.count_ones();
+        let mut sets: Vec<u8> = (0u8..32)
+            .filter(|m| m & !any == 0 && m.count_ones() <= most && m.count_ones() != size)
             .filter(|&m| self.w4c_sunburst_color_plan(item, m).is_some())
             .collect();
-        if sets.is_empty() {
-            return sets;
+        if !sets.is_empty() {
+            sets.sort_by_key(|m| (std::cmp::Reverse(m.count_ones()), *m));
+            sets.insert(0, auto.colors);
         }
-        sets.sort_by_key(|m| (std::cmp::Reverse(m.count_ones()), *m));
-        sets.push(auto.colors);
         sets
     }
 
@@ -897,12 +1006,13 @@ impl Game {
         let p = item.controller;
         let (cost, exclude, spell) = self.w4c_sunburst_price(item);
         let (cost, ..) = self.after_creature_mana(p, &cost, spell);
-        let bills = bills(&cost, plan.mask);
-        let mut plan = Plan {
-            picked: picked.to_vec(),
-            ..plan.clone()
-        };
-        let floating = self.players[p].pool.iter().map(|&m| (None, m));
+        let bills = bills(&cost, plan.colors.unwrap_or(0));
+        let spendable = |m: &ManaSource| plan.colors.is_none_or(|c| can_be(m, c));
+        let floating = self.players[p]
+            .pool
+            .iter()
+            .filter(|m| spendable(m))
+            .map(|&m| (None, m));
         let sources: Vec<(Option<ObjId>, ManaSource)> = floating
             .chain(
                 self.payment_sources(p, exclude, spell)
@@ -920,6 +1030,10 @@ impl Game {
             .collect();
         others.sort_unstable();
         others.dedup_by_key(|o| o.2);
+        let mut plan = Plan {
+            picked: picked.to_vec(),
+            ..plan.clone()
+        };
         let direct = |hidden: &[ObjId]| {
             let left: Vec<ManaSource> = sources
                 .iter()
@@ -1003,14 +1117,7 @@ impl Game {
         self.w4c_sunburst_settle_pool();
         let mut plan = match self.w4c_sunburst.plan.take() {
             Some(plan) if plan.card == card => *plan,
-            _ => Plan {
-                card,
-                mask: 0,
-                hidden: Vec::new(),
-                colors_done: false,
-                picked: Vec::new(),
-                artifacts_done: false,
-            },
+            _ => Plan::automatic(card),
         };
         let mut ask = None;
         if !plan.colors_done {
@@ -1063,11 +1170,9 @@ impl Game {
         let mut plan = *self.w4c_sunburst.plan.take().expect("its payment");
         match (ask, a) {
             (W4cSunburstAsk::Colors { sets }, Action::Mode(i)) => {
-                let i = i as usize;
-                if i + 1 < sets.len() {
-                    if let Some(chosen) = self.w4c_sunburst_color_plan(&item, sets[i]) {
-                        plan = chosen;
-                    }
+                let set = sets.get(i as usize).filter(|_| i > 0);
+                if let Some(chosen) = set.and_then(|&c| self.w4c_sunburst_color_plan(&item, c)) {
+                    plan = chosen;
                 }
             }
             (W4cSunburstAsk::Artifacts { .. }, Action::Pick(x)) => {
@@ -1239,7 +1344,8 @@ impl Game {
         }
     }
 
-    pub(super) fn w4c_sunburst_effect(&mut self, item: &StackItem, e: W4cSunburstEffect) {
+    pub(super) fn w4c_sunburst_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cSunburstEffect) {
+        let p = item.controller;
         match e {
             W4cSunburstEffect::GrantSunburst => {
                 if let Some(card) = item.extra {
@@ -1250,13 +1356,161 @@ impl Game {
                     }
                 }
             }
+            W4cSunburstEffect::DestroyThatCreature => {
+                if let Some(c) = item.extra {
+                    let o = self.obj(c);
+                    if o.zone == Zone::Battlefield && o.zcc as i32 == item.amount {
+                        self.destroy(c);
+                    }
+                }
+            }
+            W4cSunburstEffect::ProtectionFromEachColor(slot) => {
+                let who: Vec<ObjId> = match slot {
+                    Some(n) => Game::slot_object(item, legal, n).into_iter().collect(),
+                    None => self.creatures(p).collect(),
+                };
+                let turn = self.turn;
+                self.w4c_sunburst.prot = true;
+                self.w4c_sunburst.each_color.retain(|g| g.2 == turn);
+                for c in who {
+                    if self.obj(c).zone == Zone::Battlefield {
+                        let zcc = self.obj(c).zcc;
+                        self.w4c_sunburst.each_color.push((c, zcc, turn));
+                    }
+                }
+            }
         }
+    }
+
+    // ---- Triggers ----
+
+    /// A state-based check begins: what left before it left earlier.
+    pub(super) fn w4c_sunburst_new_event(&mut self) {
+        self.w4c_sunburst.watchers_left.clear();
+    }
+
+    /// Creature `id` died, last controlled by `p`.
+    pub(super) fn w4c_sunburst_died(&mut self, id: ObjId, p: PlayerId) {
+        if self.obj(id).last_counters.0 <= 0 {
+            return;
+        }
+        self.fire(p, DIES, Some(id));
+        for (src, q, n, ability) in self.w4c_sunburst.watchers_left.clone() {
+            if q != p || self.obj(src).zone == Zone::Battlefield {
+                continue;
+            }
+            let zcc = self.obj(src).zcc;
+            if self.def_of(src).triggers.get(n).is_none_or(|t| t.when != DIES) {
+                // It was a copy, and its card doesn't have the ability (`Game::ability_of`).
+                self.trigger_snapshots.retain(|e| !(e.0 == src && e.2 == n));
+                self.trigger_snapshots.push((src, zcc, n, ability));
+            }
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                source_zcc: Some(zcc),
+                ..Game::casting(src, q)
+            });
+        }
+    }
+
+    /// Creature `source` dealt combat damage to `p`.
+    pub(super) fn w4c_sunburst_hit(&mut self, p: PlayerId, source: ObjId) {
+        let before = self.triggered.len();
+        self.fire(p, HITS_YOU, None);
+        let zcc = self.obj(source).zcc as i32;
+        for t in &mut self.triggered[before..] {
+            t.extra = Some(source);
+            t.amount = zcc;
+        }
+    }
+
+    /// `id` is about to leave the battlefield: what it was (CR 608.2h, 603.10a).
+    pub(super) fn w4c_sunburst_leaving(&mut self, id: ObjId) {
+        if self.w4c_sunburst.prot {
+            let left = Left {
+                id,
+                zcc: self.obj(id).zcc,
+                colors: self.colors_of(id),
+                creature: self.types_of(id).creature,
+            };
+            self.w4c_sunburst.left.retain(|e| e.id != id);
+            self.w4c_sunburst.left.push(left);
+        }
+        if self.w4c_sunburst.on && !self.lost_abilities(id) {
+            let q = self.obj(id).controller;
+            let mine: Vec<(usize, Ability)> = self
+                .def_of(id)
+                .triggers
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.when == DIES)
+                .map(|(n, t)| (n, t.ability.clone()))
+                .collect();
+            for (n, ability) in mine {
+                self.w4c_sunburst.watchers_left.push((id, q, n, ability));
+            }
+        }
+    }
+
+    // ---- Protection ----
+
+    /// `source`'s colors and whether it's a creature: now, or as it last was if the ability or damage
+    /// comes from a permanent that has left (CR 608.2h).
+    fn w4c_sunburst_look(&self, source: ObjId) -> ([bool; 5], bool) {
+        let o = self.obj(source);
+        let from = self
+            .resolving
+            .as_ref()
+            .filter(|r| r.item.source == source)
+            .and_then(|r| r.item.source_zcc);
+        let zcc = match from {
+            Some(z) if z != o.zcc => Some(z),
+            Some(_) => None,
+            // A trigger choosing its targets after its source left.
+            None if !matches!(o.zone, Zone::Battlefield | Zone::Stack) => o.zcc.checked_sub(1),
+            None => None,
+        };
+        let left = zcc.and_then(|z| {
+            self.w4c_sunburst
+                .left
+                .iter()
+                // (A token has changed zones once more by the time it has ceased to exist.)
+                .find(|e| e.id == source && (e.zcc == z || o.zone == Zone::Gone))
+        });
+        match left {
+            Some(e) => (e.colors, e.creature),
+            None => (self.colors_of(source), self.types_of(source).creature),
+        }
+    }
+
+    /// Whether one of this lane's protections of `id` covers `source` (CR 702.16).
+    pub(super) fn w4c_sunburst_protected(&self, id: ObjId, source: ObjId) -> bool {
+        let o = self.obj(id);
+        if o.zone != Zone::Battlefield {
+            return false;
+        }
+        let e = self.w4c_sunburst_ext(id);
+        let own = (e.protection_from_multicolored || e.protection_from_creatures) && !self.lost_abilities(id);
+        let each = self
+            .w4c_sunburst
+            .each_color
+            .iter()
+            .any(|g| *g == (id, o.zcc, self.turn));
+        if !own && !each {
+            return false;
+        }
+        let (colors, creature) = self.w4c_sunburst_look(source);
+        let n = colors.iter().filter(|&&c| c).count();
+        (own && e.protection_from_multicolored && n >= 2)
+            || (own && e.protection_from_creatures && creature)
+            || (each && n >= 1)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::card::CardDef;
     use crate::Color::{self, *};
 
     fn unit(colors: &[Color]) -> Unit {
@@ -1343,6 +1597,58 @@ mod tests {
         let mut p = payment("{1}", &[], vec![unit(&[Green])]);
         p.devotee = Some((White as u8, false));
         assert_eq!(best_split(&p, false, 0), (bits(&[White]), 0));
+    }
+
+    /// A 1/1 with this lane's protections, a colorless artifact and a mono-red creature, on the
+    /// battlefield (turn 1).
+    fn protection_game() -> (Game, [ObjId; 3]) {
+        let mut guard = CardDef::creature("Guard", "{W}", 1, 1, Keywords::NONE);
+        guard.zones.w4c_sunburst.protection_from_creatures = true;
+        guard.zones.w4c_sunburst.protection_from_multicolored = true;
+        let mut relic = CardDef::creature("Relic", "{2}", 0, 0, Keywords::NONE);
+        relic.types.creature = false;
+        relic.types.artifact = true;
+        let mut hat = relic.clone();
+        hat.name = "Hat".into();
+        hat.colors[Red as usize] = true;
+        let mut g = Game::empty(std::sync::Arc::new(vec![guard, relic, hat]), 1, 0);
+        g.turn = 1;
+        let ids = [0, 1, 2].map(|d| g.add_card(0, d, Zone::Battlefield));
+        assert!(g.w4c_sunburst.prot);
+        (g, ids)
+    }
+
+    #[test]
+    fn a_source_that_left_is_judged_as_it_last_was() {
+        let (g, [guard, relic, hat]) = protection_game();
+        for (animated, colors, covered) in [
+            (false, None, false),
+            (true, None, true),
+            (false, Some([true, true, false, false, false]), true),
+            (false, Some([false, true, false, false, false]), false),
+        ] {
+            for x in [relic, hat] {
+                let mut g = g.clone();
+                let (zcc, turn) = (g.obj(x).zcc, g.turn);
+                g.obj_mut(x).type_changes.push(TypeChange {
+                    zcc,
+                    turn,
+                    colors,
+                    creature: animated,
+                    base_pt: Some((3, 3)),
+                    ..TypeChange::default()
+                });
+                assert_eq!(
+                    g.protected_from(guard, x),
+                    covered,
+                    "there: {animated} {colors:?}"
+                );
+                g.move_to(x, Zone::Graveyard);
+                assert_eq!(g.protected_from(guard, x), covered, "gone: {animated} {colors:?}");
+                g.deal_damage(x, Target::Object(guard), 3);
+                assert_eq!(g.obj(guard).damage, if covered { 0 } else { 3 });
+            }
+        }
     }
 
     #[test]
