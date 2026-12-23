@@ -8897,6 +8897,9 @@ impl Game {
             return;
         }
         let before = self.triggered.len();
+        if self.w4cbatch.on && from == Zone::Battlefield {
+            self.w4cbatch_left(id, last_controller); // game/w4c_batch.rs
+        }
         self.zone_triggers_once(id, from, to, last_controller);
         if from == Zone::Battlefield && to == Zone::Command {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)

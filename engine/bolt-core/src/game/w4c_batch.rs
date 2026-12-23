@@ -231,6 +231,8 @@ pub struct W4cBatchState {
     /// "Choose one that hasn't been chosen this turn": each such source's zone-change count as it
     /// last triggered.
     modal: Vec<(ObjId, u32)>,
+    /// Who last controlled each permanent that has left the battlefield.
+    left: Vec<(ObjId, PlayerId)>,
 }
 
 impl Game {
@@ -323,6 +325,12 @@ impl Game {
         }
     }
 
+    /// `id` left the battlefield, where `controller` controlled it.
+    pub(super) fn w4cbatch_left(&mut self, id: ObjId, controller: PlayerId) {
+        self.w4cbatch.left.retain(|e| e.0 != id);
+        self.w4cbatch.left.push((id, controller));
+    }
+
     /// Another effect begins: the damage it deals is another event.
     pub(super) fn w4cbatch_next_effect(&mut self) {
         self.w4cbatch.open.clear();
@@ -366,10 +374,16 @@ impl Game {
 
     fn w4cbatch_hit(&self, creature: ObjId, player: PlayerId, amount: i32) -> Hit {
         let o = self.obj(creature);
+        // A source that has left was its last controller's (CR 608.2h), not its owner's.
+        let last = self
+            .w4cbatch
+            .left
+            .iter()
+            .find(|e| e.0 == creature && o.zone != Zone::Battlefield);
         Hit {
             creature,
             zcc: o.zcc,
-            controller: o.controller,
+            controller: last.map_or(o.controller, |e| e.1),
             player,
             amount,
         }
@@ -427,8 +441,11 @@ impl Game {
         {
             return false;
         }
-        (g.subtypes.is_empty() || g.subtypes.iter().any(|s| self.has_subtype(c, s)))
-            && !g.not_subtypes.iter().any(|s| self.has_subtype(c, s))
+        // Subtypes it had only on the battlefield, too, if it has left.
+        let has = |s: &&'static str| {
+            self.has_subtype(c, s) || (o.zone != Zone::Battlefield && o.last_subtypes.contains(s))
+        };
+        (g.subtypes.is_empty() || g.subtypes.iter().any(has)) && !g.not_subtypes.iter().any(has)
     }
 
     /// Puts the triggers for one damage event into the waiting list.
