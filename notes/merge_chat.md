@@ -313,7 +313,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | cmdhand | 8b1aba65 | not compiled |
 | staysblocked | da0ec7bf | not compiled |
 | rest3 | 8f335608 | HOLD: contains the old dmgmod |
-| skipslots | f3b4ca0a | not compiled |
+| skipslots | f3b4ca0a | HOLD: one small review fault is being fixed |
 | lastcopy | d29586ea | not compiled |
 | landtypes | 64c5be46 | not compiled |
 | umbra | 8b25acce | not compiled; reviewed, one small known limit |
