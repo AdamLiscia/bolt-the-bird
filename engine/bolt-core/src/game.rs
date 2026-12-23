@@ -11262,7 +11262,11 @@ impl Game {
         {
             return false; // Geth's Summons' corrupted
         }
-        if self.w4ctable.on && f.graveyard.is_some() && self.w4c_table_untargetable_card(id) {
+        if self.w4ctable.on
+            && f.graveyard.is_some()
+            && !f.triggering // "that card" isn't a target (CR 115.10a)
+            && self.w4c_table_untargetable_card(id)
+        {
             return false; // Ground Seal (game/w4c_table.rs)
         }
         if f.lp_pd_check != crate::effect::LpPdCheck::None && !self.lppd_target_ok(f, controller, id) {

@@ -944,6 +944,36 @@ fn ground_seal_stops_graveyard_targets() {
     assert_eq!(zone(&h, r), Zone::Graveyard);
 }
 
+/// "That card" in a graveyard isn't a target (CR 115.10a): discard triggers work as ever.
+#[test]
+fn guarded_graveyards_do_not_stop_abilities_about_that_card() {
+    for guard in ["Ground Seal", "Dennick, Pious Apprentice"] {
+        for (watcher, seat) in [("Waste Not", 0), ("Necropotence", 2)] {
+            let mut g = game_n(4);
+            put(&mut g, 1, guard);
+            put(&mut g, seat, watcher);
+            let r = hand(&mut g, 0, "Regrowth");
+            graveyard(&mut g, 0, "Sol Ring");
+            assert!(!can(&g, Action::Cast(r)), "{guard} guards");
+            let bears: Vec<ObjId> = (1..4).map(|q| hand(&mut g, q, "Grizzly Bears")).collect();
+            let syphon = hand(&mut g, 0, "Syphon Mind");
+            cast_with(&mut g, syphon, |g: &Game| {
+                let l = g.legal_actions();
+                let bear = bears.iter().map(|&b| Action::Discard(b)).find(|a| l.contains(a));
+                bear.unwrap_or(l[0])
+            });
+            let zones: Vec<Zone> = bears.iter().map(|&b| zone(&g, b)).collect();
+            if watcher == "Waste Not" {
+                assert_eq!(zones, [Zone::Graveyard; 3]);
+                assert_eq!(tokens(&g, 0, "Zombie").len(), 3, "{guard}");
+            } else {
+                // Only seat 2's own discard.
+                assert_eq!(zones, [Zone::Graveyard, Zone::Exile, Zone::Graveyard], "{guard}");
+            }
+        }
+    }
+}
+
 #[test]
 fn dennick_guards_graveyards_then_investigates_from_the_other_side() {
     let mut g = game_with(4, 8);
