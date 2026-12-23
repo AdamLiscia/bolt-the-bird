@@ -2,7 +2,9 @@
 //! engine code of its own. Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_tokcards2.rs.
 
 use super::*;
-use bolt_core::{LpBEffect, W4cAtktrigEffect, W4cAtktrigWhen, W4cAtktrigWho, W4cP910When as P9When};
+use bolt_core::{
+    LpBEffect, W4cActtrigEffect, W4cAtktrigEffect, W4cAtktrigWhen, W4cAtktrigWho, W4cP910When as P9When,
+};
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -32,6 +34,21 @@ pub fn script(name: &str) -> Option<Script> {
                 let attack = When::W4cAtktrig(W4cAtktrigWhen::OneOrMoreAttack(insects));
                 let grow = Effect::LaneW4cAtktrig(W4cAtktrigEffect::TheyGetCounters(1));
                 on(d, attack, vec![], vec![grow]);
+            },
+        ),
+        "Shuri's Fabricator" => s(
+            &[
+                "When this artifact enters, create two tapped Vibranium tokens.",
+                "{6}, {T}: Return target artifact card from your graveyard to the battlefield with a finality counter on it. Activate only as a sorcery.",
+            ],
+            |d, t| {
+                // Right only with lane singles' 5e51e007: until then its finality counter exiles creatures only.
+                let vibranium = Effect::CreateTokensTapped { def: t.grown("vibranium"), n: 2 };
+                on(d, When::Enters, vec![], vec![vibranium]);
+                let card = Filter { artifact_cards: true, ..graveyard_cards(false, Controller::You) };
+                let back = Effect::LaneW4cActtrig(W4cActtrigEffect::ReturnWithFinality(0));
+                let n = activated(d, "{6}", true, vec![card], vec![back]);
+                d.activated[n].sorcery = true;
             },
         ),
         _ => None,

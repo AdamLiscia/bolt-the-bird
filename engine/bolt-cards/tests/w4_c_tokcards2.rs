@@ -421,3 +421,147 @@ fn vrestin_ignores_other_attackers_and_other_players_insects() {
     settle(&mut g);
     assert_eq!((counters(&g, v), counters(&g, theirs)), (2, 0));
 }
+
+// ---- Shuri's Fabricator ----
+
+/// Casts `name` from seat `p`'s hand with `f` answering, and resolves everything.
+fn play(g: &mut Game, p: usize, name: &str, f: impl FnMut(&Game) -> Action) {
+    let c = hand(g, p, name);
+    cast_with(g, c, f);
+}
+
+#[test]
+fn shuris_fabricator_makes_two_tapped_vibranium() {
+    let mut g = multi(4);
+    play(&mut g, 0, "Shuri's Fabricator", first);
+    let made = tokens(&g, 0, "Vibranium");
+    assert_eq!(made.len(), 2);
+    for v in made {
+        assert!(g.obj(v).tapped);
+        assert!(g.types_of(v).artifact);
+        assert!(g.keywords(v).has(Keywords::INDESTRUCTIBLE));
+    }
+    for q in 1..4 {
+        assert!(tokens(&g, q, "Vibranium").is_empty(), "seat {q}");
+    }
+}
+
+/// Seat `p` uses `fabricator` to return `card`, and its lands untap for what comes next. The cards it
+/// could have returned.
+fn fabricate(g: &mut Game, p: usize, fabricator: ObjId, card: ObjId) -> Vec<ObjId> {
+    act(g, Action::Activate(fabricator, 0));
+    let mut offered = Vec::new();
+    run(g, |g| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            offered.extend(object_targets(g));
+        }
+        pick(vec![Target::Object(card)])(g)
+    });
+    assert!(g.obj(fabricator).tapped);
+    assert_eq!(g.obj(card).zone, Zone::Battlefield);
+    assert_eq!(g.obj(card).controller, p);
+    assert!(g.obj(card).finality);
+    for land in g.permanents(p).collect::<Vec<_>>() {
+        if g.types_of(land).land {
+            g.objects[land.0 as usize].tapped = false;
+        }
+    }
+    offered
+}
+
+#[test]
+fn shuris_fabricator_returns_an_artifact_card_from_its_controllers_graveyard() {
+    // Seat 0's own, and one seat 2 has taken control of.
+    for p in [0, 2] {
+        let mut g = multi(4);
+        let fabricator = put(&mut g, 0, "Shuri's Fabricator");
+        g.objects[fabricator.0 as usize].controller = p;
+        turn_of(&mut g, 3 + p as u32, p);
+        let ring = graveyard(&mut g, p, "Sol Ring");
+        let creature = graveyard(&mut g, p, "Steel Overseer");
+        graveyard(&mut g, p, "Grizzly Bears");
+        graveyard(&mut g, 2 - p, "Sol Ring");
+        graveyard(&mut g, 3, "Sol Ring");
+        let offered = fabricate(&mut g, p, fabricator, ring);
+        assert_eq!(offered.len(), 2, "seat {p}: {offered:?}");
+        assert!(offered.contains(&ring) && offered.contains(&creature), "seat {p}");
+        assert_eq!(g.obj(creature).zone, Zone::Graveyard, "seat {p}");
+    }
+}
+
+#[test]
+fn shuris_fabricator_works_only_as_a_sorcery_and_with_a_target() {
+    let mut g = multi(4);
+    let fabricator = put(&mut g, 0, "Shuri's Fabricator");
+    let ability = Action::Activate(fabricator, 0);
+    assert!(!g.legal_actions().contains(&ability), "no artifact card");
+    graveyard(&mut g, 0, "Sol Ring");
+    assert!(g.legal_actions().contains(&ability));
+    let opt = hand(&mut g, 0, "Opt");
+    act(&mut g, Action::Cast(opt));
+    assert_eq!(g.pending, Pending::Priority(0));
+    assert!(!g.legal_actions().contains(&ability), "a spell on the stack");
+    settle(&mut g);
+    assert!(g.legal_actions().contains(&ability));
+    turn_of(&mut g, 5, 2);
+    advance(&mut g, |g| g.pending == Pending::Priority(0));
+    assert_eq!(g.active, 2);
+    assert!(!g.legal_actions().contains(&ability), "another player's turn");
+}
+
+/// CR 122.1h: "If this permanent would be put into a graveyard from the battlefield, exile it
+/// instead", whatever its types.
+#[test]
+#[ignore = "needs core-w4-singles 5e51e007: a finality counter exiles any permanent (CR 122.1h)"]
+fn an_artifact_shuris_fabricator_returned_is_exiled_when_destroyed() {
+    let mut g = multi(4);
+    let fabricator = put(&mut g, 0, "Shuri's Fabricator");
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    let other = put(&mut g, 0, "Sol Ring"); // no counter
+    fabricate(&mut g, 0, fabricator, ring);
+    assert!(!g.types_of(ring).creature);
+    for (c, zone) in [(ring, Zone::Exile), (other, Zone::Graveyard)] {
+        play(&mut g, 0, "Disenchant", pick(vec![Target::Object(c)]));
+        assert_eq!(g.obj(c).zone, zone);
+    }
+    assert!(!g.players[0].graveyard.contains(&ring));
+    // It can't come back a second time.
+    g.objects[fabricator.0 as usize].tapped = false;
+    let back = fabricate(&mut g, 0, fabricator, other);
+    assert!(!back.contains(&ring), "{back:?}");
+}
+
+#[test]
+#[ignore = "needs core-w4-singles 5e51e007: a finality counter exiles any permanent (CR 122.1h)"]
+fn an_artifact_shuris_fabricator_returned_is_exiled_when_another_player_controls_it() {
+    let mut g = multi(4);
+    let fabricator = put(&mut g, 0, "Shuri's Fabricator");
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    fabricate(&mut g, 0, fabricator, ring);
+    let memnarch = put(&mut g, 2, "Memnarch");
+    turn_of(&mut g, 5, 2);
+    act(&mut g, Action::Activate(memnarch, 1)); // gain control of target artifact
+    run(&mut g, pick(vec![Target::Object(ring)]));
+    assert_eq!(g.obj(ring).controller, 2);
+    assert!(g.obj(ring).finality, "the counter stays");
+    play(&mut g, 2, "Disenchant", pick(vec![Target::Object(ring)]));
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    for q in 0..4 {
+        assert!(!g.players[q].graveyard.contains(&ring), "seat {q}");
+    }
+}
+
+/// Mind Stone's own cost: "{1}, {T}, Sacrifice this artifact: Draw a card."
+#[test]
+#[ignore = "needs core-w4-singles 5e51e007: a finality counter exiles any permanent (CR 122.1h)"]
+fn an_artifact_shuris_fabricator_returned_is_exiled_when_sacrificed() {
+    let mut g = multi(4);
+    let fabricator = put(&mut g, 0, "Shuri's Fabricator");
+    let stone = graveyard(&mut g, 0, "Mind Stone");
+    fabricate(&mut g, 0, fabricator, stone);
+    let cards = g.players[0].hand.len();
+    act(&mut g, Action::Activate(stone, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(stone).zone, Zone::Exile);
+    assert_eq!(g.players[0].hand.len(), cards + 1);
+}
