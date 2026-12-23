@@ -813,6 +813,31 @@ pub fn script(name: &str) -> Option<Script> {
             let n = activated(d, "", false, vec![enchantment], vec![Effect::Destroy(0)]);
             d.activated[n].sacrifice_self = true;
         }),
+        // Station as Evendo, Waking Haven's; the 12+ ability as Hearthhull's.
+        "Kavaron, Memorial World" => s(
+            &[
+                "This land enters tapped.",
+                "{T}: Add {R}.",
+                "Station",
+                "12+ | {1}{R}, {T}, Sacrifice a land: Create a 2/2 colorless Robot artifact creature token, then creatures you control get +1/+0 and gain haste until end of turn.",
+            ],
+            |d, t| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Red]));
+                station(d, 0); // never a creature
+                let team = Effect::PumpAll { who: Who::You, power: 1, toughness: 0 };
+                let haste = Effect::GrantAll { who: Who::You, keywords: Keywords::HASTE };
+                let n = activated(d, "{1}{R}", true, vec![], vec![token(t.grown("robot_2_2_artifact")), team, haste]);
+                d.activated[n].sacrifice_land = true;
+                d.activated[n].min_kind_counters = 12;
+            },
+        ),
+        // Cap: "triggers only once each turn" is checked as the ability resolves, not as it triggers (as Octobot), so
+        // if the turn's first trigger is countered, a second one still draws.
+        "Mary Jane Watson" => s(
+            &["Whenever a Spider you control enters, draw a card. This ability triggers only once each turn."],
+            |d, _| on(d, When::SubtypeYouControlEnters("Spider"), vec![], vec![Effect::OnlyOnceEachTurn, draw(1)]),
+        ),
         _ => None,
     }
 }
@@ -905,4 +930,6 @@ pub const W3_S10_SCRIPTED: &[&str] = &[
     "Angelic Edict",
     "Crow of Dark Tidings",
     "Felidar Cub",
+    "Kavaron, Memorial World",
+    "Mary Jane Watson",
 ];
