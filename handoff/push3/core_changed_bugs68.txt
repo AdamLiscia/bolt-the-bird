@@ -9,3 +9,8 @@ Springheart Nantuko	bugs68: not bestowed at instant speed through Yeva or Radaga
 Nighthowler	bugs68: not bestowed at instant speed through Radagast
 Ghostblade Eidolon	bugs68: not bestowed at instant speed through Radagast
 Chromanticore	bugs68: not bestowed at instant speed through Yeva or Radagast
+#
+# The end step's damage is from the Dragonhawk that exiled the cards (CR 603.7e, 400.7): its zone-change count is stored.
+# On this branch alone nothing on the table differs: `deal_damage` reads the card as it is now. With core-w4-lastknown,
+# which looks a source up by `StackItem::source_zcc`, the old one's lifelink and colors count, not the new one's.
+Dragonhawk, Fate's Tempest	bugs68: the delayed damage's source is the Dragonhawk that exiled the cards

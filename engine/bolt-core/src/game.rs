@@ -39154,7 +39154,7 @@ impl Game {
                 }
             }
             Effect::ExileTopPowerFourPlayableUntilNextEndStep { trigger } => {
-                self.exile_top_power_four(src, trigger, item.controller)
+                self.exile_top_power_four(item, trigger)
             }
             Effect::DamageEachOpponentAmount => {
                 if item.amount > 0 {

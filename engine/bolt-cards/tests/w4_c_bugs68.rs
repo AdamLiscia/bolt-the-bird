@@ -379,3 +379,38 @@ fn flash_for_creature_spells_does_not_let_them_be_bestowed() {
         }
     }
 }
+
+/// "At the beginning of your next end step, Dragonhawk deals 2 damage to each opponent for each of those cards
+/// that are still exiled." The source is the Dragonhawk that exiled them (CR 603.7e): one that died and came
+/// back is a new object (CR 400.7).
+#[test]
+fn dragonhawks_end_step_damage_is_from_the_one_that_exiled_the_cards() {
+    supported("Dragonhawk, Fate's Tempest");
+    for n in [2, 4] {
+        for comes_back in [false, true] {
+            let mut g = game_n(n);
+            let d = hand(&mut g, 0, "Dragonhawk, Fate's Tempest");
+            cast_with(&mut g, d, first);
+            let mut sources = vec![g.obj(d).zcc];
+            let murder = hand(&mut g, 0, "Murder");
+            cast_with(&mut g, murder, pick(vec![Target::Object(d)]));
+            assert_eq!(zone(&g, d), Zone::Graveyard);
+            if comes_back {
+                untap(&mut g, 0);
+                let z = hand(&mut g, 0, "Zombify");
+                cast_with(&mut g, z, pick(vec![Target::Object(d)]));
+                assert_eq!(zone(&g, d), Zone::Battlefield);
+                sources.push(g.obj(d).zcc); // it exiled a card too
+            }
+            at(&mut g, 3, Step::End);
+            let mut found: Vec<u32> = g.items.iter().filter_map(|i| i.source_zcc).collect();
+            found.sort_unstable();
+            assert_eq!(g.items.len(), sources.len());
+            assert_eq!(found, sources, "comes back: {comes_back}");
+            settle(&mut g);
+            let left = 40 - 2 * sources.len() as i32;
+            assert_eq!(g.players[0].life, 40);
+            assert!((1..n).all(|q| g.players[q].life == left), "each opponent");
+        }
+    }
+}

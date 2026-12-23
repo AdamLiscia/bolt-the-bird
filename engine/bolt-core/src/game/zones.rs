@@ -6,8 +6,8 @@
 use super::*;
 
 /// Dragonhawk's delayed end-step damage: (source, trigger number, controller, the turn whose end step
-/// it waits for, the exiled cards with their zone-change counts).
-pub type EndStepExiled = (ObjId, usize, PlayerId, u32, Vec<(ObjId, u32)>);
+/// it waits for, the exiled cards with their zone-change counts, the source's zone-change count).
+pub type EndStepExiled = (ObjId, usize, PlayerId, u32, Vec<(ObjId, u32)>, u32);
 
 impl Game {
     /// Whether `aura` could enchant `x` (CR 303.4a), for an Aura controlled by `p`: the Aura's
@@ -269,8 +269,11 @@ impl Game {
     }
 
     /// Dragonhawk, Fate's Tempest: exile the top X, playable until `p`'s next end step, and set up
-    /// the end step's damage (the source's trigger number `trigger`).
-    pub(super) fn exile_top_power_four(&mut self, src: ObjId, trigger: usize, p: PlayerId) {
+    /// the end step's damage (the source's trigger number `trigger`). Its source is `item`'s (CR
+    /// 603.7e), also once that has left: a Dragonhawk that came back is a new object (CR 400.7).
+    pub(super) fn exile_top_power_four(&mut self, item: &StackItem, trigger: usize) {
+        let (src, p) = (item.source, item.controller);
+        let src_zcc = item.source_zcc.unwrap_or(self.obj(src).zcc);
         let x = self.creatures(p).filter(|&c| self.power(c) >= 4).count();
         let until = self.next_end_step_turn(p);
         let mut exiled = Vec::new();
@@ -286,7 +289,7 @@ impl Game {
         }
         if !exiled.is_empty() {
             self.delayed_end_step_exiled
-                .push((src, trigger, p, until, exiled));
+                .push((src, trigger, p, until, exiled, src_zcc));
         }
     }
 
@@ -298,7 +301,7 @@ impl Game {
             .into_iter()
             .partition(|e| e.2 == a && e.3 <= turn);
         self.delayed_end_step_exiled = wait;
-        for (src, n, q, _, cards) in due {
+        for (src, n, q, _, cards, src_zcc) in due {
             let still = cards
                 .iter()
                 .filter(|&&(c, z)| self.obj(c).zone == Zone::Exile && self.obj(c).zcc == z)
@@ -306,6 +309,7 @@ impl Game {
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(n),
                 amount: 2 * still,
+                source_zcc: Some(src_zcc),
                 ..Game::casting(src, q)
             });
         }
