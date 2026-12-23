@@ -344,8 +344,10 @@ fn every_lane_w4_c_permit_card_is_supported() {
         supported(name);
     }
     // Card: Emissary of Grudges [needs:secret-choice] "secretly choose an opponent": the choice has to stay
-    // hidden from the other seats and from the bots' search (`determinize`), which nothing does for a player
-    // chosen.
+    // hidden from the other seats and from the bots' search (`determinize`). Lane small hides a number and a
+    // card in hand while one ability resolves, not a player chosen for as long as a permanent stays.
+    // Card: Psychic Battle [needs:targets-chosen] a trigger for every choice of targets (casts, activations,
+    // triggers, copies), which then changes all the targets of that very spell or ability or none (CR 115.7a).
 }
 
 #[test]
@@ -609,10 +611,35 @@ fn extract_brain_lets_the_opponent_choose_what_you_see() {
             vec![Action::Cast(angel), Action::PassPriority],
             "nothing about the card not chosen, no land"
         );
+        // The caster looks at all the chosen cards, the land too, and nobody else does.
+        assert_eq!(g.cards_looked_at(0), vec![angel, forest]);
+        for p in 1..n {
+            assert!(g.cards_looked_at(p).is_empty());
+        }
+        // So a guess at what's hidden leaves both as they are for the caster, not the card not chosen.
+        for _ in 0..12 {
+            library(&mut g, q, "Sol Ring");
+        }
+        let guesses = |viewer: usize, c: ObjId| {
+            let same = |seed: u64| {
+                let mut h = g.clone();
+                h.determinize(viewer, seed);
+                h.obj(c).def == g.obj(c).def
+            };
+            (0..30).all(same)
+        };
+        assert!(guesses(0, forest) && guesses(0, angel) && !guesses(0, bears));
+        if n == 4 {
+            assert!(
+                !guesses(1, forest) && !guesses(1, angel),
+                "not revealed to the others"
+            );
+        }
         act(&mut g, Action::Cast(angel));
         settle(&mut g);
         assert_eq!((zone(&g, angel), g.obj(angel).controller), (Zone::Battlefield, 0));
         assert_eq!([zone(&g, bears), zone(&g, forest)], [Zone::Hand; 2]);
+        assert_eq!(g.cards_looked_at(0), vec![forest], "still in that hand");
     }
 }
 
@@ -628,6 +655,59 @@ fn extract_brain_takes_a_whole_hand_without_asking() {
     act(&mut g, Action::PassPriority);
     settle(&mut g);
     assert_eq!(zone(&g, bears), Zone::Hand);
+}
+
+#[test]
+fn extract_brain_shows_lands_with_nothing_to_cast() {
+    let mut g = multi(4);
+    let forest = hand(&mut g, 3, "Forest");
+    let brain = hand(&mut g, 0, "Extract Brain");
+    act(&mut g, Action::CastX(brain, 1));
+    act(&mut g, Action::Target(Target::Player(3)));
+    until_asked(&mut g);
+    assert!(matches!(g.pending, Pending::Priority(_)), "no window");
+    assert_eq!(g.cards_looked_at(0), vec![forest]);
+}
+
+#[test]
+fn boltbender_turned_up_may_redirect_each_other_spell_and_ability() {
+    for n in [2, 4] {
+        let q = n - 1;
+        let mut g = multi(n);
+        let bender = hand(&mut g, 0, "Boltbender");
+        act(&mut g, Action::CastAlternative(bender));
+        settle(&mut g);
+        assert!(g.obj(bender).face_down);
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        let shock = hand(&mut g, 0, "Shock");
+        let before = life(&g);
+        for c in [bolt, shock] {
+            act(&mut g, Action::Cast(c));
+            act(&mut g, Action::Target(Target::Player(0)));
+        }
+        act(&mut g, Action::Activate(bender, 0));
+        assert!(!g.obj(bender).face_down);
+        // The trigger resolves first: the Shock on top is asked about, then the Bolt.
+        until_asked(&mut g);
+        assert_eq!(g.pending, Pending::Decide(0));
+        assert!(can(&g, Action::No) && !can(&g, Action::Target(Target::Player(0))));
+        let mut kept = g.clone();
+        act(&mut g, Action::Target(Target::Player(q)));
+        assert_eq!(g.pending, Pending::Decide(0));
+        act(&mut g, Action::Target(Target::Player(q)));
+        settle(&mut g);
+        let mut want = before.clone();
+        want[q] -= 5;
+        assert_eq!(life(&g), want);
+        // Any number: only the second.
+        act(&mut kept, Action::No);
+        act(&mut kept, Action::Target(Target::Player(q)));
+        settle(&mut kept);
+        let mut want = before.clone();
+        want[0] -= 2;
+        want[q] -= 3;
+        assert_eq!(life(&kept), want);
+    }
 }
 
 #[test]

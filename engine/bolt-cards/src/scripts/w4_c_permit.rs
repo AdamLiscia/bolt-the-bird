@@ -158,6 +158,7 @@ pub fn script(name: &str) -> Option<Script> {
             &[
                 "Creature tokens you control get +1/+1.",
                 "When Hildibrand Manderville dies, you may cast it from your graveyard as an Adventure until the end of your next turn.",
+                // (textcheck doesn't know an "Omen:" line for an Adventure half; the text is exact.)
                 "Omen: Create a 2/2 black Zombie creature token.",
             ],
             |d, t| {
@@ -171,11 +172,24 @@ pub fn script(name: &str) -> Option<Script> {
                 d.adventure = true;
             },
         ),
+        "Boltbender" => s(
+            &[
+                "Disguise {1}{R}",
+                "When this creature is turned face up, you may choose new targets for any number of other spells and/or abilities.",
+            ],
+            |d, _| {
+                d.mana_ext.w4c_permit.on = true;
+                d.morph = ManaCost::parse("{1}{R}"); // disguise, as lane PC's
+                d.lp_pc.disguise = true;
+                on(d, When::TurnedFaceUp, vec![], vec![op(Op::NewTargetsForOthers { below: u16::MAX })]);
+            },
+        ),
         _ => None,
     }
 }
 
 pub const W4_C_PERMIT_SCRIPTED: &[&str] = &[
+    "Boltbender",
     "Deeproot Historian",
     "Elsha of the Infinite",
     "Emet-Selch of the Third Seat",

@@ -58,6 +58,10 @@ pub enum W4cPermitEffect {
     /// shares a card type with it from your hand without paying its mana cost. If you don't, create
     /// [this token]. It gains haste until end of turn."
     CastSharingTypeOrToken { def: usize },
+    /// "You may choose new targets for any number of other spells and/or abilities": each on the stack in
+    /// turn from the top, those under place `below` (`u16::MAX`: all); keeping every target is not
+    /// choosing it.
+    NewTargetsForOthers { below: u16 },
     /// "When you do, ...": the source's trigger number `n`, with this ability's X.
     ReflexiveWithX(u8),
 }
@@ -105,6 +109,8 @@ pub struct W4cPermitState {
     held: Vec<Held>,
     showing: Option<Showing>,
     adventures: Vec<AsAdventure>,
+    /// Cards in a hand that a player has looked at: who, the card and its zone-change count.
+    looked: Vec<(PlayerId, ObjId, u32)>,
     /// The last turn each player sacrificed a nontoken permanent.
     sacrificed_nontoken: Seats<u32>,
 }
@@ -191,6 +197,19 @@ impl Game {
                     self.w4permit_open(p, cards, false, Some(item.clone()));
                 }
             }
+            W4cPermitEffect::NewTargetsForOthers { below } => {
+                let changes = |i: usize| {
+                    (0..self.items[i].targets.len()).any(|k| !self.new_target_options(i, k).is_empty())
+                };
+                let under = self.items.len().min(below as usize);
+                if let Some(i) = (0..under).rev().find(|&i| changes(i)) {
+                    if let Some(r) = self.resolving.as_mut() {
+                        let next = W4cPermitEffect::NewTargetsForOthers { below: i as u16 };
+                        r.remaining.push_front(Effect::LaneW4cPermit(next));
+                    }
+                    self.ask_new_target(p, i, 0);
+                }
+            }
             W4cPermitEffect::ReflexiveWithX(n) => self.triggered.push(StackItem {
                 kind: StackKind::Trigger(n as usize),
                 x: item.x,
@@ -261,6 +280,16 @@ impl Game {
             s.left = 0;
         }
         if s.left == 0 {
+            // All of them are looked at, by whoever decides for that player too (CR 722.4). The others
+            // don't see them: they aren't revealed (so not `w4bugs.shown`).
+            for viewer in [s.caster, self.lpl_chooser_for(s.caster)] {
+                for &c in &s.chosen {
+                    let seen = (viewer, c, self.obj(c).zcc);
+                    if !self.w4permit.looked.contains(&seen) {
+                        self.w4permit.looked.push(seen);
+                    }
+                }
+            }
             let mut cards = s.chosen;
             cards.retain(|&c| !self.def_of(c).types.land);
             return self.w4permit_open(s.caster, cards, false, None);
@@ -269,6 +298,16 @@ impl Game {
         self.w4permit.showing = Some(s);
         let why = LpPbWhy::W4cPermit(W4cPermitWhy::ShowFromHand);
         self.ask(player, Decision::LpPbAsk { source, player, why });
+    }
+
+    /// The cards still in a hand that `viewer` has looked at there (Extract Brain), castable or not. Only
+    /// `viewer` may be told of them.
+    pub fn cards_looked_at(&self, viewer: PlayerId) -> Vec<ObjId> {
+        let there = |c: ObjId, z: u32| self.obj(c).zone == Zone::Hand && self.obj(c).zcc == z;
+        let seen = self.w4permit.looked.iter();
+        seen.filter(|e| e.0 == viewer && there(e.1, e.2))
+            .map(|e| e.1)
+            .collect()
     }
 
     fn w4permit_unchosen(&self, s: &Showing) -> Vec<ObjId> {
@@ -354,6 +393,7 @@ impl Game {
             .adventures
             .retain(|a| there(a.card, a.zcc) && !(a.player == active && turn > a.turn));
         self.w4permit.held.retain(|h| there(h.card, h.zcc));
+        self.w4permit.looked.retain(|l| there(l.1, l.2));
     }
 
     /// The Adventures `p` may cast from their graveyard.
