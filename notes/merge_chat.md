@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:28. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 17:30. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -74,6 +74,10 @@ Updated 2026-12-23, 17:28. Only notes that still hold. **Most of these come from
 **ac) oldbugs (978bdda5) with bugs35:** both limit how often a spell can be kicked, in `max_kicks` (`w4ob_kick_limit` and `w4b35_kick_limit`). They do the same thing: keep one. For Comet Storm, keep bugs35's 31 slots AND oldbugs' line `d.lp_pb.distinct_player_targets = true`. After the merge, Meteor Blast and Firestorm need that line too; check that Firestorm's X (paid by discarding) goes through bugs35's limit.
 
 **ad) castx with c2 (copy lanes):** castx replaces `w3cc_keep_choices` with `castx_copy_enters` in game.rs. Keep castx's version, before count4's hook. rest1 (91f95cb4) has it joined that way.
+
+**ae) freecast with the lane that adds foretell:** `W3cECards::W4cForetell` (w3c_e.rs) isn't covered in `match what` at w4c_freecast.rs:298, so the two together don't compile. Seen in the Star Trek trial (steps 1 to 5); the exact lines follow.
+
+**af) p2b 0a346cf7 lacks a constant:** `PLAYER_OR_PLANESWALKER` in bolt-cards/src/scripts/w4_c_p2b.rs. rest2 6b2035f2 and last3 6c315de7 define it.
 
 ## 2. Order
 - **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
@@ -156,7 +160,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | p5b | 49e9cdf5 | not compiled |
 | dmgtrig2 | a3366e10 | not compiled |
 | trig3 | 36a52b07 | not compiled |
-| copy2 | 422088cb | see its check message |
+| copy2 | 4285ae7f | see its check message |
 | copy3 | 1675feac | not compiled |
 | copy4 | 487250a6 | not compiled |
 | copy5 | 930f67b6 | not compiled |
@@ -204,7 +208,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | picks | 1838e370 | compiles |
 | last1 | 3af979fb | not compiled |
 | last5 | 7d5308c0 | not compiled |
-| last3 | 6137d5df | not compiled |
+| last3 | 6c315de7 | not compiled |
 | last4 | dc6bc71a | not compiled |
 | costs3 | 06cc3357 | not compiled |
 | last2 | 71070dba | not compiled |
@@ -215,6 +219,6 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | dblcount | da195c3f | not compiled |
 | lastpower | 13eb978d | not compiled |
 | last7 | a6908a29 | not compiled |
-| rest2 | ba86a1ee | not compiled |
+| rest2 | 6b2035f2 | not compiled |
 | oldbugs | 978bdda5 | not compiled |
 | rest1 | 91f95cb4 | not compiled |
