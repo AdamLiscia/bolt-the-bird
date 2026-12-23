@@ -856,6 +856,54 @@ fn mutagen_man_remembers_x_once_its_gone() {
     }
 }
 
+/// Casts `card` with X = `x` and copies the spell with Lithoform Engine, then resolves everything.
+fn cast_and_copy(g: &mut Game, card: ObjId, x: u8) {
+    let engine = put(g, 0, "Lithoform Engine");
+    act(g, Action::CastX(card, x));
+    act(g, Action::Activate(engine, 2));
+    act(g, Action::Target(obj(card)));
+    settle(g);
+}
+
+#[test]
+fn a_copy_of_mutagen_mans_spell_has_its_x() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let man = hand(&mut g, 0, "Mutagen Man, Living Ooze");
+        cast_and_copy(&mut g, man, 2);
+        // Two for the copy, two for the card; one of the legends is gone (CR 704.5j).
+        assert_eq!(tokens(&g, 0, "Mutagen").len(), 4, "{n} seats");
+        assert_eq!(named(&g, 0, "Mutagen Man, Living Ooze").len(), 1);
+    }
+}
+
+#[test]
+fn a_copy_of_a_creature_spell_enters_with_its_x_counters() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let one = hand(&mut g, 0, "Endless One");
+        cast_and_copy(&mut g, one, 3);
+        let copy = tokens(&g, 0, "Endless One");
+        assert_eq!(copy.len(), 1, "{n} seats: it didn't die as a 0/0");
+        assert_eq!((g.obj(copy[0]).counters, g.obj(one).counters), (3, 3));
+    }
+}
+
+#[test]
+fn reflections_of_littjaras_copy_has_the_spells_x() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let mirror = put(&mut g, 0, "Reflections of Littjara");
+        g.objects[mirror.0 as usize].chosen_type = Some("Eldrazi".to_string());
+        let one = hand(&mut g, 0, "Endless One");
+        act(&mut g, Action::CastX(one, 2));
+        settle(&mut g);
+        let copy = tokens(&g, 0, "Endless One");
+        assert_eq!(copy.len(), 1, "{n} seats");
+        assert_eq!((g.obj(copy[0]).counters, g.obj(one).counters), (2, 2));
+    }
+}
+
 // ----- Power Depot -----
 
 #[test]

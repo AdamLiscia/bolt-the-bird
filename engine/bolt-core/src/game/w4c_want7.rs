@@ -73,6 +73,9 @@ pub struct W4cWant7State {
     /// Base power until end of turn: (object, its zcc, turn, power, how many type changes set its base
     /// power and toughness then: a later one wins, CR 613.7).
     base_power: Vec<(ObjId, u32, u32, i32, usize)>,
+    /// A copy of a permanent spell about to enter as a token, and the X copied with it. Used in every
+    /// game, whatever `on` says.
+    copy_x: Option<(ObjId, u8)>,
 }
 
 const ALL_COLORS: [bool; 5] = [true; 5];
@@ -453,6 +456,20 @@ impl Game {
             for c in std::mem::take(&mut self.s16.cost_extra) {
                 self.become_tapped(c);
             }
+        }
+    }
+
+    // ----- A copy of a permanent spell has the spell's X (CR 107.3m, 707.10) -----
+
+    /// The spell copy `item` is about to enter as the token `id`: entering resets its X.
+    pub(super) fn w4c7_spell_copy_enters(&mut self, id: ObjId, item: &StackItem) {
+        self.w4c7.copy_x = (item.x > 0).then_some((id, item.x));
+    }
+
+    /// `id` has moved, and what enters with X or triggers on entering hasn't been looked at yet.
+    pub(super) fn w4c7_keep_copy_x(&mut self, id: ObjId) {
+        if let Some((_, x)) = self.w4c7.copy_x.take_if(|c| c.0 == id) {
+            self.obj_mut(id).x = x;
         }
     }
 

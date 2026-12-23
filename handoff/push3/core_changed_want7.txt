@@ -1,0 +1,62 @@
+# Push 4 core, lane want7: live behaviour that changes on purpose.
+# Format: 'Card<TAB>cause', as core_changed_cards.txt.
+
+# Every live permanent card cast with an X, multikicker or squad. A copy of its spell (Lithoform Engine, Reflections of
+# Littjara and the like) now enters with the spell's X (CR 107.3m, 707.10); it was 0 unless core lane C made the copy.
+Aberrant	want7: a copy of its spell has the spell's X
+Altered Ego	want7: a copy of its spell has the spell's X
+Arco-Flagellant	want7: a copy of its spell has the spell's X
+Astral Cornucopia	want7: a copy of its spell has the spell's X
+Champions from Beyond	want7: a copy of its spell has the spell's X
+Endless One	want7: a copy of its spell has the spell's X
+Everflowing Chalice	want7: a copy of its spell has the spell's X
+Farmer Cotton	want7: a copy of its spell has the spell's X
+Gary Clone	want7: a copy of its spell has the spell's X
+Genesis Hydra	want7: a copy of its spell has the spell's X
+Gluttonous Hellkite	want7: a copy of its spell has the spell's X
+Goldvein Hydra	want7: a copy of its spell has the spell's X
+Haldir, Lórien Lieutenant	want7: a copy of its spell has the spell's X
+Hangarback Walker	want7: a copy of its spell has the spell's X
+Hormagaunt Horde	want7: a copy of its spell has the spell's X
+Hungering Hydra	want7: a copy of its spell has the spell's X
+Hydroid Krasis	want7: a copy of its spell has the spell's X
+Imperial Hullbreachers	want7: a copy of its spell has the spell's X
+Invasion of Ikoria // Zilortha, Apex of Ikoria	want7: a copy of its spell has the spell's X
+Jacked Rabbit	want7: a copy of its spell has the spell's X
+Lifeblood Hydra	want7: a copy of its spell has the spell's X
+Marketback Walker	want7: a copy of its spell has the spell's X
+Mawloc	want7: a copy of its spell has the spell's X
+Meathook Massacre II	want7: a copy of its spell has the spell's X
+Mikaeus, the Lunarch	want7: a copy of its spell has the spell's X
+Mistcutter Hydra	want7: a copy of its spell has the spell's X
+Mockingbird	want7: a copy of its spell has the spell's X
+Neverwinter Hydra	want7: a copy of its spell has the spell's X
+Orochi Hatchery	want7: a copy of its spell has the spell's X
+Powder Ganger	want7: a copy of its spell has the spell's X
+Primordial Hydra	want7: a copy of its spell has the spell's X
+Progenitor Exarch	want7: a copy of its spell has the spell's X
+Protean Hydra	want7: a copy of its spell has the spell's X
+Pterafractyl	want7: a copy of its spell has the spell's X
+Rocco, Cabaretti Caterer	want7: a copy of its spell has the spell's X
+Royal Talon Fighter Jet	want7: a copy of its spell has the spell's X
+Securitron Squadron	want7: a copy of its spell has the spell's X
+Shivan Devastator	want7: a copy of its spell has the spell's X
+Sicarian Infiltrator	want7: a copy of its spell has the spell's X
+Slumbering Trudge	want7: a copy of its spell has the spell's X
+Space Marine Devastator	want7: a copy of its spell has the spell's X
+Springleaf Parade	want7: a copy of its spell has the spell's X
+Steelbane Hydra	want7: a copy of its spell has the spell's X
+Termagant Swarm	want7: a copy of its spell has the spell's X
+Tervigon	want7: a copy of its spell has the spell's X
+The Master of Keys	want7: a copy of its spell has the spell's X
+The Meathook Massacre	want7: a copy of its spell has the spell's X
+Tyrant Guard	want7: a copy of its spell has the spell's X
+Ultramarines Honour Guard	want7: a copy of its spell has the spell's X
+Vanguard Suppressor	want7: a copy of its spell has the spell's X
+Voracious Hydra	want7: a copy of its spell has the spell's X
+Walking Ballista	want7: a copy of its spell has the spell's X
+Wan Shi Tong, Librarian	want7: a copy of its spell has the spell's X
+Wasteland Raider	want7: a copy of its spell has the spell's X
+Wildfire Awakener	want7: a copy of its spell has the spell's X
+Wildwood Scourge	want7: a copy of its spell has the spell's X
+Zephyrim	want7: a copy of its spell has the spell's X

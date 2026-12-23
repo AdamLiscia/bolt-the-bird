@@ -9081,6 +9081,7 @@ impl Game {
         if self.w3cc.watch {
             self.w3cc_keep_choices(id); // game/w3c_c.rs
         }
+        self.w4c7_keep_copy_x(id); // a copied spell's X (game/w4c_want7.rs)
         // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
         if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
             return;
@@ -22026,6 +22027,7 @@ impl Game {
             if self.w3cf.on {
                 self.w3cf_squad_copy_enters(id, &r.item); // squad (game/w3c_f.rs)
             }
+            self.w4c7_spell_copy_enters(id, &r.item); // its X (game/w4c_want7.rs)
             // It becomes a token; it isn't created (Jinnie Fay doesn't apply, game/lp_jn.rs).
             self.lpjn.not_created = true;
             self.move_to_under(id, r.item.controller);
