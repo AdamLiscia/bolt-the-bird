@@ -1275,6 +1275,31 @@ fn perilous_snare_exiles_and_adds_counters() {
     assert!(!can(&g, Action::Activate(s2, 0)), "sorcery speed");
 }
 
+/// The card comes back when the Snare leaves, to its owner, not to the player it was taken from.
+#[test]
+fn perilous_snare_gives_the_card_back_to_its_owner() {
+    let mut g = multi(4);
+    let bear = put(&mut g, 2, "Grizzly Bears");
+    turn_of(&mut g, 4, 1);
+    let cm = hand(&mut g, 1, "Control Magic");
+    cast_with(&mut g, cm, pick(t(bear)));
+    assert_eq!((g.obj(bear).owner, g.obj(bear).controller), (2, 1));
+    turn_of(&mut g, 7, 0);
+    let s = hand(&mut g, 0, "Perilous Snare");
+    cast_with(&mut g, s, pick(t(bear)));
+    assert_eq!(g.obj(bear).zone, Zone::Exile);
+    assert_eq!(g.obj(cm).zone, Zone::Graveyard, "it enchanted nothing");
+    let p = hand(&mut g, 0, "Putrefy");
+    cast_with(&mut g, p, pick(t(s)));
+    assert_eq!(g.obj(s).zone, Zone::Graveyard);
+    assert_eq!(g.obj(bear).zone, Zone::Battlefield);
+    assert_eq!(
+        (g.obj(bear).owner, g.obj(bear).controller),
+        (2, 2),
+        "its owner's control"
+    );
+}
+
 #[test]
 fn point_the_way_finds_as_many_basics_as_your_speed() {
     for (speed, stop, found) in [(3, false, 3), (3, true, 1), (1, false, 1)] {
