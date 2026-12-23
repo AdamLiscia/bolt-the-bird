@@ -180,7 +180,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 activated(d, "{2}{U}", false, vec![], vec![Effect::GrantSelf { keywords: Keywords::UNBLOCKABLE }]);
-                may(d, When::DealsCombatDamageToPlayer, vec![], vec![draw(1), Effect::Discard { who: Who::You, n: 1 }]);
+                may(d, When::DealsCombatDamageToPlayer, vec![], draw_then_discard(draw(1), 1));
             },
         ),
         // The protection as Mother of Runes' self-version (pg_d3, `None` = this creature).

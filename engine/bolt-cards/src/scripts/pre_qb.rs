@@ -362,7 +362,7 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         "Murder of Crows" => s(&["Whenever another creature dies, you may draw a card. If you do, discard a card."], |d, _| {
-            may(d, When::AnotherCreatureDies, vec![], vec![draw(1), discard(1)])
+            may(d, When::AnotherCreatureDies, vec![], draw_then_discard(draw(1), 1))
         }),
         "Ankle Shanker" => s(
             &["Whenever this creature attacks, creatures you control gain first strike and deathtouch until end of turn."],

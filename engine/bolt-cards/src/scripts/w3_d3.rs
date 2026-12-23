@@ -170,7 +170,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 for when in [When::Attacks, When::Blocks] {
-                    may(d, when, vec![], vec![draw(1), discard(1)]);
+                    may(d, when, vec![], draw_then_discard(draw(1), 1));
                 }
                 let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
                 d.activated[n].crew = 1;

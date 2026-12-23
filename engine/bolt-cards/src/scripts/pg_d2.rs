@@ -2591,7 +2591,7 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Uncover the Moon-Letters" => s(
             &["Whenever you cast a noncreature spell, you may draw X cards, where X is the amount of mana spent to cast that spell. If you do, discard two cards."],
-            |d, _| may(d, When::YouCastNoncreatureManaSpent, vec![], vec![Effect::DrawAmount, discard(2)]),
+            |d, _| may(d, When::YouCastNoncreatureManaSpent, vec![], draw_then_discard(Effect::DrawAmount, 2)),
         ),
         "Thopter Assembly" => s(
             &["At the beginning of your upkeep, if you control no Thopters other than this creature, return this creature to its owner's hand and create five 1/1 colorless Thopter artifact creature tokens with flying."],

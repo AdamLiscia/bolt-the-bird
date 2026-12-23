@@ -187,8 +187,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let pump = Effect::PumpAll { who: Who::You, power: 1, toughness: 1 };
                 on(d, When::YouCastNoncreature, vec![], vec![pump, Effect::UntapCreaturesYouControl]);
-                let discard = Effect::Discard { who: Who::You, n: 1 };
-                may(d, When::YouCastNoncreature, vec![], vec![draw(1), discard]);
+                may(d, When::YouCastNoncreature, vec![], draw_then_discard(draw(1), 1));
             },
         ),
         "Jhoira, Weatherlight Captain" => s(&["Whenever you cast a historic spell, draw a card."], |d, _| {

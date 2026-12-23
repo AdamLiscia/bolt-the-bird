@@ -6,7 +6,7 @@
 
 use bolt_core::effect::{
     Ability, Condition, Controller, Effect, Filter, Recipient, Scope, SearchFor, SearchTo, Static,
-    StaticCondition, Trigger, When, Who,
+    StaticCondition, Trigger, W4Bugs2AfterDraws, When, Who,
 };
 use bolt_core::effect::{EmblemKind, Scale};
 use bolt_core::{
@@ -3934,6 +3934,17 @@ fn may(d: &mut CardDef, when: When, targets: Vec<Filter>, effects: Vec<Effect>) 
         when,
         ability: Ability::new(targets, effects).optional(),
     });
+}
+
+/// "You may draw ... If you do, discard `n` cards.": `draws` first; nothing is discarded if no card was
+/// drawn (CR 614.6). The "may" is the caller's.
+fn draw_then_discard(draws: Effect, n: u8) -> Vec<Effect> {
+    let step = Effect::W4Bugs2AfterDraws;
+    vec![
+        step(W4Bugs2AfterDraws::CountFromHere),
+        draws,
+        step(W4Bugs2AfterDraws::DiscardIfDrawn(n)),
+    ]
 }
 
 /// A Siege battle (CR 310) with this printed defense: the reminder text's "When it's defeated,

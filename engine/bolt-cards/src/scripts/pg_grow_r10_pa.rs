@@ -248,7 +248,9 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana_ext.instant_sorcery_discount = 1;
                 // By number (game/lp_pa.rs: `Effect::Counter` reports each spell countered).
                 d.lp_pa.counters_a_spell_trigger = Some(d.triggers.len());
-                on(d, When::Never, vec![], vec![Effect::MayContinue, draw(1), discard(1)]);
+                let mut loot = vec![Effect::MayContinue];
+                loot.extend(draw_then_discard(draw(1), 1));
+                on(d, When::Never, vec![], loot);
             },
         ),
         "Barrin, Master Wizard" => s(&["{2}, Sacrifice a permanent: Return target creature to its owner's hand."], |d, _| {

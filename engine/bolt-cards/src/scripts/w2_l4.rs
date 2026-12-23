@@ -100,7 +100,7 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         // As Murder of Crows' optional loot.
         "Riddlesmith" => s(&["Whenever you cast an artifact spell, you may draw a card. If you do, discard a card."], |d, _| {
-            may(d, When::YouCastArtifact, vec![], vec![draw(1), discard(1)])
+            may(d, When::YouCastArtifact, vec![], draw_then_discard(draw(1), 1))
         }),
         // As Night Market's chosen-color mana.
         "Coldsteel Heart" => s(

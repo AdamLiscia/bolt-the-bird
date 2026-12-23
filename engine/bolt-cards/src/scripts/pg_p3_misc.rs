@@ -34,12 +34,8 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana = Some(ManaSource::of(&Color::ALL));
                 let n = activated(d, "{3}", true, vec![], vec![lane(LpPcEffect::ToggleDayNight)]);
                 d.activated[n].sorcery = true;
-                let loot = vec![
-                    Effect::GainLife { who: Who::You, n: 1 },
-                    Effect::MayContinue,
-                    draw(1),
-                    Effect::Discard { who: Who::You, n: 1 },
-                ];
+                let mut loot = vec![Effect::GainLife { who: Who::You, n: 1 }, Effect::MayContinue];
+                loot.extend(draw_then_discard(draw(1), 1));
                 on(d, When::LpPcDayNightChanges, vec![], loot);
             },
         ),

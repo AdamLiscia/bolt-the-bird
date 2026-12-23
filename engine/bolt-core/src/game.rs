@@ -10639,6 +10639,7 @@ impl Game {
     /// resolution, a draw facing a replacement with a choice (dredge, Out of the Tombs) is queued
     /// and asked before the next effect (game/t9.rs).
     fn draw(&mut self, p: PlayerId) {
+        self.t9.w4c_bugs47_told = true; // game/w4c_bugs47.rs
         if self.t9_defers_draw(p) {
             return;
         }
@@ -22741,6 +22742,7 @@ impl Game {
     /// (`Decision::Dredge`). Returns true if a decision is now pending (the caller stops; the
     /// rest happens as it's answered).
     fn draws_with_dredge(&mut self, mut draws: Vec<(PlayerId, u32)>, draw_step: bool) -> bool {
+        self.t9.w4c_bugs47_told |= draws.iter().any(|e| e.1 > 0); // game/w4c_bugs47.rs
         if self.w4calms.on {
             if let Some(asks) = self.w4calms_takes(&draws, draw_step) {
                 return asks; // Alms Collector (game/w4c_alms.rs)

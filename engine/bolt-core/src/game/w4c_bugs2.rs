@@ -199,6 +199,15 @@ impl Game {
         let (p, src) = (item.controller, item.source);
         match what {
             W4Bugs2AfterDraws::W4cBugs47(step) => self.w4c_bugs47_step(step),
+            W4Bugs2AfterDraws::CountFromHere => {
+                self.w4c_bugs47_count_from_now(&[p]);
+                self.t9.w4c_bugs47_told = false;
+            }
+            W4Bugs2AfterDraws::DiscardIfDrawn(n) => {
+                if self.w4c_bugs47_drew(p) || !self.t9.w4c_bugs47_told {
+                    self.run_effect(item, &[], Effect::Discard { who: Who::You, n });
+                }
+            }
             W4Bugs2AfterDraws::SourceOnTop => {
                 if self.obj(src).zone == Zone::Battlefield {
                     self.move_to(src, Zone::Library);

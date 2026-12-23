@@ -248,7 +248,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Sanctum of Calm Waters" => s(
             &["At the beginning of your first main phase, you may draw X cards, where X is the number of Shrines you control. If you do, discard a card."],
             |d, _| {
-                let effects = vec![shrines(&Effect::Draw { who: Who::You, n: 0 }), Effect::Discard { who: Who::You, n: 1 }];
+                let effects = draw_then_discard(shrines(&Effect::Draw { who: Who::You, n: 0 }), 1);
                 may(d, When::FirstMainPhaseYourTurn, vec![], effects);
             },
         ),

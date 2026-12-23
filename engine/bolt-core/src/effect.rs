@@ -591,6 +591,10 @@ pub enum W4Bugs2AfterDraws {
     CastOneFree,
     /// Lane bugs47 (game/w4c_bugs47.rs).
     W4cBugs47(crate::game::w4c_bugs47::W4cBugs47Step),
+    /// "You may draw a card. If you do, discard a card." (lane bugs47b): before the draws.
+    CountFromHere,
+    /// After them: discards this many cards, if one was drawn.
+    DiscardIfDrawn(u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

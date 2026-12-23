@@ -316,7 +316,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Equip {1}",
             ],
             |d, _| {
-                may(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![draw(2), Effect::Discard { who: Who::You, n: 1 }]);
+                may(d, When::EquippedDealsCombatDamageToPlayer, vec![], draw_then_discard(draw(2), 1));
                 equip(d, "{1}");
             },
         ),

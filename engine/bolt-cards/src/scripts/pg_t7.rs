@@ -421,7 +421,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Eternalize {5}{U}{U}",
             ],
             |d, _| {
-                may(d, When::Enters, vec![], vec![Effect::DrawSourcePower, discard(2)]);
+                may(d, When::Enters, vec![], draw_then_discard(Effect::DrawSourcePower, 2));
                 renew(d, "{5}{U}{U}", vec![], vec![Effect::EternalizeSelf]);
             },
         ),

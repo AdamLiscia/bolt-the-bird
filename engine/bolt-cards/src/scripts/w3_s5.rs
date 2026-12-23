@@ -323,8 +323,8 @@ pub fn script(name: &str) -> Option<Script> {
             spell(d, vec![artifact_or_creature], vec![Effect::Destroy(0), Effect::GainLife { who: Who::You, n: 1 }]);
         }),
         "Stadium Tidalmage" => s(&["Whenever this creature enters or attacks, you may draw a card. If you do, discard a card."], |d, _| {
-            may(d, When::Enters, vec![], vec![draw(1), discard(1)]);
-            may(d, When::Attacks, vec![], vec![draw(1), discard(1)]);
+            may(d, When::Enters, vec![], draw_then_discard(draw(1), 1));
+            may(d, When::Attacks, vec![], draw_then_discard(draw(1), 1));
         }),
         "Casey Jones, Vigilante" => s(&["When Casey Jones enters, draw three cards. At the beginning of your next upkeep, discard three cards at random."], |d, _| {
             // The delayed trigger as Pact of Negation's.

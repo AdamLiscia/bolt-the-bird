@@ -111,7 +111,7 @@ impl Game {
 
     /// Whether `p` has drawn a card since `w4c_bugs47_count_from_now`: a draw that was replaced or that
     /// can't happen isn't one (CR 614.6).
-    fn w4c_bugs47_drew(&self, p: PlayerId) -> bool {
+    pub(super) fn w4c_bugs47_drew(&self, p: PlayerId) -> bool {
         self.t9
             .w4c_bugs47_before
             .iter()
