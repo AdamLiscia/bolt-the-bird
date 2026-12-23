@@ -4381,6 +4381,9 @@ pub struct LpPbExt {
     pub w3c_g: crate::game::w3c_g::W3cGExt,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3c_h: W3cHExt,
+    /// Core lane counters2: its own kind of counter by name, and the lane's statics
+    /// (game/w4c_counters2.rs).
+    pub w4c_counters2: crate::game::w4c_counters2::W4cCounters2Ext,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
@@ -4984,6 +4987,9 @@ pub struct W3cHExt {
     pub enters_with_if_cast_from_hand: Option<crate::effect::W3cHKinds>,
     /// "Enters with N +1/+1 counters on it if you didn't cast it from your hand."
     pub enters_plus_unless_cast_from_hand: u8,
+    /// "Instant and sorcery spells you cast cost {1} less to cast for each experience counter you
+    /// have."
+    pub instant_sorcery_less_per_experience: bool,
     /// "As this enters, remove all counters from all permanents. It enters with a +1/+1 counter on
     /// it for each counter removed this way."
     pub enters_taking_all_counters: bool,
