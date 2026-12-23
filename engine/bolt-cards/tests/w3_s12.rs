@@ -303,56 +303,72 @@ fn every_lane_w3_s12_card_is_supported() {
     // Interdimensional Web Watch: needs mana spendable only on spells from exile — no such restriction.
     // Heroes' Hangout: needs "until the end of your next turn" for a chosen card with more than two players — LookTo::PlayFromExile ends two turns later.
     // Web-Warriors: needs a +1/+1 counter on each other creature you control — only CountersAll and the by-subtype one exist.
-    // Spider-Man, Brooklyn Visionary: needs web-slinging as a card's own alternative cost — only the granted one exists (GrPdExt::legendary_web_slinging).
-    // Famished Worldsire: needs devour land — devour takes creatures only; also look at X cards by power and put lands onto the battlefield.
-    // Astelli Reclaimer: needs mana spent to cast it as a target's mana value cap — no such filter on an enters trigger.
-    // Emissary Escort: needs power by the greatest mana value among other artifacts — only an until-end-of-turn pump counts it.
-    // Elegy Acolyte: needs void — no "a nonland permanent left the battlefield or a spell was warped this turn" condition; also a new token, "2/2 colorless Robot artifact creature token".
-    // Possibility Technician: needs an exiled card playable while you control a Kavu — no condition on the permission to play.
-    // Cosmogoyf: needs power and toughness by the cards you own in exile — no such scale.
-    // Space-Time Anomaly: needs mill equal to your life total — no such amount.
-    // Emergency Eject: needs destroy, then its controller creates a token even if it wasn't destroyed — DestroyControllerCreatesToken needs it in the graveyard.
-    // Tractor Beam: needs enchant creature or Spacecraft — no filter for a creature or a permanent with that subtype.
-    // Hylderblade: needs void — no "a nonland permanent left the battlefield or a spell was warped this turn" condition.
-    // Tragic Trajectory: needs void — no "a nonland permanent left the battlefield or a spell was warped this turn" condition.
-    // Kavaron Harrier: needs a new token — "2/2 colorless Robot artifact creature token".
-    // Terrapact Intimidator: needs "target opponent may ... if they don't" — OpponentMay only runs the rest when they accept.
-    // Eusocial Engineering: needs a new token — "2/2 colorless Robot artifact creature token".
-    // Pull Through the Weft: needs two "up to" target words in one spell — target_word_break is for triggers only.
-    // Survey Mechan: needs a discount per differently named land you control — no such cost reduction.
-    // Knight Luminary: needs a new token — "1/1 white Human Soldier creature token".
-    // Mechan Shieldmate: needs artifact entered under your control this turn condition — no such condition.
-    // Comet Crawler: needs sacrifice another creature or artifact — MaySacrificeArtifactOrCreature offers the source too.
-    // Frontline War-Rager: needs two or more tapped creatures condition — no such condition.
-    // Plasma Bolt: needs void — no "a nonland permanent left the battlefield or a spell was warped this turn" condition.
-    // Fungal Colossus: needs a discount per differently named land you control — no such cost reduction.
-    // Skystinger: needs trigger on blocking a creature with flying — When::Blocks has no filter on the attacker.
-    // Gogo, Master of Mimicry: needs copy target ability X times — CopyTargetAbilityYouControl copies once.
-    // Edgar, King of Figaro: needs coin flips that come up heads — no replacement of a flip's result.
-    // Cecil, Dark Knight // Cecil, Redeemed Paladin: needs half your starting life total condition — also untap and transform after losing that much life.
-    // Raubahn, Bull of Ala Mhigo: needs ward paid with life equal to its power — ward_life is a fixed number.
-    // Esper Origins // Summon: Esper Maduin: needs surveil order choice
-    // Hope Estheim: needs mill equal to the life you gained this turn — no such amount.
-    // Tellah, Great Sage: needs riders on the mana spent to cast the triggering spell — no four-or-more and eight-or-more steps in one trigger.
-    // Beatrix, Loyal General: needs attach any number of Equipment only — LpFEffect::AttachAnyNumberToSlot moves Auras too.
-    // Delivery Moogle: needs search a library and/or graveyard for an artifact card — only instants, sorceries and creatures have one.
-    // Sleep Magic: needs trigger on enchanted creature being dealt damage — When::DealtDamage is the source's own.
-    // Reno and Rude: needs sacrifice another creature or artifact — and then play the exiled card with mana of any type.
-    // Freya Crescent: needs mana spendable only on Equipment spells or equip abilities — no such restriction.
-    // Sorceress's Schemes: needs target exiled card with flashback you own — no exile-zone target.
-    // Exdeath, Void Warlock // Neo Exdeath, Dimension's End: needs permanent cards in your graveyard condition — and power equal to that number.
-    // Omega, Heartless Evolution: needs X stun counters by nonbasic lands you control — TapAndStun puts one.
-    // Elixir: needs shuffle all nonland cards from your graveyard and gain that much life — no such effect.
-    // Aerith Rescue Mission: needs choose one of the targets for a stun counter — no choice among targets on resolution.
-    // Slash of Light: needs damage equal to creatures plus Equipment you control — no such count.
-    // Syncopate: needs counter unless they pay {X}, then exile — CounterUnlessPaysX puts it into the graveyard.
-    // Item Shopkeep: needs target equipped creature — no filter for an equipped creature.
-    // Brightglass Gearhulk: needs search for artifact, creature or enchantment cards by mana value — no such search filter.
-    // Sab-Sunen, Luxa Embodied: needs even or odd number of counters condition — on attacking, blocking and drawing.
-    // Demonic Junker: needs a rider on a creature you controlled being destroyed this way — no such condition after destroying.
-    // Full Throttle: needs two additional combat phases with an untap at each — only one extra combat can be added this way.
-    // Winter, Cursed Rider: needs artifacts you control have ward — others_ward_life covers creatures only; also an exile-X-artifact-cards cost.
-    // Tune Up: needs a returned Vehicle becomes an artifact creature for good — no such rider on a return.
+    // Spider-Man, Brooklyn Visionary: [needs:cost] web-slinging as a card's own alternative cost — only the granted one exists (GrPdExt::legendary_web_slinging).
+    // Famished Worldsire: [needs:other] devour land — devour takes creatures only; also look at X cards by power and put lands onto the battlefield.
+    // Astelli Reclaimer: [needs:count] mana spent to cast it as a target's mana value cap — no such filter on an enters trigger.
+    // Emissary Escort: [needs:count] power by the greatest mana value among other artifacts — only an until-end-of-turn pump counts it.
+    // Elegy Acolyte: [needs:keyword-trigger][needs:token=2/2 C Robot artifact creature] void — no "a nonland permanent left the battlefield or a spell was warped this turn" condition; also a new token, "2/2 colorless Robot artifact creature token".
+    // Possibility Technician: [needs:zone-cast] an exiled card playable while you control a Kavu — no condition on the permission to play.
+    // Cosmogoyf: [needs:count] power and toughness by the cards you own in exile — no such scale.
+    // Space-Time Anomaly: [needs:count] mill equal to your life total — no such amount.
+    // Emergency Eject: [needs:branch] destroy, then its controller creates a token even if it wasn't destroyed — DestroyControllerCreatesToken needs it in the graveyard.
+    // Tractor Beam: [needs:other] enchant creature or Spacecraft — no filter for a creature or a permanent with that subtype.
+    // Hylderblade: [needs:keyword-trigger] void — no "a nonland permanent left the battlefield or a spell was warped this turn" condition.
+    // Tragic Trajectory: [needs:keyword-trigger] void — no "a nonland permanent left the battlefield or a spell was warped this turn" condition.
+    // Kavaron Harrier: [needs:token=2/2 C Robot artifact creature] a new token — "2/2 colorless Robot artifact creature token".
+    // Terrapact Intimidator: [needs:branch] "target opponent may ... if they don't" — OpponentMay only runs the rest when they accept.
+    // Eusocial Engineering: [needs:token=2/2 C Robot artifact creature] a new token — "2/2 colorless Robot artifact creature token".
+    // Pull Through the Weft: [needs:other] two "up to" target words in one spell — target_word_break is for triggers only.
+    // Survey Mechan: [needs:cost][needs:count] a discount per differently named land you control — no such cost reduction.
+    // Knight Luminary: [needs:token=1/1 W Human Soldier] a new token — "1/1 white Human Soldier creature token".
+    // Mechan Shieldmate: [needs:branch] artifact entered under your control this turn condition — no such condition.
+    // Comet Crawler: [needs:cost] sacrifice another creature or artifact — MaySacrificeArtifactOrCreature offers the source too.
+    // Frontline War-Rager: [needs:count] two or more tapped creatures condition — no such condition.
+    // Plasma Bolt: [needs:keyword-trigger] void — no "a nonland permanent left the battlefield or a spell was warped this turn" condition.
+    // Fungal Colossus: [needs:cost][needs:count] a discount per differently named land you control — no such cost reduction.
+    // Skystinger: [needs:keyword-trigger] trigger on blocking a creature with flying — When::Blocks has no filter on the attacker.
+    // Gogo, Master of Mimicry: [needs:copy] copy target ability X times — CopyTargetAbilityYouControl copies once.
+    // Edgar, King of Figaro: [needs:random] coin flips that come up heads — no replacement of a flip's result.
+    // Cecil, Dark Knight // Cecil, Redeemed Paladin: [needs:branch] half your starting life total condition — also untap and transform after losing that much life.
+    // Raubahn, Bull of Ala Mhigo: [needs:cost] ward paid with life equal to its power — ward_life is a fixed number.
+    // Esper Origins // Summon: Esper Maduin: [needs:choice] surveil order choice
+    // Hope Estheim: [needs:count] mill equal to the life you gained this turn — no such amount.
+    // Tellah, Great Sage: [needs:branch] riders on the mana spent to cast the triggering spell — no four-or-more and eight-or-more steps in one trigger.
+    // Beatrix, Loyal General: [needs:other] attach any number of Equipment only — LpFEffect::AttachAnyNumberToSlot moves Auras too.
+    // Delivery Moogle: [needs:other] search a library and/or graveyard for an artifact card — only instants, sorceries and creatures have one.
+    // Sleep Magic: [needs:keyword-trigger] trigger on enchanted creature being dealt damage — When::DealtDamage is the source's own.
+    // Reno and Rude: [needs:cost][needs:zone-cast] sacrifice another creature or artifact — and then play the exiled card with mana of any type.
+    // Freya Crescent: [needs:other] mana spendable only on Equipment spells or equip abilities — no such restriction.
+    // Sorceress's Schemes: [needs:other] target exiled card with flashback you own — no exile-zone target.
+    // Exdeath, Void Warlock // Neo Exdeath, Dimension's End: [needs:count] permanent cards in your graveyard condition — and power equal to that number.
+    // Omega, Heartless Evolution: [needs:count][needs:counters] X stun counters by nonbasic lands you control — TapAndStun puts one.
+    // Elixir: [needs:count] shuffle all nonland cards from your graveyard and gain that much life — no such effect.
+    // Aerith Rescue Mission: [needs:counters][needs:choice] choose one of the targets for a stun counter — no choice among targets on resolution.
+    // Slash of Light: [needs:count] damage equal to creatures plus Equipment you control — no such count.
+    // Syncopate: [needs:branch] counter unless they pay {X}, then exile — CounterUnlessPaysX puts it into the graveyard.
+    // Item Shopkeep: [needs:other] target equipped creature — no filter for an equipped creature.
+    // Brightglass Gearhulk: [needs:other] search for artifact, creature or enchantment cards by mana value — no such search filter.
+    // Sab-Sunen, Luxa Embodied: [needs:count][needs:counters] even or odd number of counters condition — on attacking, blocking and drawing.
+    // Demonic Junker: [needs:branch] a rider on a creature you controlled being destroyed this way — no such condition after destroying.
+    // Full Throttle: [needs:other] two additional combat phases with an untap at each — only one extra combat can be added this way.
+    // Winter, Cursed Rider: [needs:cost] artifacts you control have ward — others_ward_life covers creatures only; also an exile-X-artifact-cards cost.
+    // Tune Up: [needs:branch] a returned Vehicle becomes an artifact creature for good — no such rider on a return.
+    // Hellish Sideswipe: [needs:branch] a rider on what was sacrificed to cast it — no "if the sacrificed permanent was a Vehicle" condition.
+    // Push the Limit: [needs:other] mass return of Mount and Vehicle cards — also making every Vehicle you control a creature.
+    // Earthrumbler: [needs:cost] exile an artifact or creature card from your graveyard as a cost — only creature cards or any card.
+    // Point the Way: [needs:other] start your engines and max speed — no speed in the engine.
+    // Rangers' Aetherhive: [needs:keyword-trigger] trigger on activating an exhaust ability — no such trigger.
+    // Rover Blades: [needs:other] an Equipment that becomes a creature to come unattached — the state-based check looks only at the equipped permanent.
+    // Brightfield Mustang: [needs:keyword-trigger] attacks while saddled condition — no such condition.
+    // Glitch Ghost Surveyor: [needs:other] start your engines and max speed — no speed in the engine.
+    // Wreckage Wickerfolk: [needs:choice] surveil order choice
+    // Goblin Surveyor: [needs:other] start your engines and max speed — no speed in the engine.
+    // Ancestor Dragon: [needs:count] gain life for each attacking creature — no such amount on an attack trigger.
+    // Linden, the Steadfast Queen: [needs:keyword-trigger] trigger on a creature of a color you control attacking — no such trigger.
+    // Joraga Invocation: [needs:other] each creature you control must be blocked this turn — only a single creature can be.
+    // Fog Bank: [needs:other] prevent all combat damage to and dealt by this creature — no such static.
+    // Hoarding Dragon: [needs:other] search for a card and exile it linked to this permanent — and return it on dying.
+    // Garna, Bloodfist of Keld: [needs:branch] whether the dying creature was attacking — no such condition.
     for name in bolt_cards::scripts::W3_S12_SCRIPTED {
         supported(name);
     }
@@ -1482,6 +1498,370 @@ fn debris_beetle_drains_each_opponent_for_three() {
     crew_with(&mut g, b, 0, bears);
     assert_eq!((g.power(b), g.toughness(b)), (6, 6));
     assert!(g.keywords(b).has(Keywords::TRAMPLE));
+}
+
+/// Lets the enters trigger of the permanent spell `id` ask for its target.
+fn cast_until_target(g: &mut Game, id: ObjId) {
+    act(g, Action::Cast(id));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn detention_chariot_holds_its_prisoner() {
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    put(&mut g, 1, "Seam Rip");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Detention Chariot");
+    cast_until_target(&mut g, c);
+    let l = object_targets(&g);
+    assert!(l.contains(&ring) && l.contains(&theirs) && l.len() == 2);
+    cast_target(&mut g, theirs);
+    assert_eq!(g.obj(theirs).zone, Zone::Exile);
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(c, 0, mine)),
+        "crew 3 with power 2"
+    );
+    let bear = put(&mut g, 0, "Ordinary Bear");
+    crew_with(&mut g, c, 0, bear);
+    murder(&mut g, c, first);
+    assert_eq!(
+        (g.obj(theirs).zone, g.obj(theirs).controller),
+        (Zone::Battlefield, 1)
+    );
+
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Detention Chariot");
+    let n = hand_len(&g, 0);
+    act(&mut g, Action::Activate(c, 1));
+    settle(&mut g);
+    assert_eq!((g.obj(c).zone, hand_len(&g, 0)), (Zone::Graveyard, n));
+}
+
+#[test]
+fn scrounging_skyray_grows_with_each_discard() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Scrounging Skyray");
+    let other = hand(&mut g, 0, "Scrounging Skyray");
+    act(&mut g, Action::Activate(other, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(other).zone, Zone::Graveyard);
+    assert_eq!(g.obj(s).counters, 1, "cycling discards a card");
+    // Two cards at once: one trigger, two counters.
+    let study = hand(&mut g, 0, "Careful Study");
+    cast_with(&mut g, study, first);
+    assert_eq!(g.obj(s).counters, 3);
+    let theirs = hand(&mut g, 1, "Scrounging Skyray");
+    let extra = hand_len(&g, 0) as i32 - 7;
+    advance(&mut g, |g| g.turn == 4 && g.pending == Pending::Priority(1));
+    assert_eq!(hand_len(&g, 0), 7);
+    assert_eq!(
+        g.obj(s).counters,
+        3 + extra,
+        "the discard down to hand size counts too"
+    );
+    act(&mut g, Action::Activate(theirs, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(s).counters, 3 + extra, "an opponent's discard");
+}
+
+#[test]
+fn wretched_doll_surveils() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Wretched Doll");
+    let bolt = on_top(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Activate(d, 0));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        l.iter().copied().find(|&a| a == Action::No).unwrap_or(l[0])
+    });
+    assert_eq!(g.obj(bolt).zone, Zone::Library, "you may keep it");
+    assert!(g.obj(d).tapped);
+    g.objects[d.0 as usize].tapped = false;
+    act(&mut g, Action::Activate(d, 0));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.obj(bolt).zone, Zone::Graveyard);
+}
+
+#[test]
+fn cloudspire_skycycle_distributes_two_counters() {
+    for two in [false, true] {
+        let mut g = game2();
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let ship = put(&mut g, 0, "Fire Nation Warship");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        let c = hand(&mut g, 0, "Cloudspire Skycycle");
+        cast_until_target(&mut g, c);
+        let l = object_targets(&g);
+        assert!(l.contains(&bears) && l.contains(&ship));
+        assert!(!l.contains(&c) && !l.contains(&theirs), "other ones you control");
+        assert!(!g.legal_actions().contains(&Action::No), "one or two");
+        act(&mut g, Action::Target(Target::Object(bears)));
+        assert!(!object_targets(&g).contains(&bears), "two different targets");
+        act(
+            &mut g,
+            if two {
+                Action::Target(Target::Object(ship))
+            } else {
+                Action::No
+            },
+        );
+        settle(&mut g);
+        let want = if two { (1, 1) } else { (2, 0) };
+        assert_eq!((g.obj(bears).counters, g.obj(ship).counters), want);
+    }
+}
+
+#[test]
+fn lotusguard_disciple_protects_a_creature_or_vehicle() {
+    let mut g = game2();
+    let ship = put(&mut g, 0, "Fire Nation Warship");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let l = hand(&mut g, 0, "Lotusguard Disciple");
+    cast_until_target(&mut g, l);
+    let t = object_targets(&g);
+    assert!(t.contains(&ship) && t.contains(&l) && !t.contains(&ring));
+    cast_target(&mut g, l);
+    let k = g.keywords(l);
+    assert!(k.has(Keywords::LIFELINK) && k.has(Keywords::INDESTRUCTIBLE));
+    murder(&mut g, l, first);
+    assert_eq!(g.obj(l).zone, Zone::Battlefield);
+    advance(&mut g, |g| g.turn == 4);
+    assert!(!g.keywords(l).has(Keywords::INDESTRUCTIBLE));
+}
+
+#[test]
+fn spectral_interference_taxes_an_artifact_or_creature_spell() {
+    for pays in [true, false] {
+        let mut g = game2();
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        let s = hand(&mut g, 0, "Spectral Interference");
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(1)));
+        assert!(
+            !g.legal_actions().contains(&Action::Cast(s)),
+            "not an instant spell"
+        );
+        settle(&mut g);
+        let ring = hand(&mut g, 0, "Sol Ring");
+        act(&mut g, Action::Cast(ring));
+        act(&mut g, Action::Cast(s));
+        act(&mut g, Action::Target(Target::Object(ring)));
+        run(&mut g, if pays { yes_or_first } else { no_or_first });
+        let want = if pays { Zone::Battlefield } else { Zone::Graveyard };
+        assert_eq!(g.obj(ring).zone, want);
+    }
+}
+
+#[test]
+fn maximum_overdrive_leaves_only_the_counter() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let m = hand(&mut g, 0, "Maximum Overdrive");
+    act(&mut g, Action::Cast(m));
+    cast_target(&mut g, bears);
+    assert_eq!((g.power(bears), g.toughness(bears)), (3, 3));
+    assert!(g.keywords(bears).has(Keywords::DEATHTOUCH));
+    murder(&mut g, bears, first);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield, "indestructible");
+    advance(&mut g, |g| g.turn == 4);
+    assert!(!g.keywords(bears).has(Keywords::DEATHTOUCH) && !g.keywords(bears).has(Keywords::INDESTRUCTIBLE));
+    assert_eq!(g.power(bears), 3);
+}
+
+#[test]
+fn hazard_of_the_dunes_exhausts_once() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Hazard of the Dunes");
+    act(&mut g, Action::Activate(h, 0));
+    settle(&mut g);
+    assert_eq!((g.power(h), g.toughness(h)), (7, 7));
+    turn_of(&mut g, 5, 0);
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(h, 0)),
+        "only once, ever"
+    );
+}
+
+#[test]
+fn veloheart_bike_gains_life_taps_for_mana_and_rides() {
+    let mut g = game2();
+    let b = hand(&mut g, 0, "Veloheart Bike");
+    cast_with(&mut g, b, first);
+    assert_eq!(life(&g), vec![42, 40]);
+    assert_eq!(taps_for(&mut g, b), [true; 5]);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    crew_with(&mut g, b, 0, bears);
+    assert_eq!((g.power(b), g.toughness(b)), (4, 2));
+}
+
+#[test]
+fn ticket_tortoise_checks_every_opponents_lands() {
+    for behind in [false, true] {
+        let mut g = game_with(4, 3);
+        if behind {
+            put(&mut g, 2, "Plains");
+        }
+        let t = hand(&mut g, 0, "Ticket Tortoise");
+        cast_with(&mut g, t, first);
+        let made: Vec<usize> = (0..4).map(|p| tokens(&g, p, "Treasure").len()).collect();
+        assert_eq!(made, vec![usize::from(behind), 0, 0, 0]);
+    }
+}
+
+#[test]
+fn stromkirk_noble_slips_past_humans_and_grows() {
+    let mut g = multi(4);
+    let n = put(&mut g, 0, "Stromkirk Noble");
+    let human = put(&mut g, 2, "Kargan Dragonrider");
+    let elf = put(&mut g, 2, "Elvish Warrior");
+    let other = put(&mut g, 1, "Stromkirk Noble");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::AttackPlayer(n, 2));
+    act(&mut g, Action::FinishAttacks);
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        step(&mut g);
+    }
+    assert_eq!(g.pending, Pending::DeclareBlockers(2));
+    let l = g.legal_actions();
+    assert!(
+        l.contains(&Action::Block {
+            blocker: elf,
+            attacker: n
+        }) && !l.contains(&Action::Block {
+            blocker: human,
+            attacker: n
+        })
+    );
+    act(&mut g, Action::FinishBlocks);
+    while g.step != Step::Main2 {
+        step(&mut g);
+    }
+    assert_eq!(life(&g), vec![40, 40, 39, 40]);
+    assert_eq!((g.obj(n).counters, g.obj(other).counters), (1, 0));
+}
+
+#[test]
+fn twinblade_paladin_grows_and_strikes_twice_at_25_life() {
+    let mut g = game2();
+    g.players[0].life = 22;
+    let p = put(&mut g, 0, "Twinblade Paladin");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    assert!(!g.keywords(p).has(Keywords::DOUBLE_STRIKE));
+    let m = hand(&mut g, 0, "Moment of Craving");
+    act(&mut g, Action::Cast(m));
+    cast_target(&mut g, bears);
+    assert_eq!((g.players[0].life, g.obj(p).counters), (24, 1));
+    assert!(!g.keywords(p).has(Keywords::DOUBLE_STRIKE), "24 life");
+    g.players[0].life = 25;
+    assert!(g.keywords(p).has(Keywords::DOUBLE_STRIKE));
+    attack(&mut g, &[p]);
+    assert_eq!(life(&g), vec![25, 32]);
+}
+
+#[test]
+fn prayer_of_binding_exiles_up_to_one_and_gains_two() {
+    for take in [true, false] {
+        let mut g = game2();
+        let ring = put(&mut g, 1, "Sol Ring");
+        let p = hand(&mut g, 0, "Prayer of Binding");
+        cast_until_target(&mut g, p);
+        assert_eq!(object_targets(&g), vec![ring]);
+        act(
+            &mut g,
+            if take {
+                Action::Target(Target::Object(ring))
+            } else {
+                Action::No
+            },
+        );
+        settle(&mut g);
+        assert_eq!(g.obj(ring).zone == Zone::Exile, take);
+        assert_eq!(life(&g), vec![42, 40]);
+        g.move_card(p, Zone::Graveyard);
+        act(&mut g, Action::PassPriority);
+        settle(&mut g);
+        assert_eq!(g.obj(ring).zone, Zone::Battlefield);
+    }
+}
+
+#[test]
+fn deadly_riposte_hits_a_tapped_creature() {
+    let mut g = game2();
+    let up = put(&mut g, 1, "Grizzly Bears");
+    let r = hand(&mut g, 0, "Deadly Riposte");
+    assert!(!g.legal_actions().contains(&Action::Cast(r)), "nothing is tapped");
+    let down = put(&mut g, 1, "Ordinary Bear");
+    g.objects[down.0 as usize].tapped = true;
+    act(&mut g, Action::Cast(r));
+    assert_eq!(object_targets(&g), vec![down], "not {up:?}");
+    cast_target(&mut g, down);
+    assert_eq!(g.obj(down).damage, 3);
+    assert_eq!(life(&g), vec![42, 40]);
+}
+
+#[test]
+fn moment_of_craving_shrinks_and_gains() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Ordinary Bear");
+    let m = hand(&mut g, 0, "Moment of Craving");
+    act(&mut g, Action::Cast(m));
+    cast_target(&mut g, bear);
+    assert_eq!((g.power(bear), g.toughness(bear)), (2, 3));
+    assert_eq!(life(&g), vec![42, 40]);
+    advance(&mut g, |g| g.turn == 4);
+    assert_eq!((g.power(bear), g.toughness(bear)), (4, 5));
+}
+
+#[test]
+fn kindled_fury_strikes_first() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let k = hand(&mut g, 0, "Kindled Fury");
+    act(&mut g, Action::Cast(k));
+    cast_target(&mut g, bears);
+    assert_eq!((g.power(bears), g.toughness(bears)), (3, 2));
+    assert!(g.keywords(bears).has(Keywords::FIRST_STRIKE));
+    advance(&mut g, |g| g.turn == 4);
+    assert_eq!(g.power(bears), 2);
+    assert!(!g.keywords(bears).has(Keywords::FIRST_STRIKE));
+}
+
+#[test]
+fn driver_of_the_dead_brings_back_a_small_creature() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Driver of the Dead");
+    let small = graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 0, "Ordinary Bear");
+    graveyard(&mut g, 0, "Sol Ring");
+    graveyard(&mut g, 1, "Grizzly Bears");
+    murder(&mut g, d, |g| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            assert_eq!(object_targets(g), vec![small]);
+        }
+        first(g)
+    });
+    assert_eq!(
+        (g.obj(small).zone, g.obj(small).controller),
+        (Zone::Battlefield, 0)
+    );
+}
+
+#[test]
+fn kargan_dragonrider_flies_beside_a_dragon() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Kargan Dragonrider");
+    put(&mut g, 1, "Shivan Dragon");
+    assert!(!g.keywords(k).has(Keywords::FLYING), "an opponent's Dragon");
+    let d = put(&mut g, 0, "Shivan Dragon");
+    assert!(g.keywords(k).has(Keywords::FLYING));
+    g.move_card(d, Zone::Graveyard);
+    assert!(!g.keywords(k).has(Keywords::FLYING));
 }
 
 #[test]

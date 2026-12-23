@@ -433,6 +433,122 @@ pub fn script(name: &str) -> Option<Script> {
                 crew(d, 2);
             },
         ),
+        "Detention Chariot" => s(
+            &[
+                "When this Vehicle enters, exile target artifact or creature an opponent controls until this Vehicle leaves the battlefield.",
+                "Crew 3",
+                "Cycling {W}",
+            ],
+            |d, _| {
+                let target = Filter { artifacts: true, ..OPP_CREATURE };
+                on(d, When::Enters, vec![target], vec![Effect::ExileUntilSourceLeaves(0)]);
+                crew(d, 3);
+                cycling(d, "{W}");
+            },
+        ),
+        "Scrounging Skyray" => s(
+            &["Whenever you discard one or more cards, put that many +1/+1 counters on this creature.", "Cycling {2}"],
+            |d, _| {
+                on(d, When::YouDiscardOneOrMore, vec![], vec![Effect::CountersSelfAmount]);
+                cycling(d, "{2}");
+            },
+        ),
+        "Wretched Doll" => s(&["{B}, {T}: Surveil 1."], |d, _| {
+            activated(d, "{B}", true, vec![], vec![Effect::Surveil { n: 1 }]);
+        }),
+        "Cloudspire Skycycle" => s(
+            &[
+                "When this Vehicle enters, distribute two +1/+1 counters among one or two other target Vehicles and/or creatures you control.",
+                "Crew 1",
+            ],
+            |d, _| {
+                let other = Filter { other: true, controller: Controller::You, ..CREATURE_OR_VEHICLE };
+                let mut ability = up_to(vec![other; 2], vec![Effect::DividedCounters]);
+                ability.min_targets = Some(1);
+                ability.divide = 2;
+                d.triggers.push(Trigger { when: When::Enters, ability });
+                crew(d, 1);
+            },
+        ),
+        "Lotusguard Disciple" => s(
+            &["When this creature enters, target creature or Vehicle gains lifelink and indestructible until end of turn."],
+            |d, _| {
+                let keywords = Keywords::LIFELINK.with(Keywords::INDESTRUCTIBLE);
+                on(d, When::Enters, vec![CREATURE_OR_VEHICLE], vec![Effect::Grant { slot: 0, keywords }]);
+            },
+        ),
+        "Spectral Interference" => s(&["Counter target artifact or creature spell unless its controller pays {4}."], |d, _| {
+            let target = Filter { spell_artifact_or_creature: true, ..SPELL };
+            spell(d, vec![target], vec![Effect::CounterUnlessPays(0, 4, 4)]);
+        }),
+        "Maximum Overdrive" => s(
+            &["Put a +1/+1 counter on target creature. It gains deathtouch and indestructible until end of turn."],
+            |d, _| {
+                let keywords = Keywords::DEATHTOUCH.with(Keywords::INDESTRUCTIBLE);
+                spell(d, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }, Effect::Grant { slot: 0, keywords }]);
+            },
+        ),
+        "Hazard of the Dunes" => s(&["Exhaust — {6}{G}: Put three +1/+1 counters on this creature."], |d, _| {
+            let n = activated(d, "{6}{G}", false, vec![], vec![Effect::CountersSelf { n: 3 }]);
+            d.activated[n].exhaust = true;
+        }),
+        "Veloheart Bike" => s(
+            &["When this Vehicle enters, you gain 2 life.", "{T}: Add one mana of any color.", "Crew 2"],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![gain(2)]);
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                crew(d, 2);
+            },
+        ),
+        "Ticket Tortoise" => s(
+            &["When this creature enters, if an opponent controls more lands than you, you create a Treasure token."],
+            |d, t| on_if(d, Condition::OpponentControlsMoreLands, vec![], vec![make(t.treasure)]),
+        ),
+        "Stromkirk Noble" => s(
+            &[
+                "This creature can't be blocked by Humans.",
+                "Whenever this creature deals combat damage to a player, put a +1/+1 counter on it.",
+            ],
+            |d, _| {
+                d.not_blocked_by = Some("Human");
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        "Twinblade Paladin" => s(
+            &[
+                "Whenever you gain life, put a +1/+1 counter on this creature.",
+                "As long as you have 25 or more life, this creature has double strike.",
+            ],
+            |d, _| {
+                on(d, When::YouGainLife, vec![], vec![Effect::CountersSelf { n: 1 }]);
+                static_if(d, StaticCondition::LifeAtLeast(25), Keywords::DOUBLE_STRIKE);
+            },
+        ),
+        "Prayer of Binding" => s(
+            &["When this enchantment enters, exile up to one target nonland permanent an opponent controls until this enchantment leaves the battlefield. You gain 2 life."],
+            |d, _| on_up_to(d, When::Enters, vec![OPP_NONLAND], vec![Effect::ExileUntilSourceLeaves(0), gain(2)]),
+        ),
+        "Deadly Riposte" => s(&["Deadly Riposte deals 3 damage to target tapped creature and you gain 2 life."], |d, _| {
+            let tapped = Filter { tapped_only: true, ..CREATURE };
+            spell(d, vec![tapped], vec![damage(3, Recipient::Target(0)), gain(2)]);
+        }),
+        "Moment of Craving" => s(&["Target creature gets -2/-2 until end of turn. You gain 2 life."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::Pump { slot: 0, power: -2, toughness: -2 }, gain(2)]);
+        }),
+        "Kindled Fury" => s(&["Target creature gets +1/+0 and gains first strike until end of turn."], |d, _| {
+            let strike = Effect::Grant { slot: 0, keywords: Keywords::FIRST_STRIKE };
+            spell(d, vec![CREATURE], vec![Effect::Pump { slot: 0, power: 1, toughness: 0 }, strike]);
+        }),
+        "Driver of the Dead" => s(
+            &["When this creature dies, return target creature card with mana value 2 or less from your graveyard to the battlefield."],
+            |d, _| {
+                let card = Filter { max_mana_value: Some(2), ..graveyard_cards(true, Controller::You) };
+                on(d, When::Dies, vec![card], vec![Effect::Reanimate(0)]);
+            },
+        ),
+        "Kargan Dragonrider" => s(&["As long as you control a Dragon, this creature has flying."], |d, _| {
+            static_if(d, StaticCondition::LpPbControlSubtype("Dragon"), Keywords::FLYING);
+        }),
         _ => None,
     }
 }
@@ -507,6 +623,11 @@ fn typecycling(d: &mut CardDef, cost: &str, sub: &'static str) {
     d.activated[n].from_hand_discard = true;
 }
 
+fn static_if(d: &mut CardDef, condition: StaticCondition, keywords: Keywords) {
+    static_on(d, Scope::This, false, keywords);
+    d.statics.last_mut().expect("just added").condition = Some(condition);
+}
+
 pub const W3_S12_SCRIPTED: &[&str] = &[
     "Requiting Hex",
     "Sizzling Changeling",
@@ -559,4 +680,22 @@ pub const W3_S12_SCRIPTED: &[&str] = &[
     "Salvation Engine",
     "Voyager Glidecar",
     "Debris Beetle",
+    "Detention Chariot",
+    "Scrounging Skyray",
+    "Wretched Doll",
+    "Cloudspire Skycycle",
+    "Lotusguard Disciple",
+    "Spectral Interference",
+    "Maximum Overdrive",
+    "Hazard of the Dunes",
+    "Veloheart Bike",
+    "Ticket Tortoise",
+    "Stromkirk Noble",
+    "Twinblade Paladin",
+    "Prayer of Binding",
+    "Deadly Riposte",
+    "Moment of Craving",
+    "Kindled Fury",
+    "Driver of the Dead",
+    "Kargan Dragonrider",
 ];
