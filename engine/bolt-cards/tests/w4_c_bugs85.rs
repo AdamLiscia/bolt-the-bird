@@ -478,3 +478,55 @@ fn a_changeling_is_no_equipment_and_no_spacecraft() {
         assert!(!castable_for(&g, Action::Cast(c), &[("Plains", 1)]), "Spacecraft");
     }
 }
+
+/// "Threshold — This creature gets +1/+2 as long as there are seven or more cards in your graveyard." A token
+/// still in the graveyard isn't a card (CR 111.6). (Cabal Initiate, 2/1)
+#[test]
+fn threshold_creature_does_not_count_a_dead_token() {
+    supported("Cabal Initiate");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let x = put(&mut g, 0, "Cabal Initiate");
+        fill(&mut g, &["Opt"; 6]);
+        assert_eq!(pt(&g, x), (2, 1), "six cards");
+        dead_treasure(&mut g);
+        assert_eq!(pt(&g, x), (2, 1), "six cards and a token");
+        fill(&mut g, &["Opt"]);
+        assert_eq!(pt(&g, x), (3, 3), "seven cards");
+    }
+}
+
+/// "Activate only if there are seven or more cards in your graveyard."
+#[test]
+fn threshold_ability_does_not_count_a_dead_token() {
+    supported("Barbarian Ring");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let ring = put(&mut g, 0, "Barbarian Ring");
+        fill(&mut g, &["Opt"; 6]);
+        assert!(!can(&g, Action::Activate(ring, 0)), "six cards");
+        dead_treasure(&mut g);
+        assert!(!can(&g, Action::Activate(ring, 0)), "six cards and a token");
+        fill(&mut g, &["Opt"]);
+        assert!(can(&g, Action::Activate(ring, 0)), "seven cards");
+    }
+}
+
+/// Kirtar's Wrath: creature tokens it destroys don't bring the graveyard to seven cards.
+#[test]
+fn kirtars_wrath_does_not_count_the_tokens_it_destroys() {
+    supported("Kirtar's Wrath");
+    for n in [2, 4] {
+        for (cards, spirits) in [(5, 0), (7, 2)] {
+            let mut g = multi(n);
+            for _ in 0..cards {
+                graveyard(&mut g, 0, "Opt");
+            }
+            let doomed: Vec<ObjId> = (0..2).map(|_| token(&mut g, 0, "Zombie")).collect();
+            let c = hand(&mut g, 0, "Kirtar's Wrath");
+            cast_with(&mut g, c, first);
+            assert!(doomed.iter().all(|&x| zone(&g, x) != Zone::Battlefield));
+            assert_eq!(tokens(&g, 0, "Spirit").len(), spirits, "{cards} cards");
+        }
+    }
+}
