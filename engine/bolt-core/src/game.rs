@@ -169,6 +169,8 @@ pub mod oa;
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
 pub mod w3c_b;
+// Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
+pub mod w3c_p;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2489,6 +2491,42 @@ pub enum Decision {
         player: PlayerId,
         rest: Vec<PlayerId>,
     },
+    /// Amass (lane P, game/w3c_p.rs): `Pick` which of your Army creatures (`cards`) gets the `n`
+    /// +1/+1 counters and becomes a `subtype` too.
+    W3cPAmassArmy {
+        cards: Vec<ObjId>,
+        n: u8,
+        subtype: &'static str,
+    },
+    /// "Equip commander", ability `n` of `source`, with two commanders (lane P): `Pick` the one of
+    /// `cards` it targets; then it's activated.
+    W3cPEquipCommander {
+        source: ObjId,
+        n: usize,
+        cards: Vec<ObjId>,
+    },
+    /// Convoke (lane P): `Pick` a creature (one of `options`) to tap for the spell `card`, besides
+    /// those `chosen`; `Yes`, offered when `done`, pays the rest with mana. (`Yes`, not `No`, so a
+    /// player that takes `Yes` when it can taps no more creatures than it must.)
+    W3cPConvoke {
+        card: ObjId,
+        chosen: Vec<ObjId>,
+        options: Vec<ObjId>,
+        done: bool,
+    },
+    /// "Target ability" named `source`, which has several on the stack (lane P): `Mode(i)` targets
+    /// the one at `Game::items[options[i]]` (topmost first).
+    W3cPStackAbility { source: ObjId, options: Vec<usize> },
+    /// Which kind of counter to remove from `target` for the cost of `source`'s ability `n` (lane P;
+    /// `left` still to remove, this one included): `Mode(k)`, one of `kinds` (`counter_kinds_on`'
+    /// codes).
+    W3cPRemoveCounter {
+        source: ObjId,
+        n: usize,
+        target: ObjId,
+        kinds: Vec<u8>,
+        left: u8,
+    },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3528,6 +3566,8 @@ pub struct Game {
     pub lpjn: lp_jn::LpJnState,
     /// Lane NS: Feather's copies and miracle reveals: game/lp_ns.rs.
     pub lpns: lp_ns::LpNsState,
+    /// Push 3 core, lane P: picks for costs and targets in progress: game/w3c_p.rs.
+    pub w3cp: w3c_p::W3cPState,
     /// Lane GU: which turn each player last cast a nonartifact spell (Ethersworn Canonist):
     /// game/lp_gu.rs.
     pub lpgu: lp_gu::LpGuState,
@@ -4047,6 +4087,7 @@ impl Game {
             lpcl: lp_cl::LpClState::default(),
             lpjn: lp_jn::LpJnState::default(),
             lpns: lp_ns::LpNsState::default(),
+            w3cp: w3c_p::W3cPState::default(),
             lpgu: lp_gu::LpGuState::default(),
             mppa: mp_pa::MpPaState::default(),
             lppa: lp_pa::LpPaState::default(),
@@ -10885,6 +10926,10 @@ impl Game {
                     // Absolute Virtue: protection from each opponent (game/gr_pd.rs).
                     && !(self.grpd.on && self.grpd_player_protected(p, controller))
             }
+            // A source with several abilities on the stack: any of them (game/w3c_p.rs).
+            Target::Object(id) if f.abilities && self.w3cp_several_abilities(id) => {
+                !self.w3cp_ability_options(f, controller, id).is_empty()
+            }
             Target::Object(id) => {
                 let o = self.obj(id);
                 if !self.filter_extras_ok(f, controller, id) {
@@ -11210,6 +11255,9 @@ impl Game {
 
     /// The topmost activated or triggered ability on the stack from `source`, by index in `items`.
     fn ability_on_stack(&self, source: ObjId) -> Option<usize> {
+        if let Some(n) = self.w3cp_viewed_ability(source) {
+            return n; // the one the player picked (game/w3c_p.rs)
+        }
         self.items
             .iter()
             .rposition(|i| i.source == source && !matches!(i.kind, StackKind::Spell | StackKind::SpellCopy))
@@ -13820,6 +13868,9 @@ impl Game {
 
     /// Pays `cost`, for casting `spell` if given (restricted mana can then help).
     fn pay_mana_for(&mut self, p: PlayerId, cost: &ManaCost, exclude: Option<ObjId>, spell: PayFor) {
+        if self.w3cp_pays_convoke(p, cost, exclude, spell) {
+            return; // with the creatures picked for its convoke (game/w3c_p.rs)
+        }
         // Everything Comes to Dust: which creatures convoked it (game/gr_pc.rs).
         let convokers = match spell {
             PayFor::Spell(c) if self.grpc.on && self.def_of(c).gr_pc.remembers_convokers => {
@@ -14639,6 +14690,7 @@ impl Game {
                 .creatures(p)
                 .filter(|&x| x != c && Some(x) != exclude && !self.obj(x).tapped)
                 .filter(|&x| !sources.iter().any(|s| s.0 == x))
+                .filter(|x| self.w3cp_may_convoke(x)) // (the player picks: game/w3c_p.rs)
                 .map(|x| {
                     let colors = self.colors_of(x);
                     (
@@ -15872,6 +15924,7 @@ impl Game {
             about: None,
         };
         let mut item = item;
+        self.w3cp_equip_target(&mut item); // the commander chosen (game/w3c_p.rs)
         if let (true, Some(v)) = (self.activated_of(id, n).amount_from_victim_toughness, victim) {
             item.amount = self.toughness(v); // Miren: the toughness as it was sacrificed
         }
@@ -16173,6 +16226,7 @@ impl Game {
                     .filter(|&c| c != id && self.has_subtype(c, sub) && !self.cant_be_sacrificed(c))
                     .take(a.sacrifice_subtype_count as usize - 1)
                     .collect();
+                let more = self.w3cp_picked_sacrifices(p, id, n, v).unwrap_or(more); // game/w3c_p.rs
                 for c in more {
                     self.move_to(c, Zone::Graveyard);
                     self.sacrificed(c, p);
@@ -18686,6 +18740,8 @@ impl Game {
             {
                 self.unlock_door_paid(p, id, (n - ROOM_UNLOCK) as u8);
             }
+            (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_commander(p, id, n) => {} // "Equip commander" with two
+            (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_counters(p, id, n) => {} // which kinds
             (Pending::Priority(p), Action::Activate(id, n)) => {
                 let left = self.activated_of(id, n).remove_counters_from_others;
                 let need = self.activated_of(id, n).sacrifice_n_creatures;
@@ -18708,6 +18764,8 @@ impl Game {
                     self.activate(p, id, n, None)
                 }
             }
+            (Pending::Priority(p), Action::ActivateWith(id, n, victim))
+                if self.w3cp_asks_sacrifices(p, id, n, victim) => {} // the rest are picked too
             (Pending::Priority(p), Action::ActivateWith(id, n, victim)) => {
                 let a = self.activated_of(id, n);
                 let crew = a.crew.max(a.saddle) as i32; // saddle uses the same summed-power cost
@@ -19498,6 +19556,9 @@ impl Game {
         if self.lpc_offer_exile_blue(p, card, mode) {
             return; // March of Swirling Mist (game/lp_c.rs)
         }
+        if self.w3cp_asks_escape(p, card, mode) {
+            return; // which cards its escape exiles (game/w3c_p.rs)
+        }
         let avail = self.delve_available(p, card);
         if avail > 0 && self.obj(card).delve == 0 {
             let generic = self.spell_cost(p, card, mode, &[]).generic;
@@ -19514,6 +19575,9 @@ impl Game {
     /// first (no flashback, harmonize or graveyard ability), oldest first. The engine chooses
     /// which; only how many is the player's choice.
     fn exile_for_delve(&mut self, p: PlayerId, card: ObjId, n: u8) {
+        if self.w3cp_exiles_picked(p, card, n) {
+            return; // the player picked which (game/w3c_p.rs)
+        }
         let mut cards: Vec<ObjId> = self.players[p]
             .graveyard
             .iter()
@@ -19569,6 +19633,9 @@ impl Game {
     }
 
     fn remove_any_counter(&mut self, x: ObjId) {
+        if self.w3cp_removes_picked(x) {
+            return; // the kind the player picked (game/w3c_p.rs)
+        }
         let walker = self.types_of(x).planeswalker;
         let o = self.obj(x);
         let others = [
@@ -19840,6 +19907,9 @@ impl Game {
         let cast_mode = item.mode;
         if self.lpec_ask_spell_pips(&item) {
             return; // K'rrik: which {B} are paid with life first (game/lp_ec.rs)
+        }
+        if self.w3cp_asks_convoke(&item) {
+            return; // convoke: which creatures it taps (game/w3c_p.rs)
         }
         let (p, card) = (item.controller, item.source);
         let flashback_cast = item.flashback;
@@ -20882,6 +20952,9 @@ impl Game {
     }
 
     fn choose_target(&mut self, target: Target) {
+        if self.w3cp_asks_ability(target) {
+            return; // which of that source's abilities (game/w3c_p.rs)
+        }
         let c = self.choosing.as_mut().expect("choosing targets");
         let chosen = match target {
             Target::Player(p) => Chosen::Player(p),
@@ -20953,6 +21026,9 @@ impl Game {
             self.ward_check(&c.item);
             self.crime_check(&c.item);
             self.push_item(c.item);
+            if self.w3cp_next_copy(c.then) {
+                return; // the next copy's targets (game/w3c_p.rs)
+            }
             if self.grpc.on && self.grpc.finale_copies {
                 // Finale of Promise: the next copy chooses its targets (game/gr_pc6.rs).
                 self.grpc.finale_copies = !self.pending_copies.is_empty();
@@ -20986,6 +21062,9 @@ impl Game {
         let Some(f) = self.ability_of(item).targets.get(slot) else {
             return true;
         };
+        if let Some(ok) = self.w3cp_ability_still_legal(item, slot) {
+            return ok; // a picked ability (game/w3c_p.rs)
+        }
         match item.targets[slot] {
             Chosen::Player(p) => {
                 !self.players[p].lost && self.target_ok(f, item.controller, Target::Player(p))
@@ -22396,6 +22475,9 @@ impl Game {
     /// The answers to the pending decision, before any cast offered during a search.
     fn decision_answers(&self, p: PlayerId) -> Vec<Action> {
         let hand = &self.players[p].hand;
+        if let Some(v) = self.w3cp_answers(p, self.decision.as_ref().expect("a decision")) {
+            return v; // game/w3c_p.rs
+        }
         match self.decision.as_ref().expect("a decision") {
             Decision::ScryOrder { kept, .. } => kept.iter().copied().map(Action::Pick).collect(),
             Decision::May
@@ -24041,6 +24123,11 @@ impl Game {
                 .filter(|&q| self.mpmb_player_offered(q)) // The Black Gate (game/mp_mb.rs)
                 .map(Action::ChoosePlayer)
                 .collect(),
+            Decision::W3cPAmassArmy { .. }
+            | Decision::W3cPEquipCommander { .. }
+            | Decision::W3cPConvoke { .. }
+            | Decision::W3cPStackAbility { .. }
+            | Decision::W3cPRemoveCounter { .. } => Vec::new(), // answered above (game/w3c_p.rs)
         }
     }
 
@@ -24059,6 +24146,9 @@ impl Game {
             }
             return;
         }
+        let Some(d) = self.w3cp_decide(p, d, a) else {
+            return; // game/w3c_p.rs
+        };
         if let (
             Decision::ChooseOpponent { purpose } | Decision::ChoosePlayer { purpose },
             Action::ChoosePlayer(q),
@@ -29684,6 +29774,7 @@ impl Game {
                     e,
                     Effect::CopySourceSpellPerReplicate | Effect::CopySourceSpellIfCasualty
                 );
+                let keep = keep && !self.w3cp_copy_has_choice(snap.as_ref(), item.controller); // game/w3c_p.rs
                 if let Some(snap) = snap {
                     for _ in 0..n {
                         let copy = StackItem {
@@ -31575,6 +31666,8 @@ impl Game {
                     }
                 }
             }
+            Effect::W3cPChangeTarget(slot) => self.w3cp_change_target(item, legal, slot), // game/w3c_p.rs
+            Effect::W3cPCopySpellOrAbility(slot) => self.w3cp_copy_target(item, legal, slot),
             Effect::CreatureFromHandOrGraveyardMvAtMostLands => {
                 let p = item.controller;
                 let cards: Vec<ObjId> = self.players[p]
@@ -33895,6 +33988,7 @@ impl Game {
                 }
                 self.free_caster = p;
             }
+            Effect::CopySpellPerAmount if self.w3cp_copies_per_amount(item) => {} // new targets (game/w3c_p.rs)
             Effect::CopySpellPerAmount => {
                 let snap = item
                     .extra
@@ -36581,6 +36675,8 @@ impl Game {
                     self.add_counters(id, n as i32);
                 }
             }
+            Effect::Subsystem(crate::effect::SubsystemEffect::AttachToYourCommander)
+                if self.w3cp_attach_to_commander(item) => {} // the commander chosen (game/w3c_p.rs)
             Effect::Subsystem(e) => self.subsystem_effect(item, legal, e),
             Effect::LaneS13(e) => self.s13_effect(item, legal, e),
             Effect::LaneT8(e) => self.t8_effect(item, legal, e),
@@ -37522,6 +37618,7 @@ impl Game {
                     }
                 }
             }
+            Effect::Amass { subtype, n, .. } if self.w3cp_asks_amass(item.controller, n, subtype) => {} // game/w3c_p.rs
             Effect::Amass { subtype, n, def } => {
                 let p = item.controller;
                 let army = |g: &Game| g.creatures(p).find(|&c| g.has_subtype(c, "Army"));

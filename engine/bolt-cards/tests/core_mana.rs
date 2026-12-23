@@ -3166,6 +3166,9 @@ mod remove_counters_from_others {
         let n = g.def_of(h).activated.len() - 1;
         g.apply(Action::Activate(h, n)).unwrap();
         g.apply(Action::Pick(w)).unwrap();
+        // The player picks the kind; the most numerous is offered first.
+        assert_eq!(g.legal_actions(), [Action::Mode(0), Action::Mode(13)]);
+        g.apply(Action::Mode(0)).unwrap();
         assert_eq!(
             (g.obj(w).loyalty, g.obj(w).counters),
             (1, 1),

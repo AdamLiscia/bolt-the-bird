@@ -4148,6 +4148,12 @@ pub enum Effect {
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
     /// game/w3c_b.rs.
     LaneW3cB(W3cBEffect),
+    /// "Change the target of" the spell or ability in `slot` (lane P, game/w3c_p.rs; Return
+    /// the Favor): as `ChangeTargets`, but it must be changed if it can be (CR 115.7a).
+    W3cPChangeTarget(u8),
+    /// Copy the spell or ability in `slot`, whoever controls it; you control the copy and may choose
+    /// new targets for it (lane P, game/w3c_p.rs; Return the Favor).
+    W3cPCopySpellOrAbility(u8),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
