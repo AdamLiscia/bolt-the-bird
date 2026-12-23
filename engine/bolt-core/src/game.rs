@@ -14010,6 +14010,7 @@ impl Game {
             .filter(|_| mode.flashback && (d.harmonize || self.obj(c).harmonize_eot))
             .or_else(|| self.lpjn_tapped_for_cost(c, mode.extra)) // New Blood (game/lp_jn.rs)
             .or_else(|| self.w3cf_offered_treasure(c, mode.extra)) // offering (game/w3c_f.rs)
+            .or_else(|| self.w4b35_treasure_named(mode.extra)) // a Treasure sacrificed as a cost
     }
 
     /// The [`crate::card::AltCostExt`] a cast in `mode` pays that taps creatures, if any.
@@ -20394,7 +20395,9 @@ impl Game {
         if mode.alt && self.def_of(card).morph.is_some() {
             self.obj_mut(card).face_down = true; // before its cost is paid (CR 601.2a, 601.2h, 702.37c)
         }
-        self.pay_mana_for(p, &cost, harmonized, pay_for_spell(card, item.mode));
+        // A Treasure sacrificed as an additional cost doesn't pay mana as well (game/w4c_bugs35.rs).
+        let not_paying = harmonized.or_else(|| self.w4b35_treasure_named(item.extra));
+        self.pay_mana_for(p, &cost, not_paying, pay_for_spell(card, item.mode));
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
         if self.pay_failed.is_some() {
             return; // unpayable: `apply` rolls the cast back

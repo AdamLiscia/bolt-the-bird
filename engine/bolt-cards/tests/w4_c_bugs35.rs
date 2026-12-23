@@ -657,3 +657,81 @@ fn dawnhand_dissident_pays_the_additional_cost_as_well() {
         assert_eq!(counters(&g, hoof), 0);
     }
 }
+
+// ---------- 3. a Treasure sacrificed as a cost doesn't also pay mana (CR 601.2g, 601.2h, 701.21a)
+
+/// A Treasure token for `p`.
+fn treasure(g: &mut Game, p: usize) -> ObjId {
+    let cmd = set("CMD").unwrap();
+    let def = (0..cmd.defs.len())
+        .find(|&c| cmd.is_token(c) && cmd.defs[c].name == "Treasure")
+        .expect("a Treasure");
+    let id = g.add_card(p, def, Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+/// Seat 0 with one untapped Swamp, `k` Treasures, and Deadly Dispute ({1}{B}) in hand.
+fn dispute(n: usize, k: usize) -> (Game, ObjId, Vec<ObjId>) {
+    supported("Deadly Dispute");
+    let mut g = multi(n);
+    leave_each(&mut g, 0, 0);
+    put(&mut g, 0, "Swamp");
+    let treasures = (0..k).map(|_| treasure(&mut g, 0)).collect();
+    let c = hand(&mut g, 0, "Deadly Dispute");
+    (g, c, treasures)
+}
+
+#[test]
+fn one_treasure_is_not_both_the_sacrifice_and_the_mana() {
+    for n in seats() {
+        let (mut g, c, t) = dispute(n, 1);
+        assert!(
+            !can(&g, Action::CastWith(c, t[0])),
+            "{{B}} is all there is without it"
+        );
+        put(&mut g, 0, "Swamp");
+        assert!(can(&g, Action::CastWith(c, t[0])), "two Swamps pay");
+        act(&mut g, Action::CastWith(c, t[0]));
+        assert_eq!(zone(&g, c), Zone::Stack);
+        assert!(!g.permanents(0).any(|x| x == t[0]), "sacrificed");
+        assert_eq!(tapped_lands(&g, 0), 25 + 2);
+    }
+}
+
+#[test]
+fn of_two_treasures_one_is_sacrificed_and_the_other_pays() {
+    for n in seats() {
+        let (mut g, c, t) = dispute(n, 2);
+        act(&mut g, Action::CastWith(c, t[0]));
+        assert!(!g.permanents(0).any(|x| t.contains(&x)), "both are gone");
+        settle(&mut g);
+        assert_eq!(tokens(&g, 0, "Treasure").len(), 1, "Deadly Dispute's own");
+    }
+}
+
+/// The Treasure's mana ability can be activated first: it's then gone, and its mana pays for the
+/// spell with another permanent sacrificed.
+#[test]
+fn a_treasure_tapped_first_pays_and_cannot_be_the_sacrifice() {
+    for n in seats() {
+        for by_hand in [true, false] {
+            let (mut g, c, t) = dispute(n, 1);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            if by_hand {
+                g.manual_mana[0] = true;
+                act(&mut g, Action::TapForMana(t[0], 0));
+                g.manual_mana[0] = false;
+                assert!(!g.permanents(0).any(|x| x == t[0]));
+                assert_eq!(g.players[0].pool.len(), 1);
+            }
+            assert!(!can(&g, Action::CastWith(c, t[0])));
+            act(&mut g, Action::CastWith(c, bears));
+            assert_eq!(zone(&g, bears), Zone::Graveyard);
+            assert!(!g.permanents(0).any(|x| x == t[0]), "its mana paid");
+            assert!(g.players[0].pool.is_empty());
+            settle(&mut g);
+            assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+        }
+    }
+}

@@ -17,3 +17,7 @@ Dawnhand Dissident	bugs35: spells cast with it pay their additional costs
 Serra Paragon	bugs35: spells cast with it pay their additional costs
 Rivaz of the Claw	bugs35: spells cast with it pay their additional costs
 Tarrian's Journal // The Tomb of Aclazotz	bugs35: spells cast with it pay their additional costs
+# 3. A Treasure (or anything sacrificed for its own mana) sacrificed as a spell's additional cost no longer pays
+# mana for that spell as well (CR 601.2g, 601.2h). Such a cast isn't offered unless other mana pays.
+@text	As an additional cost to cast this spell, (you may )?sacrifice	bugs35: a Treasure sacrificed as the cost makes no mana for it
+@text	(Casualty|Bargain|has casualty)	bugs35: a Treasure sacrificed as the cost makes no mana for it

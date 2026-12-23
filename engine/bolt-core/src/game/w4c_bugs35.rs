@@ -92,4 +92,11 @@ impl Game {
             _ => {}
         }
     }
+
+    /// The permanent `extra` named for a spell's additional cost, if it's sacrificed for its own mana
+    /// (a Treasure). Mana abilities come before costs (CR 601.2g, 601.2h), so one that made mana is
+    /// gone and can't be sacrificed for the cost: one sacrificed for the cost makes none.
+    pub(super) fn w4b35_treasure_named(&self, extra: Option<ObjId>) -> Option<ObjId> {
+        extra.filter(|&x| self.obj(x).zone == Zone::Battlefield && self.sacs_for_mana(x))
+    }
 }
