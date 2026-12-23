@@ -22010,7 +22010,7 @@ impl Game {
             if self.w4bugs2_ask_held() {
                 continue; // the last effect put a clone onto the battlefield (game/w4c_bugs2.rs)
             }
-            self.w4bugs2_clones.entered_from = self.entered_pending.len();
+            self.w4bugs2_effect_next(); // what enters together with a clone (game/w4c_bugs2.rs)
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());

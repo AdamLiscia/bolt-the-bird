@@ -32,8 +32,11 @@ pub struct W4Bugs2Clones {
     pub then: Option<PlayerId>,
     /// `zone_triggers` runs for one that was asked about.
     pub releasing: bool,
-    /// Where `Game::entered_pending` began as the effect that's running did.
+    /// Where `Game::entered_pending` began as the effect that's running did, or the first of the
+    /// effects that are one instruction with it (`Game::w4bugs2_effect_next`).
     pub entered_from: usize,
+    /// The effect that's running returns one of the cards of such an instruction.
+    pub returning: bool,
 }
 
 /// Lane bugs2: one of them: `zone_triggers`' arguments, "tapped", and what it could copy.
@@ -447,6 +450,22 @@ impl Game {
         true
     }
 
+    /// `continue_resolving` is about to run the next effect: what enters from here on enters at the
+    /// same time. "Return them to the battlefield" (Brought Back, Reveillark) is one effect for each
+    /// card in a script, but one instruction, so those cards enter together, too (CR 608.2f). Not
+    /// with modes: a mode chosen more than once happens that many times in sequence (CR 700.2d;
+    /// Moment of Reckoning).
+    pub(super) fn w4bugs2_effect_next(&mut self) {
+        let returns = self.resolving.as_ref().is_some_and(|r| {
+            let next = r.remaining.front();
+            r.item.mode.is_none() && matches!(next, Some(Effect::Reanimate(_) | Effect::ReanimateTapped(_)))
+        });
+        if !(returns && self.w4bugs2_clones.returning) {
+            self.w4bugs2_clones.entered_from = self.entered_pending.len();
+        }
+        self.w4bugs2_clones.returning = returns;
+    }
+
     /// What the clone `id`, entering now, could copy. Not what enters at the same time: that wasn't
     /// on the battlefield as the choice was made.
     fn w4bugs2_could_copy(&mut self, id: ObjId) -> Vec<(ObjId, u32)> {
@@ -511,6 +530,7 @@ impl Game {
 
     /// `give_priority`'s hook: a clone that entered outside a resolution, or as a spell copy resolved.
     pub(super) fn w4bugs2_ask_held_before_priority(&mut self, p: PlayerId) -> bool {
+        self.w4bugs2_clones.returning = false;
         if self.w4bugs2_clones.held.is_empty() || self.decision.is_some() || self.is_over() {
             return false;
         }

@@ -1,0 +1,5 @@
+# Core lane bugs2b (core-w4-bugs2b, on bugs2 4c6be501): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+# "Return them to the battlefield", written as one effect for each card: a clone among them isn't offered the card that entered just
+# before it. How the list was made: every script with two Effect::Reanimate or ReanimateTapped in one ability, except Moment of
+# Reckoning (modes, in sequence). In a log, the first difference is what "enters as a copy of" offers. Not run against games.
+@needs	Naga Fleshcrafter;Clever Impersonator;Phyrexian Metamorph;Sakashima of a Thousand Faces;Sakashima the Impostor;Cursed Mirror;Phantasmal Image;Mockingbird;Glasspool Mimic // Glasspool Shore;Mirrormade;Spark Double;Sculpting Steel;Masterwork of Ingenuity;Omni-Changeling;Copy Artifact;Copy Enchantment;Flesh Duplicate;Imposter Mech;Activated Sleeper;Body Double;Progenitor Mimic;Chameleon, Master of Disguise;The Mimeoplasm;Voq, Torchbearer;Altered Ego	bugs2b: a clone can't copy what returns with it	Brought Back;Reveillark;Victimize;Thwart the Grave;Smile at Death;Leonardo's Technique;Moldgraf Monstrosity;Sinister Waltz;Danse Macabre
