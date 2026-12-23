@@ -8885,6 +8885,7 @@ impl Game {
         }
         o.commander_choice_pending = commander_waits;
         o.zcc += 1;
+        o.attacks_turn = (0, 0); // a new object hasn't attacked this turn (CR 400.7)
         if to != Zone::Stack {
             o.cast_free = false;
         }
@@ -34196,7 +34197,10 @@ impl Game {
                     return;
                 }
                 let opp = self.defender_of(p);
-                let attacked = self.attacked_creatures_this_turn.contains(&src);
+                // Angel of Destiny as this object (CR 400.7), or as it last existed (CR 608.2h).
+                let gone = self.obj(src).zone != Zone::Battlefield || !self.still_same_source(item);
+                let attacked = self.attacked_creatures_this_turn.contains(&src)
+                    && (gone || self.obj(src).attacks_turn.0 == self.turn);
                 let protected = self.g5_cant_lose(opp);
                 if attacked && !protected && !self.players[opp].lost {
                     self.lose_game_now(opp);
@@ -36463,7 +36467,8 @@ impl Game {
             }
             Effect::UntapCreaturesAttackedThisTurn => {
                 for c in self.attacked_creatures_this_turn.clone() {
-                    if self.obj(c).zone == Zone::Battlefield && self.types_of(c).creature {
+                    let attacked = self.obj(c).attacks_turn.0 == self.turn; // this object did (CR 400.7)
+                    if attacked && self.obj(c).zone == Zone::Battlefield && self.types_of(c).creature {
                         self.untap_by_effect(c);
                     }
                 }
@@ -40954,7 +40959,7 @@ impl Game {
                 if std::mem::take(&mut self.untap_attackers_at_combat) {
                     // World at War: "untap all creatures that attacked this turn".
                     for c in self.attacked_creatures_this_turn.clone() {
-                        if self.obj(c).zone == Zone::Battlefield {
+                        if self.obj(c).zone == Zone::Battlefield && self.obj(c).attacks_turn.0 == self.turn {
                             self.untap_by_effect(c);
                         }
                     }

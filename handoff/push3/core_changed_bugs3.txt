@@ -32,3 +32,12 @@ Seedborn Muse	bugs3 5 and 6: another player's untap step; one stun counter per s
 Drumbellower	bugs3 5 and 6: another player's untap step; one stun counter per step
 Unwinding Clock	bugs3 5 and 6: another player's untap step; one stun counter per step
 @text	Prop Room|[Uu]ntap (all|each) .* during each other player	bugs3 5: Prop Room
+# 7: a creature that came back hasn't attacked this turn
+World at War	bugs3 7: a creature that came back hasn't attacked this turn
+Relentless Assault	bugs3 7: a creature that came back hasn't attacked this turn
+Waves of Aggression	bugs3 7: a creature that came back hasn't attacked this turn
+Overpowering Attack	bugs3 7: a creature that came back hasn't attacked this turn
+Moraug, Fury of Akoum	bugs3 7: a creature that came back hasn't attacked this turn
+Angel of Destiny	bugs3 7: a creature that came back hasn't attacked this turn
+Port Razer	bugs3 7: a creature that came back hasn't attacked this turn
+@text	attacks for the first time (each|this) turn	bugs3 7: first attack each turn, by this object

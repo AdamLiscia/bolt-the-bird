@@ -220,7 +220,9 @@ impl Game {
     /// player it would attack now (`defender()`, the probed player while attacks are listed).
     pub(super) fn mppd_attacked_already(&self, c: ObjId) -> bool {
         if self.n_players() == 2 {
-            return self.attacked_creatures_this_turn.contains(&c);
+            // This object (CR 400.7), not the one it was before it left and came back.
+            return self.attacked_creatures_this_turn.contains(&c)
+                && self.obj(c).attacks_turn.0 == self.turn;
         }
         let zcc = self.obj(c).zcc;
         let q = self.defender();
