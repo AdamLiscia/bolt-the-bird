@@ -866,7 +866,7 @@ fn a_permanent_already_picked_isnt_offered_again() {
 /// Picks `left` in order when it can; else the target `t` when offered, `No` when offered, or the first
 /// legal action.
 fn in_order(mut left: Vec<ObjId>, t: Target) -> impl FnMut(&Game) -> Action {
-    move |g| {
+    move |g: &Game| {
         let l = g.legal_actions();
         if left.first().is_some_and(|&c| l.contains(&Action::Pick(c))) {
             return Action::Pick(left.remove(0));

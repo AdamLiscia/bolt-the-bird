@@ -465,7 +465,7 @@ impl Game {
                         && o.controller == p
                         && !self.cant_be_sacrificed(e.token)
                     {
-                        self.w4cb6_pick(e.token, p);
+                        self.w4cb6_pick(e.token);
                     }
                 }
             }
@@ -1527,18 +1527,22 @@ impl Game {
                 });
             }
         }
-        let mut lands = 0;
-        let mut gone = Vec::new();
-        for c in chosen {
-            let (from, q) = (self.obj(c).zone, self.obj(c).controller);
-            let land = self.def_of(c).types.land && !self.is_token(c);
+        let lands: Vec<ObjId> = chosen
+            .iter()
+            .copied()
+            .filter(|&c| self.def_of(c).types.land && !self.is_token(c))
+            .collect();
+        let (there, discarded): (Vec<ObjId>, Vec<ObjId>) = chosen
+            .into_iter()
+            .partition(|&c| self.obj(c).zone == Zone::Battlefield);
+        for c in discarded {
             self.move_to(c, Zone::Graveyard);
-            if from == Zone::Battlefield {
-                gone.push((c, q));
-            }
-            lands += (land && self.obj(c).zone == Zone::Graveyard) as usize;
         }
-        self.w4cb10_announce(gone);
+        self.w4cb10_sacrifice_all(&there);
+        let lands = lands
+            .into_iter()
+            .filter(|&c| self.obj(c).zone == Zone::Graveyard)
+            .count();
         for _ in 0..lands {
             self.draw(you);
         }

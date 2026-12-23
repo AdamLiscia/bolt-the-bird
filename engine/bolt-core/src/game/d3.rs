@@ -398,8 +398,7 @@ impl Game {
         match mine.len() {
             0 => false,
             1 => {
-                self.move_to(mine[0], Zone::Graveyard);
-                self.sacrificed(mine[0], p);
+                self.w4cb6_pick(mine[0]);
                 false
             }
             _ => {

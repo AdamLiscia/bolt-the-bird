@@ -1274,13 +1274,13 @@ impl Game {
                 }
                 let yours = Game::slot_object(item, legal, 0).map_or(0, |x| self.toughness(x));
                 self.w3cg_set_amount(yours);
-                for (at, &q) in players.iter().enumerate() {
-                    let at = at as u8;
-                    if let Some(x) = Game::slot_object(item, legal, at) {
-                        self.w4cb6_pick(x, q);
-                        let there = self.obj(x).zone == Zone::Graveyard;
-                        self.w3cg_set_slot(at, there.then_some(Chosen::Object(x, self.obj(x).zcc)));
-                    }
+                let chosen: Vec<(u8, ObjId)> = (0..players.len() as u8)
+                    .filter_map(|at| Game::slot_object(item, legal, at).map(|x| (at, x)))
+                    .collect();
+                self.w4cb6_sacrifice_there(chosen.iter().map(|&(_, x)| x));
+                for (at, x) in chosen {
+                    let there = self.obj(x).zone == Zone::Graveyard;
+                    self.w3cg_set_slot(at, there.then_some(Chosen::Object(x, self.obj(x).zcc)));
                 }
             }
             W3cGEffect::TruthOrConsequences { asked } => {

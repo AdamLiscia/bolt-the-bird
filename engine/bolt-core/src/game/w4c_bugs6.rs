@@ -7,27 +7,56 @@ use super::*;
 /// Lane bugs6's state.
 #[derive(Clone, Debug, Default)]
 pub struct W4cB6State {
-    /// Permanents already sacrificed for an effect whose other picks are still to come: they are
-    /// announced as one event once the last is picked (`Game::w4cb6_announce_picked`).
-    picked: Vec<(ObjId, PlayerId)>,
+    /// Permanents chosen to be sacrificed while other choices are still to come: they stay until all are
+    /// made, then leave together (`Game::w4cb6_sacrifice_picked`; CR 101.4).
+    picked: Vec<ObjId>,
     /// Plumb the Forbidden: the other creatures sacrificed with `CastMode::extra` for the spell being
     /// cast.
     pub with_extra: Vec<ObjId>,
 }
 
 impl Game {
-    /// `p` sacrifices `c`, one of those an effect takes: it leaves now, and is announced with the rest
-    /// before the resolution goes on.
-    pub(super) fn w4cb6_pick(&mut self, c: ObjId, p: PlayerId) {
-        self.move_to(c, Zone::Graveyard);
-        self.w4cb6.picked.push((c, p));
+    /// `c` is one of those its controller sacrifices: it goes once the others are chosen, and can't be
+    /// chosen again (`Game::unsacrificeable`).
+    pub(super) fn w4cb6_pick(&mut self, c: ObjId) {
+        self.w4cb6.picked.push(c);
     }
 
-    /// Announces what was picked with `w4cb6_pick`, if anything was.
-    pub(super) fn w4cb6_announce_picked(&mut self) {
+    /// Whether `c` was chosen already.
+    pub(super) fn w4cb6_picked(&self, c: ObjId) -> bool {
+        self.w4cb6.picked.contains(&c)
+    }
+
+    /// What was chosen is sacrificed, all at once.
+    pub(super) fn w4cb6_sacrifice_picked(&mut self) {
         if !self.w4cb6.picked.is_empty() {
-            let event = std::mem::take(&mut self.w4cb6.picked);
-            self.w4cb10_announce(event);
+            let picked = std::mem::take(&mut self.w4cb6.picked);
+            self.w4cb6_sacrifice_there(picked);
+        }
+    }
+
+    /// Between two effects of a resolution: what was chosen is sacrificed, unless the next effect is the
+    /// next players' part of "each player sacrifices" or "each opponent sacrifices" (CR 101.4).
+    pub(super) fn w4cb6_between_effects(&mut self) {
+        if self.w4cb6.picked.is_empty() || self.opponent_cursor.is_some() {
+            return; // (the cursor: `effect_each_opponent` runs the same effect again)
+        }
+        let next = self.resolving.as_ref().and_then(|r| r.remaining.front());
+        let who = match next {
+            Some(
+                Effect::SacrificeCreatures { who, .. }
+                | Effect::SacrificePermanents { who, .. }
+                | Effect::SacrificeCreatureOrPlaneswalkerElseDiscard { who }
+                | Effect::SacrificeGreatestPower(who)
+                | Effect::SacrificeNontokenArtifact(who)
+                | Effect::SacrificeNontokenEnchantment(who)
+                | Effect::SacrificeNontokenCreature(who)
+                | Effect::SacrificeLandsBy(who, _),
+            ) => Some(*who),
+            _ => None,
+        };
+        if !matches!(who, Some(Who::NonActivePlayers | Who::Seat(_))) {
+            self.w4cb6_sacrifice_picked();
         }
     }
 
