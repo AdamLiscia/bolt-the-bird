@@ -2321,3 +2321,61 @@ fn kess_and_yawgmoths_will_let_modal_spells_be_cast_from_the_graveyard() {
         }
     }
 }
+
+// ---------------------------------------------------------------- the last controller (CR 608.2h)
+
+/// Casts `name` from seat 0's hand (`mode` if modal) at `target`, then resolves everything.
+fn cast_at(g: &mut Game, name: &str, mode: Option<u8>, target: Target) {
+    supported(name);
+    let c = hand(g, 0, name);
+    act(g, mode.map_or(Action::Cast(c), |m| Action::CastModal(c, m)));
+    act(g, Action::Target(target));
+    run(g, yes_or_first);
+}
+
+#[test]
+fn a_stolen_permanents_last_controller_gets_the_token() {
+    // CR 608.2h: "its controller" is who last controlled it, not its owner.
+    for n in [2, 4] {
+        let q = attacked(n);
+        let thief = if n > 2 { 1 } else { 0 };
+        for (name, mode, token, k) in [
+            ("Beast Within", None, "Beast", 1),
+            ("Generous Gift", None, "Elephant", 1),
+            ("Bovine Intervention", None, "Ox", 1),
+            ("Impossible Choice", Some(0), "Officer", 2),
+            ("Pongify", None, "Ape", 1),
+            ("Ravenform", None, "Bird", 1),
+        ] {
+            let mut g = multi(n);
+            let bears = put(&mut g, q, "Grizzly Bears");
+            g.objects[bears.0 as usize].controller = thief;
+            cast_at(&mut g, name, mode, Target::Object(bears));
+            assert!(!alive(&g, bears));
+            assert_eq!(tokens(&g, thief, token).len(), k, "{name}: its last controller");
+            assert_eq!(tokens(&g, q, token).len(), 0, "{name}: its owner");
+        }
+    }
+}
+
+#[test]
+fn a_countered_spells_controller_gets_the_treasures() {
+    // An Offer You Can't Refuse: "Counter target noncreature spell. Its controller creates two Treasure
+    // tokens." The spell is seat 0's card, cast by another player.
+    supported("An Offer You Can't Refuse");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut g = multi(n);
+        priority_to(&mut g, q);
+        let murder = hand(&mut g, q, "Murder");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        act(&mut g, Action::Cast(murder));
+        act(&mut g, Action::Target(obj(bears)));
+        g.objects[murder.0 as usize].owner = 0;
+        respond(&mut g, 0, "An Offer You Can't Refuse", None, murder);
+        settle(&mut g);
+        assert!(alive(&g, bears), "countered");
+        assert_eq!(tokens(&g, q, "Treasure").len(), 2, "its controller");
+        assert_eq!(tokens(&g, 0, "Treasure").len(), 0, "its owner");
+    }
+}
