@@ -1,0 +1,4 @@
+# Push 4 core, lane bugs77 (branch core-w4-bugs77): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# Protection from a player: a source that has left the battlefield was judged by its owner, a copy of a spell by the original's controller.
+Absolute Virtue	bugs77: protection from a player asks who last controlled a source that has left, and who controls a copied spell (CR 702.16k, 608.2h)
+Eon Frolicker	bugs77: protection from a player asks who last controlled a source that has left, and who controls a copied spell (CR 702.16k, 608.2h)
