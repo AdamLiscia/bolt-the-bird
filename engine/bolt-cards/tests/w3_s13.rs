@@ -286,6 +286,10 @@ fn every_lane_w3_s13_card_is_supported() {
     // Toph, the Blind Bandit: needs power equal to the counters on your lands — no such characteristic-defining count
     // Sokka, Lateral Strategist: needs attack trigger that counts other attackers as they are declared — GateAttackingAtLeast counts again on resolution
     // First-Time Flyer: needs static on a subtype card in your graveyard — no Lesson-in-graveyard condition
+    // Sold Out: [needs:branch] effect if the target was dealt damage this turn — only a target filter exists
+    // Foggy Swamp Vinebender: [needs:cost] waterbend cost on an activated ability — only ward-waterbend (The Unagi) exists
+    // Behold the Sinister Six!: [needs:other] targets with different names — no up-to-six different-name graveyard target slots
+    // The Clone Saga: [needs:choice] surveil 3 keeps the cards in their original order without asking — also a delayed copy of the next creature spell, and a chosen card name trigger
     for name in bolt_cards::scripts::W3_S13_SCRIPTED {
         supported(name);
     }
@@ -617,4 +621,211 @@ fn octopus_form_pumps_protects_and_untaps() {
     assert_eq!(stat(&g, b), (3, 3));
     assert!(g.keywords(b).has(Keywords::HEXPROOF));
     assert!(!g.obj(b).tapped);
+}
+
+#[test]
+fn canyon_crawler_makes_food_and_swampcycles() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Canyon Crawler");
+    cast_with(&mut g, c, first);
+    assert_eq!(tokens(&g, 0, "Food").len(), 1);
+    assert!(g.keywords(c).has(Keywords::DEATHTOUCH));
+
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Canyon Crawler");
+    let land = g.add_card(0, cid("Swamp"), Zone::Library);
+    let other = g.add_card(0, cid("Forest"), Zone::Library);
+    let before = untapped(&g, 0);
+    act(&mut g, Action::Activate(c, 0));
+    let mut offered = Vec::new();
+    run(&mut g, |g| {
+        offered = g.legal_actions();
+        Action::Pick(land)
+    });
+    assert!(!offered.contains(&Action::Pick(other)), "{offered:?}");
+    assert_eq!(g.obj(land).zone, Zone::Hand);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    assert_eq!(before - untapped(&g, 0), 2);
+}
+
+#[test]
+fn firebending_lesson_deals_two_or_five_kicked() {
+    let mut g = game2();
+    let a = put(&mut g, 1, "Serra Angel");
+    let c = hand(&mut g, 0, "Firebending Lesson");
+    cast_with(&mut g, c, pick(vec![Target::Object(a)]));
+    assert_eq!(g.obj(a).damage, 2);
+    let mut g = game2();
+    let a = put(&mut g, 1, "Serra Angel");
+    let c = hand(&mut g, 0, "Firebending Lesson");
+    let before = untapped(&g, 0);
+    act(&mut g, Action::CastKicked(c));
+    run(&mut g, pick(vec![Target::Object(a)]));
+    assert_eq!(before - untapped(&g, 0), 5);
+    assert_eq!(g.obj(a).zone, Zone::Graveyard);
+}
+
+#[test]
+fn cat_owl_untaps_an_artifact_or_creature() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Cat-Owl");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let honden = put(&mut g, 0, "Honden of Cleansing Fire");
+    g.objects[ring.0 as usize].tapped = true;
+    declare(&mut g, &[c]);
+    let offered = object_targets(&g);
+    assert!(offered.contains(&c) && !offered.contains(&honden), "{offered:?}");
+    run(&mut g, pick(vec![Target::Object(ring)]));
+    assert!(!g.obj(ring).tapped);
+    assert!(g.obj(c).tapped);
+}
+
+#[test]
+fn wandering_musicians_pump_your_creatures() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Wandering Musicians");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    declare(&mut g, &[c]);
+    settle(&mut g);
+    assert_eq!(
+        (stat(&g, c), stat(&g, b), stat(&g, theirs)),
+        ((3, 5), (3, 2), (2, 2))
+    );
+}
+
+#[test]
+fn north_pole_gates_enters_tapped_and_cashes_in() {
+    let mut g = game2();
+    let l = hand(&mut g, 0, "North Pole Gates");
+    act(&mut g, Action::PlayLand(l));
+    assert!(g.obj(l).tapped);
+    g.objects[l.0 as usize].tapped = false;
+    let h = hand_len(&g, 0);
+    act(&mut g, Action::Activate(l, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(l).zone, Zone::Graveyard);
+    assert_eq!(hand_len(&g, 0), h + 1);
+    let l = put(&mut g, 0, "North Pole Gates");
+    g.manual_mana[0] = true;
+    let l_acts = g.legal_actions();
+    assert!(l_acts.contains(&Action::TapForMana(l, 0)) && l_acts.contains(&Action::TapForMana(l, 1)));
+    assert!(!l_acts.contains(&Action::TapForMana(l, 2)));
+}
+
+#[test]
+fn doctor_octopus_leads_villains_and_fills_the_hand_to_eight() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Doctor Octopus, Master Planner");
+    let v = put(&mut g, 0, "Batroc the Leaper");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!((stat(&g, d), stat(&g, v), stat(&g, b)), ((4, 8), (4, 4), (2, 2)));
+    g.players[0].hand.truncate(3);
+    advance(&mut g, |g| g.active == 1);
+    assert_eq!(hand_len(&g, 0), 8, "drawn to eight, and none discarded");
+    // Already past eight: no draw, and a discard down to eight rather than seven.
+    turn_of(&mut g, 5, 0);
+    while hand_len(&g, 0) < 10 {
+        hand(&mut g, 0, "Shock");
+    }
+    let size = g.players[0].library.len();
+    advance(&mut g, |g| g.active == 1);
+    assert_eq!(hand_len(&g, 0), 8);
+    assert_eq!(g.players[0].library.len(), size);
+}
+
+#[test]
+fn the_death_of_gwen_stacy_kills_taxes_and_exiles_graveyards() {
+    let mut g = game2();
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "The Death of Gwen Stacy");
+    cast_with(&mut g, c, pick(vec![Target::Object(b)]));
+    assert_eq!(g.obj(b).zone, Zone::Graveyard, "I");
+    // II: seat 0 discards, seat 1 takes the loss.
+    hand(&mut g, 0, "Shock");
+    hand(&mut g, 1, "Shock");
+    let l = life(&g);
+    g.start_turn(5, 0);
+    advance(&mut g, |g| g.obj(c).lore == 2 && !g.items.is_empty());
+    let (h0, h1) = (hand_len(&g, 0), hand_len(&g, 1));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        match g.pending {
+            Pending::Decide(1) => Action::No,
+            _ => *l.iter().find(|a| **a != Action::No).unwrap(),
+        }
+    });
+    assert_eq!((hand_len(&g, 0), hand_len(&g, 1)), (h0 - 1, h1));
+    assert_eq!(life(&g), vec![l[0], l[1] - 3], "II");
+    // III: any number of target players: only seat 1.
+    let mine = graveyard(&mut g, 0, "Opt");
+    g.start_turn(7, 0);
+    advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(0)));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        let them = Action::Target(Target::Player(1));
+        if l.contains(&them) {
+            them
+        } else {
+            Action::No
+        }
+    });
+    assert_eq!(g.obj(b).zone, Zone::Exile, "III");
+    assert_eq!(g.obj(mine).zone, Zone::Graveyard);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard, "sacrificed after III");
+}
+
+#[test]
+fn the_death_of_gwen_stacy_asks_and_exiles_by_player_at_four_seats() {
+    let mut g = multi(4);
+    let c = put(&mut g, 0, "The Death of Gwen Stacy");
+    g.objects[c.0 as usize].lore = 1;
+    for p in 0..4 {
+        hand(&mut g, p, "Shock");
+    }
+    let cards: Vec<ObjId> = (0..4).map(|p| graveyard(&mut g, p, "Opt")).collect();
+    let l = life(&g);
+    g.start_turn(5, 0);
+    advance(&mut g, |g| g.obj(c).lore == 2 && !g.items.is_empty());
+    let h: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+    let mut asked = Vec::new();
+    // Seats 0 and 2 discard; seats 1 and 3 don't.
+    run(&mut g, |g| {
+        let Pending::Decide(p) = g.pending else {
+            return first(g);
+        };
+        asked.push(p);
+        let l = g.legal_actions();
+        assert!(l.contains(&Action::No), "may");
+        if p % 2 == 1 {
+            Action::No
+        } else {
+            *l.iter().find(|a| **a != Action::No).unwrap()
+        }
+    });
+    assert_eq!(asked, [0, 1, 2, 3]);
+    let now: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+    assert_eq!(now, [h[0] - 1, h[1], h[2] - 1, h[3]]);
+    assert_eq!(life(&g), [l[0], l[1] - 3, l[2], l[3] - 3]);
+    // III: only seat 2's graveyard.
+    g.start_turn(9, 0);
+    advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(0)));
+    for p in 0..4 {
+        assert!(
+            g.legal_actions().contains(&Action::Target(Target::Player(p))),
+            "seat {p}"
+        );
+    }
+    run(&mut g, |g| {
+        let them = Action::Target(Target::Player(2));
+        if g.legal_actions().contains(&them) {
+            them
+        } else {
+            Action::No
+        }
+    });
+    for (p, &x) in cards.iter().enumerate() {
+        let want = if p == 2 { Zone::Exile } else { Zone::Graveyard };
+        assert_eq!(g.obj(x).zone, want, "seat {p}");
+    }
 }

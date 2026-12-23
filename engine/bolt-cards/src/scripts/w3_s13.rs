@@ -92,6 +92,43 @@ let effects = vec![
 ];
 spell(d, vec![YOUR_CREATURE], effects);
 }),
+        "Canyon Crawler" => s(&["When this creature enters, create a Food token.", "Swampcycling {2}"], |d, t| {
+on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.food, n: 1 }]);
+let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::LandTypes { types: land_types(&["Swamp"]), basic: false }, SearchTo::Hand)]);
+d.activated[n].from_hand_discard = true;
+}),
+        "Firebending Lesson" => s(&["Kicker {4}", "Firebending Lesson deals 2 damage to target creature. If this spell was kicked, it deals 5 damage to that creature instead."], |d, _| {
+d.kicker = ManaCost::parse("{4}");
+spell(d, vec![CREATURE], vec![Effect::Damage { amount: 2, kicked: Some(5), to: Recipient::Target(0) }]);
+}),
+        "Cat-Owl" => s(&["Whenever this creature attacks, untap target artifact or creature."], |d, _| {
+on(d, When::Attacks, vec![Filter { artifacts: true, ..CREATURE }], vec![Effect::UntapTarget(0)]);
+}),
+        "Wandering Musicians" => s(&["Whenever this creature attacks, creatures you control get +1/+0 until end of turn."], |d, _| {
+on(d, When::Attacks, vec![], vec![Effect::PumpAll { who: Who::You, power: 1, toughness: 0 }]);
+}),
+        "North Pole Gates" => s(&["This land enters tapped.", "{T}: Add {W} or {U}.", "{4}, {T}, Sacrifice this land: Draw a card."], |d, _| {
+d.enters_tapped = true;
+d.mana = Some(ManaSource::of(&[Color::White, Color::Blue]));
+let n = activated(d, "{4}", true, vec![], vec![draw(1)]);
+d.activated[n].sacrifice_self = true;
+}),
+        // The hand size and the draw as The Ten Rings'.
+        "Doctor Octopus, Master Planner" => s(&["Other Villains you control get +2/+2.", "Your maximum hand size is eight.", "At the beginning of your end step, if you have fewer than eight cards in hand, draw cards equal to the difference."], |d, _| {
+lord(d, "Villain");
+let s = d.statics.last_mut().expect("just added");
+(s.power, s.toughness) = (2, 2);
+d.max_hand_size = 8;
+on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::DrawUpToHandSize(8)]);
+}),
+        "The Death of Gwen Stacy" => s(&["I — Destroy target creature.", "II — Each player may discard a card. Each player who doesn't loses 3 life.", "III — Exile any number of target players' graveyards."], |d, _| {
+chapter(d, 1, Ability::new(vec![CREATURE], vec![Effect::Destroy(0)]));
+let lose = Effect::EachPlayerLosesUnless { life: 3, sacrifice: false };
+chapter(d, 2, Ability::new(vec![], vec![lose]));
+let players = per_player(Filter::PLAYER, bolt_core::LpPdSlot::EachUpTo);
+let exile = per_slot(Filter::PLAYER, |k| Effect::ExileGraveyard { who: Who::TargetPlayer(k) });
+chapter(d, 3, up_to(players, exile));
+}),
         _ => None,
     }
 }
@@ -113,4 +150,11 @@ pub const W3_S13_SCRIPTED: &[&str] = &[
     "Trusty Boomerang",
     "Jeong Jeong's Deserters",
     "Octopus Form",
+    "Canyon Crawler",
+    "Firebending Lesson",
+    "Cat-Owl",
+    "Wandering Musicians",
+    "North Pole Gates",
+    "Doctor Octopus, Master Planner",
+    "The Death of Gwen Stacy",
 ];
