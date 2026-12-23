@@ -243,7 +243,6 @@ fn every_lane_w3_d7_card_is_supported() {
     // The Eleventh Doctor: no "exile a card from your hand with time counters equal to its mana value and give it suspend".
     // The Master, Gallifrey's End: no "dying nontoken artifact creature" exile-then-villainous-choice (4 life or a copy token).
     // Branch of Vitu-Ghazi: no two mana of one chosen color that stays through steps and phases.
-    // Junktown: token needed: "Junk", colorless Junk artifact, "{T}, Sacrifice this token: Exile the top card of your library. You may play that card this turn. Activate only as a sorcery."
     // Galazeth Prismari: no grant to your artifacts of an any-color mana ability restricted to instants and sorceries.
     // Geometric Nexus: no "remove all charge counters" cost giving X, and no counters equal to the cast spell's mana value.
     // Eye of Duskmantle: cards surveilled this turn aren't tracked, nor cast from the graveyard for life.
@@ -279,7 +278,6 @@ fn every_lane_w3_d7_card_is_supported() {
     // Council of Reeds: `no_legend_rule` covers all your permanents, not only creatures.
     // U.S.S. Stargazer, Here and There: no attacking token exiled at end of combat; token needed: "Spacecraft Illusion", colorless Spacecraft Illusion artifact creature 4/3, flying.
     // Amy Pond: no removal of time counters from a suspended card equal to the damage.
-    // In the Darkness Bind Them: token needed: "Wraith", black Wraith creature 3/3, menace.
     // Arahbo, Roar of the World: no eminence trigger at the beginning of combat, and no pay-to-pump of an attacking Cat by its power.
     // Dreamtail Heron: no mutate.
     // Game Over: no cost reduction for a player at half their starting life or less.
@@ -770,4 +768,130 @@ fn diabolic_vision_takes_one_of_five_and_orders_the_rest() {
     let forward: Vec<ObjId> = want.iter().copied().filter(|x| !taken.contains(x)).collect();
     let back: Vec<ObjId> = forward.iter().rev().copied().collect();
     assert!(taken[0] == want[0] && on_top == forward || taken[0] == want[4] && on_top == back);
+}
+
+// ---- Token sweep Y1 ----
+
+#[test]
+fn junktown_makes_three_junk_that_each_play_a_card() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Junktown");
+    assert_eq!(g.def_of(l).mana.as_ref().map(|m| m.colorless), Some(true));
+    act(&mut g, Action::Activate(l, 0));
+    assert_eq!(g.obj(l).zone, Zone::Graveyard, "sacrificed as a cost");
+    settle(&mut g);
+    let j = tokens(&g, 0, "Junk");
+    assert_eq!(j.len(), 3);
+    let next = top(&mut g, 0, "Mountain");
+    act(&mut g, Action::Activate(j[0], 0));
+    assert!(!can(&g, Action::Activate(j[1], 0)), "only as a sorcery");
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Junk").len(), 2);
+    assert_eq!(g.obj(next).zone, Zone::Exile);
+    act(&mut g, Action::PlayLand(next));
+    assert_eq!(g.obj(next).zone, Zone::Battlefield);
+    let spell = top(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(j[1], 0));
+    settle(&mut g);
+    assert!(can(&g, Action::Cast(spell)), "castable this turn");
+    advance(&mut g, |g| g.active == 1);
+    assert!(!can(&g, Action::Activate(j[2], 0)), "not on another turn");
+    turn_of(&mut g, 5, 0);
+    assert_eq!(g.obj(spell).zone, Zone::Exile);
+    assert!(!can(&g, Action::Cast(spell)), "only that turn");
+}
+
+/// In the Darkness Bind Them with its first three chapters done, at chapter IV with `n` seats, one
+/// tapped Serra Angel (and an untapped bear) per opponent; the angels of `steal` are chosen.
+fn darkness_iv(n: usize, steal: &[usize]) -> (Game, ObjId, Vec<ObjId>) {
+    let mut g = multi(n);
+    let saga = hand(&mut g, 0, "In the Darkness Bind Them");
+    cast_with(&mut g, saga, first);
+    for (turn, lore) in [(3, 1), (5, 2), (7, 3)] {
+        if lore > 1 {
+            turn_of(&mut g, turn, 0);
+        }
+        assert_eq!(g.obj(saga).lore, lore);
+        assert_eq!(tokens(&g, 0, "Wraith").len(), lore as usize);
+        assert_eq!(g.ring_level(0), lore);
+    }
+    let w = tokens(&g, 0, "Wraith")[0];
+    assert_eq!((g.power(w), g.toughness(w)), (3, 3));
+    assert_eq!(g.def_of(w).colors, [false, false, true, false, false]);
+    assert!(g.keywords(w).has(Keywords::MENACE));
+    let angels: Vec<ObjId> = (1..n).map(|p| put(&mut g, p, "Serra Angel")).collect();
+    for (k, &a) in angels.iter().enumerate() {
+        put(&mut g, k + 1, "Grizzly Bears");
+        g.objects[a.0 as usize].tapped = true;
+    }
+    g.start_turn(9, 0);
+    let mut guard = 0;
+    while !(g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(0)) {
+        guard += 1;
+        assert!(guard < 300, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::ChooseTarget(p) => {
+                assert_eq!(p, 0);
+                let offered = object_targets(&g);
+                assert!(
+                    offered.iter().all(|&x| g.obj(x).controller != 0),
+                    "opponents' creatures"
+                );
+                assert!(can(&g, Action::No), "up to one each");
+                steal
+                    .iter()
+                    .map(|&q| angels[q - 1])
+                    .find(|x| offered.contains(x))
+                    .map_or(Action::No, |x| Action::Target(obj(x)))
+            }
+            _ => first(&g),
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.obj(saga).zone, Zone::Graveyard, "sacrificed after IV");
+    assert_eq!(g.ring_tempted[0], 4);
+    (g, saga, angels)
+}
+
+/// Seats in `steal` lose their angel until end of turn, and nobody loses anything else.
+fn darkness_steals(n: usize, steal: &[usize]) {
+    let (mut g, _, angels) = darkness_iv(n, steal);
+    for (k, &a) in angels.iter().enumerate() {
+        let q = k + 1;
+        let taken = steal.contains(&q);
+        assert_eq!(g.obj(a).controller, if taken { 0 } else { q });
+        assert_eq!(g.obj(a).tapped, !taken, "untapped if taken");
+        assert_eq!(g.keywords(a).has(Keywords::HASTE), taken);
+        assert_eq!(named(&g, q, "Grizzly Bears").len(), 1, "one per opponent");
+    }
+    if let Some(&q) = steal.first() {
+        while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+            act(&mut g, Action::PassPriority);
+        }
+        let a = angels[q - 1];
+        assert!(
+            g.legal_actions()
+                .iter()
+                .any(|x| matches!(x, Action::Attack(y) | Action::AttackPlayer(y, _) if *y == a)),
+            "it can attack at once"
+        );
+    }
+    advance(&mut g, |g| g.active == 1);
+    for (k, &a) in angels.iter().enumerate() {
+        assert_eq!(g.obj(a).controller, k + 1, "until end of turn");
+    }
+}
+
+#[test]
+fn in_the_darkness_bind_them_takes_a_creature_until_end_of_turn() {
+    darkness_steals(2, &[1]);
+    darkness_steals(2, &[]);
+}
+
+#[test]
+fn in_the_darkness_bind_them_takes_up_to_one_from_each_of_three_opponents() {
+    darkness_steals(4, &[2]);
+    darkness_steals(4, &[1, 3]);
+    darkness_steals(4, &[3, 2, 1]);
 }

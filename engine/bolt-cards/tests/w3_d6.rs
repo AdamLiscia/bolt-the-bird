@@ -304,7 +304,7 @@ fn every_lane_w3_d6_card_is_supported() {
     // Run for Your Life: needs "can't be blocked except by creatures with haste" — also escape's exiled cards are picked by the engine
     // Tyranid Prime: needs granted evolve — evolve exists only as the card's own trigger
     // Talrand's Invocation: needs a token — Drake, blue, 2/2 creature, flying (the shared Drake is colourless)
-    // Junk Jet: needs a token — Junk, colourless artifact, "{T}, Sacrifice this token: Exile the top card of your library. You may play that card this turn. Activate only as a sorcery."
+    // Junk Jet: [needs:other] no doubling of the equipped creature's power, only of a target's or the source's (Junk grown).
     // Sticky Fingers: needs an Aura-granted damage trigger — the Treasure would go to the Aura's controller, not the creature's
     // Wave of Rats: needs a "dealt combat damage to a player this turn" condition on the source — not kept
     // Excava, the Risen Past: needs a 1/1 flying Spirit return with a finality counter — no such effect

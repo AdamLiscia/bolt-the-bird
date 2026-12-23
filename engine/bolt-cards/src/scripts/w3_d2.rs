@@ -180,6 +180,19 @@ pub fn script(name: &str) -> Option<Script> {
             let blood = Effect::CreateToken { who: Who::You, def: t.blood, n: 1 };
             on(d, When::LpQCreatureDealtDamageByThisDies, vec![], vec![blood]);
         }),
+        // Partner with as Timin, Youthful Geist's: the target player searches their own library.
+        "Trynn, Champion of Freedom" => s(
+            &[
+                "Partner with Silvar, Devourer of the Free",
+                "At the beginning of your end step, if you attacked this turn, create a 1/1 white Human Soldier creature token.",
+            ],
+            |d, t| {
+                let find = Effect::SlotPlayerSearches { slot: 0, what: SearchFor::Named(&["Silvar, Devourer of the Free"]), to: SearchTo::Hand };
+                on(d, When::Enters, vec![Filter::PLAYER], vec![find]);
+                let soldier = Effect::CreateToken { who: Who::You, def: t.grown("human_soldier_1_1_white"), n: 1 };
+                conditional(d, When::EndStep { your_turn_only: true }, Condition::Attacked, vec![], vec![soldier]);
+            },
+        ),
         _ => None,
     }
 }
@@ -210,4 +223,5 @@ pub const W3_D2_SCRIPTED: &[&str] = &[
     "Fantastic Elasticity",
     "Salvation Colossus",
     "Markov Enforcer",
+    "Trynn, Champion of Freedom",
 ];

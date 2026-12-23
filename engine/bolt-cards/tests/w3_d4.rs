@@ -259,7 +259,7 @@ fn every_lane_w3_d4_card_is_supported() {
     // Idolized: needs an "attacks alone" trigger and a pump of X, X the nonland permanents you control
     // Arcanist's Owl: needs an artifact-or-enchantment Pick for looking at the top cards
     // Cosmic Intervention: needs a this-turn replacement that exiles your permanents instead of the graveyard and returns them at the next end step
-    // Cult of Skaro: needs a mode chosen at random, and the token Dalek, black, artifact creature, 3/3, menace
+    // Cult of Skaro: [needs:random] a mode chosen at random (black Dalek with menace grown).
     // Kor, Cause of Vengeance: needs a +2/+2 until end of turn for creatures you control that are Klingons and/or Warriors (each once)
     // T'Chaka, Venerable King: needs "you may put an artifact or land card from among the milled cards into your hand"
     // Disinformation Campaign: needs a surveil-only trigger (YouScryOrSurveil also fires on scry)
@@ -280,7 +280,7 @@ fn every_lane_w3_d4_card_is_supported() {
     // First Family: needs X counted from colors among your permanents and spells you've cast this turn
     // Falkenrath Exterminator: needs damage to a target creature equal to the +1/+1 counters on the source
     // Otharri, Suns' Glory: needs attacking tokens equal to your experience counters, and tapping an untapped Rebel as a cost from the graveyard
-    // SOLDIER Military Program: needs the token Soldier, white, creature, 1/1, and "choose both instead" on a trigger if you control a commander
+    // SOLDIER Military Program: [needs:choice] "choose both instead" on a modal trigger if you control a commander (white Soldier grown).
     // Thalia's Geistcaller: needs a "you cast a spell from your graveyard" trigger (LpPbYouCastNotFromHand also counts exile and the command zone)
     // War Machine, Avenging Arsenal: needs double strike until end of turn for attacking modified creatures you control
     // Hunting Wilds: needs the kicked half, untapping the Forests found and making them 3/3 green creatures with haste
@@ -314,7 +314,7 @@ fn every_lane_w3_d4_card_is_supported() {
     // Old Stickfingers: needs a cast trigger that reveals until X creature cards and puts them into the graveyard
     // Reaver Titan: needs protection from mana value 3 or less
     // The War in Heaven: needs up to three targets with total mana value 8 or less, returned with necrodermis counters as artifacts
-    // Kate Stewart: needs the token Soldier, white, creature, 1/1, and a trigger for time counters put on your permanents
+    // Kate Stewart: [needs:keyword-trigger][needs:count] no trigger for time counters put on your permanents, no count of time counters among them (white Soldier grown).
     // Vivien, Champion of the Wilds: needs flash for your creature spells, and an exiled face-down card castable only if it's a creature spell
     // Lt. Arex, Ever-Adapting: needs power and toughness equal to the differently named lands you control
     // Dimension X Pizzasaur: needs a reflexive destroy limited by the number of counters among permanents you control

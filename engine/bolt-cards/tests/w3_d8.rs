@@ -286,7 +286,7 @@ fn every_lane_w3_d8_card_is_supported() {
     // Nicanzil, Current Conductor: no explore triggers.
     // Mage's Attendant: token "a 1/1 blue Wizard creature token with "{1}, Sacrifice this token: Counter target noncreature spell unless its controller pays {1}.""
     // Everett K. Ross, Hapless Attaché: no "commander creatures you control" scope.
-    // The Dalek Emperor: no villainous choice; also needs the token "a 3/3 black Dalek artifact creature token with menace"
+    // The Dalek Emperor: [needs:branch] villainous choice: sacrifice a creature, or you create a Dalek (black Dalek with menace grown); also affinity for Daleks.
     // Phantom Nishoba: no prevention that removes one +1/+1 counter (Protean Hydra's removes that many).
     // Vault 112: Sadistic Simulation: no "pay any amount of {E}, exile that many, play one free"
     // Marsh Flitter: token "a 1/1 black Goblin Rogue creature token"
