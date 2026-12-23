@@ -809,3 +809,54 @@ fn a_game_without_these_cards_is_the_same() {
         assert_eq!(g.active, 1);
     }
 }
+
+// ---- "Enters with a counter" for a creature type (CR 614.12, 702.73a) ----
+
+/// Seat 0 casts `name` with `helper` on its battlefield; the +1/+1 counters it entered with.
+fn enters_with(n: usize, helpers: &[&str], name: &str) -> i32 {
+    let mut g = multi(n);
+    for h in helpers {
+        put(&mut g, 0, h);
+    }
+    let c = cast(&mut g, name, first);
+    assert_eq!(zone(&g, c), Zone::Battlefield);
+    o(&g, c).counters
+}
+
+#[test]
+fn a_changeling_enters_as_every_creature_type() {
+    for (n, _) in TABLES {
+        // "Each Dragon you control enters with an additional +1/+1 counter on it."
+        assert_eq!(enters_with(n, &["Dragonstorm Globe"], "Universal Automaton"), 1);
+        assert_eq!(enters_with(n, &["Dragonstorm Globe"], "Worthy Knight"), 0);
+        // "Each other Angel you control ... for each Angel you already control."
+        assert_eq!(enters_with(n, &["Giada, Font of Hope"], "Universal Automaton"), 1);
+        assert_eq!(
+            enters_with(n, &["Giada, Font of Hope", "Universal Automaton"], "Serra Angel"),
+            2,
+            "the changeling is an Angel already there"
+        );
+        assert_eq!(enters_with(n, &["Giada, Font of Hope"], "Worthy Knight"), 0);
+        // "Each other non-Human creature you control": a changeling is a Human.
+        assert_eq!(
+            enters_with(n, &["Grumgully, the Generous"], "Universal Automaton"),
+            0
+        );
+        assert_eq!(enters_with(n, &["Grumgully, the Generous"], "Elvish Mystic"), 1);
+        assert_eq!(enters_with(n, &["Grumgully, the Generous"], "Worthy Knight"), 0);
+        // Maskwood Nexus: "Creatures you control are every creature type."
+        let nexus = ["Maskwood Nexus", "Dragonstorm Globe"];
+        assert_eq!(enters_with(n, &nexus, "Worthy Knight"), 1);
+    }
+}
+
+#[test]
+fn a_permanent_without_abilities_gives_no_counter() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        let grumgully = put(&mut g, 0, "Grumgully, the Generous");
+        zap(&mut g, "Reprobation", grumgully, first);
+        let mystic = cast(&mut g, "Elvish Mystic", first);
+        assert_eq!(o(&g, mystic).counters, 0);
+    }
+}
