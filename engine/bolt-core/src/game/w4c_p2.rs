@@ -322,6 +322,8 @@ pub struct W4cP2State {
     given: Vec<Given>,
     /// Dies triggers a copy was given (`Game::w4cp2_moved`), to trigger at the next refresh.
     late: Vec<StackItem>,
+    /// Lane p2b: how each permanent entered (`Game::w4cp2b_note_entered`).
+    pub(super) entered: Vec<w4c_p2b::W4cP2bEntered>,
     /// When each of these was first seen (CR 613.7), and the last timestamp handed out.
     times: Vec<(Timed, u32)>,
     clock: u32,

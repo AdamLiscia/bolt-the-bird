@@ -9,7 +9,7 @@
 mod common;
 
 use bolt_cards::set;
-use bolt_core::game::MAX_SEATS;
+use bolt_core::game::{Chosen, MAX_SEATS};
 use bolt_core::{
     Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, When, Zone,
 };
@@ -716,6 +716,106 @@ fn lazotep_sliver_gives_afflict_and_amasses_slivers() {
         let mut want = vec![40; n];
         want[q] -= 2;
         assert_eq!(life(&g), want);
+    }
+}
+
+// ---- Slivers that enter together (CR 603.6a) ----
+
+/// Seat 0 casts Living Death with `mine` in its graveyard, in this order, and `theirs` in seat `q`'s.
+fn living_death(g: &mut Game, mine: &[&str], q: usize, theirs: &[&str], f: impl FnMut(&Game) -> Action) {
+    for name in mine {
+        graveyard(g, 0, name);
+    }
+    for name in theirs {
+        graveyard(g, q, name);
+    }
+    let c = hand(g, 0, "Living Death");
+    cast_with(g, c, f);
+}
+
+/// Yes, then the first of `want` still offered, else the first legal action.
+fn yes_and(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    let mut at = pick(want);
+    move |g: &Game| {
+        if can(g, Action::Yes) {
+            Action::Yes
+        } else {
+            at(g)
+        }
+    }
+}
+
+#[test]
+fn slivers_that_enter_with_lavabelly_all_trigger() {
+    for n in [2, 4] {
+        let q = far(n);
+        let at = || pick(vec![Target::Player(q)]);
+        // Before it, after it, and on both sides of it.
+        for (mine, hits) in [
+            (vec!["Galerider Sliver", "Lavabelly Sliver"], 2),
+            (vec!["Lavabelly Sliver", "Galerider Sliver"], 2),
+            (vec!["Galerider Sliver", "Lavabelly Sliver", "Clot Sliver"], 3),
+            (vec!["Grizzly Bears", "Lavabelly Sliver"], 1),
+            // Each gives it to both.
+            (vec!["Lavabelly Sliver", "Lavabelly Sliver"], 4),
+            (vec!["Galerider Sliver", "Clot Sliver"], 0),
+        ] {
+            let mut g = multi(n);
+            // An opponent's Sliver has nothing from yours.
+            living_death(&mut g, &mine, q, &["Galerider Sliver"], at());
+            assert_eq!(named(&g, q, "Galerider Sliver").len(), 1);
+            let mut want = vec![40; n];
+            want[0] += hits;
+            want[q] -= hits;
+            assert_eq!(life(&g), want, "{mine:?}");
+        }
+    }
+}
+
+#[test]
+fn a_sliver_that_enters_before_constricting_sliver_exiles_too() {
+    for n in [2, 4] {
+        let q = far(n);
+        for mine in [
+            ["Galerider Sliver", "Constricting Sliver"],
+            ["Constricting Sliver", "Galerider Sliver"],
+        ] {
+            let mut g = multi(n);
+            let theirs = ["Fire Elemental", "Grizzly Bears", "Savannah Lions"];
+            living_death(&mut g, &mine, q, &theirs, |g: &Game| {
+                if can(g, Action::Yes) {
+                    return Action::Yes;
+                }
+                // Not what the other trigger already aims at.
+                let taken = |x: ObjId| {
+                    let mut at = g.items.iter().flat_map(|i| i.targets.iter());
+                    at.any(|t| matches!(t, Chosen::Object(y, _) if *y == x))
+                };
+                let new = object_targets(g).into_iter().find(|&x| !taken(x));
+                new.map_or_else(|| first(g), |x| Action::Target(obj(x)))
+            });
+            let left: usize = theirs.iter().map(|x| named(&g, q, x).len()).sum();
+            assert_eq!(left, 1, "{mine:?}: one each");
+            // Each until its own Sliver leaves.
+            let galerider = named(&g, 0, "Galerider Sliver")[0];
+            cast_at(&mut g, 0, "Lightning Bolt", &[galerider]);
+            let left: usize = theirs.iter().map(|x| named(&g, q, x).len()).sum();
+            assert_eq!(left, 2);
+        }
+    }
+}
+
+#[test]
+fn what_stops_or_repeats_enters_triggers_does_so_for_slivers_that_enter_together() {
+    for n in [2, 4] {
+        let q = far(n);
+        for (name, hits) in [("Panharmonicon", 4), ("Torpor Orb", 0)] {
+            let mut g = multi(n);
+            put(&mut g, 0, name);
+            let mine = ["Galerider Sliver", "Lavabelly Sliver"];
+            living_death(&mut g, &mine, q, &[], pick(vec![Target::Player(q)]));
+            assert_eq!((life(&g)[0], life(&g)[q]), (40 + hits, 40 - hits), "{name}");
+        }
     }
 }
 

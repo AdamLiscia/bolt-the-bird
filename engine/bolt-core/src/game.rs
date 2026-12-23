@@ -8128,6 +8128,9 @@ impl Game {
     /// from a graveyard" trigger also gets the creatures moved before it (those moved after it were
     /// batched as they entered; Twilight Diviner returned with others).
     fn entered_together(&mut self, cards: &[ObjId]) {
+        if self.w4cp2.on {
+            self.w4cp2b_given_as_they_entered(cards); // two Slivers (game/w4c_p2b.rs)
+        }
         for (i, &d) in cards.iter().enumerate() {
             if self.obj(d).zone != Zone::Battlefield || self.lost_abilities(d) {
                 continue;
@@ -9126,6 +9129,9 @@ impl Game {
         // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
         if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
             return;
+        }
+        if self.w4cp2.on && to == Zone::Battlefield {
+            self.w4cp2b_note_entered(id, from, last_controller); // game/w4c_p2b.rs
         }
         let before = self.triggered.len();
         if self.w3cf.on {
