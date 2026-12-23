@@ -245,6 +245,8 @@ impl Game {
             self.w4r.then = Some(p);
             return true;
         }
+        // Still set if the player asked conceded instead: the game went on without an answer.
+        self.w4r.then = None;
         self.w4r_next_event(); // what was happening is over: costs are paid outside of it
         false
     }

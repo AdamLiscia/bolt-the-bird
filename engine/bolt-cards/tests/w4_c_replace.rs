@@ -1416,3 +1416,53 @@ fn exquisite_archangel_or_the_golden_throne_when_an_effect_makes_you_lose() {
         assert_eq!(zone(&g, throne) == Zone::Exile, !archangel);
     }
 }
+
+/// Seat 2 would lose, is asked which card is exiled, and concedes instead. The next question of this lane
+/// comes up while a spell resolves: the rest of that spell still happens before anyone has priority.
+#[test]
+fn conceding_at_the_archangels_question_leaves_nothing_behind() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Enhanced Surveillance");
+    put(&mut g, 2, "The Golden Throne");
+    put(&mut g, 2, "Exquisite Archangel");
+    g.players[2].life = 3;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_at(&mut g, bolt, Target::Player(2));
+    assert_eq!(asked(&g), Some((2, Ask::LoseInstead)));
+    g.concede(2);
+    assert_eq!(asked(&g), None);
+    assert!(g.players[2].lost && !g.is_over());
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    let island = on_top(&mut g, 0, "Island");
+    let consider = hand(&mut g, 0, "Consider");
+    act(&mut g, Action::Cast(consider));
+    go(&mut g);
+    assert_eq!(asked(&g), Some((0, Ask::SurveilMore)));
+    act(&mut g, Action::No);
+    assert!(
+        matches!(g.decision, Some(Decision::Surveil { .. })),
+        "the surveil goes on: {:?} {:?}",
+        g.pending,
+        g.decision
+    );
+    act(&mut g, Action::No);
+    assert_eq!(zone(&g, island), Zone::Hand, "Consider's draw, still resolving");
+    assert!(g.items.is_empty());
+    assert_eq!(zone(&g, consider), Zone::Graveyard);
+}
+
+/// With two players that concession ends the game.
+#[test]
+fn conceding_at_the_archangels_question_with_two_players() {
+    let mut g = game2();
+    put(&mut g, 1, "The Golden Throne");
+    put(&mut g, 1, "Exquisite Archangel");
+    g.players[1].life = 3;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_at(&mut g, bolt, Target::Player(1));
+    assert_eq!(asked(&g), Some((1, Ask::LoseInstead)));
+    g.concede(1);
+    assert!(g.is_over() && g.players[1].lost && !g.players[0].lost);
+}
