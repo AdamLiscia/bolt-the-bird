@@ -107,6 +107,7 @@ pub use game::w3c_e::{
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
 };
 pub use game::w4c_asl::{W4cAslEffect, W4cAslExt, W4cAslFrom, W4cAslHaste, W4cAslKind, W4cAslPut, W4cAslWhy};
+pub use game::w4c_types2::{W4cTypes2Effect, W4cTypes2Ext};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

@@ -439,6 +439,9 @@ impl Game {
     /// loses ("you can't lose the game": Herald of Eternal Dawn); with none left the game is over.
     /// Two players: the opponent loses and `p` wins, unless they can't lose.
     pub(crate) fn win_game(&mut self, p: PlayerId) {
+        if self.w4c_types2.on && self.w4c_types2_wins(p) {
+            return; // Abyssal Persecutor (game/w4c_types2.rs)
+        }
         let losers: Vec<PlayerId> = self
             .opponents(p)
             .filter(|&q| !self.g5_cant_lose(q) && !self.players[q].lost)
@@ -1023,6 +1026,7 @@ impl Game {
                     .filter(|&w| g.types_of(w).planeswalker)
                     .filter(|&w| !g.lpcl_cant_be_attacked(w))
                     .collect();
+                let walkers = g.w4c_types2_attackable(walkers); // The Eternal Wanderer
                 let mut battles = g.battles_protected_by(p, q);
                 battles.retain(|&b| !g.lppd_battle_barred(p, b)); // lane PD (game/lp_pd.rs)
                 let (at_player, at_walker) = (g.attack_tax_payable(p, false), g.attack_tax_payable(p, true));

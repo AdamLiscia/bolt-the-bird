@@ -4198,6 +4198,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane TYPES2 (game/w4c_types2.rs).
+    LaneW4cTypes2(crate::game::w4c_types2::W4cTypes2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5241,6 +5243,9 @@ pub enum EmblemKind {
     /// "Creatures you control have double strike, trample, hexproof, and haste." (Domri Rade's −7;
     /// pool-grow r9, `Game::g9_keywords`)
     G9DomriRade,
+    /// "Creatures you control have haste and '{T}: This creature deals damage equal to its power to any
+    /// target.'" (Arlinn, Embraced by the Moon; lane TYPES2, game/w4c_types2.rs)
+    LaneW4cTypes2Arlinn,
 }
 
 /// Which looked-at card may be picked.

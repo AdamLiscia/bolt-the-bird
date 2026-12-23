@@ -1,0 +1,1 @@
+# Lane types2 (push 4 core): no live card changes. Every hook waits for one of this lane's cards.
