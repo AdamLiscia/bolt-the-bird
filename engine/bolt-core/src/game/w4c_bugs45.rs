@@ -152,6 +152,18 @@ impl Game {
         if self.top_cards_after_a_spell(p, x) {
             return true; // Fortune Teller's Talent, level 2
         }
+        let any = s.citadel
+            || s.top_spells_min_mana_value.is_some()
+            || s.top_spells_subtype.is_some()
+            || s.top_spells_creatures
+            || s.lp_pb.g9_coven_top_creatures
+            || s.lp_pb.g13_top_chosen_type
+            || s.gr_pc.top_creatures_power_four_haste
+            || s.zones.top_spells_artifact_or_colorless
+            || s.zones.top_spells_flash_or_flying;
+        if !any {
+            return false; // nearly every permanent
+        }
         let d = self.def_of(c);
         let is = |what| self.w4fc_fits(c, face, FreeLimit::new(u32::MAX, what));
         let mv = match face {
