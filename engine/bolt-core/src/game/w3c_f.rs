@@ -1442,6 +1442,7 @@ impl Game {
     /// `q` may cast the exiled `card` now without paying its mana cost; else it stays exiled.
     fn w3cf_may_cast_free(&mut self, q: PlayerId, card: ObjId) {
         self.obj_mut(card).cast_free = true;
+        self.w4fc_allow(&[card], FreeLimit::ANY);
         self.free_casts.push(card);
         self.free_caster = q;
         self.free_casts_to_hand = false;

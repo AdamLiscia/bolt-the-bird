@@ -402,6 +402,7 @@ impl Game {
                     return; // it left the hand (or lost the grant): nothing to cast
                 }
                 self.lpns.miracle_casts.push(c);
+                self.w4fc_allow(&[c], FreeLimit::ANY); // a split card's halves (game/w4c_freecast.rs)
                 self.free_casts.push(c);
                 self.free_caster = owner;
                 self.free_casts_one = true;
@@ -588,6 +589,7 @@ impl Game {
                     if self.obj(c).zone == Zone::Hand {
                         self.move_to(c, Zone::Exile);
                         let owner = self.obj(c).owner;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((owner, u32::MAX)); // as long as it stays exiled
                         self.lppb.g5.inquisitor.retain(|&x| x != c);
                         self.lppb.g5.inquisitor.push(c);

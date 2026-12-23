@@ -941,6 +941,7 @@ impl Game {
             for c in self.players[q].graveyard.clone() {
                 self.move_to(c, Zone::Exile);
                 if self.obj(c).zone == Zone::Exile {
+                    self.w4fc_allow(&[c], FreeLimit::ANY);
                     let o = self.obj_mut(c);
                     o.playable = Some((p, turn));
                     o.playable_cast_only = true; // "cast spells": no land plays
