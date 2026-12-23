@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 3 core, lane X: "you may sacrifice another creature or artifact" (game/w3c_x.rs).
+    LaneW3cX(crate::game::w3c_x::W3cXEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).

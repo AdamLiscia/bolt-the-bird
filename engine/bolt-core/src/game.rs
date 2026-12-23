@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 3 core, lane X: "you may sacrifice another creature or artifact" (game/w3c_x.rs).
+pub mod w3c_x;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2485,6 +2487,9 @@ pub enum Decision {
         player: PlayerId,
         rest: Vec<PlayerId>,
     },
+    /// Push 3 core, lane X (game/w3c_x.rs): `Pick` an artifact or creature you control other than
+    /// `source` to sacrifice, or `No` (the rest of the ability then doesn't happen).
+    W3cXMaySacrificeAnother { source: ObjId },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -24008,6 +24013,7 @@ impl Game {
                 .filter(|&q| self.mpmb_player_offered(q)) // The Black Gate (game/mp_mb.rs)
                 .map(Action::ChoosePlayer)
                 .collect(),
+            Decision::W3cXMaySacrificeAnother { source } => self.w3cx_answers(p, *source), // game/w3c_x.rs
         }
     }
 
@@ -27268,6 +27274,7 @@ impl Game {
             (d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }), a) => {
                 self.lppb_decide(p, d, a)
             }
+            (Decision::W3cXMaySacrificeAnother { .. }, a) => self.w3cx_decide(p, a), // game/w3c_x.rs
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -36572,6 +36579,7 @@ impl Game {
             Effect::LaneLpR(e) => self.lpr_effect(item, legal, e),
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
+            Effect::LaneW3cX(e) => self.w3cx_effect(item, e), // game/w3c_x.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
