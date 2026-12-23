@@ -13240,6 +13240,9 @@ impl Game {
             && mode.x == 0
             && !mode.alt
             && !mode.flashback;
+        // Bolas's Citadel beside an additional cost with an X or a life of its own (game/w4c_bugs45.rs).
+        let by_life = citadel && !self.w4b45_other_cost(c, mode);
+        let free = free || by_life;
         // Squad: x is how often an additional cost is paid, no {X} (game/w3c_f.rs).
         let free = free || (self.w3cf.on && self.w3cf_squad_free(p, c, mode, free_subtype || citadel));
         let pitched = self.w4b45_pitched(c, mode);
@@ -13679,7 +13682,9 @@ impl Game {
             // Locket of Yesterdays, Semblance Anvil (game/gr_pc7.rs).
             cost.generic = cost.generic.saturating_sub(self.grpc7_discount(p, c));
             cost.generic = cost.generic.saturating_add(self.grpc11_tax(p)); // Defense Grid
-            cost = self.grpc11_cost(c, mode, cost); // Redirect Lightning
+            if !(by_life && mode.alt) {
+                cost = self.grpc11_cost(c, mode, cost); // Redirect Lightning
+            }
         }
         let mut w3cd = self.w3cd_change_cost(p, c, mode, targets, &mut cost); // game/w3c_d.rs
         if self.obj(c).stash {
@@ -20293,7 +20298,7 @@ impl Game {
         };
         // "X target ...", X 0: none (CR 601.2c).
         let has_targets =
-            ability.is_some_and(|s| !s.targets.is_empty() && !(s.targets_exactly_x && mode.x == 0));
+            ability.is_some_and(|s| !(s.targets.is_empty() || s.targets_exactly_x && mode.x == 0));
         let removal = std::mem::take(&mut self.removal_to_cast);
         if removal > 0 {
             // Quilled Greatwurm has no targets, so costs come next (CR 601.2h).

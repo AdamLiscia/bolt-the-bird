@@ -16,6 +16,9 @@ use bolt_core::{
 };
 use common::{act, obj, resolve_all};
 
+/// A card and the action that casts its other half or face.
+type Way = (&'static str, fn(ObjId) -> Action);
+
 fn cid(name: &str) -> usize {
     set("CMD")
         .unwrap()
@@ -813,8 +816,7 @@ fn a_modal_land_on_top_is_played_only_where_lands_are() {
 /// Dream Devourer), whichever half or face the spell is.
 #[test]
 fn a_foretold_card_is_cast_as_any_half_or_face_for_its_foretell_cost() {
-    let ways: [(&str, fn(ObjId) -> Action); 2] =
-        [(BIRGI, |c| Action::CastModal(c, 1)), (KNIGHT, Action::CastOmen)];
+    let ways: [Way; 2] = [(BIRGI, |c| Action::CastModal(c, 1)), (KNIGHT, Action::CastOmen)];
     for n in [2, 4] {
         for (name, other) in ways {
             let mut g = multi(n);
@@ -1228,5 +1230,81 @@ fn games_without_these_cards_do_not_look() {
         put(&mut g, 0, "Mystic Forge");
         hand(&mut g, 0, BALA);
         assert_eq!(gates(&g), off.replace("false", "true"));
+    }
+}
+
+/// Casts with `a` and answers with the first choice until seat 0 or another has priority.
+fn announce(g: &mut Game, a: Action) {
+    act(g, a);
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(guard < 20, "{:?}", g.pending);
+        let a = first(g);
+        act(g, a);
+    }
+}
+
+/// CR 119.4 for both costs together. Bitter Triumph, {1}{B}: "As an additional cost to cast this spell, discard
+/// a card or pay 3 life."
+#[test]
+fn bolass_citadels_life_and_the_spells_own_are_checked_together() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Bolas's Citadel");
+        put(&mut g, n - 1, "Grizzly Bears");
+        let forest = hand(&mut g, 0, "Forest");
+        let c = library(&mut g, 0, "Bitter Triumph");
+        g.players[0].life = 5; // 2 and 3
+        assert!(can(&g, Action::Cast(c)) && can(&g, Action::CastWith(c, forest)));
+        g.players[0].life = 4;
+        assert!(!can(&g, Action::Cast(c)) && can(&g, Action::CastWith(c, forest)));
+        g.players[0].life = 1;
+        assert!(!castable(&g, c));
+        g.players[0].life = 6;
+        let mut h = g.clone();
+        announce(&mut h, Action::Cast(c));
+        assert_eq!((h.players[0].life, tapped_lands(&h, 0)), (1, 0));
+        g.players[0].life = 4;
+        announce(&mut g, Action::CastWith(c, forest));
+        assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (2, 0));
+        assert_eq!(zone(&g, forest), Zone::Graveyard);
+    }
+}
+
+/// Toxic Deluge, {2}{B}: "As an additional cost to cast this spell, pay X life." That X isn't in its mana cost,
+/// so it can be more than 0 (CR 107.3b), and no mana is paid.
+#[test]
+fn bolass_citadel_and_pay_x_life() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Bolas's Citadel");
+        let c = library(&mut g, 0, "Toxic Deluge");
+        g.players[0].life = 10;
+        assert!(can(&g, Action::CastX(c, 7)) && !can(&g, Action::CastX(c, 8)));
+        announce(&mut g, Action::CastX(c, 2));
+        assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (5, 0));
+    }
+}
+
+/// Redirect Lightning, {R}: "As an additional cost to cast this spell, pay 5 life or pay {2}."
+#[test]
+fn bolass_citadel_and_life_or_mana() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Bolas's Citadel");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(n - 1)));
+        assert_eq!(tapped_lands(&g, 0), 1);
+        let c = library(&mut g, 0, "Redirect Lightning");
+        g.players[0].life = 5;
+        assert!(can(&g, Action::Cast(c)) && !can(&g, Action::CastAlternative(c)));
+        g.players[0].life = 7;
+        let mut h = g.clone();
+        announce(&mut h, Action::CastAlternative(c));
+        assert_eq!((h.players[0].life, tapped_lands(&h, 0)), (1, 1), "life twice");
+        announce(&mut g, Action::Cast(c));
+        assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (6, 3), "and {{2}}");
     }
 }

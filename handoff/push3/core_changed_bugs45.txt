@@ -36,3 +36,4 @@ Glóin the Mighty // Easy Pickings	BUGS45: its Adventure is castable from the co
 Bolas's Citadel	BUGS45: the player chooses life or mana; no other alternative cost with its life
 # A foretold modal card is no longer offered as its land back (CR 702.143a).
 Dream Devourer	BUGS45: a foretold card is cast, not played as a land
+# Bitter Triumph, Toxic Deluge and Redirect Lightning with its life: both life costs together (CR 119.4), and no mana for the spell.

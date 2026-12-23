@@ -289,10 +289,40 @@ impl Game {
         self.w4b45_life_only(p, c, mode) && !self.w4b45_other_cost(c, mode)
     }
 
-    /// Whether casting `c` in `mode` would pay another cost than Bolas's Citadel's, with nothing but Bolas's
-    /// Citadel to cast it with.
+    /// Whether `c`, cast with Bolas's Citadel, can't be cast in `mode`: that has another alternative cost, or
+    /// `p` doesn't have the life for the mana value and the spell's additional costs together (CR 119.4).
     pub(super) fn w4b45_life_refuses(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
-        self.w4b45_life_only(p, c, mode) && self.w4b45_other_cost(c, mode)
+        self.w4b45_life_only(p, c, mode)
+            && (self.w4b45_other_cost(c, mode)
+                || self.w4b45_face_mv(c, self.w4b45_face_of(c, mode)) as i32 + self.w4b45_more_life(c, mode)
+                    > self.players[p].life)
+    }
+
+    /// The life the additional costs of `c` take in `mode`: Bitter Triumph's without a card to discard, "pay X
+    /// life" (Toxic Deluge), "pay 5 life or pay {2}" (Redirect Lightning).
+    fn w4b45_more_life(&self, c: ObjId, mode: CastMode) -> i32 {
+        let d = self.def_of(c);
+        let triumph = match d.extra_cost {
+            Some(ExtraCost::DiscardOrPayLife(n)) if mode.extra.is_none() => n,
+            _ => 0,
+        };
+        let x = if d.mana_ext.pay_x_life {
+            i32::from(mode.x)
+        } else {
+            0
+        };
+        let instead = d.gr_pc.life_or_generic.filter(|_| mode.alt);
+        triumph + x + instead.map_or(0, |(n, _)| i32::from(n))
+    }
+
+    /// What `mode` casts `c` as. A back face that's about to be cast is up already (`w4fc_turn_to_back`): the
+    /// front then.
+    fn w4b45_face_of(&self, c: ObjId, mode: CastMode) -> FreeFace {
+        if mode.mode == Some(OMEN_MODE) && self.def_of(c).omen.is_some() {
+            FreeFace::Half
+        } else {
+            FreeFace::Front
+        }
     }
 
     fn w4b45_life_only(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
@@ -306,14 +336,12 @@ impl Game {
         if self.obj(c).cast_free || self.free_casts.contains(&c) {
             return false; // an effect lets it be cast
         }
-        // A back face that's about to be cast is up already (`w4fc_turn_to_back`): the front then.
-        let half = mode.mode == Some(OMEN_MODE) && self.def_of(c).omen.is_some();
-        let face = if half { FreeFace::Half } else { FreeFace::Front };
-        let i = face as usize;
+        let i = self.w4b45_face_of(c, mode) as usize;
         self.w4b45_citadel(p, c)[i] && !self.w4b45_for_mana(p, c)[i]
     }
 
-    fn w4b45_other_cost(&self, c: ObjId, mode: CastMode) -> bool {
+    /// Whether `mode` pays an alternative cost, or a mana cost with {X} above 0.
+    pub(super) fn w4b45_other_cost(&self, c: ObjId, mode: CastMode) -> bool {
         let d = self.def_of(c);
         // Redirect Lightning: `alt` says that its additional cost is paid with life.
         (mode.alt && d.gr_pc.life_or_generic.is_none())
