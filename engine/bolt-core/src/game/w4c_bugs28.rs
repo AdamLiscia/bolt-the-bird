@@ -18,9 +18,10 @@ use crate::effect::{
 /// - `Evolve`: lane bugs5, with the sizes it compares.
 /// - `SacrificeIfEvoked`, `SacrificeSourceWhenTargeted`: about how that very object was cast or
 ///   targeted; they know it by its zone-change count.
-/// - damage by the source, `MoveAllCountersFromSourceTo`, `DrawIfCounterElseCounterSelf`,
-///   `ExertSelfUntapOthers`, `SacrificeCreatureElseSource` and others that do more than change the
-///   source: the rest of the effect happens without it, or uses what it last was (CR 608.2h).
+/// - damage by the source, `DrawIfCounterElseCounterSelf`, `ExertSelfUntapOthers`,
+///   `SacrificeCreatureElseSource` and others that do more than change the source: the rest of the
+///   effect happens without it, or uses what it last was (CR 608.2h). They ask
+///   `Game::w4bugs28_source_there`, or `Game::w4bugs39_source_power` and the like (lane bugs39).
 ///
 /// Two kinds need no exception, as `Game::w4bugs28_mark` asks once, as the ability starts to resolve:
 /// - an ability that moves its own source finds it again (CR 400.7j): Gallia returns with her counter.
@@ -82,6 +83,15 @@ fn w4bugs28_only_for_its_source(e: &Effect) -> bool {
             | Effect::StunSelf(_)
             | Effect::SubtypeUntilEotSelf(_)
             | Effect::VanishingTick
+            // Lane bugs39: all of it is about the source.
+            | Effect::ChangeATargetToSource(_)
+            | Effect::IncubationAmount
+            | Effect::LandmarkTransformTreasures { .. }
+            | Effect::MoveAllCountersFromSourceTo(_)
+            | Effect::RemoveBaitForToken { .. } // "if you do"
+            | Effect::ReturnSelfToHandAtNextEnd
+            | Effect::SoulbondPairOnEnter
+            | Effect::SoulbondPairWith(_)
     ) || w4bugs30_lane_only_for_its_source(e)
 }
 
@@ -145,6 +155,8 @@ pub struct W4Bugs39Last {
     pub host: Option<(ObjId, u32)>,
     /// `linked_card` until it entered again.
     pub linked: Option<ObjId>,
+    /// `resolved_this_turn` until it entered again.
+    pub resolved: (u32, u32),
 }
 
 impl Game {
@@ -219,6 +231,24 @@ impl Game {
         } else {
             o.w4bugs39_last.host
         }
+    }
+
+    /// The ability `item` of its source resolves once more this turn: how many times it has now, for
+    /// "if this is the first time this ability has resolved this turn". Each object that a card
+    /// becomes counts its own (CR 400.7).
+    pub(super) fn w4bugs39_resolutions(&mut self, item: &StackItem) -> u32 {
+        let (turn, new) = (self.turn, self.w4bugs28_source_is_new(item));
+        let o = self.obj_mut(item.source);
+        let count = if new {
+            &mut o.w4bugs39_last.resolved
+        } else {
+            &mut o.resolved_this_turn
+        };
+        if count.0 != turn {
+            *count = (turn, 0);
+        }
+        count.1 = count.1.saturating_add(1);
+        count.1
     }
 
     /// "The exiled card" of the source of `item` (CR 607.2a): the one that object exiled. A card that

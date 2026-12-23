@@ -9831,6 +9831,7 @@ impl Game {
             self.obj_mut(id).chosen_mode = None; // a new object chooses again
             let o = self.obj_mut(id);
             o.w4bugs39_last.linked = o.linked_card.take();
+            o.w4bugs39_last.resolved = std::mem::take(&mut o.resolved_this_turn);
             // Replacement effects on entering (CR 614.1c-d).
             let def = self.def_of(id).clone();
             let controller_now = self.obj(id).controller;
@@ -26104,7 +26105,11 @@ impl Game {
             }
             (Decision::PickExileLinked { source, .. }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Exile);
-                self.obj_mut(source).linked_card = Some(c);
+                // Linked to the object this ability came from (CR 607.2a), not to one it has become.
+                let new = |r: &Resolving| self.w4bugs28_source_is_new(&r.item);
+                if !self.resolving.as_ref().is_some_and(new) {
+                    self.obj_mut(source).linked_card = Some(c);
+                }
             }
             (Decision::PickExileLinked { .. }, Action::No) => {}
             (Decision::DiscardUpToDraw { left, discarded }, Action::Discard(c)) => {
@@ -26360,7 +26365,12 @@ impl Game {
                     self.sacrificed(land, p);
                 }
                 _ => {
-                    if self.obj(source).zone == Zone::Battlefield && !self.cant_be_sacrificed(source) {
+                    // Not if it's a new object: this ability isn't about that one (CR 400.7).
+                    let new = |r: &Resolving| self.w4bugs28_source_is_new(&r.item);
+                    if self.obj(source).zone == Zone::Battlefield
+                        && !self.resolving.as_ref().is_some_and(new)
+                        && !self.cant_be_sacrificed(source)
+                    {
                         self.move_to(source, Zone::Graveyard);
                         self.sacrificed(source, p);
                     }
@@ -29224,7 +29234,7 @@ impl Game {
                 }
             }
             Effect::Fabricate { n, servo } => {
-                if self.obj(src).zone == Zone::Battlefield {
+                if self.w4bugs28_source_there(item) {
                     self.ask(item.controller, Decision::Fabricate { n, servo });
                 } else {
                     self.fabricate_servos(item.controller, n, servo); // CR 702.123b
@@ -29270,7 +29280,7 @@ impl Game {
                 }
             }
             Effect::Endure { n, spirit } => {
-                if self.obj(src).zone == Zone::Battlefield {
+                if self.w4bugs28_source_there(item) {
                     self.ask(item.controller, Decision::Endure { n, spirit });
                 } else {
                     self.endure_token(item.controller, n, spirit); // CR 701.62b: gone, so a Spirit
@@ -29334,7 +29344,7 @@ impl Game {
                 self.ask(item.controller, Decision::Search { what, to, left: n });
             }
             Effect::TreasureTwiceThenPayXDamage { treasure, slot } => {
-                let count = self.bump_resolutions(src);
+                let count = self.w4bugs39_resolutions(item);
                 if count <= 2 {
                     self.create_token(item.controller, treasure);
                 } else {
@@ -29557,7 +29567,7 @@ impl Game {
             Effect::ExileUntilSourceLeaves(n) => {
                 // CR 610.3c: if the source already left, nothing is exiled.
                 if let Some(id) = Game::slot_object(item, legal, n) {
-                    if self.obj(src).zone == Zone::Battlefield {
+                    if self.w4bugs28_source_there(item) {
                         self.move_to(id, Zone::Exile);
                         self.links.push((src, self.obj(src).zcc, id));
                     }
@@ -29851,11 +29861,13 @@ impl Game {
             }
             Effect::SlotEnduresSourceCounters { slot, spirit } => {
                 let o = self.obj(src);
-                let kinds = Keywords::ALL
-                    .iter()
-                    .filter(|(k, _)| o.keyword_counters.has(*k))
-                    .count() as i32;
-                let n = (o.counters.max(0) + o.stun.max(0) + kinds).min(255) as u8;
+                let (plus, stun, kept) = if self.w4bugs28_source_there(item) {
+                    (o.counters, o.stun, o.keyword_counters)
+                } else {
+                    o.last_counters // CR 608.2h
+                };
+                let kinds = Keywords::ALL.iter().filter(|(k, _)| kept.has(*k)).count() as i32;
+                let n = (plus.max(0) + stun.max(0) + kinds).min(255) as u8;
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.ask(
@@ -29962,7 +29974,7 @@ impl Game {
             }
             Effect::EndureX { spirit } => {
                 let n = item.x;
-                if self.obj(src).zone == Zone::Battlefield {
+                if self.w4bugs28_source_there(item) {
                     self.ask(item.controller, Decision::Endure { n, spirit });
                 } else {
                     self.endure_token(item.controller, n, spirit); // CR 701.62b
@@ -30239,7 +30251,7 @@ impl Game {
             Effect::StillnessCheck => {
                 let p = item.controller;
                 if self.players[p].library.is_empty() {
-                    if self.obj(src).zone == Zone::Battlefield {
+                    if self.w4bugs28_source_there(item) {
                         self.move_to(src, Zone::Exile);
                     }
                     let k = self.players[p].graveyard.len().min(5) as u8;
@@ -30832,7 +30844,9 @@ impl Game {
                         n += 1;
                     }
                 }
-                self.add_counters(src, n);
+                if self.w4bugs28_source_there(item) {
+                    self.add_counters(src, n);
+                }
             }
             Effect::DrawIfPowerThreeElseTwoCounters(n) => {
                 if let Some(c) = Game::slot_object(item, legal, n) {
@@ -31369,8 +31383,12 @@ impl Game {
             }
             Effect::ReanimateAttachSource(n) => {
                 if let Some(c) = Game::slot_object(item, legal, n) {
-                    if self.obj(src).zone == Zone::Battlefield {
+                    if self.w4bugs28_source_there(item) {
                         self.reanimate_attach(src, c, item.controller);
+                    } else if self.obj(c).zone == Zone::Graveyard && self.has_subtype(src, "Equipment") {
+                        // "Return it and attach this Equipment to it": it returns all the same. (Not
+                        // Necromancy: "if it's on the battlefield".)
+                        self.move_to_under(c, item.controller);
                     }
                 }
             }
@@ -31603,7 +31621,7 @@ impl Game {
                 self.t9.no_defer += 1; // the draw comes before the source goes on top
                 self.draw(p);
                 self.t9.no_defer -= 1;
-                if self.obj(src).zone == Zone::Battlefield {
+                if self.w4bugs28_source_there(item) {
                     self.move_to(src, Zone::Library);
                 }
             }
@@ -31623,15 +31641,9 @@ impl Game {
                 }
             }
             Effect::ManifestDreadFirstElseTurnFaceUp => {
-                let turn = self.turn;
-                let o = self.obj_mut(src);
-                o.resolved_this_turn = if o.resolved_this_turn.0 == turn {
-                    (turn, o.resolved_this_turn.1 + 1)
-                } else {
-                    (turn, 1)
-                };
+                let times = self.w4bugs39_resolutions(item);
                 let p = item.controller;
-                if self.obj(src).resolved_this_turn.1 == 1 {
+                if times == 1 {
                     let cards: Vec<ObjId> = self.players[p].library.iter().rev().take(2).copied().collect();
                     match cards.len() {
                         0 => {}
@@ -32126,8 +32138,9 @@ impl Game {
                     .any(|x| self.types_of(x).land && !self.cant_be_sacrificed(x))
                 {
                     self.ask(p, Decision::SacrificeLandOrThis { source: src });
-                } else if self.obj(src).zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
+                } else if self.w4bugs28_source_there(item) && !self.cant_be_sacrificed(src) {
                     self.move_to(src, Zone::Graveyard);
+                    self.sacrificed(src, p);
                 }
             }
             Effect::MilledCreatureToBattlefield => {
@@ -32311,7 +32324,9 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.move_to(id, Zone::Exile);
-                        self.obj_mut(src).linked_card = Some(id);
+                        if !self.w4bugs28_source_is_new(item) {
+                            self.obj_mut(src).linked_card = Some(id);
+                        }
                     }
                 }
             }
@@ -32330,13 +32345,14 @@ impl Game {
                 for _ in 0..n {
                     self.draw(a);
                 }
-                if self.obj(src).zone == Zone::Battlefield && self.obj(src).controller != a {
+                let there = self.w4bugs28_source_there(item);
+                if there && self.obj(src).controller != a {
                     let turn = self.turn;
                     let o = self.obj_mut(src);
                     o.controller = a;
                     o.since_turn = turn; // CR 302.6
                 }
-                if self.obj(src).zone == Zone::Battlefield {
+                if there {
                     self.untap_by_effect(src);
                 }
             }
@@ -32368,7 +32384,12 @@ impl Game {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     if self.obj(c).zone == Zone::Graveyard {
                         self.move_to(c, Zone::Exile);
-                        let (szcc, czcc) = (self.obj(src).zcc, self.obj(c).zcc);
+                        let czcc = self.obj(c).zcc;
+                        // With the object this ability came from, not one the card has become since.
+                        let szcc = match item.source_zcc {
+                            Some(z) if self.w4bugs28_source_is_new(item) => z,
+                            _ => self.obj(src).zcc,
+                        };
                         self.exiled_with.push((src, szcc, c, czcc));
                     }
                 }
@@ -32800,7 +32821,7 @@ impl Game {
                     self.t9.no_defer -= 1;
                     n += self.players[q].hand.len().saturating_sub(before) as i32;
                 }
-                if self.obj(src).zone == Zone::Battlefield {
+                if self.w4bugs28_source_there(item) {
                     let n = n * self.doubling(self.obj(src).controller);
                     self.obj_mut(src).kind_counters += n;
                     self.counters_placed(item.controller, n);
@@ -32872,7 +32893,7 @@ impl Game {
             Effect::ExileSelfAndOpponentsArtifactsCreaturesIfLifeAbove(n) => {
                 let p = item.controller;
                 if self.players[p].life >= self.starting_life + n {
-                    if self.obj(src).zone == Zone::Battlefield {
+                    if self.w4bugs28_source_there(item) {
                         self.move_to(src, Zone::Exile);
                     }
                     let theirs: Vec<ObjId> = self
@@ -33216,14 +33237,8 @@ impl Game {
                 }
             }
             Effect::DrawIfSecondResolutionThisTurn(n) => {
-                let turn = self.turn;
-                let o = self.obj_mut(src);
-                o.resolved_this_turn = if o.resolved_this_turn.0 == turn {
-                    (turn, o.resolved_this_turn.1 + 1)
-                } else {
-                    (turn, 1)
-                };
-                if o.resolved_this_turn.1 == 2 {
+                let times = self.w4bugs39_resolutions(item);
+                if times == 2 {
                     for _ in 0..n {
                         self.draw(item.controller);
                     }
@@ -33557,7 +33572,7 @@ impl Game {
                     let both = [src, them]
                         .iter()
                         .all(|&x| self.obj(x).zone == Zone::Battlefield && self.types_of(x).creature);
-                    if both && them != src {
+                    if both && them != src && self.w4bugs28_source_there(item) {
                         let (a, b) = (self.power(them), self.power(src));
                         if a > 0 {
                             self.deal_damage(them, Target::Object(src), a);
@@ -33583,14 +33598,8 @@ impl Game {
                 self.copy_next_instant_sorcery.push(entry);
             }
             Effect::CounterOrDoubleOnSecondResolution(slot) => {
-                let turn = self.turn;
-                let o = self.obj_mut(src);
-                o.resolved_this_turn = if o.resolved_this_turn.0 == turn {
-                    (turn, o.resolved_this_turn.1 + 1)
-                } else {
-                    (turn, 1)
-                };
-                let second = o.resolved_this_turn.1 == 2;
+                let times = self.w4bugs39_resolutions(item);
+                let second = times == 2;
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     let n = if second { self.obj(id).counters } else { 1 };
                     if n > 0 {
@@ -34039,14 +34048,8 @@ impl Game {
                 }
             }
             Effect::StopUnlessNthResolutionThisTurn(n) => {
-                let turn = self.turn;
-                let o = self.obj_mut(src);
-                o.resolved_this_turn = if o.resolved_this_turn.0 == turn {
-                    (turn, o.resolved_this_turn.1 + 1)
-                } else {
-                    (turn, 1)
-                };
-                if o.resolved_this_turn.1 != n {
+                let times = self.w4bugs39_resolutions(item);
+                if times != n {
                     self.resolving.as_mut().expect("resolving").remaining.clear();
                 }
             }
@@ -34093,7 +34096,9 @@ impl Game {
                 let exiled = Game::slot_object(item, legal, 0)
                     .is_some_and(|x| self.obj(x).zone == Zone::Exile && self.types_of(x).creature);
                 if exiled {
-                    self.add_counters(src, 1);
+                    if self.w4bugs28_source_there(item) {
+                        self.add_counters(src, 1);
+                    }
                     self.gain_life(item.controller, life);
                 }
             }
@@ -34982,7 +34987,7 @@ impl Game {
             Effect::DrawIfCounterElseCounterSelf => {
                 if self.controls_creature_with_counter(item.controller) {
                     self.draw(item.controller);
-                } else if self.obj(src).zone == Zone::Battlefield {
+                } else if self.w4bugs28_source_there(item) {
                     self.add_counters(src, 1);
                 }
             }
@@ -35531,14 +35536,15 @@ impl Game {
                 }
             }
             Effect::ExertSelfUntapOthers => {
-                if self.obj(src).zone == Zone::Battlefield {
+                let there = self.w4bugs28_source_there(item);
+                if there {
                     let turn = self.turn;
                     let o = self.obj_mut(src);
                     o.exerted_turn = Some(turn);
                     o.skip_untap = true;
                 }
                 for c in self.creatures(item.controller).collect::<Vec<_>>() {
-                    if c != src {
+                    if c != src || !there {
                         self.untap_by_effect(c);
                     }
                 }
@@ -36038,7 +36044,7 @@ impl Game {
             Effect::ExileTargetImprint(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     self.move_to(id, Zone::Exile);
-                    if self.obj(src).zone == Zone::Battlefield {
+                    if self.w4bugs28_source_there(item) {
                         self.obj_mut(src).hideaway = Some(id); // the linked exiled card
                     }
                 }
@@ -37631,7 +37637,9 @@ impl Game {
             }
             Effect::CountersSelfXDrawHalfX => {
                 let x = self.obj(src).x as i32;
-                self.add_counters(src, x);
+                if self.w4bugs28_source_there(item) {
+                    self.add_counters(src, x);
+                }
                 for _ in 0..x / 2 {
                     self.draw(item.controller);
                 }
@@ -38112,16 +38120,10 @@ impl Game {
                 }
             }
             Effect::GainLifeCountersIfFirstResolutionThisTurn { life, counters } => {
-                let turn = self.turn;
-                let o = self.obj_mut(src);
-                o.resolved_this_turn = if o.resolved_this_turn.0 == turn {
-                    (turn, o.resolved_this_turn.1 + 1)
-                } else {
-                    (turn, 1)
-                };
-                let first = o.resolved_this_turn.1 == 1;
+                let times = self.w4bugs39_resolutions(item);
+                let first = times == 1;
                 self.gain_life(item.controller, life);
-                if first {
+                if first && self.w4bugs28_source_there(item) {
                     self.add_counters(src, counters);
                 }
             }
@@ -38595,7 +38597,7 @@ impl Game {
                 } else if let Some(&c) = mine.first() {
                     self.move_to(c, Zone::Graveyard);
                     self.sacrificed(c, p);
-                } else if self.obj(src).zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
+                } else if self.w4bugs28_source_there(item) && !self.cant_be_sacrificed(src) {
                     self.move_to(src, Zone::Graveyard);
                     self.sacrificed(src, p);
                 }
@@ -39257,6 +39259,9 @@ impl Game {
                 }
             }
             Effect::ExileFromHandUntilSourceLeaves(slot) => {
+                if !self.w4bugs28_source_there(item) {
+                    return; // CR 610.3c
+                }
                 for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
                     self.hand_link_ask(src, item.controller, q);
                 }
@@ -41278,18 +41283,6 @@ impl Game {
                 self.give_priority(a);
             }
         }
-    }
-
-    /// One more resolution this turn of `id`'s counted ability (`Object::resolved_this_turn`, as
-    /// Ms. Bumbleflower's; Rose Room Treasurer); the count, this one included.
-    fn bump_resolutions(&mut self, id: ObjId) -> u32 {
-        let turn = self.turn;
-        let o = self.obj_mut(id);
-        if o.resolved_this_turn.0 != turn {
-            o.resolved_this_turn = (turn, 0);
-        }
-        o.resolved_this_turn.1 = o.resolved_this_turn.1.saturating_add(1);
-        o.resolved_this_turn.1
     }
 
     /// Mana Drain: as `a`'s main phase begins, the {C} set up before it (`next_main_colorless`).

@@ -10,3 +10,15 @@ Sanctum of Ugin	bugs28: searches for nothing when it can't be sacrificed any mor
 # it unless you pay"): the same games, the pattern above. No game without a source that left and came back differs.
 # Lane bugs30: a trigger whose source leaves before it's put on the stack is the first object's (CR 603.2). Only games where that happens, and
 # where the source is back when it resolves (one spell or ability that both triggers it and blinks it) or its condition is about the source.
+# Lane bugs39 (branch core-w4-bugs39), the pattern above again: look-ups ("equal to its power", "for each +1/+1 counter on it") use what the old
+# object last was (CR 608.2h), and effects only partly about their source leave the new object alone (Combat Celebrant, Eldrazi Monument, Scavenging
+# Ooze, fabricate and endure, "until this leaves the battlefield"). "When this leaves the battlefield" after a blink that returns it at once
+# (Rapacious Guest, Ukkima, Skyclave Apparition) is the common case. "The first/second time this ability has resolved this turn" starts anew.
+# Without a permanent that came back, only games where the source had left as its ability resolved:
+Ashroot Animist	bugs39: gives what its power last was, if it left in response
+Ouroboroid	bugs39: gives what its power last was, if it left in response
+Eshki, Temur's Roar	bugs39: deals what its power last was, if it left in response
+Mantle of the Ancients	bugs39: returns the cards to the creature it last enchanted, if it left in response
+Nim Deathmantle	bugs39: the creature returns though the Equipment has left
+Pre-War Formalwear	bugs39: the creature returns though the Equipment has left
+The Gitrog Monster	bugs39: without a land to sacrifice, it's sacrificed (abilities that see a sacrifice trigger)

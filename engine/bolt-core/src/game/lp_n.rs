@@ -264,7 +264,7 @@ impl Game {
                 };
                 // CR 701.12a: no exchange if either part can't happen (the creature is gone, or the
                 // life total can't change).
-                if self.obj(src).zone != Zone::Battlefield || self.life_locked(q) {
+                if !self.w4bugs28_source_there(item) || self.life_locked(q) {
                     return;
                 }
                 let toughness = self.toughness(src);

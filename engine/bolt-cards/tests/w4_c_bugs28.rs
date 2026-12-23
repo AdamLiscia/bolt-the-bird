@@ -1189,6 +1189,26 @@ fn a_blinked_pre_war_formalwear_returns_both_creatures() {
     }
 }
 
+/// Fabricate (CR 702.123b): no counters can be put on the creature once it has left, so its
+/// controller creates the Servos, without a choice; the new one's own trigger still asks.
+#[test]
+fn a_blinked_marionette_masters_first_fabricate_makes_servos() {
+    for n in [2, 4] {
+        supported("Marionette Master");
+        let mut g = multi(n);
+        let m = enter(&mut g, "Marionette Master", first);
+        respond(&mut g, "Scrollshift", answer(vec![m]));
+        let mut asked = 0;
+        run(&mut g, |g| {
+            asked += i32::from(matches!(g.decision, Some(Decision::Fabricate { .. })));
+            yes_or_first(g)
+        });
+        assert_eq!(asked, 1, "{n} seats");
+        assert_eq!(g.obj(m).counters, 3, "{n} seats: its own");
+        assert_eq!(tokens(&g, 0, "Servo").len(), 3, "{n} seats: the first one's");
+    }
+}
+
 /// CR 701.12a: nothing is exchanged when one side of it is gone (Tree of Perdition).
 #[test]
 fn a_blinked_tree_of_perdition_exchanges_nothing() {
