@@ -444,6 +444,25 @@ fn oin_discards_to_draw() {
     }
 }
 
+/// A land with "all creature types" is no Saga (CR 702.195a).
+#[test]
+fn an_animated_land_with_all_creature_types_is_no_saga() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Óin the Brave");
+        put(&mut g, 0, "Sol Ring");
+        let land = put(&mut g, 0, "Soulstone Sanctuary");
+        activate(&mut g, land, 0, first);
+        assert!(g.types_of(land).creature && g.has_subtype(land, "Dwarf"));
+        let lions = hand(&mut g, 0, "Savannah Lions");
+        cast_with(&mut g, lions, first);
+        assert!(!g.has_enduring_story(0), "{n} seats");
+        let ring = hand(&mut g, 0, "Sol Ring");
+        cast_with(&mut g, ring, first);
+        assert!(g.has_enduring_story(0), "{n} seats");
+    }
+}
+
 // ---------------------------------------------------------------- Fíli the Pathfinder
 
 #[test]
@@ -606,6 +625,26 @@ fn kilis_second_dwarf_draws_nothing_with_the_first_ability_on_the_stack() {
     }
 }
 
+/// Torpor Orb: the Dwarf entering doesn't trigger him, so the Equipment later that turn is the first.
+#[test]
+fn kili_still_draws_after_a_dwarf_that_torpor_orb_kept_from_triggering() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Kíli the Resourceful");
+        put(&mut g, 0, "Torpor Orb");
+        for (name, drawn) in [
+            ("Dwarven Castle Guard", 0),
+            ("Sting, Bilbo's Sword", 1),
+            ("Bonesplitter", 0),
+        ] {
+            let c = hand(&mut g, 0, name);
+            let cards = hand_len(&g, 0);
+            cast_with(&mut g, c, pick(vec![Target::Player(far(n))]));
+            assert_eq!(hand_len(&g, 0), cards - 1 + drawn, "{name}, {n} seats");
+        }
+    }
+}
+
 // ---------------------------------------------------------------- Bifur, Melodic Rider
 
 #[test]
@@ -732,6 +771,42 @@ fn bilbo_leaves_other_tokens_and_other_players_food_alone() {
     }
 }
 
+/// The extra Treasure is there for what else changes the tokens (CR 616.1): Foods, Clues, Treasures and
+/// Squirrels from one "create a Food token".
+#[test]
+fn bilbos_treasure_takes_part_in_other_replacements() {
+    let (manufactor, xorn) = ("Academy Manufactor", "Xorn");
+    let (took, chatterfang) = ("Peregrin Took", "Chatterfang, Squirrel General");
+    let cases: [(&[&str], [usize; 4]); 9] = [
+        (&[xorn], [1, 0, 2, 0]),
+        (&[xorn, "Doubling Season"], [2, 0, 4, 0]),
+        (&[manufactor], [2, 2, 2, 0]),
+        (&[manufactor, "Doubling Season"], [4, 4, 4, 0]),
+        (&[manufactor, xorn], [3, 3, 3, 0]),
+        (&[chatterfang], [1, 0, 1, 2]),
+        (&[chatterfang, manufactor], [2, 2, 2, 6]),
+        (&[took], [2, 0, 2, 0]),
+        (&[took, manufactor], [4, 4, 4, 0]),
+    ];
+    for n in [2, 4] {
+        for (others, want) in cases {
+            let mut g = multi(n);
+            put(&mut g, 0, "Bilbo, Fellow Conspirator");
+            for name in others {
+                put(&mut g, 0, name);
+            }
+            let bears = put(&mut g, far(n), "Grizzly Bears");
+            let pie = hand(&mut g, 0, "Bake into a Pie");
+            cast_with(&mut g, pie, pick(vec![obj(bears)]));
+            let made = ["Food", "Clue", "Treasure", "Squirrel"].map(|t| tokens(&g, 0, t).len());
+            assert_eq!(made, want, "{others:?}, {n} seats");
+            for p in 1..n {
+                assert!(tokens(&g, p, "Treasure").is_empty(), "seat {p} of {n}");
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- Dáin Ironfoot
 
 #[test]
@@ -791,6 +866,27 @@ fn dain_ironfoot_gives_equipped_attackers_double_strike() {
         assert_eq!(g.players[q].life, 40 - 2 * 3 - 1);
         turn_of(&mut g, 4, 1);
         assert!(!g.keywords(bears).has(Keywords::DOUBLE_STRIKE));
+    }
+}
+
+/// CR 701.3b: the Axe doesn't move to a creature it can't be attached to.
+#[test]
+fn dain_ironfoots_axe_stays_off_a_creature_with_protection_from_artifacts() {
+    for n in [2, 4] {
+        for protected in [false, true] {
+            let mut g = multi(n);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let tower = put(&mut g, 0, "Tower of the Magistrate");
+            if protected {
+                activate(&mut g, tower, 0, pick(vec![obj(bears)]));
+            }
+            let dain = hand(&mut g, 0, "Dáin Ironfoot");
+            cast_with(&mut g, dain, pick(vec![obj(bears)]));
+            let axe = tokens(&g, 0, "Axe")[0];
+            let on = g.obj(axe).attached_to.map(|e| e.0);
+            assert_eq!(on, (!protected).then_some(bears), "{n} seats");
+            assert_eq!(g.power(bears), if protected { 2 } else { 3 });
+        }
     }
 }
 
@@ -909,6 +1005,25 @@ fn stings_creature_is_optional_and_it_works_at_instant_speed() {
     }
 }
 
+/// CR 122.2: the hone counters don't come back with Sting.
+#[test]
+fn stings_hone_counters_end_as_it_leaves() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put_n(&mut g, q, "Savannah Lions", 3);
+        let sting = hand(&mut g, 0, "Sting, Bilbo's Sword");
+        cast_with(&mut g, sting, pick(vec![Target::Player(q), obj(bears)]));
+        assert_eq!((g.obj(sting).kind_counters, g.power(bears)), (3, 5));
+        g.move_card(sting, Zone::Hand);
+        assert_eq!(g.power(bears), 2);
+        g.move_card(theirs[0], Zone::Graveyard);
+        cast_with(&mut g, sting, pick(vec![Target::Player(q), obj(bears)]));
+        assert_eq!((g.obj(sting).kind_counters, g.power(bears)), (2, 4), "{n} seats");
+    }
+}
+
 // ---------------------------------------------------------------- The Master of Lake-town
 
 #[test]
@@ -1023,6 +1138,30 @@ fn the_misty_mountains_cold_needs_your_treasures_and_itself() {
             assert_eq!(tokens(&g, 0, "Treasure").len(), 4);
             assert_eq!(zone(&g, saga), Zone::Graveyard);
             assert_eq!(tokens(&g, 0, "Dragon").len(), usize::from(!gone), "{n} seats");
+        }
+    }
+}
+
+/// Changeling is every creature type, and Treasure isn't one (CR 205.3g, 702.73a).
+#[test]
+fn a_changeling_is_no_treasure_for_the_misty_mountains_cold() {
+    for n in [2, 4] {
+        for (treasures, dragons) in [(2, 0), (3, 1)] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Changeling Outcast");
+            for _ in 0..treasures {
+                token(&mut g, 0, "Treasure");
+            }
+            let saga = hand(&mut g, 0, "The Misty Mountains Cold");
+            cast_with(&mut g, saga, first);
+            assert_eq!(tokens(&g, 0, "Treasure").len(), treasures + 1);
+            assert_eq!(
+                tokens(&g, 0, "Dragon").len(),
+                dragons,
+                "{treasures} before, {n} seats"
+            );
+            let there = zone(&g, saga) == Zone::Battlefield;
+            assert_eq!(there, dragons == 0);
         }
     }
 }
