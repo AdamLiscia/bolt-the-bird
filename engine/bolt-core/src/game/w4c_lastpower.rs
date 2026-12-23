@@ -11,7 +11,7 @@
 //! What an ability reads off its own source is lane bugs39's.
 
 use super::*;
-use crate::effect::{G13Effect, GrowPcEffect, LpOEffect, LpPbEffect, MpPaEffect, MpPbEffect};
+use crate::effect::{G13Effect, GrowPcEffect, LpOEffect, LpPbEffect, LpPdEffect, MpPaEffect, MpPbEffect};
 
 #[derive(Clone, Debug, Default)]
 pub struct W4cLastpowerState {
@@ -65,6 +65,17 @@ fn it_deals(e: &Effect) -> bool {
     )
 }
 
+/// "Its controller", for the object in a slot.
+fn slots_controller(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::Mill {
+            who: Who::ControllerOf(_),
+            ..
+        } | Effect::LaneLpPd(LpPdEffect::SourceToControllerOf(_))
+    )
+}
+
 /// "Its controller", for the object in `StackItem::extra`.
 fn asks_controller(e: &Effect) -> bool {
     matches!(
@@ -87,7 +98,7 @@ impl Game {
             f.triggers.iter().any(|t| {
                 let that = t.ability.targets.iter().any(|f| f.triggering);
                 t.ability.effects.iter().any(|e| {
-                    (that && looks_up(e))
+                    (that && (looks_up(e) || slots_controller(e)))
                         || asks_controller(e)
                         || matches!(e, Effect::GrowPc(GrowPcEffect::EshkiCast))
                 })
@@ -119,7 +130,10 @@ impl Game {
         }
         let a = self.ability_of(item);
         let on = self.w4c_lastpower.on;
-        a.targets.iter().all(|f| f.triggering) && a.effects.iter().any(|e| it_deals(e) || (on && looks_up(e)))
+        a.targets.iter().all(|f| f.triggering)
+            && a.effects
+                .iter()
+                .any(|e| it_deals(e) || (on && (looks_up(e) || slots_controller(e))))
     }
 
     /// The object in `slot`: a target only while it's legal, "that creature" also once it has left.
@@ -179,6 +193,17 @@ impl Game {
         let mut left = self.w4c_lastpower.left.iter().rev();
         left.find(|l| l.id == id && that(l.zcc))
             .map_or(o.controller, |l| l.controller)
+    }
+
+    /// "That creature's controller" for `slot`, once it has left (CR 608.2h). `None` for a target.
+    pub(super) fn w4c_lastpower_slots_controller(&self, item: &StackItem, slot: u8) -> Option<PlayerId> {
+        let f = self.ability_of(item).targets.get(slot as usize)?;
+        match item.targets.get(slot as usize) {
+            Some(&Chosen::Object(id, zcc)) if f.triggering => {
+                Some(self.w4c_lastpower_controller(id, Some(zcc)))
+            }
+            _ => None,
+        }
     }
 
     /// "That spell's power" for the spell `s` (Eshki, Temur's Roar): as it is on the stack, or as it

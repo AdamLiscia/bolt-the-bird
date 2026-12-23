@@ -28923,7 +28923,11 @@ impl Game {
         match who {
             Who::You => vec![item.controller],
             Who::EachOpponent => self.opponents(item.controller).collect(),
-            Who::TargetPlayer(n) | Who::ControllerOf(n) => slot_player(n).into_iter().collect(),
+            Who::TargetPlayer(n) => slot_player(n).into_iter().collect(),
+            Who::ControllerOf(n) => slot_player(n)
+                .or_else(|| self.w4c_lastpower_slots_controller(item, n))
+                .into_iter()
+                .collect(),
             // CR 800.4j: no active player once they've left during their turn (bugs-2p's APNAP
             // "each player" scripts start with `ActivePlayer`, lane MC's turn now goes on).
             Who::ActivePlayer => {

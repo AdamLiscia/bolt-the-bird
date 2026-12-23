@@ -21,6 +21,8 @@ Thornbite Staff	lastpower: the ability still deals 1 damage once the equipped cr
 Fecundity	lastpower: asks the last controller of the creature that died, not its owner
 Phyrexian Obliterator	lastpower: the last controller of a source that left sacrifices, not its owner
 Edric, Spymaster of Trest	lastpower: asks the last controller of a creature that left, not its owner
+Mesmeric Orb	lastpower: the last controller of a permanent that left mills
+Contested War Zone	lastpower: goes to the last controller of a creature that left
 # A creature that left and came back is another object, which doesn't fight for the old ability (CR 701.14b, 400.7).
 Aggressive Biomancy	lastpower: no fight once this creature has left, also if its card is back
 Apex Altisaur	lastpower: no fight once this creature has left, also if its card is back
