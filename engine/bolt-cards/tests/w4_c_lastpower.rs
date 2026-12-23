@@ -909,6 +909,90 @@ fn contested_war_zone_goes_to_the_last_controller() {
     assert_eq!(o(&g, land).controller, 1, "its last controller, not its owner");
 }
 
+// ----- "Its controller" once it's back under somebody else's control: another object (CR 400.7) -----
+
+#[test]
+fn fecundity_asks_the_last_controller_though_the_card_is_back() {
+    for n in [2, 4] {
+        let q = n - 1;
+        let mut g = table(n);
+        put(&mut g, 0, "Fecundity");
+        let c = stolen(&mut g, q, 0, "Fire Elemental");
+        let necromancer = put(&mut g, q, "Doomed Necromancer");
+        let before = (cards(&g, 0), cards(&g, q));
+        let m = hand(&mut g, 0, "Murder");
+        act(&mut g, Action::Cast(m));
+        let died = |g: &Game| zone(g, c) == Zone::Graveyard && g.pending == Pending::Priority(q);
+        until(&mut g, died, pick(vec![at(c)]));
+        assert_eq!(g.items.len(), 1, "Fecundity's trigger waits");
+        // In response its owner returns it; the Necromancer dies for that, and is its own.
+        act(&mut g, Action::Activate(necromancer, 0));
+        let mut target = pick(vec![at(c)]);
+        run(&mut g, |g| {
+            if g.legal_actions().contains(&Action::Yes) {
+                Action::Yes
+            } else {
+                target(g)
+            }
+        });
+        assert_eq!((zone(&g, c), o(&g, c).controller), (Zone::Battlefield, q));
+        assert_eq!(cards(&g, 0), before.0 + 1, "{n} players: for the Elemental");
+        assert_eq!(cards(&g, q), before.1 + 1, "{n} players: for the Necromancer");
+    }
+}
+
+#[test]
+fn edric_asks_the_last_controller_though_the_card_is_back() {
+    let mut g = table(4);
+    put(&mut g, 0, "Edric, Spymaster of Trest");
+    let c = stolen(&mut g, 2, 1, "Fire Elemental");
+    turn_of(&mut g, 4, 1);
+    declare(&mut g, &[c], 3);
+    let was = life(&g)[3];
+    advance(&mut g, |g| {
+        g.players[3].life < was && !g.items.is_empty() && g.pending == Pending::Priority(1)
+    });
+    let before: Vec<usize> = (0..4).map(|p| cards(&g, p)).collect();
+    // Seat 1's own answer: it's back under its owner's control.
+    let blink = hand(&mut g, 1, "Momentary Blink");
+    act(&mut g, Action::Cast(blink));
+    let mut target = pick(vec![at(c)]);
+    run(&mut g, |g| {
+        if g.legal_actions().contains(&Action::Yes) {
+            Action::Yes
+        } else {
+            target(g)
+        }
+    });
+    assert_eq!((zone(&g, c), o(&g, c).controller), (Zone::Battlefield, 2));
+    let after: Vec<usize> = (0..4).map(|p| cards(&g, p)).collect();
+    assert_eq!(after, [before[0], before[1] + 1, before[2], before[3]]);
+}
+
+#[test]
+fn phyrexian_obliterator_asks_the_last_controller_though_the_card_is_back() {
+    for n in [2, 4] {
+        let mut g = table(n);
+        let wall = put(&mut g, 1, "Phyrexian Obliterator");
+        let owner = if n == 2 { 1 } else { 2 };
+        let c = stolen(&mut g, owner, 0, "Krosan Colossus");
+        let count = |g: &Game| -> Vec<usize> { (0..n).map(|p| g.permanents(p).count()).collect() };
+        let mut after = count(&g);
+        declare(&mut g, &[c], 1);
+        block(&mut g, &[(wall, c)]);
+        let hit = |g: &Game| zone(g, wall) == Zone::Graveyard && g.pending == Pending::Priority(0);
+        until(&mut g, hit, first);
+        assert_eq!((g.items.len(), zone(&g, c)), (1, Zone::Battlefield));
+        respond(&mut g, "Momentary Blink", c);
+        assert_eq!(o(&g, c).controller, owner);
+        // The Colossus dealt 9 and went to its owner; the Obliterator died.
+        after[0] -= 9 + 1;
+        after[owner] += 1;
+        after[1] -= 1;
+        assert_eq!(count(&g), after, "{n} players");
+    }
+}
+
 // ----- A player who has left the game (CR 800.4a), at four seats -----
 
 #[test]

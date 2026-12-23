@@ -87,7 +87,38 @@ fn asks_controller(e: &Effect) -> bool {
     )
 }
 
+/// Which object `StackItem::extra` was as `item` triggered, if [`Game::w4c_lastpower_about`] noted it.
+pub(super) fn extra_zcc(item: &StackItem) -> Option<u32> {
+    let bytes = <[u8; 4]>::try_from(item.division.as_slice());
+    bytes.ok().map(u32::from_le_bytes)
+}
+
 impl Game {
+    /// `id` is the `extra` of the triggers from `before` on. Those that ask for its controller remember
+    /// which object it is (CR 400.7): its zone-change count, in the bytes of `StackItem::division`,
+    /// which nothing else reads for them (they have no targets to divide anything among).
+    pub(super) fn w4c_lastpower_about(&mut self, before: usize, id: ObjId) {
+        if !self.w4c_lastpower.on || self.triggered.len() == before {
+            return;
+        }
+        let o = self.obj(id);
+        let zcc = if matches!(o.zone, Zone::Battlefield | Zone::Stack) {
+            Some(o.zcc)
+        } else {
+            // It left already: it died, or was gone before it dealt damage.
+            let mut left = self.w4c_lastpower.left.iter().rev();
+            left.find(|l| l.id == id).map(|l| l.zcc)
+        };
+        let Some(zcc) = zcc else { return };
+        for i in before..self.triggered.len() {
+            let t = &self.triggered[i];
+            let asks = t.extra == Some(id) && self.ability_of(t).effects.iter().any(asks_controller);
+            if asks {
+                self.triggered[i].division = zcc.to_le_bytes().to_vec();
+            }
+        }
+    }
+
     /// Sets the gate for a card in the game (`Game::note_def_gates`).
     pub(super) fn w4c_lastpower_note_def(&mut self, def: usize) {
         if self.w4c_lastpower.on {

@@ -9451,6 +9451,7 @@ impl Game {
                 for t in &mut self.triggered[before..] {
                     t.extra = Some(id); // Fecundity: "that creature's controller"
                 }
+                self.w4c_lastpower_about(before, id);
             }
             let before = self.triggered.len();
             for q in self.seats() {
@@ -35368,7 +35369,7 @@ impl Game {
             }
             Effect::ExtrasControllerSacrificesAmount => {
                 if let (Some(s), true) = (item.extra, item.amount > 0) {
-                    let them = self.w4c_lastpower_controller(s, None);
+                    let them = self.w4c_lastpower_controller(s, w4c_lastpower::extra_zcc(item));
                     self.sacrifice_permanents(them, item.amount.min(255) as u8);
                 }
             }
@@ -38473,7 +38474,7 @@ impl Game {
             }
             Effect::ExtrasControllerMayDraw => {
                 if let Some(c) = item.extra {
-                    let q = self.w4c_lastpower_controller(c, None);
+                    let q = self.w4c_lastpower_controller(c, w4c_lastpower::extra_zcc(item));
                     self.ask(q, Decision::MayDrawCard { source: src });
                 }
             }
@@ -42654,6 +42655,7 @@ impl Game {
                         t.amount = amount;
                         t.extra = t.extra.or(Some(source)); // borrowed from d2: the damage source (Rona)
                     }
+                    self.w4c_lastpower_about(before, source);
                     if !self.lppa.watch.is_empty() {
                         self.lppa_dealt_damage(id, amount); // Wrathful Red Dragon (game/lp_pa.rs)
                     }

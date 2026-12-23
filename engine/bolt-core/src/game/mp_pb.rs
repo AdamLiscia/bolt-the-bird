@@ -84,7 +84,7 @@ impl Game {
             MpPbEffect::ExtraControllerMayDraw => {
                 // Edric: "its controller may draw a card" (the creature's controller decides).
                 if let Some(c) = item.extra {
-                    let q = self.w4c_lastpower_controller(c, None);
+                    let q = self.w4c_lastpower_controller(c, w4c_lastpower::extra_zcc(item));
                     if !self.has_left(q) {
                         self.ask(q, Decision::MayDrawCard { source: src });
                     }
@@ -361,6 +361,7 @@ impl Game {
                     for t in &mut self.triggered[before..] {
                         t.extra = Some(c);
                     }
+                    self.w4c_lastpower_about(before, c);
                 }
             }
         }
