@@ -327,7 +327,7 @@ impl Game {
                 .as_ref()
                 .is_some_and(|f| f.at_planeswalker.iter().any(|e| e.0 == c));
         let you = (!walker).then(|| self.defending_player(c));
-        for x in self.battlefield.iter().copied().collect::<Vec<_>>() {
+        for x in self.battlefield.to_vec() {
             let q = self.obj(x).controller;
             let whens: Vec<When> = self.def_of(x).triggers.iter().map(|t| t.when).collect();
             for (k, when) in whens.iter().enumerate() {
