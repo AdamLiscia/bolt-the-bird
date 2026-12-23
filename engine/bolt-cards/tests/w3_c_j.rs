@@ -603,7 +603,8 @@ fn first_strike_deals_its_damage_once_and_first() {
 
 #[test]
 fn first_strike_gained_after_sneaking_in_counts() {
-    let mut g = game2();
+    // His sneak cost is paid from the Plains first, so five of them would leave no {W} for later.
+    let mut g = game_with(2, 8);
     let bear = ready(&mut g, 0, "Runeclaw Bear");
     let leo = hand(&mut g, 0, "Leonardo, Leader in Blue"); // 2/1, +2/+0 when sneaked
     attack(&mut g, &[(bear, 1)], &[]);
@@ -1174,7 +1175,8 @@ fn leonardo_leader_in_blue_pumps_only_if_sneaked() {
 
 #[test]
 fn leonardo_leader_in_blue_blinked_in_response_was_still_sneaked() {
-    let mut g = game2();
+    // His sneak cost is paid from the Plains first, so five of them would leave no {W} for later.
+    let mut g = game_with(2, 8);
     let bear = ready(&mut g, 0, "Runeclaw Bear");
     let elf = ready(&mut g, 0, "Llanowar Elves");
     let leo = hand(&mut g, 0, "Leonardo, Leader in Blue");
