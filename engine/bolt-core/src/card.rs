@@ -605,6 +605,10 @@ pub struct Activated {
     pub w3c_d_less: Option<crate::game::w3c_d::W3cDAmount>,
     /// Core lane H: counters and energy in the cost (game/w3c_h.rs).
     pub w3c_h: W3cHCost,
+    /// Push 4 core, lane P3: "Tap N untapped [subtype] you control" in the cost, this permanent
+    /// included, the player choosing which (`Decision::W4cP3TapForCost`, game/w4c_p3.rs). Goes with
+    /// `lpa_only_if: Condition::W4cP3UntappedSubtypeAtLeast`.
+    pub w4c_p3_tap: Option<(&'static str, u8)>,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -2030,6 +2034,8 @@ pub struct ManaExt {
     /// Push 3 core lane D's cost reductions and discounts, read in game/w3c_d.rs. Kept here because
     /// bolt-cards builds `CardDef` itself field by field.
     pub w3c_d: crate::game::w3c_d::W3cDExt,
+    /// Push 4 core, lane facedown: megamorph and the rest (game/w4c_facedown.rs).
+    pub w4c_facedown: crate::game::w4c_facedown::W4cFacedownExt,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -3422,6 +3428,10 @@ pub struct ZonesExt {
     /// Lane N: "Creatures you control have \"...\"" (Phenax, God of Deception), in
     /// `Game::borrowed_activated`: each creature its controller controls has these abilities.
     pub lpn_creatures_you_control_have: Vec<Activated>,
+    /// Push 4 core, dmgmod: effects that change damage, and its other statics (game/w4c_dmgmod.rs).
+    pub w4c_dmgmod: crate::game::w4c_dmgmod::W4cDmgmodExt,
+    /// Push 4 core, prevent2 (game/w4c_prevent2.rs).
+    pub w4c_prevent2: crate::game::w4c_prevent2::W4cPrevent2Ext,
     /// Push 3 core, lane E's pieces: ways to cast cards from graveyards and exile (game/w3c_e.rs).
     pub w3c_e: crate::game::w3c_e::W3cEExt,
 }
@@ -4379,6 +4389,15 @@ pub struct LpPbExt {
     pub w3c_g: crate::game::w3c_g::W3cGExt,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3c_h: W3cHExt,
+    /// Push 4 core, lane ctype: "triggers an additional time" (Isshin, Annie Joins Up), Cloud Key
+    /// (game/w4c_ctype.rs).
+    pub w4c_ctype: crate::game::w4c_ctype::W4cCtypeExt,
+    /// Push 4 core, lane dmgchange: additional votes and villainous choices (Tivit, The Valeyard;
+    /// game/w4c_dmgchange.rs).
+    pub w4c_dmgchange: crate::game::w4c_dmgchange::W4cDmgchangeExt,
+    /// Push 4 core, lane P3 (Shadrix Silverquill): "you may choose" its modal trigger's modes: none is
+    /// a choice (`No` to `Decision::ChooseMode`, game/w4c_p3.rs).
+    pub w4c_p3_may_decline: bool,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).

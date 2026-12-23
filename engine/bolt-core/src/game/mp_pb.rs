@@ -212,26 +212,46 @@ impl Game {
         (0..self.n_players()).filter(|&q| self.has_left(q)).count() >= 2
     }
 
+    /// Mob Verdict: the first of `order` who hasn't voted.
+    fn mppb_next_voter(&self, order: &[PlayerId]) -> Option<PlayerId> {
+        let voted = |q: PlayerId| self.mppb.votes.iter().any(|v| v.0 == q);
+        order.iter().copied().find(|&q| !voted(q))
+    }
+
     /// Mob Verdict, more than two players (secret council): each player, you first and then in
     /// turn order, votes for another player (`Decision::ChooseOpponent`: every other player is
     /// their opponent). The votes are asked one at a time and kept secret until the last one, then
     /// revealed together (game/mp_md.rs). Then for each vote an opponent got, 2 damage
     /// to them and each creature they control; for each vote you got, a card. Two players: does
-    /// nothing (the script's two-player effects follow).
+    /// nothing (the script's two-player effects follow), unless one of them has additional votes.
     fn mppb_mob_verdict(&mut self, p: PlayerId, src: ObjId) {
-        if self.n_players() <= 2 {
+        if self.n_players() <= 2 && (0..2).all(|q| self.w4dc_additional_votes(q) == 0) {
+            // Each player has to vote for the other.
+            let q = self.next_seat(p);
+            self.w4cct_voted(p, SecretChoice::Player(q));
+            self.w4cct_voted(q, SecretChoice::Player(p));
+            self.w4cct_finished(); // Erestor, Model of Unity (game/w4c_ctype.rs)
             return;
         }
         let order: Vec<PlayerId> = std::iter::once(p).chain(self.opponents(p)).collect();
         if let Some(q) = self.chosen_player.take() {
-            if let Some(&voter) = order.get(self.mppb.votes.len()) {
+            // An additional vote (game/w4c_dmgchange.rs), or the next player's.
+            if let Some(voter) = self.w4dc_voting_again().or(self.mppb_next_voter(&order)) {
                 self.mppb.votes.push((voter, q));
                 self.mpmd_voted(voter, SecretChoice::Player(q));
+                self.w4cct_voted(voter, SecretChoice::Player(q));
+                let purpose = PlayerPurpose::Opponent;
+                if self.w4dc_more_votes(voter, Decision::ChooseOpponent { purpose }) {
+                    if let Some(r) = self.resolving.as_mut() {
+                        r.remaining.push_front(Effect::MpPb(MpPbEffect::MobVerdict));
+                    }
+                    return;
+                }
             }
         } else if self.mppb.votes.is_empty() && !self.mpmd_is_open(src) {
             self.mpmd_open(src, order.clone()); // hidden until revealed together (game/mp_md.rs)
         }
-        if let Some(&voter) = order.get(self.mppb.votes.len()) {
+        if let Some(voter) = self.mppb_next_voter(&order) {
             if let Some(r) = self.resolving.as_mut() {
                 r.remaining.push_front(Effect::MpPb(MpPbEffect::MobVerdict));
             }
@@ -240,6 +260,7 @@ impl Game {
             return;
         }
         self.mpmd_reveal();
+        self.w4cct_finished(); // Erestor, Model of Unity (game/w4c_ctype.rs)
         let votes = std::mem::take(&mut self.mppb.votes);
         // The two-player effects after this one are replaced.
         if let Some(r) = self.resolving.as_mut() {

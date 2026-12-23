@@ -918,7 +918,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 d.targeted_life_tax = 3;
                 let it = Filter { triggering: true, ..CREATURE };
-                on(d, When::AnotherCreatureYouControlEnters, vec![it, Filter::ANY], vec![Effect::DamageEqualSlotPower { from: 0, to: 1 }]);
+                on(d, When::AnotherCreatureYouControlEnters, vec![it, Filter::ANY], vec![Effect::W4Bugs16DamageSlotPower { from: 0, to: 1 }]);
             },
         ),
         "Xenagos, the Reveler" => s(
@@ -2675,7 +2675,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "{4}{G/W}{G/W}, {T}: For each creature token you control, create a token that's a copy of that creature.",
             ],
             |d, t| {
-                activated(d, "{2}{G/W}", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.elf_warrior, n: 1 }]);
+                activated(d, "{2}{G/W}", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown_or("elf_warrior_1_1_green_white", t.elf_warrior), n: 1 }]);
                 activated(d, "{4}{G/W}{G/W}", true, vec![], vec![Effect::CopyEachCreatureTokenYouControl]);
             },
         ),

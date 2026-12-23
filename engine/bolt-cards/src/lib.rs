@@ -81,6 +81,12 @@ impl CardSet {
         let mut supported: Vec<bool> = built.iter().map(|b| b.1).collect();
         let mut defs: Vec<CardDef> = built.into_iter().map(|b| b.0).collect();
         defs.extend(scripts::token_defs());
+        for &(set, i, name, colors) in scripts::SET_RETINT {
+            if set == code {
+                assert_eq!(defs[base + i].name, name, "{code} token {i}");
+                defs[base + i].colors = colors;
+            }
+        }
         let (mut grown_numbers, mut grown_tokens) = (Vec::new(), Vec::new());
         if !grown.is_empty() {
             supported.resize(base + n_tokens, false);
@@ -119,6 +125,21 @@ impl CardSet {
                 }],
             ),
         });
+        // The same for grown tokens, in a set that has both rows.
+        let number = |key: &str| {
+            let slot = scripts::GROWN_TOKENS.iter().position(|&k| k == key)?;
+            Some(tokens.grown[slot]).filter(|&n| n != usize::MAX)
+        };
+        for &(from, into, n) in scripts::GROWN_DIES_INTO {
+            if let (Some(from), Some(def)) = (number(from), number(into)) {
+                let who = bolt_core::Who::You;
+                let make = bolt_core::Effect::CreateToken { who, def, n };
+                defs[from].triggers.push(bolt_core::Trigger {
+                    when: bolt_core::When::Dies,
+                    ability: bolt_core::Ability::new(vec![], vec![make]),
+                });
+            }
+        }
         CardSet {
             code,
             oracle,
@@ -1048,10 +1069,38 @@ mod tests {
         // tokens, and every base card and token keeps its number and definition.
         let base = CardSet::load("CMD", CMD_ORACLE, "[]");
         let cmd = set("CMD").unwrap();
-        // The live set (with whatever is grown) keeps the base's numbers and definitions.
+        // The live set (with whatever is grown) keeps the base's numbers and definitions. Only the cards
+        // listed here differ, each only in the number of the token it makes: (card, the shared token's
+        // number among `token_defs`, the grown token it makes instead).
+        const GROWN_FOR_BASE: &[(&str, usize, &str)] = &[
+            ("Ajani, Caller of the Pride", 22, "cat_2_2_white"),
+            ("Scouring Swarm", 0, "insect_1_1_black_flying"),
+            ("Sharding Sphinx", 40, "thopter_1_1_blue_artifact_flying"),
+            ("Rhys the Redeemed", 5, "elf_warrior_1_1_green_white"),
+        ];
         assert_eq!(&cmd.supported[..base.base], &base.supported[..]);
+        let ext: Vec<serde_json::Value> = serde_json::from_str(CMD_ORACLE_EXT).unwrap();
         for (i, d) in base.defs.iter().enumerate() {
-            assert_eq!(format!("{:?}", cmd.defs[i]), format!("{d:?}"), "card {i}");
+            let mut want = format!("{d:?}");
+            if let Some(&(_, old, key)) = GROWN_FOR_BASE.iter().find(|x| x.0 == d.name) {
+                let row = ext
+                    .iter()
+                    .position(|r| r["token"] == key)
+                    .expect("its token's row");
+                let number = |field: &str, n: usize| format!("{field}: {n} }}");
+                let (old, new) = (base.base + old, base.defs.len() + row);
+                let fields: Vec<&str> = ["def", "insect"]
+                    .into_iter()
+                    .filter(|f| want.contains(&number(f, old)) || want.contains(&format!("{f}: {old}, ")))
+                    .collect();
+                assert_eq!(fields.len(), 1, "{}: one field names its token", d.name);
+                let f = fields[0];
+                want = want
+                    .replace(&number(f, old), &number(f, new))
+                    .replace(&format!("{f}: {old}, "), &format!("{f}: {new}, "));
+                assert_ne!(want, format!("{d:?}"));
+            }
+            assert_eq!(format!("{:?}", cmd.defs[i]), want, "card {i}");
         }
         // Two copies of pool cards under new names stand in for grown cards.
         let rows: Vec<serde_json::Value> = serde_json::from_str(CMD_ORACLE).unwrap();
@@ -1348,6 +1397,27 @@ mod tests {
             scripts::W3_S22_SCRIPTED,
             scripts::W3_S23_SCRIPTED,
             scripts::W3_S24_SCRIPTED,
+            scripts::W4_U1_SCRIPTED,
+            scripts::W4_U2_SCRIPTED,
+            scripts::W4_U3_SCRIPTED,
+            scripts::W4_U4_SCRIPTED,
+            scripts::W4_U5_SCRIPTED,
+            scripts::W4_U6_SCRIPTED,
+            scripts::W4_U7_SCRIPTED,
+            scripts::W4_U8_SCRIPTED,
+            scripts::W4_U9_SCRIPTED,
+            scripts::W4_U10_SCRIPTED,
+            scripts::W4_U11_SCRIPTED,
+            scripts::W4_U12_SCRIPTED,
+            scripts::W4_U13_SCRIPTED,
+            scripts::W4_U14_SCRIPTED,
+            scripts::W4_U15_SCRIPTED,
+            scripts::W4_U16_SCRIPTED,
+            scripts::W4_U17_SCRIPTED,
+            scripts::W4_U18_SCRIPTED,
+            scripts::W4_U19_SCRIPTED,
+            scripts::W4_U20_SCRIPTED,
+            scripts::W4_C_TOKENS_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,
             scripts::W3_C_P_SCRIPTED,
@@ -1359,6 +1429,12 @@ mod tests {
             scripts::W3_C_F_SCRIPTED,
             scripts::W3_C_G_SCRIPTED,
             scripts::W3_C_H_SCRIPTED,
+            scripts::W4_C_PREVENT_SCRIPTED,
+            scripts::W4_C_PREVENT2_SCRIPTED,
+            scripts::W4_C_CTYPE_SCRIPTED,
+            scripts::W4_C_DMGCHANGE_SCRIPTED,
+            scripts::W4_C_P3_SCRIPTED,
+            scripts::W4_C_FACEDOWN_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t

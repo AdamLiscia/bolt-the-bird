@@ -397,9 +397,8 @@ impl Game {
         );
     }
 
-    /// Expropriate at more than two players: `voter` voted (`time`: for time). The next voter
-    /// votes; after the last, the caster takes the extra turns and picks a permanent of each
-    /// money voter.
+    /// Expropriate: `voter` voted (`time_vote`: for time). The next voter votes; after the last, the
+    /// caster takes the extra turns and picks a permanent of each money voter.
     pub(super) fn mppc_expropriate_voted(
         &mut self,
         voter: PlayerId,
@@ -408,12 +407,42 @@ impl Game {
         mut money: Vec<PlayerId>,
         time_vote: bool,
     ) {
-        let caster = self.chain_start;
+        self.w4cct_voted(
+            voter,
+            SecretChoice::Word(if time_vote { "time" } else { "money" }),
+        );
         if time_vote {
             time += 1;
         } else {
             money.push(voter);
         }
+        let again = Decision::ExpropriateVote {
+            voter,
+            next,
+            time,
+            money: money.clone(),
+        };
+        if !self.w4dc_more_votes(voter, again) {
+            self.mppc_expropriate_go_on(voter, next, time, money);
+        }
+    }
+
+    /// `voter` has no more votes to cast.
+    pub(super) fn mppc_expropriate_go_on(
+        &mut self,
+        voter: PlayerId,
+        next: Option<PlayerId>,
+        time: u8,
+        money: Vec<PlayerId>,
+    ) {
+        // Two players: the caster voted first, so it's the voter while there's a next one.
+        let caster = if self.n_players() > 2 {
+            self.chain_start
+        } else if next.is_some() {
+            voter
+        } else {
+            self.prev_seat(voter)
+        };
         if let Some(q) = next {
             let after = self.chain_after(q);
             self.ask(
@@ -427,6 +456,7 @@ impl Game {
             );
             return;
         }
+        self.w4cct_finished(); // Erestor, Model of Unity (game/w4c_ctype.rs)
         for _ in 0..time {
             self.extra_turns.push(caster);
         }

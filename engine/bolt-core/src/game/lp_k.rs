@@ -78,6 +78,31 @@ impl Game {
         mut free: u8,
         wild_vote: bool,
     ) {
+        self.w4cct_voted(voter, SecretChoice::Word(if wild_vote { "wild" } else { "free" }));
+        if wild_vote {
+            wild += 1;
+        } else {
+            free += 1;
+        }
+        let again = Decision::WildOrFreeVote {
+            voter,
+            next,
+            wild,
+            free,
+        };
+        if !self.w4dc_more_votes(voter, again) {
+            self.lpk_wild_or_free_go_on(voter, next, wild, free);
+        }
+    }
+
+    /// `voter` has no more votes to cast.
+    pub(super) fn lpk_wild_or_free_go_on(
+        &mut self,
+        voter: PlayerId,
+        next: Option<PlayerId>,
+        wild: u8,
+        free: u8,
+    ) {
         let caster = if self.n_players() > 2 {
             self.chain_start
         } else if next.is_some() {
@@ -85,11 +110,6 @@ impl Game {
         } else {
             self.the_opponent(voter)
         };
-        if wild_vote {
-            wild += 1;
-        } else {
-            free += 1;
-        }
         if let Some(q) = next {
             self.ask(
                 q,
@@ -102,6 +122,8 @@ impl Game {
             );
             return;
         }
+        // Erestor, Model of Unity (game/w4c_ctype.rs).
+        self.w4cct_finished();
         // Wild: reveal from the top until `wild` creature cards (or the library runs out), put
         // them onto the battlefield together, then shuffle the rest (still in the library) in.
         if wild > 0 {

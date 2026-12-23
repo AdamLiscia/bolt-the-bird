@@ -1287,13 +1287,21 @@ impl Game {
             W3cGEffect::TruthOrConsequences { asked } => {
                 if asked == 0 {
                     self.w3cg.votes = [0, 0];
+                    // Hidden until revealed together (game/mp_md.rs).
+                    let voters = std::iter::once(p).chain(self.opponents(p)).collect();
+                    self.mpmd_open(src, voters);
                 }
-                let next = std::iter::once(p).chain(self.opponents(p)).nth(asked as usize);
+                // Whoever hasn't voted and is still in the game (CR 800.4a), in turn order.
+                let vote = self.mpmd.vote.as_ref();
+                let waiting = vote.map_or(Vec::new(), |v| v.waiting());
+                let next = waiting.into_iter().find(|&q| !self.has_left(q));
                 if let Some(q) = next {
                     self.w3cg_push_one(W3cGEffect::TruthOrConsequences { asked: asked + 1 });
                     return self.ask(q, Decision::LaneW3cG(W3cGAsk::TruthOrConsequences));
                 }
+                self.w4cct_finished(); // Erestor, Model of Unity (game/w4c_ctype.rs)
                 let [truth, consequences] = self.w3cg.votes;
+                self.mpmd_reveal(); // every vote at once
                 self.w3cg_set_x(truth, 3 * consequences);
                 const RESULT: Fx = &[
                     Effect::DrawX,
@@ -1972,7 +1980,14 @@ impl Game {
                 }
             }
             W3cGAsk::TruthOrConsequences => {
+                let vote = ["truth", "consequences"][(a == Action::Mode(1)) as usize];
+                self.mpmd_voted(p, SecretChoice::Word(vote));
                 self.w3cg.votes[(a == Action::Mode(1)) as usize] += 1;
+                let consequences = a == Action::Mode(1);
+                let word = if consequences { "consequences" } else { "truth" };
+                self.w4cct_voted(p, SecretChoice::Word(word));
+                // An additional vote (game/w4c_dmgchange.rs).
+                self.w4dc_more_votes(p, Decision::LaneW3cG(W3cGAsk::TruthOrConsequences));
             }
             W3cGAsk::PayToRepeat => {
                 if a == Action::Yes && self.can_pay_for(p, &W3CG_THREE, None, PayFor::Other) {

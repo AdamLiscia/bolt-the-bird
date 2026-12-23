@@ -313,6 +313,11 @@ pub struct Filter {
     pub lppa_not_commander: bool,
     /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
     pub w3ce: crate::game::w3c_e::W3cECards,
+    /// Push 4 core lane targets: how this slot goes with the ability's other targets ("another
+    /// target", "up to X", a total, a division): game/w4c_targets.rs.
+    pub w4c: crate::game::w4c_targets::W4cTargetsRule,
+    /// Lane facedown: face-down permanents only (Kaust, Eyes of the Glade).
+    pub w4c_facedown: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -499,6 +504,8 @@ impl Filter {
         w3ch_counter: None,
         lppa_not_commander: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
+        w4c: crate::game::w4c_targets::W4cTargetsRule::NONE,
+        w4c_facedown: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -1409,6 +1416,11 @@ pub enum Effect {
     /// The creature in slot `from` deals damage equal to its power (last known if it left) to the
     /// target in slot `to`, a player or a permanent (Warstorm Surge).
     DamageEqualSlotPower {
+        from: u8,
+        to: u8,
+    },
+    /// `DamageEqualSlotPower`, but the source deals the damage (Terror of the Peaks).
+    W4Bugs16DamageSlotPower {
         from: u8,
         to: u8,
     },
@@ -4157,6 +4169,20 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core, dmgmod: damage changes with a duration, and Felothar's discard
+    /// (game/w4c_dmgmod.rs).
+    LaneW4cDmgmod(crate::game::w4c_dmgmod::W4cDmgmodEffect),
+    /// Push 4 core, prevent: damage prevented this turn, protection from a color for a player, and
+    /// Urza's Rage's damage (game/w4c_prevent.rs).
+    LaneW4cPrevent(crate::game::w4c_prevent::W4cPreventEffect),
+    /// Push 4 core, prevent2: more prevention, redirection for a turn, protection from opponents
+    /// (game/w4c_prevent2.rs).
+    LaneW4cPrevent2(crate::game::w4c_prevent2::W4cPrevent2Effect),
+    /// Push 4 core, lane ctype: a creature type chosen on resolution, votes
+    /// (game/w4c_ctype.rs).
+    LaneW4cCtype(crate::game::w4c_ctype::W4cCtypeEffect),
+    /// Push 4 core, lane dmgchange (game/w4c_dmgchange.rs).
+    LaneW4cDmgchange(crate::game::w4c_dmgchange::W4cDmgchangeEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -4182,6 +4208,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane facedown's effects: game/w4c_facedown.rs.
+    LaneW4cFacedown(crate::game::w4c_facedown::W4cFacedownEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4194,6 +4222,10 @@ pub enum W3cKEffect {
     /// "Put a shield counter on target [permanent]" (slot; CR 122.1c), as any other counter put
     /// (Brotherhood Outcast, Protection Magic).
     ShieldCounterOnSlot(u8),
+    /// Push 4 core, lane P3: choices by each player or an opponent (game/w4c_p3.rs).
+    LaneW4cP3(crate::game::w4c_p3::W4cP3Effect),
+    /// Push 4 core lane targets' effects: game/w4c_targets.rs.
+    LaneW4cTargets(crate::game::w4c_targets::W4cTargetsEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -4967,6 +4999,8 @@ pub enum Scope {
     G9OtherYourArtifacts,
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
+    /// Lane facedown: face-down creatures you control (Secret Plans).
+    W4cFacedownYours,
 }
 
 /// What a scaled static ability counts.
@@ -5562,6 +5596,11 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// Push 4 core, lane P3: you control this many untapped permanents of this subtype (High Perfect
+    /// Morcant's cost, with `Activated::w4c_p3_tap`).
+    W4cP3UntappedSubtypeAtLeast(&'static str, u8),
+    /// Lane facedown: you control no face-down permanents (Glitch Interpreter).
+    W4cFacedownNoneFaceDown,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6105,6 +6144,12 @@ pub enum When {
     /// on the source for each other attacking creature, anyone's, controlled by the attacker's
     /// controller, with the attacker in `extra`.
     OtherCreatureAttacksGranted,
+    /// "Other [subtype]s you control have ..." an ability that triggers as they attack (Drogskol
+    /// Reinforcements' melee): as `OtherCreatureAttacksGranted`, with the attacker's zone-change count as
+    /// the amount.
+    W4cYourOtherSubtypeAttacksGranted(&'static str),
+    /// Lane dmgchange: "Whenever this becomes untapped during your untap step".
+    W4cBecomesUntappedInYourUntapStep,
     /// "When the Nth [kind] counter is put on this" (Claim the Kingdom: the fourth plan counter), on
     /// `Object::kind_counters` reaching N as counters are put on it.
     KindCountersReachOnThis(i32),
@@ -6398,6 +6443,9 @@ pub enum When {
     /// Lane O: "Whenever a goaded creature attacks" (Vengeful Ancestor), either player's: the
     /// attacker in `extra` (`Game::lpo_attacker_declared`).
     LpOGoadedCreatureAttacks,
+    /// Piece prevent2: "Whenever a creature attacks", anyone's: the attacker in `extra`
+    /// (`Game::w4c_prevent2_attacks`).
+    W4cPrevent2CreatureAttacks,
     /// Lane O: "Whenever enchanted player is attacked" (Curse of Opulence), once per combat as
     /// attackers are declared (`Game::lpo_attacks_declared`).
     LpOEnchantedPlayerAttacked,
@@ -6628,6 +6676,8 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Push 4 core, lane facedown's trigger conditions: game/w4c_facedown.rs.
+    W4cFacedown(crate::game::w4c_facedown::W4cFacedownWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

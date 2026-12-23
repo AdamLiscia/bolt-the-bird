@@ -825,6 +825,9 @@ impl Game {
                     about: Some(p),
                     ..Game::casting(x, q)
                 });
+                if matches!(h, G5Hook::YourSpellMvSixCascade) {
+                    self.w4cct_apart(x, n); // granted (Imoti)
+                }
             }
         }
     }

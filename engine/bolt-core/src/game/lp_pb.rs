@@ -734,6 +734,7 @@ impl Game {
                     amount,
                     ..Game::casting(src, p)
                 });
+                self.w4cct_apart(src, n as usize); // reflexive
             }
             LpPbEffect::AminatouRotate => {
                 if self.n_players() > 2 {
@@ -938,7 +939,11 @@ impl Game {
                 self.lppb_fury_next(src, p);
             }
             LpPbEffect::VillainousDiscardOrDamage => {
-                self.lppb.villains = self.opponents(p).collect();
+                // Each of them, and again for each Valeyard (game/w4c_dmgchange.rs).
+                let them = self.opponents(p).collect::<Vec<_>>().into_iter();
+                let times = |q| 1 + self.w4dc_additional_choices(q);
+                let villains = them.flat_map(|q| std::iter::repeat_n(q, times(q))).collect();
+                self.lppb.villains = villains;
                 self.lppb_villain_next(src);
             }
             LpPbEffect::ActivePlayerSacrificesCreatureOrDamage(n) => {
@@ -1220,6 +1225,8 @@ impl Game {
                 }
                 LpPbWhy::G5Pick => self.g5_decide(source, player, a),
                 LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
+                LpPbWhy::W4cPreventColor(w) => self.w4c_prevent_color_chosen(player, w, a),
+                LpPbWhy::W4cDmgchangePick(ask) => self.w4dc_decide(source, player, ask, a),
                 LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
                 LpPbWhy::GrowCounterOnto => {
@@ -1363,6 +1370,8 @@ impl Game {
                 LpPbWhy::GrowCounterOnto => self.creatures(*player).map(Action::Pick).collect(),
                 LpPbWhy::G5Pick => self.g5_legal(*player),
                 LpPbWhy::G13Pick => self.g13_legal(),
+                LpPbWhy::W4cPreventColor(_) => Game::w4c_prevent_colors(),
+                LpPbWhy::W4cDmgchangePick(ask) => self.w4dc_legal(*player, *ask),
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::GrowTalentReturn => self
@@ -1545,6 +1554,7 @@ impl Game {
                 targets: vec![Chosen::Object(id, zcc)],
                 ..Game::casting(s, controller)
             });
+            self.w4cct_apart(s, n); // delayed
         }
     }
 
@@ -1619,6 +1629,7 @@ impl Game {
                         extra: Some(card),
                         ..Game::casting(y, p)
                     });
+                    self.w4cct_apart(y, n); // granted
                 }
             }
         }
@@ -2233,6 +2244,7 @@ impl Game {
                 kind: StackKind::Trigger(n),
                 ..Game::casting(card, controller)
             });
+            self.w4cct_apart(card, n); // granted
         }
         self.lppb.ciphers = links;
     }
@@ -2386,6 +2398,7 @@ impl Game {
                     extra: Some(card),
                     ..Game::casting(src, controller)
                 });
+                self.w4cct_apart(src, n); // delayed
             }
         }
     }

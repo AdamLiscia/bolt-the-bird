@@ -294,7 +294,7 @@ impl Game {
 
     /// The players attacked this combat (not through a planeswalker or battle) by an attacker for
     /// which `f` holds, in turn order.
-    fn mppd_players_attacked(&self, f: impl Fn(&Game, ObjId) -> bool) -> Vec<PlayerId> {
+    pub(super) fn mppd_players_attacked(&self, f: impl Fn(&Game, ObjId) -> bool) -> Vec<PlayerId> {
         let Some(c) = self.combat.as_ref() else {
             return Vec::new();
         };

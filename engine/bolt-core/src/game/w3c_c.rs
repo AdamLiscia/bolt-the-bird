@@ -1312,11 +1312,15 @@ impl Game {
                 }
             }
         }
+        let own = hits.len();
         // "Whenever ... enters this turn" (`Effect::DelayedThisTurn`).
         for &(w, src, n, who, t) in &self.delayed_this_turn {
             if t == turn && self.w3cc_when_hits(w, id, c, src, who, what) {
                 hits.push((src, n, who));
             }
+        }
+        for (x, n, _) in hits[own..].to_vec() {
+            self.w4cct_apart(x, n); // delayed
         }
         for (x, n, p) in hits {
             self.triggered.push(StackItem {
@@ -1725,6 +1729,7 @@ impl Game {
                         first
                     }
                 };
+                self.w4cct_apart(item.source, now); // reflexive
                 if now < last {
                     self.w3cc_effect(item, legal, W3cCEffect::PayRepeatedly { cost, first, most });
                 }

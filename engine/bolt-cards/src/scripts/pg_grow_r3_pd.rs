@@ -446,6 +446,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let vote = gr(GrowPdEffect::TivitVote { clue: t.clue, treasure: t.treasure });
                 on(d, When::Enters, vec![], vec![vote]);
                 on(d, When::DealsCombatDamageToPlayer, vec![], vec![vote]);
+                d.lp_pb.w4c_dmgchange.additional_vote = true;
             },
         ),
         "Transmute Artifact" => s(

@@ -1466,7 +1466,8 @@ impl Game {
         if self.lppd.seen & SEEN_CONFUSION != 0 {
             self.lppd_confusion_triggers(id);
         }
-        if self.def_of(id).lp_pd.as_enters_any_way {
+        if self.def_of(id).lp_pd.as_enters_any_way || self.w4bugs16_chooses_as_enters(id) {
+            self.obj_mut(id).chosen_card_type = None; // a new object (CR 400.7)
             let zcc = self.obj(id).zcc;
             self.lppd.enter_choices.push((id, zcc));
         }
@@ -2200,14 +2201,24 @@ impl Game {
             (!self.lppd.enter_choices.is_empty()).then(|| self.lppd.enter_choices.remove(0))
         {
             let o = self.obj(x);
-            if o.zcc != zcc || o.zone != Zone::Battlefield {
+            if o.zcc != zcc || o.zone != Zone::Battlefield || o.face_down {
                 continue;
             }
-            let (d, q) = (self.def_of(x), o.controller);
+            let q = o.controller;
+            let mode = self.def_of(x).enter_modes && o.chosen_mode.is_none();
+            if mode && self.mppa_choose_player_as_enters(q, x) {
+                if let Some(c) = self.after_choice.as_mut() {
+                    c.1 = p; // more than two players: "choose a player" (Saskia)
+                }
+                return true;
+            }
+            let (d, o) = (self.def_of(x), self.obj(x));
             let ask = if d.enter_modes && o.chosen_mode.is_none() {
                 Decision::ChooseEnterMode { card: x }
             } else if d.choose_color && o.chosen_color.is_none() {
                 Decision::ChooseColor { card: x }
+            } else if let Some(other) = self.w4bugs16_enter_choice(x) {
+                other
             } else {
                 continue;
             };

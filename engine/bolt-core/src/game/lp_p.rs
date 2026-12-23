@@ -330,6 +330,7 @@ impl Game {
             };
             let lose = Effect::LoseLife { who, n: 1 };
             self.lpp_push_trigger(source, controller, Ability::new(vec![], vec![lose]), None);
+            self.w4cct_apart(source, OWN_TRIGGERS + self.lpp.next_trigger - 1); // delayed
         }
         if !self.def_of(card).types.creature {
             return;
