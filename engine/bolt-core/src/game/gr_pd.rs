@@ -942,6 +942,7 @@ impl Game {
             for c in self.players[q].graveyard.clone() {
                 self.move_to(c, Zone::Exile);
                 if self.obj(c).zone == Zone::Exile {
+                    self.w4fc_allow(&[c], FreeLimit::ANY);
                     let o = self.obj_mut(c);
                     o.playable = Some((p, turn));
                     o.playable_cast_only = true; // "cast spells": no land plays
@@ -1005,7 +1006,7 @@ impl Game {
     }
 
     /// Serra Paragon: one `p` controls whose permission is unused this turn (their own turn).
-    fn grpd_paragon_for(&self, p: PlayerId) -> Option<(ObjId, u8)> {
+    pub(super) fn grpd_paragon_for(&self, p: PlayerId) -> Option<(ObjId, u8)> {
         if p != self.active || self.grpd.paragon_turn[p] == self.turn {
             return None;
         }
@@ -1040,7 +1041,7 @@ impl Game {
                     continue; // an Aura needs something to enchant
                 }
             }
-            if self.mode_affordable(p, c, CastMode::default()) {
+            if self.w4b35_affordable(p, c) {
                 v.push(Action::CastFromGraveyardAs(c, PARAGON_CAST));
             }
         }
@@ -1350,7 +1351,7 @@ impl Game {
         !self.permanents(c).any(|y| y != x && self.def_of(y).name == name)
     }
 
-    fn grpd_tomb_open(&self, p: PlayerId) -> bool {
+    pub(super) fn grpd_tomb_open(&self, p: PlayerId) -> bool {
         let turn = self.turn;
         self.grpd.tomb.iter().any(|e| e.0 == p && e.1 == turn)
     }
@@ -1371,7 +1372,7 @@ impl Game {
             if !(sorcery_timing || flash_all || d.keywords.has(Keywords::FLASH)) {
                 continue;
             }
-            if self.mode_affordable(p, c, CastMode::default()) {
+            if self.w4b35_affordable(p, c) {
                 v.push(Action::CastFromGraveyardAs(c, TOMB_CAST));
             }
         }

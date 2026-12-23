@@ -663,7 +663,7 @@ impl Game {
 
     fn w3ca_subtype(&self, id: ObjId, s: &str, at: &At) -> bool {
         if at.continuous {
-            self.has_base_subtype(id, s)
+            self.w4bugs_static_subtype(id, s)
         } else {
             self.has_subtype(id, s)
         }
@@ -908,6 +908,7 @@ impl Game {
                     .iter()
                     .filter(|o| o.zone == Zone::Exile && players.contains(&o.owner))
                     .filter(|o| !self.is_token(o.id) && self.w3ca_is(o.id, &what, at))
+                    .filter(|o| !self.exiled_face_down(o.id)) // no characteristics (CR 406.3a)
                     .count() as i32
             }
             W3cACount::GreatestCard(stat, who, what) => greatest(self.w3ca_cards(who, &what, at), stat),

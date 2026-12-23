@@ -307,9 +307,8 @@ pub fn script(name: &str) -> Option<Script> {
                 swap_draw_trigger(d, vec![draw(1)]);
                 let n = activated(d, "{4}{W}{U}", false, vec![], vec![Effect::TransformSelf]);
                 d.activated[n].sorcery = true;
-                let cost = d.cost;
+                // A modal card: the back is also cast, and has its own mana value (CR 202.3b, 712.8b).
                 let b = d.back.as_mut().expect("Black Panther, Hope Enduring");
-                b.cost = cost; // turned over, not cast: the front's mana value (CR 712.8e)
                 b.keywords = b.keywords.with(Keywords::FLASH).with(Keywords::DOUBLE_STRIKE);
                 b.gr_pd.prevent_all_damage_to_self = true; // game/gr_pd12.rs
                 on(b, When::DealsCombatDamageToPlayer, vec![], vec![draw(1)]);

@@ -295,11 +295,13 @@ impl Game {
                 let t = self.types_of(card);
                 if t.creature {
                     self.create_token(p, zombie);
-                } else if t.land {
+                }
+                if t.land {
                     for _ in 0..2 {
                         self.players[p].pool.push(ManaSource::of(&[crate::Color::Black]));
                     }
-                } else {
+                }
+                if !t.creature && !t.land {
                     self.draw(p);
                 }
             }
@@ -577,6 +579,7 @@ impl Game {
                     // "cast": a land can't be (CR 305.9).
                     if self.obj(c).zone == Zone::Exile && !self.def_of(c).types.land {
                         let turn = self.turn;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         let o = self.obj_mut(c);
                         o.playable = Some((p, turn));
                         o.any_color_mana = true;
@@ -820,6 +823,7 @@ impl Game {
                         .is_none_or(|sub| self.def_of(c).types.creature && self.has_subtype(c, sub));
                     if ok && self.obj(c).zone == Zone::Exile {
                         let until = self.next_turn_of(p);
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((p, until));
                     }
                 }

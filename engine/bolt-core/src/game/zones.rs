@@ -280,6 +280,7 @@ impl Game {
             };
             self.move_to(c, Zone::Exile);
             if self.obj(c).zone == Zone::Exile {
+                self.w4fc_allow(&[c], FreeLimit::ANY);
                 self.obj_mut(c).playable = Some((p, until));
                 exiled.push((c, self.obj(c).zcc));
             }
@@ -441,7 +442,7 @@ impl Game {
         let Some(b) = d.back.as_ref() else {
             return false;
         };
-        // From another zone only by a permission to cast it without paying.
+        // From another zone, by a permission (its cost is priced there).
         let permitted = self.w4fc_ok(c, FreeFace::Back); // game/w4c_freecast.rs
         d.modal_back
             && d.modes.is_empty()
@@ -457,7 +458,7 @@ impl Game {
     }
 
     /// `Action::CastModal(c, 1)` means "cast its back face" for a modal double-faced card in hand,
-    /// or cast without paying from elsewhere, whose front has no modes.
+    /// or from elsewhere by a permission, whose front has no modes.
     pub(super) fn casts_back_face(&self, c: ObjId) -> bool {
         let d = &self.defs[self.obj(c).def];
         d.modal_back
@@ -1210,6 +1211,7 @@ impl Game {
         for c in hand {
             self.move_to(c, Zone::Exile);
             if self.obj(c).zone == Zone::Exile {
+                self.w4fc_allow(&[c], FreeLimit::ANY);
                 let o = self.obj_mut(c);
                 o.playable = Some((p, u32::MAX));
                 o.any_color_mana = true;
@@ -1324,11 +1326,9 @@ impl Game {
     /// Arthur, Marigold Knight: `c` onto the battlefield tapped and attacking, back to its owner's
     /// hand at end of combat.
     pub(super) fn put_attacking_until_end_of_combat(&mut self, c: ObjId, p: PlayerId) {
-        self.put_onto_battlefield_attacking(c, p);
-        if self.obj(c).zone == Zone::Battlefield {
-            let zcc = self.obj(c).zcc;
-            self.hand_at_end_combat.push((c, zcc));
-        }
+        let zcc = self.obj(c).zcc + 1; // the permanent it becomes, once what it attacks is chosen
+        self.hand_at_end_combat.push((c, zcc));
+        self.w4bugs_enter_attacking(c, p);
     }
 
     /// At end of combat: Arthur's creatures still on the battlefield go back to their owners' hands.
@@ -1392,7 +1392,9 @@ impl Game {
         }
         let zcc = self.obj(c).zcc;
         self.face_down_exiled.push((c, zcc));
+        self.w4bugs_exiled_face_down(c, Some(p), None);
         if !self.def_of(c).types.land {
+            self.w4fc_allow(&[c], FreeLimit::ANY);
             self.obj_mut(c).playable = Some((p, u32::MAX));
         }
     }
@@ -1641,6 +1643,7 @@ impl Game {
         self.move_to(c, Zone::Exile);
         if self.obj(c).zone == Zone::Exile {
             let turn = self.turn;
+            self.w4fc_allow(&[c], FreeLimit::ANY);
             self.obj_mut(c).playable = Some((p, turn));
         }
         let left: Vec<usize> = (0..5).filter(|&i| has[i] && colors[i]).collect();
@@ -1826,6 +1829,7 @@ impl Game {
             };
             self.move_to(c, Zone::Exile);
             if self.obj(c).zone == Zone::Exile {
+                self.w4fc_allow(&[c], FreeLimit::ANY);
                 self.obj_mut(c).playable = Some((p, turn));
                 if self.def_of(c).types.land {
                     lands = true;
@@ -1861,6 +1865,8 @@ impl Game {
         if self.obj(c).zone == Zone::Exile {
             let zcc = self.obj(c).zcc;
             self.face_down_exiled.push((c, zcc));
+            self.w4bugs_exiled_face_down(c, Some(p), None);
+            self.w4fc_allow(&[c], FreeLimit::ANY);
             let o = self.obj_mut(c);
             o.playable = Some((p, u32::MAX));
             o.any_color_mana = true;

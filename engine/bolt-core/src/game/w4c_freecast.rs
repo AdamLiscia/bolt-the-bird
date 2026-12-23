@@ -1,5 +1,5 @@
-//! Push 4 core, lane freecast: which half or face a card cast without paying its mana cost may be
-//! cast as.
+//! Push 4 core, lanes freecast and freecast2: which half or face a card may be cast as when an effect lets
+//! it be cast, without paying its mana cost or for it.
 //!
 //! A free-cast window (`Game::free_casts`) and a lasting free permission (`Object::cast_free` with
 //! `playable`) used to offer a card's front only. An effect now says what it lets be cast with
@@ -19,7 +19,11 @@
 //! - "that *card*", "target instant *card*": the effect looks at the card itself first (outside the
 //!   stack it has its normal characteristics only), then `FreeLimit::ANY`.
 //!
-//! An effect that says nothing offers the front only.
+//! An effect that says nothing offers the front only. So does a card exiled on an adventure: "It can't
+//! be cast as an Adventure this way" (CR 716.3d).
+//!
+//! A permission to cast for its cost (an exiled card you may play this turn, a cast window that is paid
+//! for) is said the same way; `Object::cast_free` tells whether it's free.
 
 use super::w3c_e::W3cECards;
 use super::*;
@@ -40,6 +44,17 @@ impl FreeLimit {
     pub const fn new(max_mv: u32, what: W3cECards) -> FreeLimit {
         FreeLimit { max_mv, what }
     }
+
+    /// "[These] spells", of any mana value. What says something about the card in its zone (milled this
+    /// turn, a cycling ability) isn't about the spell.
+    pub fn spells(what: W3cECards) -> FreeLimit {
+        let what = match what {
+            W3cECards::Cycling | W3cECards::MilledThisTurn => W3cECards::Any,
+            W3cECards::CreatureNotFromBattlefieldThisTurn => W3cECards::Creature,
+            what => what,
+        };
+        FreeLimit::new(u32::MAX, what)
+    }
 }
 
 /// A way to cast a card.
@@ -54,26 +69,70 @@ pub(super) enum FreeFace {
 
 #[derive(Clone, Debug, Default)]
 pub struct W4fcState {
-    /// What each card (with its zone-change count) may be cast as.
-    limits: Vec<(ObjId, u32, FreeLimit)>,
+    /// What each card (with its zone-change count) may be cast as, and whether its front was within
+    /// that when the effect said so. The front isn't measured again: in a bot's search a hidden card may
+    /// have become another (`Game::determinize`), and which of those the search casts is its business.
+    limits: Vec<(ObjId, u32, FreeLimit, bool)>,
+    /// Cards (with their zone-change count) whose back face is free, though their front isn't: "you may
+    /// cast Equipment spells this way without paying" (Nahiri, Forged in Fury).
+    free_backs: Vec<(ObjId, u32)>,
+    /// While a card (with its zone-change count) cast with a permission waits for its half or face to be
+    /// chosen (game/w4c_bugs45.rs): whether its front, half and back can be cast now, timing included.
+    faces: Option<(ObjId, u32, [bool; 3])>,
     /// The cards lane E exiled last were exiled until one fit (`W3cEEffect::ExileUntil`): the
     /// "that card" of the cast that follows.
     pub(super) that_card: bool,
 }
 
 impl Game {
-    /// `cards`, where they are now, may be cast without paying as anything within `limit`. To be
-    /// called wherever `cast_free` is set.
+    /// `cards`, where they are now, may be cast as anything within `limit`. To be called wherever
+    /// `cast_free` or `playable` is set, or a cast window opened.
     pub(super) fn w4fc_allow(&mut self, cards: &[ObjId], limit: FreeLimit) {
         let mut limits = std::mem::take(&mut self.w4fc.limits);
-        limits.retain(|&(c, zcc, _)| self.obj(c).zcc == zcc && !cards.contains(&c));
-        limits.extend(cards.iter().map(|&c| (c, self.obj(c).zcc, limit)));
+        limits.retain(|e| self.obj(e.0).zcc == e.1 && !cards.contains(&e.0));
+        limits.extend(cards.iter().map(|&c| {
+            let front = limit == FreeLimit::ANY || self.w4fc_fits(c, FreeFace::Front, limit);
+            (c, self.obj(c).zcc, limit, front)
+        }));
         self.w4fc.limits = limits;
     }
 
-    /// The free-cast window over `cards` closed.
-    pub(super) fn w4fc_closed(&mut self, cards: &[ObjId]) {
+    /// `card`, exiled to be played for its cost, costs nothing as a spell that's one of `what`.
+    pub(super) fn w4fc_free_if(&mut self, card: ObjId, what: W3cECards) {
+        let limit = FreeLimit::spells(what);
+        if self.w4fc_fits(card, FreeFace::Front, limit) {
+            self.obj_mut(card).cast_free = true;
+        } else if self.w4fc_fits(card, FreeFace::Back, limit) {
+            let mut v = std::mem::take(&mut self.w4fc.free_backs);
+            v.retain(|&(c, zcc)| self.obj(c).zcc == zcc);
+            v.push((card, self.obj(card).zcc));
+            self.w4fc.free_backs = v;
+        }
+    }
+
+    /// `c` is about to be cast as its back face.
+    pub(super) fn w4fc_turn_to_back(&mut self, c: ObjId) {
+        let free = self.w4fc.free_backs.contains(&(c, self.obj(c).zcc));
+        let o = self.obj_mut(c);
+        o.transformed = true; // CR 712.8b: before it's put onto the stack
+        o.cast_free |= free;
+    }
+
+    /// `card`'s cast window offers only these of its front, half and back.
+    pub(super) fn w4fc_only(&mut self, card: ObjId, faces: [bool; 3]) {
+        self.w4fc.faces = Some((card, self.obj(card).zcc, faces));
+    }
+
+    /// Whether an effect said what `c` may be cast as.
+    pub(super) fn w4fc_said(&self, c: ObjId) -> bool {
+        self.w4fc_limit(c).is_some()
+    }
+
+    /// The free-cast window over `cards` closed. Whether it only asked for the half or face of a spell
+    /// cast from priority.
+    pub(super) fn w4fc_closed(&mut self, cards: &[ObjId]) -> bool {
         self.w4fc.limits.retain(|e| !cards.contains(&e.0));
+        self.w4fc.faces.take().is_some()
     }
 
     /// Whether some way of casting `c` from where it is fits `limit`.
@@ -83,34 +142,46 @@ impl Game {
             .any(|f| self.w4fc_fits(c, f, limit))
     }
 
-    /// What `c` may be cast as without paying; `None` if no effect said.
-    fn w4fc_limit(&self, c: ObjId) -> Option<FreeLimit> {
+    /// What `c` may be cast as, and whether its front may; `None` if no effect said.
+    fn w4fc_limit(&self, c: ObjId) -> Option<(FreeLimit, bool)> {
         let o = self.obj(c);
-        if !o.cast_free {
-            return None;
-        }
         if o.plotted.is_some_and(|(_, zcc)| zcc == o.zcc) {
-            return Some(FreeLimit::ANY); // CR 702.170d: "that card"
+            return Some((FreeLimit::ANY, true)); // CR 702.170d: "that card"
+        }
+        if o.playable.is_some_and(|(_, until)| until < self.turn) && !self.free_casts.contains(&c) {
+            return None; // it has ended, though the card is still there
         }
         let held = self.w4fc.limits.iter().find(|e| e.0 == c && e.1 == o.zcc);
-        let limit = held.map(|e| e.2)?;
+        let Some((limit, front)) = held.map(|e| (e.2, e.3)) else {
+            // Forgotten Cellar: "you may cast spells from your graveyard this turn".
+            let cellar = self.turn > 0 && self.cellar_turn[o.owner] == self.turn;
+            return (cellar && o.zone == Zone::Graveyard).then_some((FreeLimit::ANY, true));
+        };
         // Maralen, Fae Ascendant counts as the spell is cast (game/lp_pa.rs).
         Some(match self.lppa_maralen_cap(c) {
-            Some(max_mv) => FreeLimit { max_mv, ..limit },
-            None => limit,
+            Some(max_mv) => {
+                let limit = FreeLimit { max_mv, ..limit };
+                (limit, self.w4fc_fits(c, FreeFace::Front, limit))
+            }
+            None => (limit, front),
         })
     }
 
-    /// Whether `c` may be cast without paying as `face`, by what the effect said. The front of a
+    /// Whether `c` may be cast as `face`, by what the effect said. The front of a
     /// card no effect spoke about is always fine.
     pub(super) fn w4fc_ok(&self, c: ObjId, face: FreeFace) -> bool {
+        let only = self.w4fc.faces.filter(|e| e.0 == c && e.1 == self.obj(c).zcc);
+        if only.is_some_and(|(_, _, ok)| !ok[face as usize]) {
+            return false;
+        }
         match self.w4fc_limit(c) {
-            Some(limit) => self.w4fc_fits(c, face, limit),
+            Some((_, front)) if face == FreeFace::Front => front,
+            Some((limit, _)) => self.w4fc_fits(c, face, limit),
             None => face == FreeFace::Front,
         }
     }
 
-    fn w4fc_fits(&self, c: ObjId, face: FreeFace, limit: FreeLimit) -> bool {
+    pub(super) fn w4fc_fits(&self, c: ObjId, face: FreeFace, limit: FreeLimit) -> bool {
         let d = self.def_of(c);
         match face {
             FreeFace::Front => {
@@ -178,14 +249,7 @@ impl Game {
             && d.omen
                 .as_ref()
                 .is_some_and(|o| self.trigger_can_target(&Game::casting(c, p), &o.spell))
-            && self.mode_affordable(
-                p,
-                c,
-                CastMode {
-                    mode: Some(OMEN_MODE),
-                    ..CastMode::default()
-                },
-            )
+            && self.mode_affordable(p, c, self.w4fc_half_mode(c))
         {
             v.push(Action::CastOmen(c));
         }
@@ -194,11 +258,20 @@ impl Game {
         }
     }
 
-    /// Whether `p` could cast the back face of `c`, its timing aside, for what it costs them now: nothing
-    /// but what's added if something lets them cast it without paying.
+    /// Casting `c` as its half: in a miracle window, for the miracle cost.
+    pub(super) fn w4fc_half_mode(&self, c: ObjId) -> CastMode {
+        CastMode {
+            mode: Some(OMEN_MODE),
+            alt: self.lpns.miracle_casts.contains(&c) && self.obj(c).zone == Zone::Hand,
+            ..CastMode::default()
+        }
+    }
+
+    /// Whether `p` could cast the back face of `c` from where it is, its timing aside: its targets and
+    /// what it costs `p` there, if anything.
     pub(super) fn w4fc_back_castable(&self, p: PlayerId, c: ObjId) -> bool {
         let mut h = self.clone();
-        h.obj_mut(c).transformed = true; // only that face is evaluated (CR 712.8c)
+        h.w4fc_turn_to_back(c); // only that face is evaluated (CR 712.8c)
         let plain = |a: &Action| matches!(*a, Action::Cast(_) | Action::CastX(_, 0));
         !h.w4b36_forbids(p, &Action::Cast(c))
             && h.cast_modes(p, c, false)
@@ -218,6 +291,7 @@ fn w4fc_is(what: W3cECards, t: Types, subtypes: &[String]) -> bool {
         W3cECards::Enchantment => t.enchantment,
         W3cECards::Land => t.land,
         W3cECards::Permanent => t.is_permanent(),
+        W3cECards::Planeswalker => t.planeswalker,
         W3cECards::Instant => t.instant,
         W3cECards::InstantOrSorcery => t.instant || t.sorcery,
         W3cECards::CreatureInstantSorceryOrPlaneswalker => {

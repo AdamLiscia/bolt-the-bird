@@ -3,6 +3,7 @@
 //! `Decision::LpPbAsk` with `LpPbWhy::G5Pick`; every hook is gated by a per-game seen bit set in
 //! `Game::lppb_note_def`.
 
+use super::w4c_bugs::ALT_WUBRG;
 use super::*;
 use crate::card::G5Hook;
 use crate::effect::G5Effect;
@@ -402,6 +403,7 @@ impl Game {
                     return; // it left the hand (or lost the grant): nothing to cast
                 }
                 self.lpns.miracle_casts.push(c);
+                self.w4fc_allow(&[c], FreeLimit::ANY); // a split card's halves (game/w4c_freecast.rs)
                 self.free_casts.push(c);
                 self.free_caster = owner;
                 self.free_casts_one = true;
@@ -588,6 +590,7 @@ impl Game {
                     if self.obj(c).zone == Zone::Hand {
                         self.move_to(c, Zone::Exile);
                         let owner = self.obj(c).owner;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((owner, u32::MAX)); // as long as it stays exiled
                         self.lppb.g5.inquisitor.retain(|&x| x != c);
                         self.lppb.g5.inquisitor.push(c);
@@ -939,7 +942,11 @@ impl Game {
         }
         let d = self.def_of(c);
         // "Artifact cards and red creature cards in your hand have warp {2}{R}" (CR 702.185a).
-        if warp && d.warp.is_none() && (d.types.artifact || (d.types.creature && d.colors[3])) {
+        if warp
+            && !self.w4bugs_granted_as(c, ALT_WUBRG)
+            && d.warp.is_none()
+            && (d.types.artifact || (d.types.creature && d.colors[3]))
+        {
             return ManaCost::parse("{2}{R}").map(|m| (m, true));
         }
         if wubrg {

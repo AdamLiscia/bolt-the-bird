@@ -1024,3 +1024,42 @@ fn a_back_face_is_offered_for_what_it_costs() {
         }
     }
 }
+
+/// A permission to cast from the graveyard asks which half or face (game/w4c_bugs45.rs): only the ones
+/// that can be cast, and a card none of which can isn't offered.
+#[test]
+fn void_winnower_looks_at_the_half_or_face_cast_from_a_graveyard() {
+    use bolt_core::game::YAWGMOTH_CAST;
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let will = hand(&mut g, 0, "Yawgmoth's Will");
+        cast_with(&mut g, will, first);
+        for l in g.permanents(0).collect::<Vec<_>>() {
+            g.objects[l.0 as usize].tapped = false;
+        }
+        put(&mut g, foe(n), "Void Winnower");
+        for (name, front, other, front_ok, other_ok) in [
+            (KNIGHT, Front, Half, true, true),    // 1; 3
+            (MANUAL, Front, Half, false, true),   // 4; 3
+            (TERGRID, Front, Back, true, false),  // 5; 4
+            (TWINMAW, Front, Half, false, false), // 6; 2
+        ] {
+            let mut g = g.clone();
+            let c = graveyard(&mut g, 0, name);
+            let a = Action::CastFromGraveyardAs(c, YAWGMOTH_CAST);
+            assert_eq!(can(&g, a), front_ok || other_ok, "{n} seats, {name}");
+            if !front_ok && !other_ok {
+                continue;
+            }
+            act(&mut g, a);
+            if other_ok {
+                assert_eq!(g.pending, Pending::FreeCast(0), "{n} seats, {name}");
+                assert_eq!(can(&g, by(c, front)), front_ok, "{n} seats, {name}");
+                assert!(can(&g, by(c, other)), "{n} seats, {name}");
+            } else {
+                assert_eq!(zone(&g, c), Zone::Stack, "{n} seats, {name}: nothing to choose");
+                assert!(g.types_of(c).creature, "{n} seats, {name}");
+            }
+        }
+    }
+}

@@ -827,7 +827,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, t| {
                 // The engine has no Rooms: the return is the only choice, and no Room unlocks.
-                on(d, When::Enters, vec![], vec![Effect::ReturnFromGraveyard { pick: Pick::Enchantment }]);
+                on(d, When::Enters, vec![], vec![Effect::ReturnFromGraveyardMust(Pick::Enchantment)]);
                 on(d, When::EnchantmentYouControlEnters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.spirit_3_1, n: 1 }]);
             },
         ),

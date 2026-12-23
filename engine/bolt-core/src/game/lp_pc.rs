@@ -872,6 +872,7 @@ impl Game {
         linked.retain(|e| self.obj(e.2).zcc == e.3 && self.obj(e.2).zone == Zone::Exile);
         self.lppc.linked = linked;
         self.lppc.linked.push((src, sz, c, cz));
+        self.w4fc_allow(&[c], FreeLimit::ANY);
     }
 
     /// The source `c` is exiled with, still the same object on the battlefield with its abilities.
@@ -1236,6 +1237,7 @@ impl Game {
             let (zcc, owner) = (o.zcc, o.owner);
             self.lppc.airbent.retain(|e| e.0 != c);
             self.lppc.airbent.push((c, zcc));
+            self.w4fc_allow(&[c], FreeLimit::ANY);
             let o = self.obj_mut(c);
             o.playable = Some((owner, u32::MAX));
             o.playable_cast_only = true;

@@ -144,12 +144,10 @@ impl Game {
                 if let Some(&c) = self.players[p].library.last() {
                     self.move_to(c, Zone::Exile);
                     if self.obj(c).zone == Zone::Exile {
-                        let equipment = self.has_subtype(c, "Equipment");
-                        let o = self.obj_mut(c);
-                        o.playable = Some((p, turn)); // this turn
-                        if equipment {
-                            o.cast_free = true; // "without paying their mana costs"
-                        }
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
+                        self.obj_mut(c).playable = Some((p, turn)); // this turn
+                                                                    // "without paying their mana costs"
+                        self.w4fc_free_if(c, w3c_e::W3cECards::Subtype("Equipment"));
                     }
                 }
             }
@@ -376,8 +374,8 @@ impl Game {
     /// target creature" (CR 702.6a), as `equip()` scripts it.
     pub(super) fn lpf_is_equip(&self, src: ObjId, a: &Activated) -> bool {
         a.sorcery
-            && a.ability.targets.len() == 1
-            && a.ability.effects == [Effect::Attach { slot: 0 }]
+            && (a.ability.targets.len() == 1 && a.ability.effects == [Effect::Attach { slot: 0 }]
+                || Game::w4bugs_equips_commander(a))
             && self.has_subtype(src, "Equipment")
     }
 
@@ -433,6 +431,10 @@ impl Game {
         };
         n += match target {
             Some(t) => self_discount(t),
+            None if Game::w4bugs_equips_commander(a) => {
+                let all = self.w3cp_commanders(p, src).into_iter();
+                all.map(self_discount).max().unwrap_or(0)
+            }
             None => self.creatures(p).map(self_discount).max().unwrap_or(0),
         };
         if self

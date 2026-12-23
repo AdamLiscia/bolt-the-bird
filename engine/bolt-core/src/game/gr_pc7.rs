@@ -269,6 +269,7 @@ impl Game {
                         // type can be spent" (`Object::stash`, read by `Game::spell_cost`).
                         self.obj_mut(c).stash = true;
                         self.grpc.tinybones.push(c);
+                        self.w4fc_allow(&[c], FreeLimit::ANY); // "that card" (game/w4c_freecast.rs)
                         self.free_casts.push(c);
                         self.free_casts_one = true;
                         self.free_caster = p;
@@ -1100,7 +1101,7 @@ impl Game {
 
     /// Creature `id` was sacrificed: Zodiark's "Whenever a player sacrifices another creature".
     pub(super) fn grpc7_sacrificed(&mut self, id: ObjId) {
-        if !self.types_of(id).creature && !self.def_of(id).types.creature {
+        if !self.w4bugs_left_as(id).0.creature {
             return;
         }
         for z in self.battlefield.clone() {

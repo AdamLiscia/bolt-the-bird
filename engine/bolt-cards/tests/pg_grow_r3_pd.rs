@@ -850,8 +850,8 @@ fn peter_parker_makes_a_spider_and_turns_into_amazing_spider_man() {
     assert_eq!(g.def_of(peter).name, "Amazing Spider-Man");
     assert_eq!(
         g.def_of(peter).cost.mana_value(),
-        2,
-        "a transformed back's mana value is the front's"
+        4,
+        "a modal card's back has its own mana value (CR 202.3b)"
     );
     for x in g.permanents(0).collect::<Vec<_>>() {
         if g.types_of(x).land {
