@@ -646,15 +646,90 @@ impl Game {
             })
     }
 
-    /// Whether the noncreature spell or exiled card `c` has convoke as `p` casts it from exile.
+    /// Whether `p` controls a permanent with "Noncreature spells you cast from exile have convoke."
+    fn w4cw11_grants_convoke(&self, p: PlayerId) -> bool {
+        self.w4cw11.on
+            && self.permanents(p).any(|x| {
+                self.def_of(x).mana_ext.w4c_want11.noncreature_exile_convoke && !self.lost_abilities(x)
+            })
+    }
+
+    /// Whether the noncreature spell or exiled card `c` has convoke as `p` casts it from exile. (Its
+    /// spell half: `w4cw11_convokes_half`. Cast bestowed: `w4cw11_priced_bestowed`.)
     pub(super) fn w4cw11_convoke(&self, p: PlayerId, c: ObjId) -> bool {
         let o = self.obj(c);
         self.w4cw11.on
             && (o.zone == Zone::Exile || (o.zone == Zone::Stack && o.from_exile))
             && !self.types_of(c).creature
-            && self.permanents(p).any(|x| {
-                self.def_of(x).mana_ext.w4c_want11.noncreature_exile_convoke && !self.lost_abilities(x)
+            && self.w4cw11_grants_convoke(p)
+    }
+
+    /// Whether `spell`, the instant or sorcery half of `c`, has convoke as `p` casts it from exile. A
+    /// prepared permanent's is a copy in exile, cast from there (CR 723.3c); it's priced while its
+    /// permanent stands for it.
+    pub(super) fn w4cw11_convokes_half(&self, p: PlayerId, c: ObjId, spell: PayFor) -> bool {
+        let o = self.obj(c);
+        matches!(spell, PayFor::OmenSpell(_))
+            && match o.zone {
+                Zone::Exile => true,
+                Zone::Stack => o.from_exile,
+                Zone::Battlefield => self.def_of(c).prepare.card,
+                _ => false,
+            }
+            && !self.w3ck_cast_types(c, Some(OMEN_MODE)).creature
+            && self.w4cw11_grants_convoke(p)
+    }
+
+    /// `Game::convoke_sources` for the instant or sorcery half of `c`: a creature that makes mana is
+    /// already a source.
+    pub(super) fn w4cw11_half_convoke(
+        &self,
+        p: PlayerId,
+        c: ObjId,
+        exclude: Option<ObjId>,
+    ) -> Vec<(ObjId, ManaSource)> {
+        if !self.w4cw11_convokes_half(p, c, PayFor::OmenSpell(c)) {
+            return Vec::new();
+        }
+        let sources = self.untapped_sources(p);
+        self.creatures(p)
+            .filter(|&x| Some(x) != exclude && !self.obj(x).tapped)
+            .filter(|&x| !sources.iter().any(|s| s.0 == x))
+            .filter(|x| self.w3cp_may_convoke(x)) // (the player picks: game/w3c_p.rs)
+            .map(|x| {
+                let pays = ManaSource {
+                    colors: self.colors_of(x),
+                    colorless: false,
+                };
+                (x, pays)
             })
+            .collect()
+    }
+
+    /// The game with the exiled card `c` already bestowed, to price a bestow cast: "it becomes an Aura
+    /// enchantment" as it's cast (CR 702.103b), so it's a noncreature spell. `None`: not such a cast.
+    pub(super) fn w4cw11_priced_bestowed(&self, c: ObjId, mode: CastMode) -> Option<Game> {
+        let o = self.obj(c);
+        if !self.w4cw11.on
+            || !mode.alt
+            || o.zone != Zone::Exile
+            || o.bestowed
+            || !self.def_of(c).mana_ext.bestow
+        {
+            return None;
+        }
+        let mut h = self.clone();
+        h.obj_mut(c).bestowed = true;
+        Some(h)
+    }
+
+    /// The largest X asked about for a bestow cost with {X}: mana, and the creatures that can convoke.
+    pub(super) fn w4cw11_bestow_x_max(&self, p: PlayerId, c: ObjId) -> u8 {
+        let max = self.cast_x_max(p);
+        if self.obj(c).zone == Zone::Exile && self.w4cw11_grants_convoke(p) {
+            return (max as usize + self.creatures(p).count()).min(30) as u8;
+        }
+        max
     }
 
     /// Whether `c`'s bestow cost has {X}, so its caster chooses X first (CR 601.2b).

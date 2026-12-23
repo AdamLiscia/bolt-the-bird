@@ -469,8 +469,8 @@ impl Game {
             extra: item.extra,
             mode: item.mode,
         };
-        if !matches!(spell, PayFor::Spell(_))
-            || !self.w3cp_has_convoke(p, card)
+        if !matches!(spell, PayFor::Spell(_)) && !self.w4cw11_convokes_half(p, card, spell)
+            || !self.w3cp_has_convoke(p, card) && !self.w4cw11_convokes_half(p, card, spell)
             || self.alt_ext_tapping(card, mode).is_some()
         // (Sephara's own cost taps creatures first; the engine sorts out the rest.)
         {
@@ -724,7 +724,7 @@ impl Game {
         if self.w3cp.convoke.is_none() {
             return false;
         }
-        let PayFor::Spell(card) = spell else {
+        let (PayFor::Spell(card) | PayFor::OmenSpell(card)) = spell else {
             return false;
         };
         let Some(picked) = self.w3cp.convoke.take().filter(|c| c.item.source == card) else {

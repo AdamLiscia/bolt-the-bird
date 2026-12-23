@@ -14011,6 +14011,9 @@ impl Game {
     }
 
     fn mode_affordable_now(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        if let Some(h) = self.w4cw11_priced_bestowed(c, mode) {
+            return h.mode_affordable_now(p, c, mode); // Party Thrasher (game/w4c_want11.rs)
+        }
         // CR 601.2a, 601.2f: the card is on the stack before its cost is locked in, so a cost that
         // reads the board is priced without the card where it is now (The Great Henge with Psychosis
         // Crawler, whose power is the hand Henge is leaving).
@@ -14958,6 +14961,9 @@ impl Game {
         exclude: Option<ObjId>,
         spell: PayFor,
     ) -> Vec<(ObjId, ManaSource)> {
+        if let (true, PayFor::OmenSpell(c)) = (self.w4cw11.on, spell) {
+            return self.w4cw11_half_convoke(p, c, exclude); // Party Thrasher (game/w4c_want11.rs)
+        }
         let PayFor::Spell(c) = spell else {
             return Vec::new();
         };
@@ -19049,7 +19055,7 @@ impl Game {
             }
             (Pending::Priority(p), Action::CastAlternative(c)) if self.w4cw11_bestow_x(c) => {
                 // Bestow {X}{G}{G}: the player's X (CR 601.2b, 107.3a; game/w4c_want11.rs).
-                let max = self.cast_x_max(p);
+                let max = self.w4cw11_bestow_x_max(p, c);
                 let mode = CastMode {
                     alt: true,
                     ..CastMode::default()
