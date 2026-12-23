@@ -47,12 +47,7 @@ impl Game {
             triggers,
             ..CardDef::default()
         };
-        // Lane C's hooks are for its copies, which this isn't: they stay as they were.
-        let on = self.w3cc.on;
-        let form = self.w3cc_intern(def);
-        self.w3cc.on = on;
-        let id = self.add_card(p, number, Zone::Gone);
-        self.obj_mut(id).w3cc.form = form;
+        let id = self.w4c_bugs21_emblem_object(p, number, def);
         if was_copied {
             // `card` is or will be its own card again, and may copy another planeswalker later: the
             // entry names the emblem's object, which is its own source.
@@ -61,6 +56,17 @@ impl Game {
             self.emblems.push(emblem);
             self.w4cbugs21.emblems.push((emblem, id));
         }
+    }
+
+    /// An emblem of `p` as an object: it has `def`, and the card number `number` for the views.
+    pub(super) fn w4c_bugs21_emblem_object(&mut self, p: PlayerId, number: usize, def: CardDef) -> ObjId {
+        // Lane C's hooks are for its copies, which this isn't: they stay as they were.
+        let on = self.w3cc.on;
+        let form = self.w3cc_intern(def);
+        self.w3cc.on = on;
+        let id = self.add_card(p, number, Zone::Gone);
+        self.obj_mut(id).w3cc.form = form;
+        id
     }
 
     /// The source of that emblem's ability: the emblem, or its card if it was put into
