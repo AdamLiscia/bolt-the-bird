@@ -176,6 +176,66 @@ pub fn script(name: &str) -> Option<Script> {
                 conditional(d, When::EndStep { your_turn_only: false }, gained, vec![], vec![bird]);
             },
         ),
+        "Triskelavus" => s(
+            &[
+                "This creature enters with three +1/+1 counters on it.",
+                "{1}, Remove a +1/+1 counter from this creature: Create a 1/1 colorless Triskelavite artifact creature token with flying. It has \"Sacrifice this token: This token deals 1 damage to any target.\"",
+            ],
+            |d, t| {
+                d.enters_counters = Some((3, Condition::Always));
+                let make = one(t.grown("triskelavite_1_1_artifact_flying"));
+                let n = activated(d, "{1}", false, vec![], vec![make]);
+                d.activated[n].remove_plus_counters = 1;
+            },
+        ),
+        // As it becomes a land it's no longer attached (CR 704.5n), which the engine doesn't check.
+        "Dowsing Dagger" => s(
+            &[
+                "When this Equipment enters, target opponent creates two 0/2 green Plant creature tokens with defender.",
+                "Equipped creature gets +2/+1.",
+                "Whenever equipped creature deals combat damage to a player, you may transform this Equipment.",
+                "Equip {2}",
+                "Back: {T}: Add three mana of any one color.",
+            ],
+            |d, t| {
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                let def = t.grown("plant_0_2_green_defender");
+                on(d, When::Enters, vec![opponent], vec![Effect::CreateToken { who: Who::TargetPlayer(0), def, n: 2 }]);
+                attached(d, false, 2, 1, Keywords::NONE);
+                let off = Effect::LaneLpPa(bolt_core::LpPaEffect::ReconfigureUnattach);
+                may(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![Effect::TransformSelf, off]);
+                equip(d, "{2}");
+                let cost = d.cost;
+                let b = d.back.as_mut().expect("Lost Vale");
+                b.cost = cost; // turned over, not cast: the front's mana value (CR 712.8e)
+                b.mana = Some(ManaSource::of(&Color::ALL));
+                b.mana_amount = 3;
+            },
+        ),
+        // Squirrel Nest's granted ability, with mana.
+        "Leafdrake Roost" => s(
+            &["Enchant land", "Enchanted land has \"{G}{U}, {T}: Create a 2/2 green and blue Drake creature token with flying.\""],
+            |d, t| {
+                d.aura = true;
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                d.spell = Some(Ability::new(vec![land], vec![]));
+                let n = activated(d, "{G}{U}", false, vec![], vec![one(t.grown("drake_2_2_green_blue_flying"))]);
+                d.activated[n].granted_to_attached = true;
+                d.activated[n].tap_attached = true;
+            },
+        ),
+        // The tokens' own abilities: `GROWN_DIES_INTO`.
+        "Mitotic Slime" => s(
+            &["When this creature dies, create two 2/2 green Ooze creature tokens. They have \"When this token dies, create two 1/1 green Ooze creature tokens.\""],
+            |d, t| {
+                let def = t.grown("ooze_2_2_green_dies_oozes");
+                on(d, When::Dies, vec![], vec![Effect::CreateToken { who: Who::You, def, n: 2 }]);
+            },
+        ),
+        "Reef Worm" => s(
+            &["When this creature dies, create a 3/3 blue Fish creature token with \"When this token dies, create a 6/6 blue Whale creature token with 'When this token dies, create a 9/9 blue Kraken creature token.'\""],
+            |d, t| on(d, When::Dies, vec![], vec![one(t.grown("fish_3_3_blue_dies_whale"))]),
+        ),
         _ => None,
     }
 }
@@ -193,4 +253,9 @@ pub const W4_C_TOKENS_SCRIPTED: &[&str] = &[
     "Oyobi, Who Split the Heavens",
     "Voice of Resurgence",
     "Gwaihir, Greatest of the Eagles",
+    "Triskelavus",
+    "Dowsing Dagger",
+    "Leafdrake Roost",
+    "Mitotic Slime",
+    "Reef Worm",
 ];

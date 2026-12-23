@@ -205,6 +205,10 @@ const W: [bool; 5] = [true, false, false, false, false];
 const U: [bool; 5] = [false, true, false, false, false];
 const R: [bool; 5] = [false, false, false, true, false];
 const G: [bool; 5] = [false, false, false, false, true];
+const B: [bool; 5] = [false, false, true, false, false];
+const GU: [bool; 5] = [false, true, false, false, true];
+const RW: [bool; 5] = [true, false, false, true, false];
+const RG: [bool; 5] = [false, false, false, true, true];
 const GW: [bool; 5] = [true, false, false, false, true];
 
 /// A token's printed line: name, subtypes, power/toughness, colours, keywords, artifact, legendary.
@@ -224,6 +228,7 @@ fn creature_tokens_are_as_printed() {
         .with(Keywords::VIGILANCE)
         .with(Keywords::INDESTRUCTIBLE);
     let fly = Keywords::FLYING;
+    let (wall, touch) = (Keywords::DEFENDER, Keywords::DEATHTOUCH);
     let fly_haste = Keywords::FLYING.with(Keywords::HASTE);
     let list: &[(&str, Print)] = &[
         (
@@ -291,6 +296,102 @@ fn creature_tokens_are_as_printed() {
                 false,
             ),
         ),
+        (
+            "mercenary_1_1_red_pump",
+            ("Mercenary", "Mercenary", (1, 1), R, NO, false, false),
+        ),
+        (
+            "triskelavite_1_1_artifact_flying",
+            ("Triskelavite", "Triskelavite", (1, 1), C, fly, true, false),
+        ),
+        (
+            "plant_0_2_green_defender",
+            ("Plant", "Plant", (0, 2), G, wall, false, false),
+        ),
+        (
+            "drake_2_2_green_blue_flying",
+            ("Drake", "Drake", (2, 2), GU, fly, false, false),
+        ),
+        ("ooze_1_1_green", ("Ooze", "Ooze", (1, 1), G, NO, false, false)),
+        (
+            "ooze_2_2_green_dies_oozes",
+            ("Ooze", "Ooze", (2, 2), G, NO, false, false),
+        ),
+        (
+            "whale_6_6_blue_dies_kraken",
+            ("Whale", "Whale", (6, 6), U, NO, false, false),
+        ),
+        (
+            "fish_3_3_blue_dies_whale",
+            ("Fish", "Fish", (3, 3), U, NO, false, false),
+        ),
+        (
+            "human_noble_1_1_white_vanishing_3",
+            ("Human Noble", "Human Noble", (1, 1), W, NO, false, false),
+        ),
+        (
+            "dinosaur_2_2_red_white_flying_haste",
+            ("Dinosaur", "Dinosaur", (2, 2), RW, fly_haste, false, false),
+        ),
+        (
+            "demon_6_6_black_flying",
+            ("Demon", "Demon", (6, 6), B, fly, false, false),
+        ),
+        (
+            "wall_1_3_white_defender",
+            ("Wall", "Wall", (1, 3), W, wall, false, false),
+        ),
+        (
+            "beast_3_3_black_deathtouch",
+            ("Beast", "Beast", (3, 3), B, touch, false, false),
+        ),
+        ("alien_2_2_white", ("Alien", "Alien", (2, 2), W, NO, false, false)),
+        (
+            "human_1_1_white_ward_2",
+            ("Human", "Human", (1, 1), W, NO, false, false),
+        ),
+        (
+            "alien_rhino_4_4_white",
+            ("Alien Rhino", "Alien Rhino", (4, 4), W, NO, false, false),
+        ),
+        (
+            "alien_salamander_2_2_green_islandwalk",
+            (
+                "Alien Salamander",
+                "Alien Salamander",
+                (2, 2),
+                G,
+                Keywords::ISLANDWALK,
+                false,
+                false,
+            ),
+        ),
+        ("human_1_1_red", ("Human", "Human", (1, 1), R, NO, false, false)),
+        (
+            "spirit_1_1_blue_flying",
+            ("Spirit", "Spirit", (1, 1), U, fly, false, false),
+        ),
+        ("zombie_x_blue", ("Zombie", "Zombie", (0, 0), U, NO, false, false)),
+        (
+            "elemental_3_1_red_haste",
+            ("Elemental", "Elemental", (3, 1), R, Keywords::HASTE, false, false),
+        ),
+        (
+            "goblin_warrior_1_1_red_green",
+            ("Goblin Warrior", "Goblin Warrior", (1, 1), RG, NO, false, false),
+        ),
+        (
+            "soldier_1_1_red_haste",
+            ("Soldier", "Soldier", (1, 1), R, Keywords::HASTE, false, false),
+        ),
+        (
+            "rat_1_1_black_deathtouch",
+            ("Rat", "Rat", (1, 1), B, touch, false, false),
+        ),
+        (
+            "sculpture_per_sculpture",
+            ("Sculpture", "Sculpture", (0, 0), C, NO, true, false),
+        ),
     ];
     for (key, (name, sub, pt, colors, kw, artifact, legendary)) in list {
         let d = bolt_cards::scripts::grown_token_def(key).unwrap_or_else(|| panic!("{key}"));
@@ -321,29 +422,86 @@ fn artifact_tokens_are_as_printed() {
     }
 }
 
-/// Every key has its row in the Commander pool, after everything that was there.
+const KEYS: &[&str] = &[
+    "sword",
+    "kraken_9_9_blue",
+    "merfolk_1_1_blue",
+    "monk_1_1_red_prowess",
+    "dinosaur_dragon_4_4_red_flying",
+    "robot_1_1_artifact_flying",
+    "avacyn",
+    "munitions",
+    "beast_5_5_green_trample",
+    "spirit_3_3_white_flying",
+    "elemental_green_white_your_creatures",
+    "bird_3_3_white_flying_attack",
+    "elemental_1_1_red_haste",
+    "dragon_illusion_x_red_flying_haste",
+    "spacecraft_illusion_4_3_artifact_flying",
+    "mercenary_1_1_red_pump",
+    "triskelavite_1_1_artifact_flying",
+    "plant_0_2_green_defender",
+    "drake_2_2_green_blue_flying",
+    "ooze_1_1_green",
+    "ooze_2_2_green_dies_oozes",
+    "whale_6_6_blue_dies_kraken",
+    "fish_3_3_blue_dies_whale",
+    "human_noble_1_1_white_vanishing_3",
+    "dinosaur_2_2_red_white_flying_haste",
+    "demon_6_6_black_flying",
+    "nalaar_aetherjet",
+    "wall_1_3_white_defender",
+    "beast_3_3_black_deathtouch",
+    "alien_2_2_white",
+    "human_1_1_white_ward_2",
+    "alien_rhino_4_4_white",
+    "alien_salamander_2_2_green_islandwalk",
+    "human_1_1_red",
+    "spirit_1_1_blue_flying",
+    "zombie_x_blue",
+    "elemental_3_1_red_haste",
+    "goblin_warrior_1_1_red_green",
+    "soldier_1_1_red_haste",
+    "rat_1_1_black_deathtouch",
+    "sculpture_per_sculpture",
+];
+
+/// The number of the grown token `key` in the Commander pool: the one row with its definition (a token
+/// that makes another when it dies gets that trigger as the set loads).
+fn number(key: &str) -> usize {
+    let cmd = set("CMD").unwrap();
+    let want = bolt_cards::scripts::grown_token_def(key).unwrap_or_else(|| panic!("{key}"));
+    let makes = bolt_cards::scripts::GROWN_DIES_INTO
+        .iter()
+        .filter(|x| x.0 == key)
+        .count();
+    let found: Vec<usize> = cmd
+        .grown_tokens
+        .iter()
+        .copied()
+        .filter(|&n| {
+            let mut d = cmd.defs[n].clone();
+            let more = d.triggers.len().saturating_sub(want.triggers.len());
+            d.triggers.truncate(want.triggers.len());
+            more == makes && format!("{d:?}") == format!("{want:?}")
+        })
+        .collect();
+    assert_eq!(found.len(), 1, "{key}: {found:?}");
+    found[0]
+}
+
+/// One of `key`'s tokens on `p`'s battlefield, there since before this turn.
+fn put_token(g: &mut Game, p: usize, key: &str) -> ObjId {
+    let id = g.add_card(p, number(key), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+/// Every key has its row in the Commander pool, in the order of the list.
 #[test]
 fn every_new_token_is_at_the_end_of_the_pool() {
-    let cmd = set("CMD").unwrap();
-    let keys = [
-        "sword",
-        "kraken_9_9_blue",
-        "merfolk_1_1_blue",
-        "monk_1_1_red_prowess",
-        "dinosaur_dragon_4_4_red_flying",
-        "robot_1_1_artifact_flying",
-        "avacyn",
-        "munitions",
-        "beast_5_5_green_trample",
-        "spirit_3_3_white_flying",
-        "elemental_green_white_your_creatures",
-        "bird_3_3_white_flying_attack",
-        "elemental_1_1_red_haste",
-        "dragon_illusion_x_red_flying_haste",
-        "spacecraft_illusion_4_3_artifact_flying",
-    ];
     let all = bolt_cards::scripts::GROWN_TOKENS;
-    let at: Vec<usize> = keys
+    let at: Vec<usize> = KEYS
         .iter()
         .map(|k| all.iter().position(|x| x == k).unwrap_or_else(|| panic!("{k}")))
         .collect();
@@ -352,15 +510,8 @@ fn every_new_token_is_at_the_end_of_the_pool() {
         "in one run, in order: {at:?}"
     );
     assert!(all.len() <= bolt_cards::scripts::MAX_GROWN_TOKENS);
-    for k in keys {
-        let want = bolt_cards::scripts::grown_token_def(k).unwrap();
-        let n = cmd
-            .grown_tokens
-            .iter()
-            .filter(|&&n| format!("{:?}", cmd.defs[n]) == format!("{want:?}"))
-            .count();
-        assert_eq!(n, 1, "{k}");
-    }
+    let numbers: Vec<usize> = KEYS.iter().map(|k| number(k)).collect();
+    assert!(numbers.windows(2).all(|w| w[1] == w[0] + 1), "{numbers:?}");
 }
 
 /// Seat `p`'s creatures attack `q` with `attackers`; the attack triggers resolve with `f`.
@@ -771,6 +922,252 @@ fn gwaihir_lifts_an_attacker_and_a_life_gain_brings_a_bird() {
     // The Bird's own trigger.
     attack_with(&mut g, &[bird[0], bears], 1, pick(vec![obj(bears)]));
     assert!(g.keywords(bears).has(Keywords::FLYING));
+}
+
+/// Plays on to the second main phase, no blocks, answering everything else with `f`.
+fn fight(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !(g.step == Step::Main2 && g.items.is_empty() && g.triggered.is_empty()) {
+        guard += 1;
+        assert!(guard < 300, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+fn murder(g: &mut Game, what: ObjId) {
+    let m = hand(g, 0, "Murder");
+    act(g, Action::Cast(m));
+    run(g, pick(vec![obj(what)]));
+}
+
+#[test]
+fn triskelavus_turns_counters_into_triskelavites_that_shoot() {
+    for (seats, q) in [(2, 1), (4, 2)] {
+        let mut g = game_n(seats);
+        let tri = hand(&mut g, 0, "Triskelavus");
+        cast_with(&mut g, tri, first);
+        assert_eq!((g.power(tri), g.toughness(tri)), (4, 4), "three counters");
+        act(&mut g, Action::Activate(tri, 0));
+        settle(&mut g);
+        assert_eq!((g.power(tri), g.toughness(tri)), (3, 3));
+        let made = tokens(&g, 0, "Triskelavite");
+        assert_eq!(made.len(), 1);
+        assert_eq!((g.power(made[0]), g.toughness(made[0])), (1, 1));
+        assert!(g.keywords(made[0]).has(Keywords::FLYING) && g.types_of(made[0]).artifact);
+        act(&mut g, Action::Activate(made[0], 0));
+        run(&mut g, pick(vec![Target::Player(q)]));
+        assert!(tokens(&g, 0, "Triskelavite").is_empty(), "sacrificed");
+        for p in 0..seats {
+            assert_eq!(
+                life(&g)[p],
+                if p == q { 39 } else { 40 },
+                "{seats} seats, player {p}"
+            );
+        }
+    }
+}
+
+#[test]
+fn dowsing_dagger_gives_plants_and_turns_into_lost_vale() {
+    for (seats, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(seats);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let dagger = hand(&mut g, 0, "Dowsing Dagger");
+        cast_with(&mut g, dagger, pick(vec![Target::Player(q)]));
+        for p in 0..seats {
+            let want = if p == q { 2 } else { 0 };
+            assert_eq!(tokens(&g, p, "Plant").len(), want, "{seats} seats, player {p}");
+        }
+        let plant = tokens(&g, q, "Plant")[0];
+        assert_eq!((g.power(plant), g.toughness(plant)), (0, 2));
+        assert!(g.keywords(plant).has(Keywords::DEFENDER));
+        act(&mut g, Action::Activate(dagger, 0));
+        run(&mut g, pick(vec![obj(bears)]));
+        assert_eq!((g.power(bears), g.toughness(bears)), (4, 3));
+        attack_with(&mut g, &[bears], q, first);
+        fight(&mut g, yes_or_first);
+        assert_eq!(life(&g)[q], 36);
+        assert_eq!(g.def_of(dagger).name, "Lost Vale");
+        assert!(g.types_of(dagger).land && !g.types_of(dagger).artifact);
+        assert_eq!(g.obj(dagger).attached_to, None);
+        assert_eq!((g.power(bears), g.toughness(bears)), (2, 2));
+        // Lost Vale alone pays for {1}{B}{B}.
+        let m = hand(&mut g, 0, "Murder");
+        for x in g.permanents(0).collect::<Vec<_>>() {
+            g.objects[x.0 as usize].tapped = x != dagger;
+        }
+        assert!(g.legal_actions().contains(&Action::Cast(m)));
+        act(&mut g, Action::Cast(m));
+        run(&mut g, pick(vec![obj(plant)]));
+        assert!(g.obj(dagger).tapped);
+        assert_eq!(tokens(&g, q, "Plant").len(), 1);
+    }
+}
+
+#[test]
+fn dowsing_dagger_may_stay_an_equipment() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let dagger = put(&mut g, 0, "Dowsing Dagger");
+    act(&mut g, Action::Activate(dagger, 0));
+    run(&mut g, pick(vec![obj(bears)]));
+    attack_with(&mut g, &[bears], 1, first);
+    fight(&mut g, no_or_first);
+    assert_eq!(g.def_of(dagger).name, "Dowsing Dagger");
+    assert_eq!((g.power(bears), g.toughness(bears)), (4, 3), "still attached");
+}
+
+#[test]
+fn leafdrake_roost_gives_the_land_a_drake_maker() {
+    let mut g = game2();
+    let swamp = named(&g, 0, "Swamp")[0];
+    let roost = hand(&mut g, 0, "Leafdrake Roost");
+    act(&mut g, Action::Cast(roost));
+    run(&mut g, pick(vec![obj(swamp)]));
+    turn_of(&mut g, 5, 0);
+    let untapped = |g: &Game| g.permanents(0).filter(|&x| !g.obj(x).tapped).count();
+    let before = untapped(&g);
+    act(&mut g, Action::Activate(roost, 0));
+    settle(&mut g);
+    assert!(g.obj(swamp).tapped, "the land taps");
+    let made = tokens(&g, 0, "Drake");
+    assert_eq!(made.len(), 1);
+    assert_eq!(
+        untapped(&g),
+        before - 3 + 1,
+        "the land and {{G}}{{U}}; plus the Drake"
+    );
+    assert_eq!((g.power(made[0]), g.toughness(made[0])), (2, 2));
+    assert!(g.keywords(made[0]).has(Keywords::FLYING));
+    assert_eq!(g.colors_of(made[0]), GU);
+}
+
+#[test]
+fn mitotic_slime_splits_twice() {
+    let mut g = game_with(2, 8);
+    let slime = put(&mut g, 0, "Mitotic Slime");
+    murder(&mut g, slime);
+    let big = tokens(&g, 0, "Ooze");
+    assert_eq!(big.len(), 2);
+    assert!(big.iter().all(|&x| (g.power(x), g.toughness(x)) == (2, 2)));
+    murder(&mut g, big[0]);
+    let mut sizes: Vec<i32> = tokens(&g, 0, "Ooze").iter().map(|&x| g.power(x)).collect();
+    sizes.sort_unstable();
+    assert_eq!(sizes, [1, 1, 2]);
+    let small = tokens(&g, 0, "Ooze")
+        .into_iter()
+        .find(|&x| g.power(x) == 1)
+        .unwrap();
+    murder(&mut g, small);
+    assert_eq!(tokens(&g, 0, "Ooze").len(), 2, "a 1/1 makes nothing");
+}
+
+#[test]
+fn reef_worm_grows_up_to_a_kraken() {
+    let mut g = game_with(2, 8);
+    let mut at = put(&mut g, 0, "Reef Worm");
+    for (name, n) in [("Fish", 3), ("Whale", 6), ("Kraken", 9)] {
+        murder(&mut g, at);
+        let made = tokens(&g, 0, name);
+        assert_eq!(made.len(), 1, "{name}");
+        at = made[0];
+        assert_eq!((g.power(at), g.toughness(at)), (n, n), "{name}");
+        assert_eq!(g.colors_of(at), U, "{name}");
+    }
+    murder(&mut g, at);
+    assert!(
+        g.permanents(0).all(|x| !g.is_token(x)),
+        "the Kraken makes nothing"
+    );
+}
+
+// ---- Tokens for other lanes' cards: their own abilities ----
+
+#[test]
+fn the_mercenary_pumps_a_creature_you_control_as_a_sorcery() {
+    let mut g = game2();
+    let merc = put_token(&mut g, 0, "mercenary_1_1_red_pump");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    assert!(g.legal_actions().contains(&Action::Activate(merc, 0)));
+    act(&mut g, Action::Activate(merc, 0));
+    assert!(!object_targets(&g).contains(&theirs));
+    run(&mut g, pick(vec![obj(bears)]));
+    assert_eq!((g.power(bears), g.toughness(bears)), (3, 2));
+    assert!(g.obj(merc).tapped);
+    turn_of(&mut g, 4, 1);
+    advance(&mut g, |g| g.pending == Pending::Priority(0));
+    g.objects[merc.0 as usize].tapped = false;
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(merc, 0)),
+        "only as a sorcery"
+    );
+}
+
+#[test]
+fn the_human_noble_takes_no_damage_and_vanishes() {
+    let mut g = game2();
+    let noble = put_token(&mut g, 0, "human_noble_1_1_white_vanishing_3");
+    assert_eq!(g.def_of(noble).vanishing, 3);
+    g.objects[noble.0 as usize].time_counters = 2;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    run(&mut g, pick(vec![obj(noble)]));
+    assert_eq!(g.obj(noble).zone, Zone::Battlefield, "the damage is prevented");
+    turn_of(&mut g, 5, 0);
+    assert_eq!(g.obj(noble).time_counters, 1);
+    turn_of(&mut g, 7, 0);
+    assert!(tokens(&g, 0, "Human Noble").is_empty(), "the last counter");
+}
+
+#[test]
+fn the_nalaar_aetherjet_is_a_flying_vehicle_with_crew_2() {
+    let d = bolt_cards::scripts::grown_token_def("nalaar_aetherjet").unwrap();
+    assert_eq!(d.name, "Nalaar Aetherjet");
+    assert_eq!(d.subtypes, ["Vehicle"]);
+    assert!(d.token && d.types.artifact && !d.types.creature && !d.types.legendary);
+    assert_eq!((d.power, d.toughness, d.colors), (0, 0, C));
+    let mut g = game2();
+    let jet = put_token(&mut g, 0, "nalaar_aetherjet");
+    g.objects[jet.0 as usize].counters = 3; // its X is the card's to set
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Memnite");
+    assert!(!g.types_of(jet).creature);
+    act(&mut g, Action::ActivateWith(jet, 0, bears));
+    settle(&mut g);
+    assert!(g.types_of(jet).creature && g.obj(bears).tapped);
+    assert!(g.keywords(jet).has(Keywords::FLYING));
+    assert_eq!((g.power(jet), g.toughness(jet)), (3, 3));
+}
+
+#[test]
+fn the_warded_human_costs_two_more_to_target() {
+    for pays in [false, true] {
+        let mut g = game2();
+        let human = put_token(&mut g, 1, "human_1_1_white_ward_2");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(obj(human)));
+        run(&mut g, if pays { yes_or_first } else { no_or_first });
+        assert_eq!(tokens(&g, 1, "Human").is_empty(), pays, "paid: {pays}");
+    }
+}
+
+#[test]
+fn sculptures_count_your_sculptures() {
+    let mut g = game2();
+    let a = put_token(&mut g, 0, "sculpture_per_sculpture");
+    assert_eq!((g.power(a), g.toughness(a)), (1, 1));
+    let b = put_token(&mut g, 0, "sculpture_per_sculpture");
+    put_token(&mut g, 1, "sculpture_per_sculpture");
+    for x in [a, b] {
+        assert_eq!((g.power(x), g.toughness(x)), (2, 2), "yours only");
+    }
 }
 
 #[test]

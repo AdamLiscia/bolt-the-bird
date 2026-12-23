@@ -119,6 +119,21 @@ impl CardSet {
                 }],
             ),
         });
+        // The same for grown tokens, in a set that has both rows.
+        let number = |key: &str| {
+            let slot = scripts::GROWN_TOKENS.iter().position(|&k| k == key)?;
+            Some(tokens.grown[slot]).filter(|&n| n != usize::MAX)
+        };
+        for &(from, into, n) in scripts::GROWN_DIES_INTO {
+            if let (Some(from), Some(def)) = (number(from), number(into)) {
+                let who = bolt_core::Who::You;
+                let make = bolt_core::Effect::CreateToken { who, def, n };
+                defs[from].triggers.push(bolt_core::Trigger {
+                    when: bolt_core::When::Dies,
+                    ability: bolt_core::Ability::new(vec![], vec![make]),
+                });
+            }
+        }
         CardSet {
             code,
             oracle,

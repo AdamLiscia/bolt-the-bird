@@ -1867,6 +1867,41 @@ pub const GROWN_TOKENS: &[&str] = &[
     "elemental_1_1_red_haste",                 // Elemental Mastery (lane phases)
     "dragon_illusion_x_red_flying_haste",      // Manaform Hellkite (lane phases)
     "spacecraft_illusion_4_3_artifact_flying", // U.S.S. Stargazer, Here and There (lane trek)
+    // The precon lanes' tokens (pieces/tokens_wanted.md).
+    "mercenary_1_1_red_pump",                // Angelic Sell-Sword
+    "triskelavite_1_1_artifact_flying",      // Triskelavus
+    "plant_0_2_green_defender",              // Dowsing Dagger
+    "drake_2_2_green_blue_flying",           // Leafdrake Roost
+    "ooze_1_1_green",                        // Mitotic Slime
+    "ooze_2_2_green_dies_oozes",             // Mitotic Slime
+    "whale_6_6_blue_dies_kraken",            // Reef Worm
+    "fish_3_3_blue_dies_whale",              // Reef Worm
+    "human_noble_1_1_white_vanishing_3",     // The Girl in the Fireplace (lane suspend)
+    "dinosaur_2_2_red_white_flying_haste",   // Dinosaurs on a Spaceship (lane suspend)
+    "demon_6_6_black_flying",                // Unholy Annex // Ritual Chamber (lane oneoff)
+    "nalaar_aetherjet",                      // Pia Nalaar, Chief Mechanic
+    "wall_1_3_white_defender",               // Rampart Architect
+    "beast_3_3_black_deathtouch",            // Garruk, Apex Predator
+    "alien_2_2_white",                       // Adipose Offspring
+    "human_1_1_white_ward_2",                // Fugitive of the Judoon
+    "alien_rhino_4_4_white",                 // Fugitive of the Judoon
+    "alien_salamander_2_2_green_islandwalk", // The Sea Devils
+    "human_1_1_red",                         // Saint Traft and Rem Karolus; also Hanweir Garrison
+    "spirit_1_1_blue_flying",                // Saint Traft and Rem Karolus
+    "zombie_x_blue",                         // Stitcher Geralf
+    "elemental_3_1_red_haste",               // Chandra, Flamecaller
+    "goblin_warrior_1_1_red_green",          // Wort, the Raidmother
+    "soldier_1_1_red_haste",                 // Frontline Heroism
+    "rat_1_1_black_deathtouch",              // Hungry Lynx
+    "sculpture_per_sculpture",               // Doomed Artisan
+];
+
+/// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
+/// `CardSet::load` adds the trigger, since a definition can't name another token's number.
+pub const GROWN_DIES_INTO: &[(&str, &str, u8)] = &[
+    ("ooze_2_2_green_dies_oozes", "ooze_1_1_green", 2), // Mitotic Slime
+    ("fish_3_3_blue_dies_whale", "whale_6_6_blue_dies_kraken", 1), // Reef Worm
+    ("whale_6_6_blue_dies_kraken", "kraken_9_9_blue", 1),
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2888,6 +2923,276 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
                 [false; 5],
             );
             t.types.artifact = true;
+            Some(t)
+        }
+        // Angelic Sell-Sword: a 1/1 red Mercenary creature token with "{T}: Target creature you control
+        // gets +1/+0 until end of turn. Activate only as a sorcery.".
+        "mercenary_1_1_red_pump" => {
+            let mut t = token(
+                "Mercenary",
+                "Mercenary",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            let pump = Effect::Pump {
+                slot: 0,
+                power: 1,
+                toughness: 0,
+            };
+            let n = activated(&mut t, "", true, vec![YOUR_CREATURE], vec![pump]);
+            t.activated[n].sorcery = true;
+            Some(t)
+        }
+        // Triskelavus: a 1/1 colorless Triskelavite artifact creature token with flying. It has "Sacrifice
+        // this token: This token deals 1 damage to any target.".
+        "triskelavite_1_1_artifact_flying" => {
+            let mut t = token("Triskelavite", "Triskelavite", 1, 1, Keywords::FLYING, [false; 5]);
+            t.types.artifact = true;
+            let n = activated(
+                &mut t,
+                "",
+                false,
+                vec![Filter::ANY],
+                vec![damage(1, Recipient::Target(0))],
+            );
+            t.activated[n].sacrifice_self = true;
+            Some(t)
+        }
+        // Dowsing Dagger: two 0/2 green Plant creature tokens with defender.
+        "plant_0_2_green_defender" => Some(token(
+            "Plant",
+            "Plant",
+            0,
+            2,
+            Keywords::DEFENDER,
+            [false, false, false, false, true],
+        )),
+        // Leafdrake Roost: a 2/2 green and blue Drake creature token with flying.
+        "drake_2_2_green_blue_flying" => Some(token(
+            "Drake",
+            "Drake",
+            2,
+            2,
+            Keywords::FLYING,
+            [false, true, false, false, true],
+        )),
+        // Mitotic Slime: two 1/1 green Ooze creature tokens.
+        "ooze_1_1_green" => Some(token(
+            "Ooze",
+            "Ooze",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Mitotic Slime: two 2/2 green Ooze creature tokens. They have "When this token dies, create two
+        // 1/1 green Ooze creature tokens." (the ability: `GROWN_DIES_INTO`).
+        "ooze_2_2_green_dies_oozes" => Some(token(
+            "Ooze",
+            "Ooze",
+            2,
+            2,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Reef Worm: a 6/6 blue Whale creature token with 'When this token dies, create a 9/9 blue Kraken
+        // creature token.' (the ability: `GROWN_DIES_INTO`).
+        "whale_6_6_blue_dies_kraken" => Some(token(
+            "Whale",
+            "Whale",
+            6,
+            6,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        // Reef Worm: a 3/3 blue Fish creature token with "When this token dies, create a 6/6 blue Whale
+        // creature token with ..." (the ability: `GROWN_DIES_INTO`).
+        "fish_3_3_blue_dies_whale" => Some(token(
+            "Fish",
+            "Fish",
+            3,
+            3,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        // The Girl in the Fireplace (lane suspend): a 1/1 white Human Noble creature token with vanishing 3
+        // and "Prevent all damage that would be dealt to this token.".
+        "human_noble_1_1_white_vanishing_3" => {
+            let mut t = token(
+                "Human Noble",
+                "Human Noble",
+                1,
+                1,
+                Keywords::NONE,
+                [true, false, false, false, false],
+            );
+            t.vanishing = 3;
+            let upkeep = When::Upkeep { your_turn_only: true };
+            on(&mut t, upkeep, vec![], vec![Effect::VanishingTick]);
+            t.gr_pd.prevent_all_damage_to_self = true;
+            Some(t)
+        }
+        // Dinosaurs on a Spaceship (lane suspend): a 2/2 red and white Dinosaur creature token with flying
+        // and haste.
+        "dinosaur_2_2_red_white_flying_haste" => Some(token(
+            "Dinosaur",
+            "Dinosaur",
+            2,
+            2,
+            Keywords::FLYING.with(Keywords::HASTE),
+            [true, false, false, true, false],
+        )),
+        // Unholy Annex // Ritual Chamber (lane oneoff): a 6/6 black Demon creature token with flying.
+        "demon_6_6_black_flying" => Some(token(
+            "Demon",
+            "Demon",
+            6,
+            6,
+            Keywords::FLYING,
+            [false, false, true, false, false],
+        )),
+        // Pia Nalaar, Chief Mechanic: an X/X colorless Vehicle artifact token named Nalaar Aetherjet with
+        // flying and crew 2 (0/0 here: the effect that makes it sets X).
+        "nalaar_aetherjet" => {
+            let mut d = artifact_token("Nalaar Aetherjet");
+            d.subtypes = vec!["Vehicle".to_string()];
+            d.keywords = Keywords::FLYING;
+            let n = activated(&mut d, "", false, vec![], vec![Effect::CrewedSelf]);
+            d.activated[n].crew = 2;
+            Some(d)
+        }
+        // Rampart Architect: a 1/3 white Wall creature token with defender.
+        "wall_1_3_white_defender" => Some(token(
+            "Wall",
+            "Wall",
+            1,
+            3,
+            Keywords::DEFENDER,
+            [true, false, false, false, false],
+        )),
+        // Garruk, Apex Predator: a 3/3 black Beast creature token with deathtouch.
+        "beast_3_3_black_deathtouch" => Some(token(
+            "Beast",
+            "Beast",
+            3,
+            3,
+            Keywords::DEATHTOUCH,
+            [false, false, true, false, false],
+        )),
+        // Adipose Offspring: a 2/2 white Alien creature token.
+        "alien_2_2_white" => Some(token(
+            "Alien",
+            "Alien",
+            2,
+            2,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Fugitive of the Judoon: a 1/1 white Human creature token with ward {2}.
+        "human_1_1_white_ward_2" => {
+            let mut t = token(
+                "Human",
+                "Human",
+                1,
+                1,
+                Keywords::NONE,
+                [true, false, false, false, false],
+            );
+            t.ward = ManaCost::parse("{2}");
+            Some(t)
+        }
+        // Fugitive of the Judoon: a 4/4 white Alien Rhino creature token.
+        "alien_rhino_4_4_white" => Some(token(
+            "Alien Rhino",
+            "Alien Rhino",
+            4,
+            4,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // The Sea Devils: a 2/2 green Alien Salamander creature token with islandwalk.
+        "alien_salamander_2_2_green_islandwalk" => Some(token(
+            "Alien Salamander",
+            "Alien Salamander",
+            2,
+            2,
+            Keywords::ISLANDWALK,
+            [false, false, false, false, true],
+        )),
+        // Saint Traft and Rem Karolus; also Hanweir Garrison: a 1/1 red Human creature token.
+        "human_1_1_red" => Some(token(
+            "Human",
+            "Human",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        // Saint Traft and Rem Karolus: a 1/1 blue Spirit creature token with flying.
+        "spirit_1_1_blue_flying" => Some(token(
+            "Spirit",
+            "Spirit",
+            1,
+            1,
+            Keywords::FLYING,
+            [false, true, false, false, false],
+        )),
+        // Stitcher Geralf: an X/X blue Zombie creature token (0/0 here: the effect that makes it sets X).
+        "zombie_x_blue" => Some(token(
+            "Zombie",
+            "Zombie",
+            0,
+            0,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        // Chandra, Flamecaller: two 3/1 red Elemental creature tokens with haste.
+        "elemental_3_1_red_haste" => Some(token(
+            "Elemental",
+            "Elemental",
+            3,
+            1,
+            Keywords::HASTE,
+            [false, false, false, true, false],
+        )),
+        // Wort, the Raidmother: two 1/1 red and green Goblin Warrior creature tokens.
+        "goblin_warrior_1_1_red_green" => Some(token(
+            "Goblin Warrior",
+            "Goblin Warrior",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, true, true],
+        )),
+        // Frontline Heroism: a 1/1 red Soldier creature token with haste.
+        "soldier_1_1_red_haste" => Some(token(
+            "Soldier",
+            "Soldier",
+            1,
+            1,
+            Keywords::HASTE,
+            [false, false, false, true, false],
+        )),
+        // Hungry Lynx: a 1/1 black Rat creature token with deathtouch.
+        "rat_1_1_black_deathtouch" => Some(token(
+            "Rat",
+            "Rat",
+            1,
+            1,
+            Keywords::DEATHTOUCH,
+            [false, false, true, false, false],
+        )),
+        // Doomed Artisan: a colorless Sculpture artifact creature token with "This token's power and
+        // toughness are each equal to the number of Sculptures you control.".
+        "sculpture_per_sculpture" => {
+            let mut t = token("Sculpture", "Sculpture", 0, 0, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            static_on(&mut t, Scope::This, false, Keywords::NONE);
+            let st = t.statics.last_mut().expect("just added");
+            (st.power, st.toughness) = (1, 1);
+            st.scale = Some(Scale::PerYouControlSubtype("Sculpture"));
             Some(t)
         }
         _ => None,
