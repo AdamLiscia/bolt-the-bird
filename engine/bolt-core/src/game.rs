@@ -22366,9 +22366,7 @@ impl Game {
             ty += 1;
         }
         let doomed: Vec<ObjId> = self.permanents(p).filter(|x| !kept.contains(x)).collect();
-        for x in doomed {
-            self.move_to(x, Zone::Graveyard);
-        }
+        self.w4cb10_sacrifice_all(&doomed);
     }
 
     /// Permanent types in order: artifact, creature, enchantment, land, planeswalker.
@@ -28233,9 +28231,7 @@ impl Game {
             .copied()
             .filter(|&x| !self.types_of(x).land && !kept.contains(&x) && !self.cant_be_sacrificed(x))
             .collect();
-        for x in doomed {
-            self.move_to(x, Zone::Graveyard);
-        }
+        self.w4cb10_sacrifice_all(&doomed);
     }
 
     /// Paradigm: the next of `a`'s paradigm cards still in exile, not in `asked`, whose copy could
@@ -28350,9 +28346,7 @@ impl Game {
             .copied()
             .filter(|&x| !self.types_of(x).land && !kept.contains(&x) && !self.cant_be_sacrificed(x))
             .collect();
-        for x in doomed {
-            self.move_to(x, Zone::Graveyard);
-        }
+        self.w4cb10_sacrifice_all(&doomed);
     }
 
     /// Puts a card on the bottom of its owner's library.
@@ -28418,9 +28412,8 @@ impl Game {
             return;
         }
         let earlier = std::mem::take(&mut self.mpma.brew_picks);
-        for x in yours.into_iter().chain(earlier).chain(pick) {
-            self.move_to(x, Zone::Graveyard);
-        }
+        let picked: Vec<ObjId> = yours.into_iter().chain(earlier).chain(pick).collect();
+        self.w4cb10_sacrifice_all(&picked);
         if let Some(y) = yours {
             let any = self.players[caster]
                 .graveyard
@@ -28525,9 +28518,7 @@ impl Game {
             .copied()
             .filter(|&x| self.types_of(x).creature && !kept.contains(&x) && !self.cant_be_sacrificed(x))
             .collect();
-        for x in doomed {
-            self.move_to(x, Zone::Graveyard);
-        }
+        self.w4cb10_sacrifice_all(&doomed);
     }
 
     /// Whether `id` has a vow counter that stops it attacking `defender` and `defender`'s
@@ -28640,9 +28631,7 @@ impl Game {
             chosen.extend(options);
             ty += 1;
         }
-        for c in chosen {
-            self.move_to(c, Zone::Graveyard);
-        }
+        self.w4cb10_sacrifice_all(&chosen);
     }
 
     /// Throne of the Dead Three: `pick` onto the battlefield with `counters` +1/+1 counters and
@@ -36028,9 +36017,7 @@ impl Game {
                     .creatures(item.controller)
                     .filter(|&c| !self.cant_be_sacrificed(c))
                     .collect();
-                for c in all {
-                    self.move_to(c, Zone::Graveyard);
-                }
+                self.w4cb10_sacrifice_all(&all);
             }
             Effect::SacrificeSourceUnlessEscaped => {
                 let zcc = self.obj(src).zcc;
@@ -36864,13 +36851,13 @@ impl Game {
                         (t.artifact || t.enchantment || (t.land && !t.basic)) && !self.cant_be_sacrificed(x)
                     })
                     .collect();
-                for x in doomed {
+                for &x in &doomed {
                     let (q, land) = (self.obj(x).controller, self.types_of(x).land);
-                    self.move_to(x, Zone::Graveyard);
                     if land {
                         lands[q] = lands[q].saturating_add(1);
                     }
                 }
+                self.w4cb10_sacrifice_all(&doomed);
                 let p = item.controller;
                 if self.n_players() > 2 {
                     // Each player, you first then in turn order, searches for that many basics.
