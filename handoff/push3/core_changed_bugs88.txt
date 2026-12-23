@@ -42,3 +42,6 @@ Ral, Monsoon Mage // Ral, Leyline Prodigy	bugs88: a token copy of it that exiles
 Sheoldred // The True Scriptures	bugs88: a token copy of it that exiles itself does not come back
 Urabrask // The Great Work	bugs88: a token copy of it that exiles itself does not come back
 Vorinclex // The Grand Evolution	bugs88: a token copy of it that exiles itself does not come back
+# 2. They still double the triggers their own leaving causes, for whoever last controlled them (CR 603.10a).
+Teysa Karlov	bugs88: dying while stolen, copied or without abilities
+Gandalf the White	bugs88: his own leaving is doubled too, and a legendary copy's

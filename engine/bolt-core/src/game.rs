@@ -8735,6 +8735,9 @@ impl Game {
         if from == Zone::Battlefield || to == Zone::Battlefield {
             self.recount_ability_loss();
         }
+        if from == Zone::Battlefield && self.lppd.seen2 & (lp_pd::SEEN2_TEYSA | lp_pd::SEEN2_GANDALF) != 0 {
+            self.w4b88_leaving(id); // game/w4c_bugs88.rs
+        }
         if from == Zone::Battlefield {
             let p = self.power(id);
             self.obj_mut(id).last_power = p;
@@ -9088,10 +9091,10 @@ impl Game {
         {
             // Each doubler copies only the original instances (`before..end`), not another's copies
             // (CR 603.2d: with The Masamune too, 1 + 1 + 1, not 4).
-            self.lppd_gandalf_leaving(before, end, id); // Gandalf the White (game/lp_pd.rs)
+            self.lppd_gandalf_leaving(before, end, id, last_controller); // Gandalf the White (game/lp_pd.rs)
         }
         if from == Zone::Battlefield && to == Zone::Graveyard && self.lppd.seen2 & lp_pd::SEEN2_TEYSA != 0 {
-            self.lppd_teysa_dying(before, end, id); // Teysa Karlov (game/lp_pd.rs)
+            self.lppd_teysa_dying(before, end, id, last_controller); // Teysa Karlov (game/lp_pd.rs)
         }
         if to != Zone::Battlefield || from == Zone::Battlefield || self.obj(id).zone != Zone::Battlefield {
             return;

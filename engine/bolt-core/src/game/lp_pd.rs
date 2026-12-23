@@ -82,6 +82,8 @@ pub struct LpPdState {
     pub toughness_counters: Vec<(ObjId, u32, i32)>,
     /// Cards a `SearchTo::LpPdHold` search found, still in the library (Verdant Mastery).
     pub held: Vec<ObjId>,
+    /// The permanent that last left the battlefield, for Teysa and Gandalf (game/w4c_bugs88.rs).
+    pub w4b88_left: w4c_bugs88::W4cBugs88Left,
 }
 
 /// One search: the searching player, the turn, and what's resolving (source, stack depth).
@@ -936,18 +938,22 @@ impl Game {
     /// triggers it caused (added since `before`) of permanents a Gandalf's controller controls
     /// trigger an additional time each (the leaving permanent's own included: CR 603.10a). Only the
     /// original instances (`before..end`) are copied, not another doubler's copies (The Masamune).
-    pub(super) fn lppd_gandalf_leaving(&mut self, before: usize, end: usize, id: ObjId) {
+    pub(super) fn lppd_gandalf_leaving(&mut self, before: usize, end: usize, id: ObjId, last: PlayerId) {
         let t = self.types_of(id);
-        if !(t.legendary || t.artifact || self.obj(id).left_as_artifact) || end == before {
+        let legendary = t.legendary || self.lppd.w4b88_left.legendary;
+        if !(legendary || t.artifact || self.obj(id).left_as_artifact) || end == before {
             return;
         }
-        let gandalfs: Vec<PlayerId> = self
+        let mut gandalfs: Vec<PlayerId> = self
             .battlefield
             .iter()
             .copied()
             .filter(|&x| self.def_of(x).lp_pd.gandalf && !self.lost_abilities(x))
             .map(|x| self.obj(x).controller)
             .collect();
+        if self.lppd.w4b88_left.gandalf {
+            gandalfs.push(last); // Gandalf himself leaving (look back, CR 603.10a)
+        }
         let new: Vec<StackItem> = self.triggered[before..end].to_vec();
         for p in gandalfs {
             for t in &new {
@@ -1015,7 +1021,7 @@ impl Game {
     /// Teysa Karlov: `id`, a creature, died, so the triggers it caused (`before..end`) of
     /// permanents a Teysa's controller controls trigger an additional time each (the dying
     /// creature's own included, CR 603.10a; one more per Teysa).
-    pub(super) fn lppd_teysa_dying(&mut self, before: usize, end: usize, id: ObjId) {
+    pub(super) fn lppd_teysa_dying(&mut self, before: usize, end: usize, id: ObjId, last: PlayerId) {
         if !(self.types_of(id).creature || self.def_of(id).types.creature) || end == before {
             return;
         }
@@ -1026,8 +1032,8 @@ impl Game {
             .filter(|&x| self.def_of(x).lp_pd.teysa && !self.lost_abilities(x))
             .map(|x| self.obj(x).controller)
             .collect();
-        if self.def_of(id).lp_pd.teysa {
-            teysas.push(self.obj(id).controller); // Teysa herself dying (look back, CR 603.10a)
+        if self.lppd.w4b88_left.teysa {
+            teysas.push(last); // Teysa herself dying (look back, CR 603.10a)
         }
         let new: Vec<StackItem> = self.triggered[before..end].to_vec();
         for p in teysas {
