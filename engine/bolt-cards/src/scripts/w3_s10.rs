@@ -50,6 +50,14 @@ fn station(d: &mut CardDef, at: u8) {
     d.station_creature_at = at;
 }
 
+/// "As long as you control seven or more lands, this creature gets +P/+T."
+fn seven_lands(d: &mut CardDef, power: i32, toughness: i32) {
+    static_on(d, Scope::This, false, Keywords::NONE);
+    let more = d.statics.last_mut().expect("just added");
+    (more.power, more.toughness) = (power, toughness);
+    more.condition = Some(StaticCondition::ControlLandsAtLeast(7));
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -497,6 +505,54 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, when, vec![], vec![Effect::CountersSelf { n: 1 }]);
             },
         ),
+        "Magitek Infantry" => s(
+            &[
+                "This creature gets +1/+0 as long as you control another artifact.",
+                "{2}{W}: Search your library for a card named Magitek Infantry, put it onto the battlefield tapped, then shuffle.",
+            ],
+            |d, _| {
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let more = d.statics.last_mut().expect("just added");
+                more.power = 1;
+                more.condition = Some(StaticCondition::ControlArtifactsAtLeast(2)); // itself and another
+                let find = search(SearchFor::Named(&["Magitek Infantry"]), SearchTo::Battlefield { tapped: true });
+                activated(d, "{2}{W}", false, vec![], vec![find]);
+            },
+        ),
+        "Dragoon's Wyvern" => s(&["When this creature enters, create a 1/1 colorless Hero creature token."], |d, t| {
+            on(d, When::Enters, vec![], vec![token(t.hero)]);
+        }),
+        "Scorpion Sentinel" => s(&["As long as you control seven or more lands, this creature gets +3/+0."], |d, _| {
+            seven_lands(d, 3, 0);
+        }),
+        "Gigantoad" => s(&["As long as you control seven or more lands, this creature gets +2/+2."], |d, _| {
+            seven_lands(d, 2, 2);
+        }),
+        "Qutrub Forayer" => s(
+            &[
+                "When this creature enters, choose one —",
+                "• Destroy target creature that was dealt damage this turn.",
+                "• Exile up to two target cards from a single graveyard.",
+            ],
+            |d, _| {
+                let hurt = Filter { was_dealt_damage: true, ..CREATURE };
+                let card = graveyard_cards(false, Controller::Any);
+                let mut cards = up_to(vec![card; 2], vec![Effect::Exile(0), Effect::Exile(1)]);
+                cards.same_graveyard = true;
+                on_modal(d, When::Enters, None, vec![Ability::new(vec![hurt], vec![Effect::Destroy(0)]), cards]);
+            },
+        ),
+        "Haste Magic" => s(
+            &["Target creature gets +3/+1 and gains haste until end of turn. Exile the top card of your library. You may play it until your next end step."],
+            |d, _| {
+                let effects = vec![
+                    Effect::Pump { slot: 0, power: 3, toughness: 1 },
+                    Effect::Grant { slot: 0, keywords: Keywords::HASTE },
+                    Effect::GrowPc(GrowPcEffect::ExileTopPlayableUntilNextEndStep),
+                ];
+                spell(d, vec![CREATURE], effects);
+            },
+        ),
         _ => None,
     }
 }
@@ -556,4 +612,10 @@ pub const W3_S10_SCRIPTED: &[&str] = &[
     "Relm's Sketching",
     "Coral Sword",
     "Judge Magister Gabranth",
+    "Magitek Infantry",
+    "Dragoon's Wyvern",
+    "Scorpion Sentinel",
+    "Gigantoad",
+    "Qutrub Forayer",
+    "Haste Magic",
 ];

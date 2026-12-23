@@ -361,6 +361,7 @@ fn every_lane_w3_s10_card_is_supported() {
     // Sin, Spira's Punishment: [needs:random][needs:copy] random graveyard exile that copies and repeats — no such effect
     // Xande, Dark Mage: [needs:count] scale of noncreature, nonland cards in your graveyard — no such Scale
     // Self-Destruct: [needs:other] power damage to any target that stops if the dealing creature is gone — Bite can't hit a player, DamageEqualSlotPower deals it anyway
+    // Crystal Fragments // Summon: Alexander: [needs:other] preventing all damage to your creatures this turn and tapping all creatures of your opponents — neither effect exists
 }
 #[test]
 fn nightmare_sower_shrinks_a_creature_only_on_an_opponents_turn() {
@@ -1438,4 +1439,126 @@ fn judge_magister_gabranth_grows_from_your_dead_creatures_and_artifacts() {
     act(&mut g, Action::Activate(f, 1));
     settle(&mut g);
     assert_eq!(g.obj(j).counters, 3, "a noncreature artifact");
+}
+#[test]
+fn magitek_infantry_wants_another_artifact_and_finds_its_twins() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Magitek Infantry");
+    put(&mut g, 1, "Sol Ring");
+    assert_eq!(pt(&g, m), (1, 1), "their artifact doesn't count");
+    let twin = g.add_card(0, cid("Magitek Infantry"), Zone::Library);
+    act(&mut g, Action::Activate(m, 0));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        l.iter()
+            .copied()
+            .find(|a| matches!(a, Action::Pick(_)))
+            .unwrap_or(l[0])
+    });
+    assert_eq!(g.obj(twin).zone, Zone::Battlefield);
+    assert!(g.obj(twin).tapped);
+    assert_eq!((pt(&g, m), pt(&g, twin)), ((2, 1), (2, 1)));
+}
+
+#[test]
+fn dragoons_wyvern_brings_a_hero() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Dragoon's Wyvern");
+    cast_with(&mut g, c, first);
+    let h = tokens(&g, 0, "Hero");
+    assert_eq!(
+        (h.len(), pt(&g, h[0]), g.colors_of(h[0])),
+        (1, (1, 1), [false; 5])
+    );
+}
+
+#[test]
+fn scorpion_sentinel_and_gigantoad_grow_at_seven_lands() {
+    let mut g = game_with(2, 1);
+    let s = put(&mut g, 0, "Scorpion Sentinel");
+    let t = put(&mut g, 0, "Gigantoad");
+    put(&mut g, 0, "Plains");
+    assert_eq!((pt(&g, s), pt(&g, t)), ((1, 4), (4, 4)), "six lands");
+    put(&mut g, 0, "Plains");
+    assert_eq!((pt(&g, s), pt(&g, t)), ((4, 4), (6, 6)));
+}
+
+#[test]
+fn qutrub_forayer_finishes_the_wounded_or_exiles_from_one_graveyard() {
+    let mut g = game2();
+    let hurt = put(&mut g, 1, "Colossal Dreadmaw");
+    put(&mut g, 1, "Grizzly Bears");
+    let b = hand(&mut g, 0, "Shock");
+    cast_with(&mut g, b, only(vec![obj(hurt)]));
+    let c = hand(&mut g, 0, "Qutrub Forayer");
+    act(&mut g, Action::Cast(c));
+    while g.decision != Some(Decision::ChooseMode) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Mode(0));
+    assert_eq!(object_targets(&g), vec![hurt]);
+    settle(&mut g);
+    assert_eq!(g.obj(hurt).zone, Zone::Graveyard);
+    let (a, b) = (graveyard(&mut g, 1, "Opt"), graveyard(&mut g, 1, "Shock"));
+    let mine = graveyard(&mut g, 0, "Opt");
+    let c = hand(&mut g, 0, "Qutrub Forayer");
+    act(&mut g, Action::Cast(c));
+    while g.decision != Some(Decision::ChooseMode) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Mode(1));
+    act(&mut g, Action::Target(obj(a)));
+    assert!(!object_targets(&g).contains(&mine), "a single graveyard");
+    run(&mut g, only(vec![obj(b)]));
+    assert_eq!(
+        (g.obj(a).zone, g.obj(b).zone, g.obj(mine).zone),
+        (Zone::Exile, Zone::Exile, Zone::Graveyard)
+    );
+}
+
+#[test]
+fn haste_magic_pumps_and_leaves_a_card_playable_to_your_next_end_step() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let top = g.add_card(0, cid("Opt"), Zone::Library);
+    let c = hand(&mut g, 0, "Haste Magic");
+    cast_with(&mut g, c, only(vec![obj(b)]));
+    assert_eq!((pt(&g, b), g.obj(top).zone), ((5, 3), Zone::Exile));
+    assert!(g.keywords(b).has(Keywords::HASTE));
+    assert!(g.legal_actions().contains(&Action::Cast(top)));
+    turn_of(&mut g, 4, 1);
+    act(&mut g, Action::PassPriority);
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(top)),
+        "your end step has passed"
+    );
+}
+
+#[test]
+fn haste_magic_on_an_opponents_turn_lasts_through_the_table_of_four() {
+    let mut g = game_n(4);
+    let b = put(&mut g, 0, "Grizzly Bears");
+    turn_of(&mut g, 5, 2);
+    advance(&mut g, |g| g.pending == Pending::Priority(0));
+    let top = g.add_card(0, cid("Opt"), Zone::Library);
+    let c = hand(&mut g, 0, "Haste Magic");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(obj(b)));
+    advance(&mut g, |g| {
+        g.obj(top).zone == Zone::Exile && g.pending == Pending::Priority(0)
+    });
+    for seat in [2, 3, 0] {
+        advance(&mut g, |g| {
+            g.active == seat && g.step == Step::Main1 && g.pending == Pending::Priority(0)
+        });
+        assert!(
+            g.legal_actions().contains(&Action::Cast(top)),
+            "seat {seat}'s turn"
+        );
+    }
+    advance(&mut g, |g| g.active == 1 && g.pending == Pending::Priority(0));
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(top)),
+        "your end step has passed"
+    );
 }
