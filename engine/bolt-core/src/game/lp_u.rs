@@ -130,6 +130,7 @@ impl Game {
     /// with `artifact`, it's an artifact in addition to its other types.
     fn lpu_copy_until_eot(&mut self, src: ObjId, card: ObjId, artifact: bool) {
         let (zcc, before, of) = (self.obj(src).zcc, self.obj(src).def, self.obj(card).def);
+        let (before, of) = (self.w4cmut_or(src, before), self.w4cmut_or(card, of)); // merged
         self.copy_until_eot.push((src, zcc, before));
         self.become_copy(src, of);
         if artifact {

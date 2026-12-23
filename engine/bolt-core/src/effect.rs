@@ -305,6 +305,8 @@ pub struct Filter {
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
+    /// Lane mutate: what a mutating spell or its cards may target (game/w4c_mutate.rs).
+    pub w4c_mutate: crate::game::w4c_mutate::W4cMutateFilter,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -485,6 +487,7 @@ impl Filter {
         lppa_owner_poison_at_least: 0,
         lppa_not_about: false,
         lppa_not_commander: false,
+        w4c_mutate: crate::game::w4c_mutate::W4cMutateFilter::No,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4142,6 +4145,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core, lane mutate's effects: game/w4c_mutate.rs.
+    LaneW4cMutate(crate::game::w4c_mutate::W4cMutateEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -6496,6 +6501,8 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// Push 4 core, lane mutate's trigger conditions: game/w4c_mutate.rs.
+    W4cMutate(crate::game::w4c_mutate::W4cMutateWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

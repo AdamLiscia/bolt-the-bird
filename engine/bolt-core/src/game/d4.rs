@@ -655,6 +655,7 @@ impl Game {
                 if let Some(original) = Game::slot_object(item, legal, slot) {
                     // CR 707.2: the copy takes the original's printed values, except its P/T.
                     let def = self.obj(original).def;
+                    let def = self.w4cmut_or(original, def); // merged
                     for _ in 0..self.token_doubling(p) {
                         let id = self.add_card(p, def, Zone::Hand);
                         let o = self.obj_mut(id);

@@ -106,6 +106,7 @@ impl Game {
                     return;
                 };
                 let def = self.obj(c).def;
+                let def = self.w4cmut_or(c, def); // merged
                 let made: Vec<ObjId> = (0..self.token_doubling(p))
                     .map(|_| {
                         let id = self.add_card(p, def, Zone::Hand);

@@ -134,6 +134,7 @@ impl Game {
             return;
         };
         let (p, def) = (self.obj(id).controller, self.obj(id).def);
+        let def = self.w4cmut_or(id, def); // merged
         let (power, toughness) = (self.power(id), self.toughness(id));
         let copy = self.obj(id).copy_token || !self.defs[def].token;
         self.destroy(id);
@@ -721,6 +722,7 @@ impl Game {
             return;
         }
         let def = self.obj(c).def;
+        let def = self.w4cmut_or(c, def); // merged
         self.move_to(c, Zone::Exile);
         self.last_created.clear();
         for _ in 0..self.token_doubling(p) {
@@ -743,6 +745,7 @@ impl Game {
             return;
         }
         let def = self.obj(c).def;
+        let def = self.w4cmut_or(c, def); // merged
         for _ in 0..self.token_doubling(p) {
             let id = self.add_card(p, def, Zone::Hand);
             self.obj_mut(id).copy_token = true;

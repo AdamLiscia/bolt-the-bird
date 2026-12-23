@@ -102,6 +102,7 @@ impl Game {
                     return;
                 };
                 let of = self.obj(c).def;
+                let of = self.w4cmut_or(c, of); // merged
                 self.move_to(c, Zone::Exile);
                 if self.obj(src).zone != Zone::Battlefield {
                     return;
@@ -136,6 +137,7 @@ impl Game {
                     return;
                 }
                 let of = self.obj(card).def;
+                let of = self.w4cmut_or(card, of); // merged
                 self.become_copy(src, of);
                 // Its own card's exceptions: the name and legendary (`copy_keeps_name`), and
                 // hexproof for as long as it's on the battlefield.
