@@ -35487,7 +35487,9 @@ impl Game {
                 self.combats_after_main2 = self.combats_after_main2.saturating_add(1);
             }
             Effect::Rebound => {
-                if self.obj(src).zone == Zone::Stack && self.obj(src).from_hand {
+                // A copy wasn't cast from a hand (CR 702.88a); `src` is the spell it copied.
+                let copy = item.kind == StackKind::SpellCopy;
+                if !copy && self.obj(src).zone == Zone::Stack && self.obj(src).from_hand {
                     self.move_to(src, Zone::Exile);
                     let zcc = self.obj(src).zcc;
                     self.rebound.push((src, zcc));

@@ -47,3 +47,18 @@ Volcanic Vision	bugs15 5: a resolving copy no longer exiles the original spell, 
 Wisdom of Ages	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
 # 6: a copy can not win the game and does not put the original into the library; it only gains 7 life (S13Effect::ApproachOfTheSecondSun, CR 707.10)
 Approach of the Second Sun	bugs15 6: a copy can not win the game and does not put the original into the library; it only gains 7 life
+# 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself (Effect::Rebound, CR 702.88a)
+Distortion Strike	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Ephemerate	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Fantastic Elasticity	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Fevered Suspicion	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Flame On!	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Into the Time Vortex	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+It's Clobberin' Time!	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Nomads' Assembly	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Quantum Misalignment	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Recurring Insight	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Surreal Memoir	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Terramorph	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Transpose	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+World at War	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
