@@ -100,6 +100,8 @@ struct Exiler {
     controller: PlayerId,
     /// What comes with it; `None`: the exile only.
     dies: Option<W4cReplaceDies>,
+    /// Lane gaps6's own (game/w4c_gaps6.rs).
+    gaps6: Option<w4c_gaps6::W4cGaps6Dies>,
 }
 
 /// A card exiled by one of several effects.
@@ -758,12 +760,20 @@ impl Game {
                     src: id,
                     controller,
                     dies: Some(dies),
+                    gaps6: None,
                 };
                 self.w4r.left.push((self.w4r.event, e));
             }
         }
+        let event = self.w4r.event;
+        let gaps6 = if self.w4cg6.on {
+            self.w4cg6_exilers(id, from, to, event) // Rayami, Cosmic Intervention (game/w4c_gaps6.rs)
+        } else {
+            Vec::new()
+        };
         if to != Zone::Graveyard || self.is_token(id) {
-            return to;
+            // A token goes too (Cosmic Intervention), for good.
+            return if gaps6.is_empty() { to } else { Zone::Exile };
         }
         let mut exilers: Vec<Exiler> = Vec::new();
         let mut add = |e: Exiler| {
@@ -783,6 +793,7 @@ impl Game {
                 src: m.2,
                 controller,
                 dies: None,
+                gaps6: None,
             });
         }
         let t = self.def_of(id).types;
@@ -798,6 +809,7 @@ impl Game {
                     src: x,
                     controller: c,
                     dies: None,
+                    gaps6: None,
                 });
             }
             if let (true, Some(d)) = (dies && c != controller, e.opponents_nontoken_creatures_exiled) {
@@ -805,6 +817,7 @@ impl Game {
                     src: x,
                     controller: c,
                     dies: Some(d),
+                    gaps6: None,
                 });
             }
         }
@@ -813,6 +826,12 @@ impl Game {
                 add(e);
             }
         }
+        exilers.extend(gaps6.into_iter().map(|(src, controller, d)| Exiler {
+            src,
+            controller,
+            dies: Some(W4cReplaceDies::default()),
+            gaps6: Some(d),
+        }));
         if exilers.is_empty() {
             return to;
         }
@@ -848,13 +867,13 @@ impl Game {
         let mut r = self.w4r.moving.remove(i);
         r.zcc = self.obj(id).zcc;
         if r.exilers.len() == 1 && !r.other {
-            self.w4r_exiled_by(r.exilers[0]);
+            self.w4r_exiled_by(r.exilers[0], id);
         } else {
             self.w4r.riders.push(r);
         }
     }
 
-    fn w4r_exiled_by(&mut self, e: Exiler) {
+    fn w4r_exiled_by(&mut self, e: Exiler, card: ObjId) {
         let Some(d) = e.dies else { return };
         if self.has_left(e.controller) {
             return;
@@ -868,6 +887,9 @@ impl Game {
         }
         if d.life > 0 {
             self.gain_life(e.controller, d.life);
+        }
+        if let Some(d) = e.gaps6 {
+            self.w4cg6_exiled_by(d, e.src, e.controller, card);
         }
     }
 
@@ -910,7 +932,7 @@ impl Game {
                 t.source != r.card || !matches!(t.kind, StackKind::Trigger(n) if madness.contains(&n))
             });
         }
-        self.w4r_exiled_by(e);
+        self.w4r_exiled_by(e, r.card);
     }
 
     // ---------------------------------------------------------------- draws
@@ -1010,10 +1032,16 @@ impl Game {
         let p = d.p;
         match a {
             Action::Mode(3) => {
+                if self.w3cn.on {
+                    self.w3cn_take_exempt(p); // Thought Reflection's second draw (game/w3c_n.rs)
+                }
                 self.w4r.archived_now = false;
                 self.w4r_exile_to_play(p);
             }
             Action::Mode(k @ (1 | 2)) => {
+                if self.w3cn.on {
+                    self.w3cn_take_exempt(p);
+                }
                 self.w4r.archived_now = false;
                 let bottom = self.w4r_reveal_until(p, k == 1);
                 if bottom.len() > 1 {
@@ -1070,6 +1098,7 @@ impl Game {
         let other_first = std::mem::take(&mut self.w4r.other_first);
         let can_wait = self.resolving.is_some() && self.t9.no_defer == 0;
         if !asked && can_wait && self.w4r_draw_asks(p) {
+            self.w3cn_draw_waits(p, 1); // one of Thought Reflection's stays one (game/w3c_n.rs)
             self.t9.deferred.push_back(p); // Notion Thief's own draw
             return true;
         }
@@ -1082,6 +1111,7 @@ impl Game {
         let mine = eruth || self.w4r_abundance(p).is_some();
         if mine && can_wait && self.w4r_archive(p) && !self.w4r_thief_or_words(p) {
             // The Archive's two draws, each asked about in turn and not doubled again (CR 614.5).
+            self.w3cn_draw_waits(p, 2);
             self.t9.deferred.push_front(p);
             self.t9.deferred.push_front(p);
             self.w4r.archived.extend([p, p]);

@@ -55,6 +55,7 @@ impl Game {
             || !self.dredge_options(p).is_empty()
             || !self.mpma_thief_options(p, false).is_empty() // Notion Thieves (game/mp_ma.rs)
             || (self.w4r.on && self.w4r_draw_asks(p)) // Abundance (game/w4c_replace.rs)
+            || (self.w4cg6.on && self.w4cg6_draw_asks(p, false)) // Thought Reflection
     }
 
     /// `Game::draw`'s hook: queue this draw (returns true) when it's during a resolution and either
@@ -79,6 +80,10 @@ impl Game {
                 Decision::Dredge { .. }
                     | Decision::ReturnCreatureInsteadOfDraw { .. }
                     | Decision::MaNotionThief { .. }
+                    | Decision::LpPbAsk {
+                        why: LpPbWhy::W4cGaps6DrawTwoFirst,
+                        ..
+                    }
                     | Decision::LpPbAsk {
                         why: LpPbWhy::W4cReplacePick(
                             w4c_replace::W4cReplaceAsk::Draw | w4c_replace::W4cReplaceAsk::Bottom

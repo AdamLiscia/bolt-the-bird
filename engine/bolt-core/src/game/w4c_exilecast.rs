@@ -84,6 +84,9 @@ pub enum W4cxFind {
     /// That many cards from the top of the library of the owner of the creature that died (`extra`),
     /// as many as its last power. (Dead Man's Chest)
     DeadCreaturesPower,
+    /// Lane gaps6: the cards exiled with the source, which was sacrificed to activate this ability: as
+    /// the permanent it was, one zone change before the card the ability remembers (Rod of Absorption).
+    W4cGaps6ExiledWithSacrificed,
 }
 
 /// What a spell cast during the resolution costs.
@@ -511,6 +514,9 @@ impl Game {
             }
             W4cxFind::Noted => self.w4cx_still(&self.w4cx_noted(item), Zone::Exile),
             W4cxFind::ExiledWithSource => self.w4cx_exiled_with(source),
+            W4cxFind::W4cGaps6ExiledWithSacrificed => {
+                self.w4cx_exiled_with((source.0, source.1.wrapping_sub(1)))
+            }
             W4cxFind::Source => {
                 let o = self.obj(source.0);
                 if o.zone == Zone::Battlefield && o.zcc == source.1 {

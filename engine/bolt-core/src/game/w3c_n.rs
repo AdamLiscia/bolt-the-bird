@@ -88,6 +88,10 @@ pub struct W3cNState {
     pub on: bool,
     /// Some player has max speed.
     pub max_any: bool,
+    /// Some card draws two instead without max speed (Thought Reflection; lane gaps6).
+    pub plain_draw_two: bool,
+    /// The next exempt draw is still the draw step's first card (`w3cn_draws_split`).
+    keep_step: bool,
     /// Each player's speed; 0: no speed.
     pub speed: Seats<u8>,
     /// The permanent that started each player's engines: what the speed trigger, which has no source,
@@ -180,6 +184,7 @@ impl Game {
 
     pub(super) fn w3cn_note_def(&mut self, def: usize) {
         self.w3cn.on |= self.defs[def].zones.w3c_n.card;
+        self.w3cn.plain_draw_two |= self.defs[def].zones.w3c_n.draw_two_instead;
     }
 
     /// `def_of` while some player has max speed: `id`'s definition with its "Max speed —" abilities, if
@@ -294,10 +299,48 @@ impl Game {
         } else if !self.draw_replacing {
             // (Under Alhammarret's Archive's replacement, its two draws are as exempt as the first.)
             self.w3cn.this_exempt = self.w3cn_take_exempt(p);
-            if self.w3cn.this_exempt {
+            let first = std::mem::take(&mut self.w3cn.keep_step);
+            if self.w3cn.this_exempt && !first {
                 self.in_draw_step_draw = false; // not the first card of the draw step
             }
         }
+    }
+
+    /// Whether the hooks of "draw two cards instead" look.
+    pub(super) fn w3cn_draw_hooks(&self) -> bool {
+        self.w3cn.max_any || self.w3cn.plain_draw_two
+    }
+
+    /// Whether `p`'s next waiting draw is one "draw two cards instead" already made.
+    pub(super) fn w3cn_draws_waiting_exempt(&self, p: PlayerId) -> bool {
+        let (turn, n) = self.w3cn.exempt[p];
+        turn == self.turn && n > 0
+    }
+
+    /// The draw happening now waits after all, as `n` draws: still exempt if it was.
+    pub(super) fn w3cn_draw_waits(&mut self, p: PlayerId, n: u32) {
+        if self.w3cn.this_exempt {
+            self.w3cn_exempt_more(p, n);
+        }
+    }
+
+    fn w3cn_exempt_more(&mut self, p: PlayerId, more: u32) {
+        let (turn, n) = self.w3cn.exempt[p];
+        let n = if turn == self.turn { n } else { 0 };
+        self.w3cn.exempt[p] = (self.turn, n + more);
+    }
+
+    /// "Draw two cards instead" applies to `p`'s next draw before anything else: how many draws it is
+    /// now, all of them exempt.
+    pub(super) fn w3cn_draws_split(&mut self, p: PlayerId, draw_step: bool) -> u32 {
+        let k = self
+            .permanents(p)
+            .filter(|&x| self.def_of(x).zones.w3c_n.draw_two_instead && !self.lost_abilities(x))
+            .count();
+        let n = 1u32 << k.min(6);
+        self.w3cn_exempt_more(p, n);
+        self.w3cn.keep_step = draw_step;
+        n
     }
 
     /// One of `p`'s waiting draws happened, or was replaced (dredge). Whether it was one of Vnwxt's.
@@ -343,9 +386,7 @@ impl Game {
                     self.t9_defers_draw(p)
                 };
                 if waits {
-                    let (turn, n) = self.w3cn.exempt[p];
-                    let n = if turn == self.turn { n } else { 0 };
-                    self.w3cn.exempt[p] = (self.turn, n + 1);
+                    self.w3cn_exempt_more(p, 1);
                     continue;
                 }
             }

@@ -166,6 +166,8 @@ pub mod gr_pd;
 pub mod gr_pc11;
 pub mod gr_pd12;
 pub mod w4c_replace;
+// Push 4 core, lane gaps6: precon cards on the other lanes' pieces.
+pub mod w4c_gaps6;
 // Push 4 core, lane zonecast2: the next spell you cast, more ways to cast (game/w4c_zonecast2.rs).
 pub mod w4c_zonecast2;
 // Multiplayer lane MB: The Black Gate, Illusionist's Gambit at more than two players (game/mp_mb.rs).
@@ -2700,6 +2702,9 @@ pub enum LpPbWhy {
     W4cZonecast2(w4c_zonecast2::W4zc2Why),
     /// Core push 4, lane exilecast (game/w4c_exilecast.rs): a card to exile, or yes or no.
     W4cExilecast(w4c_exilecast::W4cxWhy),
+    /// Core push 4, lane gaps6 (game/w4c_gaps6.rs): you would draw a card, and another effect applies too.
+    /// `Yes`: the source's "draw two cards instead" applies first. `No`: the other one does.
+    W4cGaps6DrawTwoFirst,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3669,6 +3674,8 @@ pub struct Game {
     pub w4cx: w4c_exilecast::W4cExilecastState,
     /// Push 3 core, lane N: players' speed (game/w3c_n.rs). Untouched without a speed card.
     pub w3cn: w3c_n::W3cNState,
+    /// Push 4 core, lane gaps6 (game/w4c_gaps6.rs). Untouched in games without its cards.
+    pub w4cg6: w4c_gaps6::W4cGaps6State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4186,6 +4193,7 @@ impl Game {
             w4zc2: w4c_zonecast2::W4cZonecast2State::default(),
             w4cx: w4c_exilecast::W4cExilecastState::default(),
             w3cn: w3c_n::W3cNState::default(),
+            w4cg6: w4c_gaps6::W4cGaps6State::default(),
         }
     }
 
@@ -4397,6 +4405,7 @@ impl Game {
         self.w4r_note_def(def); // game/w4c_replace.rs
         self.w4cx_note_def(def); // game/w4c_exilecast.rs
         self.w3cn_note_def(def); // game/w3c_n.rs
+        self.w4cg6_note_def(def); // game/w4c_gaps6.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5873,6 +5882,11 @@ impl Game {
         } else {
             k
         };
+        let k = if self.w4cg6.blood.is_empty() {
+            k
+        } else {
+            self.w4cg6_keywords(id, k) // Rayami (game/w4c_gaps6.rs)
+        };
         let k = self.keywords_lost_to_effects(id, self.lppd_keywords(id, k));
         // Lane O: a suspected creature has menace (CR 701.60c; game/lp_o.rs).
         let k = if self.lpo_suspected(id) {
@@ -5951,6 +5965,9 @@ impl Game {
                 p[i] |= *x;
             }
         }
+        if !self.w4cg6.blood.is_empty() {
+            self.w4cg6_protection(id, &mut p); // Rayami (game/w4c_gaps6.rs)
+        }
         p
     }
 
@@ -5964,6 +5981,9 @@ impl Game {
     fn protected_from_but(&self, id: ObjId, source: ObjId, spare: bool) -> bool {
         if self.w3cc.watch && self.w3cc_spell_protected(id, source) {
             return true; // Sword of Wealth and Power (game/w3c_c.rs)
+        }
+        if !self.w4cg6.blood.is_empty() && self.w4cg6_protected(id, source) {
+            return true; // Rayami (game/w4c_gaps6.rs)
         }
         if self.lppc.chaos_game && self.lpl_planeswalker_protected(id, source) {
             return true; // Eon Frolicker (game/lp_pc_l.rs)
@@ -8595,6 +8615,9 @@ impl Game {
 
     fn move_to(&mut self, id: ObjId, to: Zone) {
         self.work();
+        if self.w4cg6.on && to == Zone::Battlefield {
+            self.w4cg6_token_copy(id); // Crafty Cutpurse (game/w4c_gaps6.rs)
+        }
         if (self.oa.exiling.is_some() || !self.oa.found.is_empty()) && self.oa_redirect(id, to) {
             return; // Opposition Agent: a found card is exiled instead (game/oa.rs)
         }
@@ -10563,7 +10586,7 @@ impl Game {
 
     /// `draw` without the queue: the draw happens now.
     fn draw_now(&mut self, p: PlayerId) {
-        if self.w3cn.max_any {
+        if self.w3cn_draw_hooks() {
             self.w3cn_draw_begins(p); // Vnwxt (game/w3c_n.rs)
         }
         // Narset, Parter of Veils: an opponent of hers draws at most one card each turn.
@@ -10613,8 +10636,8 @@ impl Game {
             self.draw_replacing = false;
             return;
         }
-        if self.w3cn.max_any && self.w3cn_draws_two(p) {
-            return; // Vnwxt, Verbose Host (game/w3c_n.rs)
+        if self.w3cn_draw_hooks() && self.w3cn_draws_two(p) {
+            return; // Vnwxt, Thought Reflection (game/w3c_n.rs)
         }
         match self.players[p].library.last().copied() {
             Some(card) => {
@@ -11688,6 +11711,9 @@ impl Game {
         if from_instant && self.def_of(x).hexproof_from_instants && self.obj(x).controller != item.controller
         {
             return false;
+        }
+        if !self.w4cg6.blood.is_empty() && self.w4cg6_hexproof_from(x, item) {
+            return false; // Rayami (game/w4c_gaps6.rs)
         }
         let from_ability = !matches!(item.kind, StackKind::Spell | StackKind::SpellCopy);
         if from_ability
@@ -20954,6 +20980,10 @@ impl Game {
             let types = self.w3ck_cast_types(card, cast_mode);
             self.w4zc2_spell_cast(p, card, !noncreature, types, spell_mv); // game/w4c_zonecast2.rs
         }
+        if self.w4cg6.on {
+            let types = self.w3ck_cast_types(card, cast_mode);
+            self.w4cg6_spell_cast(card, types); // Rod of Absorption (game/w4c_gaps6.rs)
+        }
         self.lppb_spell_cast(p, card, spell_mv); // lane PB: Vial Smasher
                                                  // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
         let spent = self.obj(card).mana_spent;
@@ -22640,12 +22670,15 @@ impl Game {
     /// (`Decision::Dredge`). Returns true if a decision is now pending (the caller stops; the
     /// rest happens as it's answered).
     fn draws_with_dredge(&mut self, mut draws: Vec<(PlayerId, u32)>, draw_step: bool) -> bool {
-        if self.w3cn.max_any {
+        if self.w3cn_draw_hooks() {
             self.w3cn_step_draws(&mut draws); // Vnwxt (game/w3c_n.rs)
         }
         while !draws.is_empty() {
             let (p, left) = draws.remove(0);
             for k in 0..left {
+                if self.w4cg6.on && self.w4cg6_ask_draw(p, left - k, &draws, draw_step) {
+                    return true; // Thought Reflection (game/w4c_gaps6.rs)
+                }
                 if self.w4r.on && self.w4r_ask_draw(p, left - k, &draws, draw_step) {
                     return true; // Abundance (game/w4c_replace.rs)
                 }
@@ -22686,7 +22719,7 @@ impl Game {
                 self.in_draw_step_draw = draw_step;
                 self.draw_now(p);
                 self.in_draw_step_draw = false;
-                if self.w3cn.max_any && self.w3cn_has_step_draws() {
+                if self.w3cn_draw_hooks() && self.w3cn_has_step_draws() {
                     // Vnwxt's extra draws, then the rest (game/w3c_n.rs).
                     draws.insert(0, (p, left - k - 1));
                     self.w3cn_step_draws(&mut draws);
@@ -24814,6 +24847,13 @@ impl Game {
         } = d
         {
             return self.w4r_decide(k, a); // game/w4c_replace.rs
+        }
+        if let Decision::LpPbAsk {
+            why: LpPbWhy::W4cGaps6DrawTwoFirst,
+            ..
+        } = d
+        {
+            return self.w4cg6_draw_answer(a); // game/w4c_gaps6.rs
         }
         if let Decision::LpJnTokensInstead { tokens, cat, dog, .. } = d {
             return self.lpjn_decide(tokens, cat, dog, a); // Jinnie Fay (game/lp_jn.rs)
@@ -37351,6 +37391,7 @@ impl Game {
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e), // game/w3c_e.rs
             Effect::LaneW3cN(e) => self.w3cn_effect(item, legal, e), // game/w3c_n.rs
+            Effect::LaneW4cGaps6(e) => self.w4cg6_effect(item, e),   // game/w4c_gaps6.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -40005,6 +40046,11 @@ impl Game {
     }
 
     fn create_token(&mut self, p: PlayerId, def: usize) {
+        let p = if self.w4cg6.on {
+            self.w4cg6_token_player(p) // Crafty Cutpurse (game/w4c_gaps6.rs)
+        } else {
+            p
+        };
         // Mirrormind Crown: any token creation uses up "the first time ... each turn", asked or not.
         if self.mirrormind_crown_creature(p).is_some() {
             self.mirrormind_used[p] = self.turn;
@@ -40113,6 +40159,11 @@ impl Game {
         if !creature {
             return 1;
         }
+        let p = if self.w4cg6.on {
+            self.w4cg6_token_player(p)
+        } else {
+            p
+        };
         let n = self
             .permanents(p)
             .filter(|&x| self.def_of(x).triples_creature_tokens && !self.lost_abilities(x))
@@ -40121,6 +40172,12 @@ impl Game {
     }
 
     fn token_doubling(&self, p: PlayerId) -> i32 {
+        // Crafty Cutpurse: the doublers of whoever gets the token (game/w4c_gaps6.rs).
+        let p = if self.w4cg6.on {
+            self.w4cg6_token_player(p)
+        } else {
+            p
+        };
         let n = self
             .permanents(p)
             .filter(|&x| self.def_of(x).doubles_tokens && !self.lost_abilities(x))

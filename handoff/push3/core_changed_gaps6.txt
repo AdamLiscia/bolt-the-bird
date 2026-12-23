@@ -1,0 +1,3 @@
+# Core lane gaps6 (core-w4-gaps6): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+# Not run against games.
+Vnwxt, Verbose Host	its two draws stay exempt from its own replacement when Abundance or Alhammarret's Archive makes them wait (CR 614.5)

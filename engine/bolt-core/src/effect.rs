@@ -4192,6 +4192,8 @@ pub enum Effect {
     LaneW4cExilecast(crate::game::w4c_exilecast::W4cExilecastEffect),
     /// Push 3 core, lane N: the speed cards' effects (game/w3c_n.rs).
     LaneW3cN(crate::game::w3c_n::W3cNEffect),
+    /// Push 4 core, lane gaps6 (game/w4c_gaps6.rs).
+    LaneW4cGaps6(crate::game::w4c_gaps6::W4cGaps6Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).

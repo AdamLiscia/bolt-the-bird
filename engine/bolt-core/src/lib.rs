@@ -109,6 +109,7 @@ pub use game::w3c_n::{W3cNEffect, W3cNExt, MAX_SPEED};
 pub use game::w4c_exilecast::{
     W4cExilecastEffect, W4cxFind, W4cxHas, W4cxMax, W4cxN, W4cxOffer, W4cxPrice, W4cxWhy,
 };
+pub use game::w4c_gaps6::{W4cGaps6Dies, W4cGaps6Effect, W4cGaps6Ext};
 pub use game::w4c_replace::W4cReplaceAsk;
 pub use game::w4c_zonecast2::{
     W4cZonecast2Effect, W4cZonecast2Ext, W4zc2Cards, W4zc2From, W4zc2If, W4zc2Spells, W4zc2While, W4zc2Why,
