@@ -8359,7 +8359,7 @@ impl Game {
             .flat_map(|(a, b)| [a, b])
             .flatten()
             .collect();
-        pinned.extend(&self.free_casts);
+        pinned.extend(self.w4bugs_known_free_casts(viewer)); // game/w4c_bugs.rs
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
@@ -21310,6 +21310,7 @@ impl Game {
         self.free_casts_max = 0;
         self.madness_casts.clear();
         self.lpns.miracle_casts.clear(); // game/lp_ns.rs
+        self.w4bugs.shown.clear(); // game/w4c_bugs.rs
         if self.lppc.rashmi_card.is_some() {
             self.lppc_free_casts_closing(); // Rashmi (game/lp_pc.rs)
         }
@@ -32425,6 +32426,7 @@ impl Game {
                     .collect();
                 if !drawn.is_empty() {
                     for &c in &drawn {
+                        self.w4bugs.shown.push(c);
                         self.obj_mut(c).cast_free = true;
                     }
                     self.free_casts.extend(drawn);

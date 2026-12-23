@@ -18,6 +18,8 @@ pub struct FaceDownExile {
 #[derive(Clone, Debug, Default)]
 pub struct W4BugsState {
     pub face_down: Vec<FaceDownExile>,
+    /// Cards of the open free-cast window that were revealed in a hand or library (CR 701.20a).
+    pub shown: Vec<ObjId>,
 }
 
 impl Game {
@@ -37,6 +39,27 @@ impl Game {
             looker,
             by: by.map(|x| (x, self.obj(x).zcc)),
         });
+    }
+
+    /// The cards that may be cast free now which `viewer` knows: the player who may cast them sees
+    /// them all, as does whoever controls that player's turn (CR 722.4); the others see only those
+    /// that aren't hidden or were revealed (CR 402.3, 406.3, 701.20a), and one already being cast in
+    /// a way of its own (CR 601.2a).
+    pub(super) fn w4bugs_known_free_casts(&self, viewer: PlayerId) -> Vec<ObjId> {
+        let knows = |c: ObjId| {
+            viewer == self.free_caster
+                || viewer == self.lpl_chooser_for(self.free_caster)
+                || match self.obj(c).zone {
+                    Zone::Hand | Zone::Library => {
+                        self.w4bugs.shown.contains(&c)
+                            || self.lpns.miracle_casts.contains(&c)
+                            || self.lppc.must_free_cast
+                    }
+                    Zone::Exile => !self.exile_hidden_from(viewer, c),
+                    _ => true,
+                }
+        };
+        self.free_casts.iter().copied().filter(|&c| knows(c)).collect()
     }
 
     /// Whether `viewer` may look at `c`, exiled face down (CR 406.3).

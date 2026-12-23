@@ -64,3 +64,20 @@ Urianger Augurelt	BUGS: a card exiled face down reads -2 for a seat that may not
 Necropotence	BUGS: the log no longer names the card as it goes to its owner's hand
 # Its last ability offers only face-up cards; foretold and hidden-away cards now count as face down.
 Ashiok, Nightmare Muse	BUGS: -7 no longer offers cards exiled face down
+
+# A card on offer to be cast free that a seat may not see (in a hidden hand, looked at in a library, exiled face
+# down) is guessed in that seat's search copies, no longer known. Only copies made while the window is open.
+Arcane Endeavor	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Baral's Expertise	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Beseech the Mirror	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Buster Sword	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Cemetery Tampering	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Cosmic Cube	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Coveted Prize	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Electrodominance	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Evercoat Ursine	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Jin-Gitaxias // The Great Synthesis	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Maelstrom Archangel	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Marvo, Deep Operative	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Rishkar's Expertise	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Sram's Expertise	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it

@@ -1680,6 +1680,7 @@ impl Game {
             self.free_caster = p;
             self.free_casts_one = true;
             self.free_casts_from_library = true;
+            self.w4bugs.shown.push(c);
         } else {
             self.put_on_bottom_of_library(c);
         }
