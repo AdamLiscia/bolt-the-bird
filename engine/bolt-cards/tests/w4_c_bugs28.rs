@@ -212,6 +212,8 @@ struct Case {
     /// Gets the ability onto the stack.
     start: fn(&mut Game, ObjId),
     how: Blink,
+    /// Nothing in the game cares about a spell cast or another creature blinked.
+    quiet: bool,
 }
 
 /// What exiles the permanent and returns it at once.
@@ -305,11 +307,12 @@ fn look(g: &Game, id: ObjId) -> String {
         (0, 0)
     };
     format!(
-        "{:?} tapped {} creature {creature} {size:?} {:?} counters {} loyalty {} level {} attached {} shields {}",
+        "{:?} tapped {} creature {creature} {size:?} {:?} counters {} {} loyalty {} level {} attached {} shields {}",
         o.zone,
         o.tapped,
         g.keywords(id),
         o.counters,
+        o.kind_counters,
         o.loyalty,
         o.class_level,
         o.attached_to.is_some(),
@@ -324,6 +327,7 @@ fn cases() -> Vec<Case> {
         before: nothing,
         start,
         how: Blink::Scrollshift,
+        quiet: true,
     };
     vec![
         case("PumpSelf", "Furnace Whelp", activate),
@@ -396,6 +400,10 @@ fn begin(n: usize, case: &Case, started: bool) -> (Game, ObjId) {
 /// it left and came back. That one looks as it does with no ability resolving at all.
 #[test]
 fn an_ability_about_its_source_does_nothing_to_the_new_object() {
+    does_nothing_to_the_new_object(cases);
+}
+
+fn does_nothing_to_the_new_object(cases: fn() -> Vec<Case>) {
     for n in [2, 4] {
         for case in cases() {
             let (mut g, id) = begin(n, &case, true);
@@ -420,6 +428,10 @@ fn an_ability_about_its_source_does_nothing_to_the_new_object() {
 /// a source that was blinked before the ability was activated or triggered.
 #[test]
 fn an_ability_about_its_source_works_while_the_source_stays() {
+    works_while_the_source_stays(cases);
+}
+
+fn works_while_the_source_stays(cases: fn() -> Vec<Case>) {
     for n in [2, 4] {
         for case in cases() {
             let what = format!("{n} seats: {} of {}", case.effect, case.card);
@@ -430,11 +442,13 @@ fn an_ability_about_its_source_works_while_the_source_stays() {
             let after = look(&g, id);
             assert_ne!(before, after, "{what}");
 
-            let (mut g, id) = begin(n, &case, true);
-            let bears = put(&mut g, 0, "Grizzly Bears");
-            blink(&mut g, bears, Blink::Scrollshift);
-            settle(&mut g);
-            assert_eq!(look(&g, id), after, "{what}, with the Bears blinked");
+            if case.quiet {
+                let (mut g, id) = begin(n, &case, true);
+                let bears = put(&mut g, 0, "Grizzly Bears");
+                blink(&mut g, bears, Blink::Scrollshift);
+                settle(&mut g);
+                assert_eq!(look(&g, id), after, "{what}, with the Bears blinked");
+            }
 
             let (mut g, id) = begin(n, &case, false);
             blink(&mut g, id, case.how);
@@ -491,6 +505,160 @@ fn angelic_renewal_returns_nothing_once_it_has_left() {
                 want(reply == "Scrollshift"),
                 "{n} seats, {reply}"
             );
+        }
+    }
+}
+
+// ---- The same for the effects in the lanes' own files (lane bugs30) ----
+
+fn lane_cases() -> Vec<Case> {
+    let case = |effect, card, start: fn(&mut Game, ObjId)| Case {
+        effect,
+        card,
+        before: nothing,
+        start,
+        how: Blink::Scrollshift,
+        quiet: true,
+    };
+    vec![
+        case("ReconfigureAttach", "Komainu Battle Armor", |g, id| {
+            put(g, 0, "Savannah Lions");
+            activate(g, id);
+        }),
+        case("PumpSelfBySacrificedPower", "Dina, Soul Steeper", |g, id| {
+            put(g, 0, "Savannah Lions");
+            activate(g, id);
+        }),
+        Case {
+            quiet: false, // it triggers for Scrollshift too
+            ..case("CountersSelfPerExtraColors", "Ramos, Dragon Engine", |g, _| {
+                let c = hand(g, 0, "Wydwen, the Biting Gale"); // blue and black
+                act(g, Action::Cast(c));
+            })
+        },
+        case(
+            "SacrificeAnotherArtifactElseTapLose",
+            "Rust Elemental",
+            |g, id| {
+                advance(g, |g| on_stack(g, id) > 0 && g.pending == Pending::Priority(0));
+            },
+        ),
+        Case {
+            before: |g, id| g.objects[id.0 as usize].kind_counters = 1,
+            how: Blink::GhostlyFlicker,
+            ..case("KindCountersSelfX", "Blast Zone", |g, id| {
+                let a = g
+                    .legal_actions()
+                    .into_iter()
+                    .find(|a| matches!(*a, Action::ActivateX { id: x, x: 1, .. } if x == id))
+                    .expect("Blast Zone with X = 1");
+                act(g, a);
+                g.objects[id.0 as usize].tapped = false; // its cost isn't what's compared
+            })
+        },
+    ]
+}
+
+#[test]
+fn a_lanes_ability_about_its_source_does_nothing_to_the_new_object() {
+    does_nothing_to_the_new_object(lane_cases);
+}
+
+#[test]
+fn a_lanes_ability_about_its_source_works_while_the_source_stays() {
+    works_while_the_source_stays(lane_cases);
+}
+
+/// The rest of an ability that does more than change its source still happens: Rust Elemental's
+/// controller loses the 4 life, whether or not it's there to be tapped.
+#[test]
+fn rust_elementals_controller_still_loses_life() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            let case = lane_cases()
+                .into_iter()
+                .find(|c| c.card == "Rust Elemental")
+                .unwrap();
+            let (mut g, id) = begin(n, &case, true);
+            let before = life(&g)[0];
+            if blinked {
+                blink(&mut g, id, case.how);
+            }
+            settle(&mut g);
+            assert_eq!(life(&g)[0], before - 4, "{n} seats, {blinked}");
+            assert_eq!(g.obj(id).tapped, !blinked, "{n} seats");
+        }
+    }
+}
+
+/// "For as long as this creature remains on the battlefield" (CR 611.2b) is over before it starts
+/// when Sower of Temptation has left: only the new one's own trigger takes a creature.
+#[test]
+fn a_blinked_sower_of_temptation_takes_one_creature() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            supported("Sower of Temptation");
+            let mut g = multi(n);
+            let q = n - 1;
+            let first_one = put(&mut g, q, "Grizzly Bears");
+            let second = put(&mut g, q, "Savannah Lions");
+            let sower = hand(&mut g, 0, "Sower of Temptation");
+            act(&mut g, Action::Cast(sower));
+            let mut f = pick(vec![Target::Object(first_one)]);
+            let mut guard = 0;
+            while on_stack(&g, sower) == 0
+                || g.obj(sower).zone != Zone::Battlefield
+                || g.pending != Pending::Priority(0)
+            {
+                guard += 1;
+                assert!(guard < 100, "{:?}", g.pending);
+                let a = match g.pending {
+                    Pending::Priority(_) => Action::PassPriority,
+                    _ => f(&g),
+                };
+                act(&mut g, a);
+            }
+            if blinked {
+                let c = hand(&mut g, 0, "Cloudshift");
+                act(&mut g, Action::Cast(c));
+                act(&mut g, Action::Target(Target::Object(sower)));
+            }
+            run(&mut g, pick(vec![Target::Object(second)]));
+            let whose = |x: ObjId| g.obj(x).controller;
+            assert_eq!(whose(first_one), if blinked { q } else { 0 }, "{n} seats");
+            assert_eq!(whose(second), if blinked { 0 } else { q }, "{n} seats");
+        }
+    }
+}
+
+/// "Sacrifice it unless you pay {1}": the first land's trigger asks nothing about the new one, which
+/// has its own.
+#[test]
+fn a_blinked_rupture_spire_is_paid_for_once() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            supported("Rupture Spire");
+            let mut g = multi(n);
+            let spire = hand(&mut g, 0, "Rupture Spire");
+            act(&mut g, Action::PlayLand(spire));
+            until_there(&mut g, spire);
+            let mut want = vec![Target::Object(spire)];
+            want.extend(named(&g, 0, "Plains").into_iter().map(Target::Object));
+            if blinked {
+                let c = hand(&mut g, 0, "Ghostly Flicker");
+                act(&mut g, Action::Cast(c));
+            }
+            let mut asked = 0;
+            let mut f = pick(want);
+            run(&mut g, |g| {
+                if matches!(g.decision, Some(Decision::PayUpkeep { .. })) {
+                    asked += 1;
+                    return Action::Yes;
+                }
+                f(g)
+            });
+            assert_eq!(asked, 1, "{n} seats, {blinked}");
+            assert_eq!(g.obj(spire).zone, Zone::Battlefield, "{n} seats, {blinked}");
         }
     }
 }
