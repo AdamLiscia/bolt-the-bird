@@ -22,6 +22,7 @@
 
 use super::w4c_dmgmod::{DmgChange, DmgRecipient, DmgSource};
 use super::*;
+use crate::effect::GrowPdEffect;
 
 /// This piece's effects ([`Effect::LaneW4cPrevent2`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
