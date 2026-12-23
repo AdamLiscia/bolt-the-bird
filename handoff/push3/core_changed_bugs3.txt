@@ -158,3 +158,5 @@ Blessing of Frost	bugs3 B, 4: {G}{G}, {C} or {S} that only paid for a Signet, a 
 Search for Glory	bugs3 B, 4: {G}{G}, {C} or {S} that only paid for a Signet, a filter land or a Devotee isn't spent on the spell; nor is what a snow permanent improvised
 Mythos of Snapdax	bugs3 B, 4: {G}{G}, {C} or {S} that only paid for a Signet, a filter land or a Devotee isn't spent on the spell; nor is what a snow permanent improvised
 @text	was spent to cast (it|this spell)	bugs3 B, 4: {G}{G}, {C} or {S} that only paid for a Signet, a filter land or a Devotee isn't spent on the spell; nor is what a snow permanent improvised
+Plaxmanta	bugs3 B: what was convoked or improvised isn't mana spent
+Azorius Herald	bugs3 B: what was convoked or improvised isn't mana spent

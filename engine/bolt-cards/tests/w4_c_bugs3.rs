@@ -463,6 +463,9 @@ fn vivien_searches_below_the_spells_mana_value_with_x() {
         let two = on_top(&mut g, 0, "Llanowar Elves"); // mana value 1
         let six = on_top(&mut g, 0, "Shivan Dragon"); // 6
         let five = on_top(&mut g, 0, "Garruk's Packleader"); // 5
+        for _ in 0..2 {
+            on_top(&mut g, 0, "Plains"); // the Krasis draws half of X cards as it's cast
+        }
         act(&mut g, Action::Loyalty(viv, 1));
         settle(&mut g);
         let k = hand(&mut g, 0, "Hydroid Krasis");
@@ -660,7 +663,12 @@ fn a_voter_who_leaves_is_skipped_and_the_rest_still_vote() {
             let mut g = game_n(4);
             let c = hand(&mut g, 0, card);
             graveyard(&mut g, 0, "Shock");
-            let all = ballots(card);
+            let mut all = ballots(card);
+            for v in &mut all {
+                if v.0 > 0 && v.1 == Action::ChoosePlayer(gone) {
+                    v.1 = Action::ChoosePlayer(0); // nobody can vote for a player who has left
+                }
+            }
             let after = after_first - usize::from(card == "Prisoner's Dilemma" && gone == 1);
             let asked = vote_with_a_leaver(&mut g, Action::Cast(c), &all, after, gone, no_or_first);
             let want: Vec<usize> = all.iter().map(|v| v.0).filter(|&q| q != gone).collect();
@@ -1287,15 +1295,16 @@ fn a_kicked_aangs_journey_searches_once() {
     for n in [2, 4] {
         let mut g = game_n(n);
         let shrine = on_top(&mut g, 0, "Go-Shintai of Ancient Wars");
-        let forest = on_top(&mut g, 0, "Forest");
         let c = hand(&mut g, 0, "Aang's Journey");
+        let before = g.players[0].hand.clone();
         let r = searches(&mut g, seat(n), Action::CastKicked(c));
         assert_eq!(r, (1, 2), "{n} seats: one search, two cards");
-        assert_eq!(g.obj(shrine).zone, Zone::Hand);
-        assert!(
-            g.obj(forest).zone == Zone::Hand || hand_size(&g, 0) == 2,
-            "{n} seats"
-        );
+        let found: Vec<ObjId> = g.players[0].hand.clone();
+        let found: Vec<ObjId> = found.into_iter().filter(|x| !before.contains(x)).collect();
+        assert_eq!(found.len(), 2, "{n} seats");
+        assert!(found.contains(&shrine), "{n} seats: the Shrine card");
+        let basics = found.iter().filter(|&&x| g.def_of(x).types.basic);
+        assert_eq!(basics.count(), 1, "{n} seats: the basic land card");
     }
 }
 // ---------------------------------------------------------------- 17. the colors spent
@@ -1406,15 +1415,15 @@ fn a_free_cast_spends_no_colors_even_after_a_paid_one() {
         settle(&mut g);
         assert_eq!(g.players[0].life, 37);
         // The same card on top of the library, cast by a cascade.
-        put(&mut g, 0, "Maelstrom Nexus");
+        supported("Bloodbraid Elf"); // {2}{R}{G}, cascade
         g.players[0].graveyard.retain(|&x| x != truths);
         g.players[0].library.push(truths);
         let o = &mut g.objects[truths.0 as usize];
         o.zone = Zone::Library;
         o.zcc += 1;
-        only_mana(&mut g, 0, &["Mountain"; 6]);
-        let dragon = hand(&mut g, 0, "Shivan Dragon");
-        act(&mut g, Action::Cast(dragon));
+        only_mana(&mut g, 0, &["Mountain", "Mountain", "Mountain", "Forest"]);
+        let elf = hand(&mut g, 0, "Bloodbraid Elf");
+        act(&mut g, Action::Cast(elf));
         let mut cast = false;
         while !g.items.is_empty() || !g.triggered.is_empty() || matches!(g.pending, Pending::FreeCast(_)) {
             let free = matches!(g.pending, Pending::FreeCast(_))
@@ -1540,6 +1549,7 @@ fn a_ravenous_creature_blinked_in_response_still_draws() {
         let mut g = game_with(n, 6);
         let c = entered_with_x(&mut g, "Tyrant Guard", 5);
         let h = hand_size(&g, 0);
+        put(&mut g, 0, "Plains"); // for the Cloudshift, whatever paid for the Tyrant Guard
         respond_only(&mut g, 0, "Cloudshift", vec![at(c)]);
         assert_eq!((g.obj(c).zone, g.obj(c).counters), (Zone::Battlefield, 0));
         settle(&mut g);
@@ -1700,26 +1710,20 @@ fn convoked_mana_isnt_expended() {
 
 #[test]
 fn a_green_creatures_convoke_isnt_green_mana() {
-    // Wistfulness ({3}{G/U}{G/U}): "When this creature enters, if {G}{G} was spent to cast it, exile
-    // target artifact or enchantment an opponent controls."
-    supported("Wistfulness");
+    // Plaxmanta ({1}{U}): "When this creature enters, sacrifice it unless {G} was spent to cast it."
+    supported("Plaxmanta");
     for n in [2, 4] {
-        let q = seat(n);
-        let mut g = game_n(n);
-        let ring = put(&mut g, q, "Sol Ring");
-        let room = hand(&mut g, 0, "Dazzling Theater // Prop Room"); // creature spells have convoke
-        cast_with(&mut g, room, first);
-        let mana = ["Island", "Island", "Plains", "Grizzly Bears", "Grizzly Bears"];
-        only_mana(&mut g, 0, &mana);
-        let c = hand(&mut g, 0, "Wistfulness");
-        act(&mut g, Action::Cast(c));
-        settle(&mut g);
-        assert_eq!(g.obj(c).zone, Zone::Battlefield);
-        assert_eq!(
-            g.obj(ring).zone,
-            Zone::Battlefield,
-            "{n} seats: no {{G}} was spent"
-        );
+        for (mana, green) in [(["Island", "Grizzly Bears"], false), (["Island", "Forest"], true)] {
+            let mut g = game_n(n);
+            let room = hand(&mut g, 0, "Dazzling Theater // Prop Room"); // creature spells have convoke
+            cast_with(&mut g, room, first);
+            only_mana(&mut g, 0, &mana);
+            let c = hand(&mut g, 0, "Plaxmanta");
+            act(&mut g, Action::Cast(c));
+            settle(&mut g);
+            let stays = g.obj(c).zone == Zone::Battlefield;
+            assert_eq!(stays, green, "{n} seats: {mana:?}");
+        }
     }
 }
 // ---------------------------------------------------------------- Time Lord, one creature type
