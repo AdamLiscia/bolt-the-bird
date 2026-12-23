@@ -1961,3 +1961,40 @@ fn ancient_cellarspawn_counts_no_life() {
         assert_eq!((life(&g)[0], life(&g)[q]), (38, 39));
     }
 }
+
+/// CR 508.5: for a creature removed from combat, "the defending player" is "the player that creature was
+/// attacking before it was removed from combat".
+#[test]
+fn afflict_hits_the_attacked_player_after_the_attacker_died() {
+    for name in ["Lost Monarch of Ifnir", "Neheb, the Eternal"] {
+        supported(name);
+        for (n, q) in [(2, 1), (4, 2), (4, 3)] {
+            for dies in [false, true] {
+                let mut g = multi(n);
+                let a = put(&mut g, 0, name);
+                let wall = put(&mut g, q, "Llanowar Elves");
+                attack(&mut g, &[a], q);
+                advance(&mut g, |g| g.pending == Pending::DeclareBlockers(q));
+                act(
+                    &mut g,
+                    Action::Block {
+                        blocker: wall,
+                        attacker: a,
+                    },
+                );
+                act(&mut g, Action::FinishBlocks);
+                advance(&mut g, |g| {
+                    g.step == Step::DeclareBlockers && g.pending == Pending::Priority(0)
+                });
+                assert_eq!(g.items.len(), 1, "afflict on the stack");
+                if dies {
+                    murder(&mut g, a);
+                }
+                settle(&mut g);
+                let mut want_life = vec![40; n];
+                want_life[q] = 37;
+                assert_eq!(life(&g), want_life, "{name}, seat {q}, dies: {dies}");
+            }
+        }
+    }
+}

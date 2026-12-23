@@ -11,3 +11,7 @@
 # Then take this out again, or it is subtracted twice: the field `not_mana`, `w4c_cond_paying`, `w4c_cond_not_mana`,
 # `w4c_cond_payers` and their calls (five in game.rs, one in w3c_p.rs), and read `mana_spent` alone in
 # `w4c_cond_spell_cast`. The tests `ancient_cellarspawn_counts_only_mana` and `_counts_no_life` have to pass either way.
+#
+# Afflict with more than two players: the player attacked loses the life even if the creature has left combat (CR 508.5).
+# (core-w4-bugs 6c5cfd05 mends the same in `mppd_that_player`; both can stay, `about` is asked first.)
+Neheb, the Eternal	cond2: 3+ players: afflict hits the player it attacked also after it left combat
