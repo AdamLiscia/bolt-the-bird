@@ -2120,6 +2120,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     "assassin_1_1_black_lose",         // Vraska the Unseen
     "elemental_shaman_3_1_red_haste",  // Hostility
     "samurai_2_2_white_double_strike", // The Eternal Wanderer
+    // Cards push 4, core lane atktrig.
+    "contract", // Scriv, the Obligator: "a white Aura enchantment token named Contract"
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4867,6 +4869,8 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::DOUBLE_STRIKE,
             [true, false, false, false, false],
         )),
+        // Built in its own function: this one's stack frame doesn't grow.
+        "contract" => w4_c_atktrig::contract_token(),
         _ => None,
     }
 }
@@ -5530,6 +5534,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_h::script(name))
         .or_else(|| w4_c_p910::script(name))
         .or_else(|| w4_c_tokcards2::script(name))
+        .or_else(|| w4_c_atktrig::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -6001,6 +6006,8 @@ mod w4_c_p910;
 pub use w4_c_p910::W4_C_P910_SCRIPTED;
 mod w4_c_tokcards2;
 pub use w4_c_tokcards2::W4_C_TOKCARDS2_SCRIPTED;
+mod w4_c_atktrig;
+pub use w4_c_atktrig::W4_C_ATKTRIG_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -9894,6 +9901,7 @@ mod one_script_per_card {
             ("w3_c_h", W3_C_H_SCRIPTED),
             ("w4_c_p910", W4_C_P910_SCRIPTED),
             ("w4_c_tokcards2", W4_C_TOKCARDS2_SCRIPTED),
+            ("w4_c_atktrig", W4_C_ATKTRIG_SCRIPTED),
         ]
     }
 

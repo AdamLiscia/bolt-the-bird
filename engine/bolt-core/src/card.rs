@@ -4382,6 +4382,8 @@ pub struct LpPbExt {
     pub w3c_g: crate::game::w3c_g::W3cGExt,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3c_h: W3cHExt,
+    /// Push 4 core, lane atktrig (game/w4c_atktrig.rs).
+    pub w4c_atktrig: W4cAtktrigExt,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
@@ -5002,4 +5004,11 @@ pub struct W3cHExt {
 pub struct W4cP910Ext {
     /// "This creature enters with N stun counters on it." (Baloth Prime)
     pub enters_with_stun: u8,
+}
+
+/// Push 4 core, lane atktrig's static text on a card (game/w4c_atktrig.rs).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cAtktrigExt {
+    /// Skulk (CR 702.118): "This creature can't be blocked by creatures with greater power."
+    pub skulk: bool,
 }
