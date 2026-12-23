@@ -724,6 +724,40 @@ fn time_lord_regeneration_finds_the_next_time_lord() {
 }
 
 #[test]
+fn time_lord_regeneration_works_for_whoever_controlled_the_creature_last() {
+    // CR 109.5: "For a triggered ability, this is the controller of the object when the ability triggered".
+    let mut g = game_n(4);
+    let susan = put(&mut g, 0, "Susan Foreman");
+    turn_of(&mut g, 5, 2);
+    let r = hand(&mut g, 0, "Time Lord Regeneration");
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    cast_with(&mut g, r, pick(vec![obj(susan)]));
+    assert_eq!(
+        (g.turn, g.step, g.pending),
+        (5, Step::Main1, Pending::Priority(2))
+    );
+    let z = hand(&mut g, 2, "Zealous Conscripts");
+    cast_with(&mut g, z, pick(vec![obj(susan)]));
+    assert_eq!(g.obj(susan).controller, 2);
+    let mine = top(&mut g, 0, &["Murder", "The Second Doctor"]);
+    let theirs = top(&mut g, 2, &["Murder", "The Fifth Doctor", "Opt"]);
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    shock(&mut g, susan, first);
+    assert_eq!((zone(&g, susan), g.obj(susan).owner), (Zone::Graveyard, 0));
+    assert_eq!(count(&g, &mine, Zone::Library), 2, "not the caster's library");
+    assert_eq!(
+        (zone(&g, theirs[1]), g.obj(theirs[1]).controller),
+        (Zone::Battlefield, 2)
+    );
+    assert_eq!(bottom(&g, 2, 1), [theirs[0]]);
+    assert_eq!(g.players[2].library.last(), Some(&theirs[2]));
+}
+
+#[test]
 fn sly_instigator_goads_and_nothing_blocks_until_your_next_turn() {
     let mut g = multi(4);
     let s = put(&mut g, 0, "Sly Instigator");
@@ -820,6 +854,28 @@ fn artificer_class_levels_up() {
     assert!(tokens(&g, 0, "Sol Ring").is_empty());
     turn_of(&mut g, 7, 0);
     assert_eq!(tokens(&g, 0, "Memnite").len(), 1, "your end step only");
+}
+
+#[test]
+fn artificer_class_makes_its_copy_even_if_it_left() {
+    // CR 113.7a: "Destruction or removal of the source after that time won't affect the ability."
+    let mut g = game_n(4);
+    let c = put(&mut g, 0, "Artificer Class");
+    put(&mut g, 0, "Memnite");
+    top(&mut g, 0, &["Ornithopter"]); // for level 2
+    for n in 0..2 {
+        activate(&mut g, c, n);
+        settle(&mut g);
+    }
+    advance(&mut g, |g| {
+        g.step == Step::End && !g.items.is_empty() && g.pending == Pending::Priority(1)
+    });
+    assert_eq!((g.turn, g.items.len()), (3, 1), "the copy trigger");
+    assert!(tokens(&g, 0, "Memnite").is_empty());
+    let d = hand(&mut g, 1, "Disenchant");
+    cast_with(&mut g, d, pick(vec![obj(c)]));
+    assert_eq!(zone(&g, c), Zone::Graveyard);
+    assert_eq!(tokens(&g, 0, "Memnite").len(), 1);
 }
 
 // ---- lane p910's triggers ----
@@ -946,6 +1002,68 @@ fn lattice_library_counts_its_study_as_it_last_existed() {
     assert_eq!((zone(&g, l), own(&g, l)), (Zone::Graveyard, 0));
     let t = tokens(&g, 0, "Fractal");
     assert_eq!((t.len(), pt(&g, t[0])), (1, (2, 2)));
+}
+
+/// Casts Lattice Library with this X and stops with its enters trigger on the stack.
+fn library_entering(g: &mut Game, x: u8) -> ObjId {
+    let l = hand(g, 0, "Lattice Library");
+    act(g, Action::CastX(l, x));
+    let mut guard = 0;
+    while zone(g, l) != Zone::Battlefield || g.pending != Pending::Priority(0) {
+        guard += 1;
+        assert!(guard < 20, "stuck at {:?}", g.pending);
+        act(g, Action::PassPriority);
+    }
+    assert!(tokens(g, 0, "Fractal").is_empty(), "its trigger is on the stack");
+    l
+}
+
+#[test]
+fn lattice_library_that_came_back_isnt_the_one_that_triggered() {
+    // CR 400.7: a new object with no memory of the old one; CR 608.2h: "the effect uses the object's
+    // last known information".
+    let mut g = game_with(2, 8);
+    let l = library_entering(&mut g, 3);
+    let f = hand(&mut g, 0, "Flicker of Fate");
+    cast_with(&mut g, f, pick(vec![obj(l)]));
+    assert_eq!(
+        (zone(&g, l), own(&g, l)),
+        (Zone::Battlefield, 0),
+        "a new Library, X = 0"
+    );
+    let t = tokens(&g, 0, "Fractal");
+    assert_eq!(t.len(), 1, "the new one's own Fractal is a 0/0 and died");
+    assert_eq!(pt(&g, t[0]), (3, 3), "the old one's three counters");
+}
+
+#[test]
+fn lattice_library_asks_about_mirrormind_crown() {
+    // "You may instead create that many tokens that are copies of equipped creature": the counters go on
+    // what was created.
+    for (answer, name, size) in [(Action::Yes, "Bear Cub", (5, 5)), (Action::No, "Fractal", (3, 3))] {
+        let mut g = game_n(4);
+        let bear = put(&mut g, 0, "Bear Cub");
+        let crown = put(&mut g, 0, "Mirrormind Crown");
+        let z = g.obj(bear).zcc;
+        g.objects[crown.0 as usize].attached_to = Some((bear, z));
+        library_entering(&mut g, 3);
+        let mut asked = 0;
+        run(&mut g, |g| {
+            asked += 1;
+            assert!(matches!(
+                g.decision,
+                Some(Decision::MirrormindCopies { player: 0, .. })
+            ));
+            assert_eq!(g.pending, Pending::Decide(0));
+            answer
+        });
+        assert_eq!(asked, 1);
+        let made: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+        assert_eq!(made.len(), 1);
+        assert_eq!(g.def_of(made[0]).name, name);
+        assert_eq!((counters(&g, made[0]), pt(&g, made[0])), (3, size));
+        assert_eq!((counters(&g, bear), pt(&g, bear)), (0, (2, 2)));
+    }
 }
 
 #[test]

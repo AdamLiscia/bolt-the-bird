@@ -6656,6 +6656,9 @@ pub enum When {
     /// "Whenever one or more creatures you control deal combat damage to a player", for an ability
     /// about "them" (Descendants' Fury): once per player, `about`.
     W4cP4YourCreaturesHitPlayer,
+    /// Push 4 core, lane set2: "At the beginning of your end step", an ability its Class has from this
+    /// level on. The level counts only as it triggers (CR 113.7a, 717.2a; game/w4c_set2.rs).
+    W4cSet2EndStepAtLevel(u8),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
