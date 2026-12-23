@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:22. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:23. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -331,3 +331,4 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | ready4 | aa8d1e15 | not compiled; not reviewed |
 | mdfcback | d3d9fbc8 | not compiled; being reviewed; changes one check in pg_grow_r3_pd.rs |
 | untaplands | 596344e2 | not compiled; being reviewed; contains count4; changes answers in pg_d1.rs and pg_c.rs |
+| entercopy2 | 6e0e1c3f | not compiled; not reviewed; contains entercopy 8d7dab20 |
