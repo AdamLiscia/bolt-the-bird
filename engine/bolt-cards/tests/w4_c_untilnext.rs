@@ -181,6 +181,19 @@ fn take_another_turn(g: &mut Game) {
 
 // ---- 1. "Until the end of your next turn, you may play it" ----
 
+/// One card for each way the effect is made.
+const PLAYS: [&str; 9] = [
+    "Commune with Lava",
+    "Hex Magic",
+    "Hurl Through Hell",
+    "Riverwheel Sweep",
+    "End-Blaze Epiphany",
+    "Moonstone, Harsh Mistress",
+    "Equilibrium Adept",
+    "Light Up the Stage",
+    "Crimson Operative",
+];
+
 /// Seat 0 plays `name` on turn 3; returns the card it may now play from exile.
 fn granted(g: &mut Game, name: &str) -> ObjId {
     let last = g.n_players() - 1;
@@ -207,17 +220,7 @@ fn granted(g: &mut Game, name: &str) -> ObjId {
 
 #[test]
 fn until_the_end_of_your_next_turn_you_may_play_it_at_any_number_of_seats() {
-    for name in [
-        "Commune with Lava",
-        "Hex Magic",
-        "Hurl Through Hell",
-        "Riverwheel Sweep",
-        "End-Blaze Epiphany",
-        "Moonstone, Harsh Mistress",
-        "Equilibrium Adept",
-        "Light Up the Stage",
-        "Crimson Operative",
-    ] {
+    for name in PLAYS {
         for n in [2, 4] {
             let mut g = multi(n);
             let card = granted(&mut g, name);
@@ -275,14 +278,42 @@ fn granted_on_another_seats_turn_it_lasts_to_the_end_of_yours() {
 
 #[test]
 fn an_extra_turn_taken_later_is_the_next_turn() {
-    let mut g = multi(4);
-    let bolt = granted(&mut g, "Commune with Lava");
-    take_another_turn(&mut g);
-    turn_of(&mut g, 4, 0);
-    assert!(can(&g, Action::Cast(bolt)), "the extra turn");
-    turn_of(&mut g, 5, 1);
-    my_priority(&mut g);
-    assert!(!can(&g, Action::Cast(bolt)), "it was your next turn");
+    for name in PLAYS {
+        for n in [2, 4] {
+            let mut g = multi(n);
+            let card = granted(&mut g, name);
+            take_another_turn(&mut g);
+            turn_of(&mut g, 4, 0);
+            assert!(can(&g, Action::Cast(card)), "{name}, {n} seats: the extra turn");
+            turn_of(&mut g, 5, 1);
+            my_priority(&mut g);
+            assert_eq!(g.turn, 5);
+            assert!(
+                !can(&g, Action::Cast(card)),
+                "{name}, {n} seats: it was your next turn"
+            );
+            turn_of(&mut g, 4 + n as u32, 0);
+            assert!(!can(&g, Action::Cast(card)), "{name}, {n} seats: long over");
+        }
+    }
+}
+
+#[test]
+fn an_extra_turn_before_yours_puts_the_end_off() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bolt = granted(&mut g, "Commune with Lava");
+        turn_of(&mut g, 4, 1);
+        let again = hand(&mut g, 1, "Temporal Manipulation");
+        act(&mut g, Action::Cast(again));
+        settle(&mut g);
+        turn_of(&mut g, 5, 1); // seat 1's extra turn
+        turn_of(&mut g, 4 + n as u32, 0);
+        assert!(can(&g, Action::Cast(bolt)), "{n} seats: your next turn");
+        turn_of(&mut g, 5 + n as u32, 1);
+        my_priority(&mut g);
+        assert!(!can(&g, Action::Cast(bolt)), "{n} seats: over");
+    }
 }
 
 #[test]
@@ -333,6 +364,21 @@ fn single_combat_lasts_to_the_end_of_your_next_turn() {
         }
         turn_of(&mut g, 4 + n as u32, 1);
         assert!(can(&g, Action::Cast(angels[1])), "{n} seats: over");
+    }
+}
+
+#[test]
+fn single_combat_ends_with_its_casters_extra_turn() {
+    for n in [2, 4] {
+        let (mut g, angels) = single_combat(n);
+        take_another_turn(&mut g);
+        turn_of(&mut g, 4, 0);
+        assert!(!can(&g, Action::Cast(angels[0])), "{n} seats: the extra turn");
+        turn_of(&mut g, 5, 1);
+        assert!(
+            can(&g, Action::Cast(angels[1])),
+            "{n} seats: it was the next turn"
+        );
     }
 }
 
@@ -416,15 +462,17 @@ fn echo_counts_what_came_on_another_seats_turn_and_nothing_older() {
 
 #[test]
 fn echo_counts_from_your_extra_turns_upkeep() {
-    let mut g = multi(4);
-    let marshal = hand(&mut g, 0, "Mogg War Marshal");
-    act(&mut g, Action::Cast(marshal));
-    settle(&mut g);
-    take_another_turn(&mut g);
-    assert!(echo_asks(&mut g, 4), "the extra turn's upkeep");
-    act(&mut g, Action::Yes);
-    settle(&mut g);
-    assert!(!echo_asks(&mut g, 8), "paid already");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let marshal = hand(&mut g, 0, "Mogg War Marshal");
+        act(&mut g, Action::Cast(marshal));
+        settle(&mut g);
+        take_another_turn(&mut g);
+        assert!(echo_asks(&mut g, 4), "{n} seats: the extra turn's upkeep");
+        act(&mut g, Action::Yes);
+        settle(&mut g);
+        assert!(!echo_asks(&mut g, 4 + n as u32), "{n} seats: paid already");
+    }
 }
 
 // ---- 4. "When this leaves the battlefield": its last controller's (CR 603.10a) ----
@@ -470,5 +518,71 @@ fn whoever_has_illusions_of_grandeur_last_loses_the_life() {
         run(&mut g, want(vec![at_object(illusions)]));
         lives[n - 1] -= 20;
         assert_eq!(life(&g), lives, "{n} seats");
+    }
+}
+
+// ---- 5. "When this is put into a graveyard from the battlefield": the same ----
+
+#[test]
+fn a_stolen_artifacts_graveyard_trigger_is_its_last_controllers() {
+    for n in [2, 4] {
+        for (owner, controller) in [(n - 1, 0), (0, n - 1)] {
+            let mut g = multi(n);
+            let well = put(&mut g, owner, "Ichor Wellspring");
+            g.objects[well.0 as usize].controller = controller;
+            let disenchant = hand(&mut g, 0, "Disenchant");
+            let hands: Vec<usize> = g.players.iter().map(|p| p.hand.len()).collect();
+            act(&mut g, Action::Cast(disenchant));
+            run(&mut g, want(vec![at_object(well)]));
+            assert!(g.players[owner].graveyard.contains(&well));
+            for (q, was) in hands.into_iter().enumerate().take(n) {
+                let now = was - usize::from(q == 0) + usize::from(q == controller);
+                assert_eq!(g.players[q].hand.len(), now, "{n} seats: seat {q}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_stolen_rancor_returns_to_its_owners_hand() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let rancor = put(&mut g, n - 1, "Rancor");
+        let zcc = g.obj(bears).zcc;
+        g.objects[rancor.0 as usize].controller = 0;
+        g.objects[rancor.0 as usize].attached_to = Some((bears, zcc));
+        let disenchant = hand(&mut g, 0, "Disenchant");
+        act(&mut g, Action::Cast(disenchant));
+        run(&mut g, want(vec![at_object(rancor)]));
+        assert!(g.players[n - 1].hand.contains(&rancor), "{n} seats");
+    }
+}
+
+#[test]
+fn a_wicked_role_drains_its_controllers_opponents() {
+    // Seat 0's Role; the creature it's on, and then the Role itself, are another player's.
+    for n in [2, 4] {
+        for role_stolen in [false, true] {
+            let mut g = multi(n);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let scoundrel = hand(&mut g, 0, "Charming Scoundrel");
+            act(&mut g, Action::Cast(scoundrel));
+            run(&mut g, want(vec![Action::Mode(2), at_object(bears)]));
+            let role = g
+                .permanents(0)
+                .find(|&c| g.def_of(c).name == "Wicked Role")
+                .expect("a Wicked Role");
+            g.objects[bears.0 as usize].controller = n - 1;
+            if role_stolen {
+                g.objects[role.0 as usize].controller = n - 1;
+            }
+            let murder = hand(&mut g, 0, "Murder");
+            act(&mut g, Action::Cast(murder));
+            run(&mut g, want(vec![at_object(bears)]));
+            let drainer = if role_stolen { n - 1 } else { 0 };
+            let lives: Vec<i32> = (0..n).map(|q| if q == drainer { 40 } else { 39 }).collect();
+            assert_eq!(life(&g), lives, "{n} seats, the Role stolen: {role_stolen}");
+        }
     }
 }
