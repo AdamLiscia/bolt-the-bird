@@ -74,3 +74,10 @@ Bring to Light	bugs15 11: no mana was spent on a copy, so it counts none, not wh
 Mythos of Snapdax	bugs15 11: no mana was spent on a copy, so it counts none, not what was spent on the original
 Desecrate Reality	bugs15 11: no mana was spent on a copy, so it counts none, not what was spent on the original
 Wurmquake	bugs15 11: no mana was spent on a copy, so it counts none, not what was spent on the original
+# 12: a copy is not cast, so not from where the original was cast from either (CR 707.10)
+Transpose	bugs15 12: a copy is not cast, so not from where the original was cast from either
+Delayed Blast Fireball	bugs15 12: a copy is not cast, so not from where the original was cast from either
+Ignite the Future	bugs15 12: a copy is not cast, so not from where the original was cast from either
+Plunder the Trollshaws	bugs15 12: a copy is not cast, so not from where the original was cast from either
+Increasing Devotion	bugs15 12: a copy is not cast, so not from where the original was cast from either
+Increasing Vengeance	bugs15 12: a copy is not cast, so not from where the original was cast from either

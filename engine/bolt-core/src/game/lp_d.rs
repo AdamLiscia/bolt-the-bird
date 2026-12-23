@@ -101,7 +101,8 @@ impl Game {
                 }
             }
             LpDEffect::DamageEachOpponentAndTheirsMoreIfCastFromExile { amount, from_exile } => {
-                let amount = if self.obj(src).from_exile {
+                // A copy isn't cast (CR 707.10).
+                let amount = if item.kind != StackKind::SpellCopy && self.obj(src).from_exile {
                     from_exile
                 } else {
                     amount
@@ -152,7 +153,8 @@ impl Game {
                 }
             }
             LpDEffect::ExileTopToPlayUntilNextTurnFreeIfCastFromGraveyard(n) => {
-                let free = self.obj(src).graveyard_origin;
+                // A copy isn't cast (CR 707.10).
+                let free = item.kind != StackKind::SpellCopy && self.obj(src).graveyard_origin;
                 let until = self.lpd_until_next_turn_end(p);
                 for _ in 0..n {
                     if let Some(&c) = self.players[p].library.last() {

@@ -114,7 +114,8 @@ impl Game {
                 }
             }
             LpBEffect::CreateTokenIfCastFromHand(def) => {
-                if self.obj(src).from_hand {
+                // A copy isn't cast (CR 707.10).
+                if item.kind != StackKind::SpellCopy && self.obj(src).from_hand {
                     self.create_token(p, def);
                 }
             }

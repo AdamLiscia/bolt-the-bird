@@ -1584,7 +1584,9 @@ impl Game {
                     W3cTimes::X => self.w3cc_spell(item, legal, of).map_or(0, |s| s.x as u32),
                     W3cTimes::TwiceFromGraveyard => {
                         let mine = self.w3cc.casts.iter().rfind(|c| c.card == item.source);
-                        1 + u32::from(mine.is_some_and(|c| c.from == Some(Zone::Graveyard)))
+                        let from = mine.is_some_and(|c| c.from == Some(Zone::Graveyard));
+                        // A copy isn't cast (CR 707.10).
+                        1 + u32::from(from && item.kind != StackKind::SpellCopy)
                     }
                 };
                 let Some(spell) = self.w3cc_spell(item, legal, of) else {

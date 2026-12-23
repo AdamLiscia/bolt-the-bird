@@ -1993,7 +1993,7 @@ impl Game {
                 }
             }
             W3cEEffect::DrawMoreFromGraveyard { n, from_graveyard } => {
-                for _ in 0..self.w3ce_if_from_graveyard(src, n, from_graveyard) {
+                for _ in 0..self.w3ce_if_from_graveyard(item, n, from_graveyard) {
                     self.draw(p);
                 }
             }
@@ -2002,17 +2002,17 @@ impl Game {
                 n,
                 from_graveyard,
             } => {
-                let n = self.w3ce_if_from_graveyard(src, n, from_graveyard);
+                let n = self.w3ce_if_from_graveyard(item, n, from_graveyard);
                 let who = Who::You;
                 self.run_effect(item, legal, Effect::CreateToken { who, def, n });
             }
         }
     }
 
-    /// "If this spell was cast from a graveyard, ... instead."
-    fn w3ce_if_from_graveyard(&self, spell: ObjId, n: u8, from_graveyard: u8) -> u8 {
-        let o = self.obj(spell);
-        if o.zone == Zone::Stack && o.graveyard_origin {
+    /// "If this spell was cast from a graveyard, ... instead." A copy isn't cast (CR 707.10).
+    fn w3ce_if_from_graveyard(&self, spell: &StackItem, n: u8, from_graveyard: u8) -> u8 {
+        let o = self.obj(spell.source);
+        if spell.kind != StackKind::SpellCopy && o.zone == Zone::Stack && o.graveyard_origin {
             from_graveyard
         } else {
             n
