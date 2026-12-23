@@ -172,6 +172,8 @@ pub use mp_md::SecretChoice;
 pub mod oa;
 // Push 4 core, lane p1: dying and leaving as it last was (game/w4c_p1.rs).
 pub mod w4c_p1;
+// Push 4 core, lane dietrig: more of those triggers (game/w4c_dietrig.rs).
+pub mod w4c_dietrig;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -416,6 +418,8 @@ pub struct Object {
     pub counters_put_turn: u32,
     /// The counters it had when it last left the battlefield: +1/+1, stun and keyword counters.
     pub last_counters: (i32, i32, Keywords),
+    /// Coin and bounty counters on it (game/w4c_dietrig.rs).
+    pub w4cdr_counters: [u8; 2],
     /// The card an ability of this permanent exiled and refers back to (Severance Priest).
     pub linked_card: Option<ObjId>,
     /// A finality counter: if it would die, it's exiled instead.
@@ -3638,6 +3642,8 @@ pub struct Game {
     pub oa: oa::OaState,
     /// Push 4 core, lane p1 (game/w4c_p1.rs).
     pub w4p1: w4c_p1::W4cP1State,
+    /// Push 4 core, lane dietrig (game/w4c_dietrig.rs).
+    pub w4dr: w4c_dietrig::W4cDrState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4159,6 +4165,7 @@ impl Game {
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
             w4p1: w4c_p1::W4cP1State::default(),
+            w4dr: w4c_dietrig::W4cDrState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4456,6 +4463,7 @@ impl Game {
             once_each_turn: 0,
             counters_put_turn: 0,
             last_counters: (0, 0, Keywords::NONE),
+            w4cdr_counters: [0; 2],
             linked_card: None,
             finality: false,
             enters_with_finality: false,
@@ -7050,6 +7058,10 @@ impl Game {
         if o.lore > 0 {
             v.push(14);
         }
+        if self.w4dr.on {
+            // Coin and bounty counters (game/w4c_dietrig.rs).
+            v.extend((15..=16).filter(|&k: &u8| o.w4cdr_counters[k as usize - 15] > 0));
+        }
         v
     }
 
@@ -7121,6 +7133,7 @@ impl Game {
             12 if o.shield_counters > 0 => o.shield_counters -= 1,
             13 if o.loyalty > 0 => o.loyalty -= 1,
             14 if o.lore > 0 => o.lore -= 1,
+            15 | 16 if o.w4cdr_counters[k as usize - 15] > 0 => o.w4cdr_counters[k as usize - 15] -= 1,
             _ => return false,
         }
         true
@@ -7171,6 +7184,10 @@ impl Game {
             11 => o.time_counters = o.time_counters.saturating_add(1),
             12 => o.shield_counters = o.shield_counters.saturating_add(1),
             13 => o.loyalty += 1,
+            15 | 16 => {
+                let n = &mut o.w4cdr_counters[k as usize - 15];
+                *n = n.saturating_add(1);
+            }
             _ => return 0,
         }
         1
@@ -7207,6 +7224,7 @@ impl Game {
             || o.keyword_counters != Keywords::NONE
             || o.finality
             || o.decayed
+            || (self.w4dr.on && o.w4cdr_counters != [0; 2]) // game/w4c_dietrig.rs
     }
 
     /// "Can't be countered": printed, or from an effect as it was cast.
@@ -8864,6 +8882,9 @@ impl Game {
             {
                 self.lppa.graveyard_triggers.push(id); // Spit Flame (game/lp_pa.rs)
             }
+        }
+        if self.w4dr.on && to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
+            self.w4cdr_card_to_graveyard(id); // game/w4c_dietrig.rs
         }
         if to == Zone::Graveyard && from == Zone::Battlefield {
             self.fire_source(id, When::ThisPutIntoGraveyardFromBattlefield); // the Wicked Role
@@ -35684,6 +35705,7 @@ impl Game {
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
             Effect::LaneW4cP1(e) => self.w4cp1_effect(item, legal, e),
+            Effect::LaneW4cDr(e) => self.w4cdr_effect(item, legal, e),
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),

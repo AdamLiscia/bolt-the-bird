@@ -33,6 +33,8 @@ pub enum W4cP1Event {
     Leaves,
     /// Its controller sacrifices it (CR 701.21). Only with [`W4cP1Who::This`].
     Sacrificed,
+    /// "Dies or is put into exile" (from the battlefield).
+    DiesOrExiled,
 }
 
 /// Which permanent it is, from the trigger's source.
@@ -47,6 +49,8 @@ pub enum W4cP1Who {
     Any,
     /// The permanent the source is attached to.
     Attached,
+    /// Another than the permanent the source is attached to.
+    NotAttached,
 }
 
 /// Whose permanent it is, from the trigger's controller.
@@ -59,6 +63,8 @@ pub enum W4cP1Whose {
     Anyone,
     /// "Put into your graveyard": one you own.
     YourGraveyard,
+    /// One the player the source enchants controls.
+    EnchantedPlayer,
 }
 
 /// What the permanent was as it last existed on the battlefield (CR 603.10a).
@@ -70,6 +76,9 @@ pub enum W4cP1Was {
     Token,
     Nontoken,
     Subtype(&'static str),
+    NotSubtype(&'static str),
+    /// It had a counter of these kinds on it.
+    HadCounters(crate::effect::W3cHKinds),
     /// An artifact, a legendary permanent or a Saga (CR 700.6).
     Historic,
     Attacking,
@@ -97,6 +106,13 @@ pub enum W4cP1Amount {
     /// `mana_value_at_most_x` target ("with lesser mana value"). With mana value 0 nothing could be
     /// a target, so it doesn't go on the stack (CR 603.3d).
     XBelowManaValue,
+    /// How many counters it had, of every kind.
+    CountersOnIt,
+    /// Not an amount: which object the permanent became as it left (its zone-change count then), for
+    /// "that card" and "those counters" (game/w4c_dietrig.rs).
+    ItsZoneChange,
+    /// Not an amount: the player who controlled it.
+    ItsController,
 }
 
 /// "Whenever [a permanent] [dies or leaves] ..." (see the module's text).
@@ -276,6 +292,9 @@ pub struct W4cP1Seen {
     toughness: i32,
     mana_value: u32,
     attached_to: Option<(ObjId, u32)>,
+    enchanted_player: Option<PlayerId>,
+    /// Its counters (kind, how many), if some card in the game asks (game/w4c_dietrig.rs).
+    pub counters: Vec<(u8, i32)>,
     /// The subtypes some trigger on the battlefield asks about that it had.
     subtypes: Vec<&'static str>,
     /// Its own lane triggers, then the ones it gained (numbered `usize::MAX`).
@@ -301,8 +320,9 @@ pub struct W4cP1State {
     seen: Vec<W4cP1Seen>,
     /// The instruction the event is, for "destroy two target creatures" (two effects, one event).
     effect: Option<Effect>,
-    /// Permanents on their way out: (permanent, zcc on the battlefield, whether it dies).
-    leaving: Vec<(ObjId, u32, bool)>,
+    /// Permanents on their way out: (permanent, zcc on the battlefield, whether it dies,
+    /// whether it's put into exile).
+    leaving: Vec<(ObjId, u32, bool, bool)>,
     /// Waiting triggers of a permanent that stopped being a copy, or its back face, as it left.
     held: Vec<StackItem>,
     /// Triggers gained until end of turn: (creature, its zcc, turn, the trigger).
@@ -331,6 +351,7 @@ fn uses_lane(a: &Ability) -> bool {
 impl Game {
     /// Card `def` is in the game (`Game::note_def_gates`).
     pub(super) fn w4cp1_note_def(&mut self, def: usize) {
+        self.w4p1.on |= self.w4cdr_note_def(def); // game/w4c_dietrig.rs
         let d = &self.defs[def];
         self.w4p1.on |= std::iter::once(d).chain(d.back.as_deref()).any(|f| {
             f.triggers
@@ -372,6 +393,7 @@ impl Game {
         self.w4p1.open = false;
         self.w4p1.seen.clear();
         self.w4p1.effect = None;
+        self.w4cdr_event_over();
     }
 
     /// State-based actions are about to be checked (once more).
@@ -441,7 +463,7 @@ impl Game {
         for &x in &self.battlefield {
             for (_, w) in self.w4cp1_triggers(x) {
                 for was in w.was {
-                    if let W4cP1Was::Subtype(s) = *was {
+                    if let W4cP1Was::Subtype(s) | W4cP1Was::NotSubtype(s) = *was {
                         if !v.contains(&s) {
                             v.push(s);
                         }
@@ -473,11 +495,14 @@ impl Game {
             saga: self.is_saga(id),
             decayed: self.is_decayed(id),
             attacking: self.combat.as_ref().is_some_and(|c| c.attackers.contains(&id)),
-            modified: self.lph_is_modified(id),
+            // `Game::has_counter` leaves out some kinds (quest, shield, time, ...).
+            modified: self.lph_is_modified(id) || (types.creature && !self.w3ch_counters(id).is_empty()),
             power: if types.creature { self.power(id) } else { 0 },
             toughness: if types.creature { self.toughness(id) } else { 0 },
             mana_value: d.cost.mana_value(),
             attached_to: o.attached_to,
+            enchanted_player: o.enchanted_player,
+            counters: self.w4cdr_counters(id),
             subtypes: subtypes
                 .iter()
                 .copied()
@@ -532,7 +557,12 @@ impl Game {
             Zone::Command => headed == Zone::Graveyard && !self.w4cp1_dies_elsewhere(id),
             _ => false,
         };
-        self.w4p1.leaving.push((id, zcc, dies));
+        let exiled = match to {
+            Zone::Exile => true,
+            Zone::Command => headed == Zone::Exile || (headed == Zone::Graveyard && !dies),
+            _ => false,
+        };
+        self.w4p1.leaving.push((id, zcc, dies, exiled));
     }
 
     /// Whether another replacement (not a commander's) keeps `id` from its graveyard, as
@@ -557,10 +587,11 @@ impl Game {
 
     /// `id` left the battlefield: the lane's triggers (end of `Game::zone_triggers_once`).
     pub(super) fn w4cp1_left(&mut self, id: ObjId) {
+        self.w4cdr_left(id); // game/w4c_dietrig.rs
         let Some(at) = self.w4p1.leaving.iter().rposition(|e| e.0 == id) else {
             return;
         };
-        let (_, zcc, dies) = self.w4p1.leaving.remove(at);
+        let (_, zcc, dies, exiled) = self.w4p1.leaving.remove(at);
         let Some(v) = self
             .w4p1
             .seen
@@ -581,6 +612,24 @@ impl Game {
         if dies && self.obj(id).zone == Zone::Command && self.w4cp1_dying_suppressed(&v) {
             return; // `Game::suppress_zone_triggers` handles the graveyard
         }
+        for mut w in self.w4cp1_watchers(id) {
+            for (n, when, ability) in std::mem::take(&mut w.triggers) {
+                let happened = match when.event {
+                    W4cP1Event::Dies => dies,
+                    W4cP1Event::Leaves => true,
+                    W4cP1Event::DiesOrExiled => dies || exiled,
+                    W4cP1Event::Sacrificed => false,
+                };
+                if happened && self.w4cp1_hits(&when, &w, &v) {
+                    self.w4cp1_trigger(&w, n, when, ability, &v);
+                }
+            }
+        }
+    }
+
+    /// The permanents with a lane trigger that see `id` leave, with their abilities: those there as
+    /// the event began, as they were if they left too, and those that entered since.
+    fn w4cp1_watchers(&self, id: ObjId) -> Vec<W4cP1Seen> {
         let has_one = |w: &&W4cP1Seen| !w.triggers.is_empty();
         let mut watchers: Vec<W4cP1Seen> = self.w4p1.seen.iter().filter(has_one).cloned().collect();
         for &x in &self.battlefield {
@@ -589,26 +638,15 @@ impl Game {
                 watchers.push(self.w4cp1_look(x, &[])); // it entered after the event began
             }
         }
-        for mut w in watchers {
+        for w in &mut watchers {
             let here = self.obj(w.id).zone == Zone::Battlefield && self.obj(w.id).zcc == w.zcc;
             if here && w.id != id {
                 w.controller = self.obj(w.id).controller;
                 w.lost = self.lost_abilities(w.id);
             }
-            if w.lost {
-                continue;
-            }
-            for (n, when, ability) in std::mem::take(&mut w.triggers) {
-                let happened = match when.event {
-                    W4cP1Event::Dies => dies,
-                    W4cP1Event::Leaves => true,
-                    W4cP1Event::Sacrificed => false,
-                };
-                if happened && self.w4cp1_hits(&when, &w, &v) {
-                    self.w4cp1_trigger(&w, n, when, ability, &v);
-                }
-            }
         }
+        watchers.retain(|w| !w.lost);
+        watchers
     }
 
     /// `p` just sacrificed `id` (`Game::sacrificed`): its own "when you sacrifice this" triggers.
@@ -656,12 +694,14 @@ impl Game {
             W4cP1Who::ThisOrAnother if own => return true,
             W4cP1Who::ThisOrAnother | W4cP1Who::Any => true,
             W4cP1Who::Attached => w.attached_to == Some((v.id, v.zcc)),
+            W4cP1Who::NotAttached => w.attached_to != Some((v.id, v.zcc)),
         };
         let whose = match when.whose {
             W4cP1Whose::You => v.controller == p,
             W4cP1Whose::Opponent => v.controller != p,
             W4cP1Whose::Anyone => true,
             W4cP1Whose::YourGraveyard => v.owner == p,
+            W4cP1Whose::EnchantedPlayer => w.enchanted_player == Some(v.controller),
         };
         who && whose && when.was.iter().all(|&was| self.w4cp1_was(was, v))
     }
@@ -674,6 +714,8 @@ impl Game {
             W4cP1Was::Token => v.token,
             W4cP1Was::Nontoken => !v.token,
             W4cP1Was::Subtype(s) => v.subtypes.contains(&s),
+            W4cP1Was::NotSubtype(s) => !v.subtypes.contains(&s),
+            W4cP1Was::HadCounters(k) => v.had(k),
             W4cP1Was::Historic => v.types.artifact || v.types.legendary || v.saga,
             W4cP1Was::Attacking => v.attacking,
             W4cP1Was::NotAttacking => !v.attacking,
@@ -718,6 +760,12 @@ impl Game {
                 Some(x) => item.x = x.min(u8::MAX as u32) as u8,
                 None => return,
             },
+            W4cP1Amount::CountersOnIt => item.amount = v.all_counters(),
+            W4cP1Amount::ItsZoneChange => {
+                item.amount = self.obj(v.id).zcc as i32;
+                self.w4cdr_remember(v);
+            }
+            W4cP1Amount::ItsController => item.amount = v.controller as i32,
         }
         if when.once_each_turn {
             // With the zcc it had on the battlefield, which `first_trigger_this_turn` can't know once

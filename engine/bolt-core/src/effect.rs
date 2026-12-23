@@ -4159,6 +4159,8 @@ pub enum Effect {
     },
     /// Push 4 core, lane p1 (game/w4c_p1.rs).
     LaneW4cP1(crate::game::w4c_p1::W4cP1Effect),
+    /// Push 4 core, lane dietrig (game/w4c_dietrig.rs).
+    LaneW4cDr(crate::game::w4c_dietrig::W4cDrEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -6586,6 +6588,9 @@ pub enum When {
     GrPcNontokenCreaturesYouControlDie,
     /// Push 4 core, lane p1: a permanent dying or leaving, as it last was (game/w4c_p1.rs).
     LaneW4cP1(crate::game::w4c_p1::W4cP1When),
+    /// "Whenever a land card is put into your graveyard from anywhere", once for each
+    /// (game/w4c_dietrig.rs).
+    W4cDrLandCardToYourGraveyard,
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).
@@ -9745,6 +9750,9 @@ pub enum W3cHEffect {
     RemoveAllBut { kinds: W3cHKinds, keep: i32 },
     /// "Move all counters from [slot] onto [slot]" (CR 122.5).
     MoveAll { from: u8, to: u8 },
+    /// "Move any number of counters from [slot] onto [slot]", one at a time, the kind named each time
+    /// (lane dietrig; Resourceful Defense).
+    MoveAnyBetweenSlots { from: u8, to: u8 },
     /// "Move any number of [kind] counters from [set] onto" the source.
     MoveAnyOntoSource { set: W3cHSet, kind: W3cHKinds },
     /// "Move a [kind] counter from" the source "onto" the slot, where that kind is numbered
