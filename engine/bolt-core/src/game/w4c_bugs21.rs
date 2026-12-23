@@ -27,27 +27,40 @@ impl Game {
     /// nothing looks for cards in: the command zone's list is the commanders'.
     pub(super) fn w4c_bugs21_get_emblem(&mut self, p: PlayerId, kind: EmblemKind, card: ObjId) {
         let emblem = (p, kind, card);
-        self.emblems.push(emblem);
+        // The ability of a copy: the emblem has what the copied card gives it (game/w4c_copy3.rs).
+        let copied = self.w4copy3_copied_walker(card);
         let triggers = matches!(
             kind,
             EmblemKind::Triggered { .. }
                 | EmblemKind::OnYourColorSpellCast { .. }
                 | EmblemKind::OnAnySpellCast { .. }
         );
-        if !triggers || self.w4cbugs21.emblems.iter().any(|e| e.0 == emblem) {
+        let known = self.w4cbugs21.emblems.iter().any(|e| e.0 == emblem);
+        if copied.is_none() && (!triggers || known) {
+            self.emblems.push(emblem);
             return;
         }
+        let was_copied = copied.is_some();
+        let (number, triggers) =
+            copied.unwrap_or_else(|| (self.obj(card).def, self.def_of(card).triggers.clone()));
         let def = CardDef {
-            triggers: self.def_of(card).triggers.clone(),
+            triggers,
             ..CardDef::default()
         };
         // Lane C's hooks are for its copies, which this isn't: they stay as they were.
         let on = self.w3cc.on;
         let form = self.w3cc_intern(def);
         self.w3cc.on = on;
-        let id = self.add_card(p, self.obj(card).def, Zone::Gone);
+        let id = self.add_card(p, number, Zone::Gone);
         self.obj_mut(id).w3cc.form = form;
-        self.w4cbugs21.emblems.push((emblem, id));
+        if was_copied {
+            // `card` is or will be its own card again, and may copy another planeswalker later: the
+            // entry names the emblem's object, which is its own source.
+            self.emblems.push((p, kind, id));
+        } else {
+            self.emblems.push(emblem);
+            self.w4cbugs21.emblems.push((emblem, id));
+        }
     }
 
     /// The source of that emblem's ability: the emblem, or its card if it was put into

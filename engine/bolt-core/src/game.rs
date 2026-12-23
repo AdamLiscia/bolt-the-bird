@@ -11084,27 +11084,24 @@ impl Game {
             | StackKind::WardSacrifice { .. } => &WARD_ABILITY,
             // A transformed planeswalker that left (its −N took the last loyalty) is front face up
             // again; its ability still resolves from the back face it was activated on.
-            StackKind::Loyalty(n) => match def.loyalty_abilities.get(n) {
-                Some(a) => &a.1,
-                // A granted one (Ichormoon Gauntlet), as it was activated.
-                None if self
+            StackKind::Loyalty(n) => {
+                // As it was activated: a granted one (Ichormoon Gauntlet), or one of a copy, which may
+                // be its own card again (game/w4c_copy3.rs).
+                let kept = self
                     .loyalty_snapshots
                     .iter()
-                    .any(|e| e.0 == item.source && e.1 == n) =>
-                {
-                    let e = self
-                        .loyalty_snapshots
-                        .iter()
-                        .rev()
-                        .find(|e| e.0 == item.source && e.1 == n);
-                    e.map_or(no_ability(), |e| &e.2)
+                    .rev()
+                    .find(|e| e.0 == item.source && e.1 == n);
+                match (kept, def.loyalty_abilities.get(n)) {
+                    (Some(e), _) => &e.2,
+                    (None, Some(a)) => &a.1,
+                    (None, None) => {
+                        let printed = &self.defs[self.obj(item.source).def];
+                        let back = printed.back.as_ref().and_then(|b| b.loyalty_abilities.get(n));
+                        back.map_or(no_ability(), |a| &a.1)
+                    }
                 }
-                None => {
-                    let printed = &self.defs[self.obj(item.source).def];
-                    let back = printed.back.as_ref().and_then(|b| b.loyalty_abilities.get(n));
-                    back.map_or(no_ability(), |a| &a.1)
-                }
-            },
+            }
             StackKind::Offspring => offspring_ability(),
             // The ability as it was activated: its source may have left or changed since.
             StackKind::Activated(n) => {
@@ -15388,8 +15385,9 @@ impl Game {
     /// Activates loyalty ability `n` of `id`, with X (a −X cost removes that much).
     fn activate_loyalty_x(&mut self, p: PlayerId, id: ObjId, n: usize, x: u8) {
         let (cost, ability) = self.loyalty_list(id)[n].clone();
-        if n >= self.def_of(id).loyalty_abilities.len() {
-            self.loyalty_snapshots.retain(|e| !(e.0 == id && e.1 == n));
+        self.loyalty_snapshots.retain(|e| !(e.0 == id && e.1 == n));
+        let copied = self.w4copy3_loyalty_of_copy(id, n); // game/w4c_copy3.rs
+        if copied || n >= self.def_of(id).loyalty_abilities.len() {
             self.loyalty_snapshots.push((id, n, ability.clone()));
         }
         let cost = if cost == crate::card::LOYALTY_MINUS_X {
@@ -20395,6 +20393,9 @@ impl Game {
         if tax > 0 {
             self.pay_life(p, tax);
         }
+        if self.w4copy2.on {
+            self.w4copy3_pay_replicate_life(p, card); // Djinn Illuminatus (game/w4c_copy2.rs)
+        }
         if self.turn > 0 && self.obj(card).conduit_turn == self.turn {
             self.obj_mut(card).conduit_turn = 0;
             self.no_more_spells_turn[p] = self.turn; // Conduit of Worlds
@@ -24912,11 +24913,15 @@ impl Game {
                     .map(|(n, _)| n)
                     .collect();
                 let controller = self.obj(card).controller;
+                let before = self.triggered.len();
                 for n in enters {
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(card, controller)
                     });
+                }
+                if self.w4copy3.on {
+                    self.w4copy3_entered(before, card); // Aboleth Spawn (game/w4c_copy3.rs)
                 }
             }
             if self.end_turn {
@@ -35655,7 +35660,9 @@ impl Game {
                 self.combats_after_main2 = self.combats_after_main2.saturating_add(1);
             }
             Effect::Rebound => {
-                if self.obj(src).zone == Zone::Stack && self.obj(src).from_hand {
+                // A copy wasn't cast from a hand (CR 702.88a); its `source` is the original.
+                let copy = item.kind == StackKind::SpellCopy;
+                if !copy && self.obj(src).zone == Zone::Stack && self.obj(src).from_hand {
                     self.move_to(src, Zone::Exile);
                     let zcc = self.obj(src).zcc;
                     self.rebound.push((src, zcc));

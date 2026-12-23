@@ -91,7 +91,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let card = Filter { instant_or_sorcery: true, ..graveyard_cards(false, Controller::Any) };
                 let exile = W3cCEffect::Exile { what: W3cObjs::Slot(0), stop: false };
                 let cast = W3cCEffect::CastCopies { of: W3cObjs::Found, caster: false };
-                let effects = vec![Effect::LaneW3cC(exile), Effect::LaneW3cC(cast), fx(W4cCopy3Effect::ExileThisSpell)];
+                let effects = vec![Effect::LaneW3cC(exile), Effect::LaneW3cC(cast), Effect::ExileSourceSpell];
                 spell(d, vec![card], effects);
             },
         ),

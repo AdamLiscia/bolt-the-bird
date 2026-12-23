@@ -1524,11 +1524,15 @@ impl Game {
                 .filter(|(_, t)| t.when == When::Enters || (multi && t.when == When::MpPbEnters))
                 .map(|(n, _)| n)
                 .collect();
+            let before = self.triggered.len();
             for n in enters {
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
                     ..Game::casting(card, c)
                 });
+            }
+            if self.w4copy3.on {
+                self.w4copy3_entered(before, card); // Aboleth Spawn (game/w4c_copy3.rs)
             }
         }
         if let (Some(of), Zone::Battlefield) = (of, self.obj(card).zone) {
