@@ -964,6 +964,15 @@ impl Game {
         }
     }
 
+    /// Whether `ability`, about to go on the stack as `item`, says "Do this only once each turn" and that
+    /// was done this turn: then it doesn't trigger (CR 603.2h). For every card with
+    /// `Effect::StopIfDoneThisTurn`, which still stops one that was on the stack before it was done.
+    pub(super) fn w4ct_done_this_turn(&self, item: &StackItem, ability: &Ability) -> bool {
+        let once = matches!(ability.effects.first(), Some(Effect::StopIfDoneThisTurn));
+        let zcc = item.source_zcc.unwrap_or(self.obj(item.source).zcc);
+        once && self.done_once_turn.contains(&(item.source, zcc, self.turn))
+    }
+
     /// "When you do, ...": `source`'s trigger `n` (CR 603.12a).
     fn w4ct_when_you_do(&mut self, source: ObjId, p: PlayerId, n: usize, x: u8, amount: i32) {
         self.triggered.push(StackItem {

@@ -40507,6 +40507,9 @@ impl Game {
             let item = self.triggered.remove(0);
             self.triggered_scanned = self.triggered_scanned.saturating_sub(1);
             let ability = self.ability_of(&item).clone();
+            if self.w4ct_done_this_turn(&item, &ability) {
+                continue; // "Do this only once each turn" (game/w4c_targets.rs)
+            }
             if !self.condition_holds(&ability, item.controller, item.source)
                 || !self.mppa_condition_ok(&ability, &item)
             {
