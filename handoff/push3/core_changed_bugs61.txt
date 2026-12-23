@@ -27,3 +27,4 @@ Kirtar's Wrath	bugs61: no Spirits when only the creatures it destroys bring the 
 Tarmogoyf	bugs61: kindred counts as a card type in the graveyards, a dead token does not
 Barrowgoyf	bugs61: kindred counts as a card type in the graveyards, a dead token does not
 Polygoyf	bugs61: kindred counts as a card type in the graveyards, a dead token does not
+Deluge of Doom	bugs61: kindred counts as a card type in your graveyard

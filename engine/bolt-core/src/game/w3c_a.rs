@@ -913,22 +913,10 @@ impl Game {
             W3cACount::GreatestCard(stat, who, what) => greatest(self.w3ca_cards(who, &what, at), stat),
             W3cACount::TotalCards(stat, who, what) => sum(self.w3ca_cards(who, &what, at), stat),
             W3cACount::CardTypesInGraveyards(who) => {
-                let types: Vec<Types> = self
-                    .w3ca_cards(who, &W3cAWhat::ANY, at)
-                    .into_iter()
-                    .map(|x| self.types_of(x))
-                    .collect();
-                let has: [fn(&Types) -> bool; 8] = [
-                    |t| t.land,
-                    |t| t.creature,
-                    |t| t.artifact,
-                    |t| t.enchantment,
-                    |t| t.instant,
-                    |t| t.sorcery,
-                    |t| t.planeswalker,
-                    |t| t.battle,
-                ];
-                has.iter().filter(|f| types.iter().any(f)).count() as i32
+                let players = self.w3ca_players(who, at).into_iter();
+                players
+                    .fold(0u16, |m, q| m | self.w4c_bugs61_graveyard_types(q))
+                    .count_ones() as i32
             }
             W3cACount::Hand(who) => self
                 .w3ca_players(who, at)

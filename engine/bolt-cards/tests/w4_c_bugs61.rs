@@ -523,3 +523,21 @@ fn goyfs_count_kindred_and_no_dead_token() {
         }
     }
 }
+
+/// "All creatures get -X/-X until end of turn, where X is the number of card types among cards in your
+/// graveyard."
+#[test]
+fn deluge_of_doom_counts_kindred() {
+    supported("Deluge of Doom");
+    for n in [2, 4] {
+        for (third, left) in [("Lignify", (3, 3)), ("Pacifism", (4, 4))] {
+            let mut g = multi(n);
+            let d = put(&mut g, n - 1, "Colossal Dreadmaw"); // 6/6
+            fill(&mut g, &["Opt", third]);
+            graveyard(&mut g, 1, "Sol Ring"); // not yours
+            let c = hand(&mut g, 0, "Deluge of Doom");
+            cast_with(&mut g, c, first);
+            assert_eq!(pt(&g, d), left, "{third}");
+        }
+    }
+}
