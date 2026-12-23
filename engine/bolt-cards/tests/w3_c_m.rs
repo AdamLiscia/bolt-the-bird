@@ -229,9 +229,6 @@ fn advance_to_attacks(g: &mut Game) {
 
 #[test]
 fn every_lane_w3_c_m_card_is_supported() {
-    // Parked, one line per card (the power-up ability itself is ready):
-    // White Tiger, Ava Ayala: [needs:token=The Tiger God, legendary 4/4 green Cat God creature, "The Tiger God can't be blocked by more than one creature."] everything else exists
-    // Ultron Drone: [needs:token=2/2 colorless Robot Villain artifact creature] everything else exists
     for name in bolt_cards::scripts::W3_C_M_SCRIPTED {
         supported(name);
     }
@@ -1019,6 +1016,40 @@ fn pet_avengers() {
     run(&mut g, pick(t(c)));
     assert_eq!((counters(&g, c), tokens(&g, 0, "Hero").len()), (0, 1));
     assert!(offers(&g, c));
+}
+
+#[test]
+fn white_tiger() {
+    let (mut g, c) = both("White Tiger, Ava Ayala", 6, 4, 1);
+    assert_eq!(pt(&g, c), (3, 3));
+    let god = tokens(&g, 0, "The Tiger God")[0];
+    assert_eq!((pt(&g, god), tokens(&g, 0, "The Tiger God").len()), ((4, 4), 1));
+    assert!(g.def_of(god).types.legendary && g.colors_of(god) == [false, false, false, false, true]);
+    // It can't be blocked by more than one creature.
+    let bears = [put(&mut g, 1, "Runeclaw Bear"), put(&mut g, 1, "Runeclaw Bear")];
+    turn_of(&mut g, 5, 0);
+    declare(&mut g, &[(god, 1)]);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+    let block = |blocker| Action::Block {
+        blocker,
+        attacker: god,
+    };
+    assert!(bears.iter().all(|&b| can(&g, block(b))), "either one");
+    act(&mut g, block(bears[0]));
+    assert!(!can(&g, block(bears[1])), "not both");
+}
+
+#[test]
+fn ultron_drone() {
+    let (g, c) = both("Ultron Drone", 6, 3, 2);
+    assert_eq!(pt(&g, c), (4, 5));
+    let robots = tokens(&g, 0, "Robot Villain");
+    assert_eq!((robots.len(), tokens(&g, 1, "Robot Villain").len()), (1, 0));
+    let robot = robots[0];
+    assert_eq!((pt(&g, robot), g.colors_of(robot)), ((2, 2), [false; 5]));
+    let types = g.types_of(robot);
+    assert!(types.artifact && types.creature);
+    assert!(g.has_subtype(robot, "Robot") && g.has_subtype(robot, "Villain"));
 }
 
 // ---- hybrid symbols and the discount ----

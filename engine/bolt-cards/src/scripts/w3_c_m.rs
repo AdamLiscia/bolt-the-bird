@@ -182,6 +182,28 @@ pub fn script(name: &str) -> Option<Script> {
                 power_up(d, "{6}{G}", no_target(vec![put!(1), hero]));
             },
         ),
+        "White Tiger, Ava Ayala" => s(
+            &["Power-up — {5}{G}: Put a +1/+1 counter on White Tiger and create The Tiger God, a legendary 4/4 green Cat God creature token with \"The Tiger God can't be blocked by more than one creature.\""],
+            |d, t| {
+                let god = Effect::CreateToken {
+                    who: Who::You,
+                    def: t.grown("the_tiger_god"),
+                    n: 1,
+                };
+                power_up(d, "{5}{G}", no_target(vec![put!(1), god]));
+            },
+        ),
+        "Ultron Drone" => s(
+            &["Power-up — {6}: Put two +1/+1 counters on this creature and create a 2/2 colorless Robot Villain artifact creature token."],
+            |d, t| {
+                let robot = Effect::CreateToken {
+                    who: Who::You,
+                    def: t.grown("robot_villain_2_2_artifact"),
+                    n: 1,
+                };
+                power_up(d, "{6}", no_target(vec![put!(2), robot]));
+            },
+        ),
         _ => None,
     }
 }
@@ -209,4 +231,6 @@ pub const W3_C_M_SCRIPTED: &[&str] = &[
     "Loki Laufeyson",
     "Nick Fury, Agent of S.H.I.E.L.D.",
     "Pet Avengers",
+    "White Tiger, Ava Ayala",
+    "Ultron Drone",
 ];
