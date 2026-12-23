@@ -703,3 +703,50 @@ fn skullbriar_the_commander_keeps_its_counters_in_the_command_zone() {
         assert!(g.keywords(s).has(Keywords::FLYING));
     }
 }
+
+#[test]
+fn ox_drover_gives_an_opponent_an_ox_as_it_enters() {
+    let mut g = multi(4);
+    let drover = hand(&mut g, 0, "Ox Drover");
+    act(&mut g, Action::Cast(drover));
+    until_trigger(&mut g, drover);
+    assert!(!is_offered(&g, Target::Player(0)), "an opponent");
+    let before = hand_len(&g, 0);
+    act(&mut g, Action::Target(Target::Player(2)));
+    settle(&mut g);
+    let oxen: Vec<usize> = (0..4).map(|p| tokens(&g, p, "Ox").len()).collect();
+    assert_eq!(oxen, [0, 0, 1, 0]);
+    let ox = tokens(&g, 2, "Ox")[0];
+    assert_eq!((g.power(ox), g.toughness(ox)), (2, 4));
+    assert_eq!(hand_len(&g, 0), before + 1);
+}
+
+#[test]
+fn ox_drover_attacks_past_oxen() {
+    let mut g = multi(4);
+    let drover = put(&mut g, 0, "Ox Drover");
+    let lions = put(&mut g, 2, "Savannah Lions");
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    let before = hand_len(&g, 0);
+    act(&mut g, Action::AttackPlayer(drover, 2));
+    let mut guard = 0;
+    while g.pending != Pending::DeclareBlockers(2) {
+        guard += 1;
+        assert!(guard < 50, "{:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::ChooseTarget(_) => Action::Target(Target::Player(2)),
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    let ox = tokens(&g, 2, "Ox")[0];
+    assert_eq!(hand_len(&g, 0), before + 1);
+    assert!(!g.obj(drover).tapped, "vigilance");
+    let l = g.legal_actions();
+    let blocks = |c: ObjId| {
+        l.iter()
+            .any(|a| matches!(a, Action::Block { blocker, .. } if *blocker == c))
+    };
+    assert!(blocks(lions) && !blocks(ox), "{l:?}");
+}

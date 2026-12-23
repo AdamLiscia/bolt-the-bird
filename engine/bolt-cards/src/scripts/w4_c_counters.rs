@@ -231,6 +231,20 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana_ext.w4c_counters = Some(&SKULLBRIAR);
             },
         ),
+        "Ox Drover" => s(
+            &[
+                "This creature can't be blocked by Oxen.",
+                "Whenever this creature enters or attacks, target opponent creates a 2/4 white Ox creature token and you draw a card.",
+            ],
+            |d, t| {
+                d.not_blocked_by = Some("Ox");
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                let ox = Effect::CreateToken { who: Who::TargetPlayer(0), def: t.grown("ox_2_4_white"), n: 1 };
+                for when in [When::Enters, When::Attacks] {
+                    on(d, when, vec![opponent], vec![ox, draw(1)]);
+                }
+            },
+        ),
         _ => None,
     }
 }
@@ -274,24 +288,7 @@ pub fn script(name: &str) -> Option<Script> {
 //     },
 // ),
 //
-// Ox Drover: [needs:token=2/4 white Ox creature, no abilities] proposed key "ox_2_4_white"; the rest exists
-// "Ox Drover" => s(
-//     &[
-//         "This creature can't be blocked by Oxen.",
-//         "Whenever this creature enters or attacks, target opponent creates a 2/4 white Ox creature token and you draw a card.",
-//     ],
-//     |d, t| {
-//         d.not_blocked_by = Some("Ox");
-//         let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
-//         let ox = Effect::CreateToken { who: Who::TargetPlayer(0), def: t.grown("ox_2_4_white"), n: 1 };
-//         for when in [When::Enters, When::Attacks] {
-//             on(d, when, vec![opponent], vec![ox, draw(1)]);
-//         }
-//     },
-// ),
-//
-// Promise of Power: [needs:token=0/0 black Demon creature with flying, its size set to X/X as it's made]
-// proposed key "demon_x_black_flying"; the rest exists
+// Promise of Power: ready once merged: lane eachpick (token "demon_x_black_flying")
 // "Promise of Power" => s(
 //     &[
 //         "Choose one —",
@@ -328,4 +325,5 @@ pub const W4_C_COUNTERS_SCRIPTED: &[&str] = &[
     "Shaper Parasite",
     "Component Pouch",
     "Skullbriar, the Walking Grave",
+    "Ox Drover",
 ];
