@@ -130,6 +130,7 @@ pub struct W4cGaps2State {
     pub due: Vec<W4cGaps2Exiled>,
     /// With `hold`: (creature, its zone-change count, what can exile it), as they were before the
     /// first one left.
+    #[allow(clippy::type_complexity)]
     pub noted: Vec<(ObjId, u32, Vec<(ObjId, u32)>)>,
     /// Those whose controller chooses between several effects, asked before anyone gets priority;
     /// then `then` does, which is set while a question is open.
@@ -499,7 +500,7 @@ impl Game {
         }
         self.w4cg2
             .returned
-            .retain(|e| !(e.0 == id && e.1 + 1 == zcc) && !(e.2 == id && e.3 + 1 == zcc));
+            .retain(|e| !(e.0 == id && e.1 + 1 == zcc || e.2 == id && e.3 + 1 == zcc));
     }
 
     // ---- replacement ----

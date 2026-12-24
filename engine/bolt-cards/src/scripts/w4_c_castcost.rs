@@ -241,7 +241,7 @@ pub fn script(name: &str) -> Option<Script> {
                 // As many targets as the engine's most kicks (30) ask for.
                 d.mana_ext.multikicker = Some(cost("{1}"));
                 pieces(d).kicks_need_targets = true;
-                let mut a = Ability::new(vec![CREATURE; 31], (0..31).map(Effect::CountersX).collect());
+                let mut a = Ability::new(vec![CREATURE; 31], (0..31).map(|n| Effect::LaneW3cB(bolt_core::W3cBEffect::CountersX(n))).collect());
                 a.min_targets = Some(1);
                 a.targets_one_plus_kicks = true;
                 d.spell = Some(a);
