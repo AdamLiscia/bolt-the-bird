@@ -3835,7 +3835,15 @@ fn demonic_consultation_exiles_six_then_digs_to_the_named_card() {
     }
     let dc = hand(&mut g, 0, "Demonic Consultation");
     let before = g.players[0].library.len();
-    play(&mut g, dc, false, &[], &[Action::Pick(target)]);
+    act(&mut g, Action::Cast(dc));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    // The names are offered by stand-ins, not by the library's own cards (game/w4c_consult.rs).
+    let named = |a: &Action| matches!(a, Action::Pick(c) if g.def_of(*c).name == "Sol Ring");
+    let ring = g.legal_actions().into_iter().find(named).expect("the name");
+    act(&mut g, ring);
+    resolve_all(&mut g, &[]);
     assert_eq!(g.obj(target).zone, Zone::Hand);
     assert_eq!(
         g.players[0].library.len(),
