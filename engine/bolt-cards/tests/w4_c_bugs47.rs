@@ -469,7 +469,8 @@ fn enter_the_infinite_puts_a_card_back_after_the_draws() {
         for how in [None, Some(false)] {
             let mut g = multi(n);
             empty_hand(&mut g, 0);
-            for c in g.players[0].library[5..].to_vec() {
+            let rest = g.players[0].library[5..].to_vec();
+            for c in rest {
                 g.move_card(c, Zone::Exile);
             }
             let asked = cast_empty_handed(&mut g, "Enter the Infinite", None, how, first);
