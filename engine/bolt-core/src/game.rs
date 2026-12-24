@@ -18580,7 +18580,7 @@ impl Game {
         }
         self.work = 0;
         self.w4c_cmdr2_next_event(); // game/w4c_cmdr2.rs
-        // A cast or activation that turns out unpayable rolls back to here (`cast_guard`).
+                                     // A cast or activation that turns out unpayable rolls back to here (`cast_guard`).
         if self.cast_guard && Game::begins_payment(action) {
             self.cast_snapshot = None;
             self.cast_snapshot = Some((Box::new(self.clone()), action));

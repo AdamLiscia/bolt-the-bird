@@ -362,6 +362,7 @@ struct W3cDSearch<'a> {
     enough: Option<&'a dyn Fn(&ManaCost) -> bool>,
     /// What else a whole combination needs. Nothing is skipped for it, so such a search ends after
     /// `left` steps.
+    #[allow(clippy::type_complexity)]
     fits: Option<&'a dyn Fn(&[Chosen]) -> bool>,
     left: u32,
     best: Option<(u32, Vec<Chosen>)>,
@@ -1102,6 +1103,7 @@ impl Game {
     /// The targets to finish `item`'s with (its chosen ones first): with `enough`, the first whole
     /// combination it accepts the cost of; without, the cheapest one. None if there's none. `less` is
     /// what those targets take off the cost.
+    #[allow(clippy::type_complexity)]
     fn w3cd_find_targets(
         &self,
         item: &StackItem,
