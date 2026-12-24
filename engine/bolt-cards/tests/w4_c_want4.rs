@@ -201,13 +201,9 @@ fn elven_passage_untapping_a_land_is_seen_by_mesmeric_orb() {
             act(&mut g, Action::Activate(passage, 0));
             settle(&mut g, &[Action::Pick(forest), answer]);
             assert_eq!(g.obj(forest).tapped, answer == Action::No);
-            for p in 0..n {
+            for (p, &had) in before.iter().enumerate() {
                 let gone = if p == 0 { 1 + milled } else { 0 }; // the Forest, and a card for the Orb
-                assert_eq!(
-                    g.players[p].library.len(),
-                    before[p] - gone,
-                    "{n} seats, seat {p}"
-                );
+                assert_eq!(g.players[p].library.len(), had - gone, "{n} seats, seat {p}");
             }
         }
     }
