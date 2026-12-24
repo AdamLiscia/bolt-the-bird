@@ -307,7 +307,7 @@ impl Game {
     /// Whether what's being paid for with `PayFor::Ability(src)` is an activated ability at all:
     /// turning a face-down permanent up and unlocking a Room's door are special actions (CR 116.2).
     fn w4cmana_is_ability(&self, src: ObjId) -> bool {
-        !self.obj(src).face_down && !(self.def_of(src).zones.room && self.def_of(src).activated.is_empty())
+        !(self.obj(src).face_down || self.def_of(src).zones.room && self.def_of(src).activated.is_empty())
     }
 
     /// Whether the ability of `src` being paid for is an equip ability.

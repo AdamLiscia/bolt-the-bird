@@ -676,3 +676,205 @@ fn indomitable_might_has_flash_and_asks_nothing_unblocked() {
     });
     assert_eq!(dealt, 5);
 }
+
+// ---------------------------------------------------------------- after the review
+
+/// Puts `gear` onto `on` without paying.
+fn wear(g: &mut Game, gear: ObjId, on: ObjId) {
+    let zcc = g.obj(on).zcc;
+    g.objects[gear.0 as usize].attached_to = Some((on, zcc));
+}
+
+#[test]
+#[ignore = "deathtouch without marked damage comes with core-w4-bugs3 (CR 704.5h); not ignored once it's merged"]
+fn deathtouch_still_kills_under_everlasting_torment() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, n - 1, "Everlasting Torment");
+        let rats = put(&mut g, 0, "Typhoid Rats");
+        let angel = put(&mut g, 1, "Serra Angel");
+        fight(&mut g, 1, &[rats], &[(angel, rats)], first);
+        assert!(!alive(&g, angel), "{n} seats");
+    }
+}
+
+#[test]
+fn a_dragon_dealt_damage_under_everlasting_torment_triggers_once() {
+    let mut g = game2();
+    put(&mut g, 1, "Everlasting Torment");
+    let dragon = put(&mut g, 0, "Wrathful Red Dragon");
+    let dealt = lost(&mut g, 1, |g| {
+        let card = hand(g, 0, "Lightning Bolt");
+        cast_with(g, card, |g| {
+            // The Bolt can target the Dragon; its own trigger can't.
+            let l = g.legal_actions();
+            let to = Action::Target(obj(dragon));
+            if l.contains(&to) {
+                to
+            } else {
+                pick(vec![Target::Player(1)])(g)
+            }
+        });
+    });
+    assert_eq!(dealt, 3, "one trigger for the 3 damage");
+    assert_eq!(g.obj(dragon).counters, -3);
+}
+
+#[test]
+fn was_dealt_damage_this_turn_under_everlasting_torment() {
+    let mut g = game2();
+    put(&mut g, 1, "Everlasting Torment");
+    let (angel, other) = (put(&mut g, 1, "Serra Angel"), put(&mut g, 1, "Colossal Dreadmaw"));
+    bolt(&mut g, 0, obj(angel));
+    assert_eq!((g.obj(angel).damage, g.obj(angel).counters), (0, -3));
+    let avenged = hand(&mut g, 0, "Mirrodin Avenged");
+    cast_with(&mut g, avenged, |g| {
+        assert_eq!(object_targets(g), [angel], "not {other:?}");
+        Action::Target(obj(angel))
+    });
+    assert!(!alive(&g, angel));
+}
+
+#[test]
+fn excess_damage_under_everlasting_torment() {
+    for with in [false, true] {
+        // Rhino's Rampage: 3 power against 2 toughness, then against 4.
+        for (theirs, excess) in [("Grizzly Bears", true), ("Serra Angel", false)] {
+            let mut g = game2();
+            if with {
+                put(&mut g, 1, "Everlasting Torment");
+            }
+            let bear = put(&mut g, 0, "Grizzly Bears");
+            let (foe, ring) = (put(&mut g, 1, theirs), put(&mut g, 1, "Sol Ring"));
+            let card = hand(&mut g, 0, "Rhino's Rampage");
+            cast_with(&mut g, card, pick(vec![obj(bear), obj(foe), obj(ring)]));
+            assert_eq!(!alive(&g, ring), excess, "{theirs}, Torment: {with}");
+        }
+        // Rith: 3 damage to a 2/2, then to a 4/4.
+        for (theirs, excess) in [("Grizzly Bears", true), ("Serra Angel", false)] {
+            let mut g = game2();
+            if with {
+                put(&mut g, 1, "Everlasting Torment");
+            }
+            put(&mut g, 0, "Rith, Liberated Primeval");
+            let foe = put(&mut g, 1, theirs);
+            bolt(&mut g, 0, obj(foe));
+            advance(&mut g, |g| g.turn > 3);
+            let dragons = tokens(&g, 0, "Dragon").len();
+            assert_eq!(dragons, usize::from(excess), "{theirs}, Torment: {with}");
+        }
+    }
+}
+
+#[test]
+fn excess_damage_counts_what_was_dealt() {
+    for (help, goblins) in [
+        (None, 1),
+        (Some("Angrath's Marauders"), 4), // 6 damage
+        (Some("Everlasting Torment"), 1),
+    ] {
+        let mut g = game2();
+        if let Some(name) = help {
+            put(&mut g, 0, name);
+        }
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        let card = hand(&mut g, 0, "Goblin Negotiation");
+        act(&mut g, Action::CastX(card, 3));
+        run(&mut g, pick(vec![obj(bear)]));
+        assert_eq!(tokens(&g, 0, "Goblin").len(), goblins, "{help:?}");
+    }
+}
+
+#[test]
+fn an_emblems_damage_has_no_color_and_no_mana_value() {
+    for (thor, each) in [(false, (7, 1)), (true, (8, 2))] {
+        let mut g = game2();
+        let chandra = put(&mut g, 0, "Chandra, Dressed to Kill"); // red, mana value 3
+        g.objects[chandra.0 as usize].loyalty = 8;
+        act(&mut g, Action::Loyalty(chandra, 2));
+        settle(&mut g);
+        assert_eq!(g.emblems.len(), 1);
+        put(&mut g, 0, "Mechanized Warfare");
+        put(&mut g, 0, "Obosh, the Preypiercer");
+        if thor {
+            put(&mut g, 0, "Thor, Asgard's Avenger"); // any source of yours
+        }
+        let dealt = lost(&mut g, 1, |g| bolt(g, 0, Target::Player(1)));
+        assert_eq!(
+            dealt,
+            each.0 + each.1,
+            "the Bolt's {}, the emblem's {}",
+            each.0,
+            each.1
+        );
+    }
+}
+
+#[test]
+fn panther_habit_gives_the_most_counters() {
+    let mut g = game2();
+    put(&mut g, 0, "Angrath's Marauders");
+    put(&mut g, 0, "Thor, Asgard's Avenger");
+    let (habit, bear) = (put(&mut g, 1, "Panther Habit"), put(&mut g, 1, "Grizzly Bears"));
+    wear(&mut g, habit, bear);
+    bolt(&mut g, 0, obj(bear));
+    assert_eq!((g.obj(bear).counters, g.obj(bear).damage), (8, 0), "(3 + 1) * 2");
+}
+
+#[test]
+fn panther_habit_beside_an_older_prevention_effect() {
+    let mut g = game2();
+    let (habit, bear) = (put(&mut g, 0, "Panther Habit"), put(&mut g, 0, "Grizzly Bears"));
+    wear(&mut g, habit, bear);
+    let frog = put(&mut g, 0, "Spore Frog");
+    act(&mut g, Action::Activate(frog, 0));
+    settle(&mut g);
+    let angel = put(&mut g, 1, "Serra Angel");
+    fight(&mut g, 1, &[bear], &[(angel, bear)], first);
+    assert_eq!((g.obj(bear).counters, g.obj(bear).damage), (4, 0));
+    assert_eq!(g.obj(angel).damage, 0, "the Frog still stops the rest");
+}
+
+#[test]
+fn old_fat_spider_cant_see_me_ends_as_the_saga_phases_out() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let saga = hand(&mut g, 0, "Old Fat Spider Can't See Me");
+    cast_with(&mut g, saga, pick(vec![obj(mine)]));
+    assert!(g.keywords(mine).has(Keywords::HEXPROOF));
+    let away = hand(&mut g, 0, "Teferi's Protection");
+    cast_with(&mut g, away, first);
+    assert!(g.phased_out_now(saga) && g.phased_out_now(mine));
+    turn_of(&mut g, 5, 0);
+    assert!(!g.phased_out_now(saga) && alive(&g, saga));
+    assert!(
+        !g.keywords(mine).has(Keywords::HEXPROOF),
+        "it ended as the Saga phased out"
+    );
+}
+
+#[test]
+fn a_blinked_creatures_ability_deals_damage_as_the_creature_it_was() {
+    // Uncivil Unrest: only the one with a +1/+1 counter deals double. The new object gets the other
+    // choice for riot.
+    for (had, dealt) in [(true, 2), (false, 1)] {
+        let mut g = game2();
+        put(&mut g, 0, "Uncivil Unrest");
+        let shooter = put(&mut g, 0, "Goblin Sharpshooter");
+        g.objects[shooter.0 as usize].counters = i32::from(had);
+        let before = g.players[1].life;
+        act(&mut g, Action::Activate(shooter, 0));
+        while g.pending != Pending::Priority(0) {
+            let a = pick(vec![Target::Player(1)])(&g);
+            act(&mut g, a);
+        }
+        assert_eq!(g.items.len(), 1, "on the stack");
+        let card = hand(&mut g, 0, "Cloudshift");
+        cast_with(&mut g, card, |g| match g.decision {
+            Some(Decision::Riot { .. }) => Action::Mode(if had { 1 } else { 0 }),
+            _ => pick(vec![obj(shooter)])(g),
+        });
+        assert_eq!(g.obj(shooter).counters, i32::from(!had), "a new object");
+        assert_eq!(before - g.players[1].life, dealt);
+    }
+}
