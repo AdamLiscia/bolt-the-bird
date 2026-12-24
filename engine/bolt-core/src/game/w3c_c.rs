@@ -1319,7 +1319,7 @@ impl Game {
                 hits.push((src, n, who));
             }
         }
-        for (x, n, _) in hits[own..].to_vec() {
+        for &(x, n, _) in &hits[own..] {
             self.w4cct_apart(x, n); // delayed
         }
         for (x, n, p) in hits {

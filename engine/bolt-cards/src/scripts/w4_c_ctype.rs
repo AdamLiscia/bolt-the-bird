@@ -56,7 +56,6 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Custodi Squire" => s(
             &[
-                "Flying",
                 "Will of the council \u{2014} When this creature enters, starting with you, each player votes for an artifact, creature, or enchantment card in your graveyard. Return each card with the most votes or tied for most votes to your hand.",
             ],
             |d, _| on(d, When::Enters, vec![], vec![vote(W4cCtypeVote::CardInYourGraveyard)]),
