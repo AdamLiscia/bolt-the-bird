@@ -212,7 +212,7 @@ impl Game {
             if self.has_left(w.controller) {
                 continue; // CR 800.4d: it isn't put on the stack
             }
-            let effects = vec![
+            let effects = [
                 Effect::LaneW4cWant6(W4cWant6Effect::Return(w.with)),
                 Effect::LaneW4cWant6(W4cWant6Effect::CounterIfReturnedYours),
             ];
