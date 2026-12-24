@@ -3,7 +3,7 @@
 
 use super::*;
 use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAOn, W3cAWhat, W3cAWho};
-use bolt_core::{W4cWant5Effect as Want, W4cWant5When as Watch};
+use bolt_core::{TriggerDoubler, W4cWant5Effect as Want, W4cWant5When as Watch};
 
 const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
 
