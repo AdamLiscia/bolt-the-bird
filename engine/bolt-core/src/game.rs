@@ -180,6 +180,8 @@ mod w4c_bugs100;
 pub mod w3c_k;
 // Push 4 core, lane umbra: umbra armor and its Aura destroyed at once (game/w4c_umbra.rs).
 pub mod w4c_umbra;
+// Push 4 core, lane landtypes: land types set to a basic one (game/w4c_landtypes.rs).
+mod w4c_landtypes;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
 pub mod w3c_b;
 // Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
@@ -3701,6 +3703,12 @@ pub struct Game {
     pub w4cp910: w4c_p910::W4cP910State,
     /// Prepare (Secrets of Strixhaven): which permanents are prepared (game/prepare.rs).
     pub prepare: prepare::PrepareState,
+    /// Push 4 core, lane landtypes: a card like Blood Moon is in the game (game/w4c_landtypes.rs).
+    pub landtypes_moon_seen: bool,
+    /// Something that can take a permanent's own mana ability away is in the game, Blood Moon included.
+    pub landtypes_loss_seen: bool,
+    /// A card like Dryad of the Ilysian Grove is in the game.
+    pub landtypes_basics_seen: bool,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
     pub mppc: mp_pc::MpPcState,
     /// Multiplayer lane MB: game/mp_mb.rs. Untouched in two-player games.
@@ -4237,6 +4245,9 @@ impl Game {
             w3cf: w3c_f::W3cFState::default(),
             w4cp910: w4c_p910::W4cP910State::default(),
             prepare: prepare::PrepareState::default(),
+            landtypes_moon_seen: false,
+            landtypes_loss_seen: false,
+            landtypes_basics_seen: false,
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
@@ -4447,6 +4458,7 @@ impl Game {
         self.lppb_note_def(def); // game/lp_pb.rs
         self.w3ch_note(def); // game/w3c_h.rs
         self.lppd_note_def(def); // game/lp_pd.rs
+        self.landtypes_note_def(def); // game/w4c_landtypes.rs
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
@@ -4860,7 +4872,7 @@ impl Game {
             && self.static_sources.iter().any(|&x| {
                 self.def_of(x).your_nontoken_creatures_are_forest_lands
                     && self.obj(x).controller == o.controller
-                    && !self.lost_abilities(x)
+                    && self.landtypes_forest_giver(x) // Blood Moon comes after (CR 613.8a)
             })
     }
 
@@ -4910,7 +4922,9 @@ impl Game {
 
     /// Whether tapping `id` for mana sacrifices it: a Treasure, printed or made one by an effect.
     fn sacs_for_mana(&self, id: ObjId) -> bool {
-        self.def_of(id).sac_for_mana || self.treasure_form(id) || (self.grpd.on && self.grpd_food_mana(id))
+        self.landtypes_mana_def(id).sac_for_mana
+            || self.treasure_form(id)
+            || (self.grpd.on && self.grpd_food_mana(id))
     }
 
     /// Adds a type change to `id` (dropping the ones that no longer apply).
@@ -4921,6 +4935,7 @@ impl Game {
         o.type_changes
             .retain(|c| c.zcc == zcc && (c.turn == turn || c.turn == u32::MAX));
         o.type_changes.push(TypeChange { zcc, ..change });
+        self.landtypes_loss_seen |= change.lose_abilities; // game/w4c_landtypes.rs
     }
 
     /// Whether a Kormus Bell with its ability is on the battlefield.
@@ -4935,6 +4950,9 @@ impl Game {
     /// `types_of` (which asks this), from its printed types, Song of the Dryads' kind of Aura, Blood
     /// Moon, Urborg and Dryad of the Ilysian Grove.
     fn bell_swamp(&self, id: ObjId) -> bool {
+        if self.landtypes_every_basic(id) {
+            return true;
+        }
         if self.blood_mooned(id) {
             return false;
         }
@@ -4948,9 +4966,6 @@ impl Game {
             || self.battlefield.iter().any(|&x| {
                 self.def_of(x).lands_are_swamps && self.ability_loss(x).is_none() && !self.blood_mooned(x)
             })
-            || self
-                .permanents(o.controller)
-                .any(|x| self.def_of(x).lands_every_basic_type && !self.lost_abilities(x))
     }
 
     /// Kormus Bell: "All Swamps are 1/1 black creatures that are still lands."
@@ -5241,25 +5256,19 @@ impl Game {
             && self.type_changes(id).any(|c| c.lose_abilities)
     }
 
-    /// Blood Moon: a nonbasic land on the battlefield while a Blood Moon is (CR 613.1d): it's a
-    /// Mountain and has only "{T}: Add {R}" (CR 305.7).
     /// Toxicrene: a land on the battlefield while a Toxicrene with its abilities is (game/lp_pd.rs).
     fn toxic_land(&self, id: ObjId) -> bool {
         self.lppd.seen2 & lp_pd::SEEN2_TOXICRENE != 0 && self.lppd_toxic_land(id)
     }
 
+    /// Blood Moon: a nonbasic land on the battlefield while a Blood Moon is (CR 613.1d): it's a
+    /// Mountain and has only "{T}: Add {R}" (CR 305.7).
     fn blood_mooned(&self, id: ObjId) -> bool {
         let o = self.obj(id);
         if o.zone != Zone::Battlefield {
             return false;
         }
-        let t = self.def_of(id).types;
-        t.land
-            && !t.basic
-            && self.battlefield.iter().any(|&x| {
-                // Blood Moon is an enchantment, so it never applies to itself (no recursion here).
-                x != id && self.def_of(x).nonbasic_lands_are_mountains && self.ability_loss(x).is_none()
-            })
+        self.landtypes_mooned(id) // game/w4c_landtypes.rs
     }
 
     /// Urborg: a land on the battlefield is a Swamp too, while an Urborg with its ability is.
@@ -5340,7 +5349,8 @@ impl Game {
             let st = &self.def_of(id).stages[o.stage as usize - 1];
             return st.subtypes.contains(&s) || o.extra_subtypes.contains(&s);
         }
-        self.def_of(id).subtypes.iter().any(|x| x == s) || o.extra_subtypes.contains(&s)
+        (self.def_of(id).subtypes.iter().any(|x| x == s) || o.extra_subtypes.contains(&s))
+            && !self.landtypes_taken(id, s) // Blood Moon (game/w4c_landtypes.rs)
     }
 
     /// How many times `has_subtype` on this thread stopped at its recursion limit and answered from
@@ -5389,6 +5399,7 @@ impl Game {
         if self.def_of(id).zones.every_nonbasic_land_type
             && NONBASIC_LAND_TYPES.contains(&s)
             && !self.blood_mooned(id)
+            && !self.landtypes_aura_sets(id)
         {
             return true; // Planar Nexus (CR 205.3i)
         }
@@ -5397,7 +5408,8 @@ impl Game {
                 return true;
             }
             if self.blood_mooned(id) {
-                return s == "Mountain"; // its other land types are gone
+                // Its other land types are gone, but for what a newer effect adds.
+                return s == "Mountain" || self.every_basic_type(id);
             }
         }
         if s == "Food" && self.ygra_food(id) && self.types_of(id).creature {
@@ -5436,11 +5448,8 @@ impl Game {
     /// Dryad of the Ilysian Grove: a land on the battlefield whose controller has it.
     fn every_basic_type(&self, id: ObjId) -> bool {
         let o = self.obj(id);
-        o.zone == Zone::Battlefield
-            && self.types_of(id).land
-            && self
-                .permanents(o.controller)
-                .any(|x| self.def_of(x).lands_every_basic_type && !self.lost_abilities(x))
+        // game/w4c_landtypes.rs
+        o.zone == Zone::Battlefield && self.types_of(id).land && self.landtypes_every_basic(id)
     }
 
     /// Static abilities on the battlefield that apply to `id` right now (CR 604.2, 611.3).
@@ -6607,7 +6616,8 @@ impl Game {
                 .map(|q| self.players[q].graveyard.len() as i32)
                 .sum::<i32>();
         }
-        if d.pt_lands {
+        // (Ashaya herself under a Blood Moon has lost it: game/w4c_landtypes.rs.)
+        if d.pt_lands && !self.blood_mooned(id) {
             let p = self.obj(id).controller;
             b += self.permanents(p).filter(|&x| self.types_of(x).land).count() as i32;
         }
@@ -14396,14 +14406,14 @@ impl Game {
                                 self.w4cp910_tapped_for_mana(p, id); // Brass Infiniscope (game/w4c_p910.rs)
                             }
                         }
-                        let life_cost = self.def_of(id).mana_ext.mana_life_cost;
+                        let life_cost = self.landtypes_mana_def(id).mana_ext.mana_life_cost;
                         if life_cost > 0 && !self.obj(id).tapped {
                             self.pay_life(p, life_cost); // Mana Confluence
                         }
-                        if self.def_of(id).mana_ext.counter_mana_no_tap {
+                        if self.landtypes_mana_def(id).mana_ext.counter_mana_no_tap {
                             let o = self.obj_mut(id);
                             o.kind_counters = (o.kind_counters - 1).max(0); // Druids' Repository
-                        } else if !self.def_of(id).mana_ext.sac_mana_no_tap
+                        } else if !self.landtypes_mana_def(id).mana_ext.sac_mana_no_tap
                             && self.obj(id).zone == Zone::Battlefield
                         {
                             // A Treasure's second unit of mana: it's already sacrificed, so not tapped
@@ -14470,7 +14480,7 @@ impl Game {
         let mut pained = Vec::new();
         let mut painless: Vec<ManaSource> = paid.iter().map(|&j| all[j]).collect();
         for (k, &i) in paid.iter().enumerate() {
-            let src = (i >= pool.len()).then(|| self.def_of(sources[i - pool.len()].0));
+            let src = (i >= pool.len()).then(|| self.landtypes_mana_def(sources[i - pool.len()].0));
             let pain_colors = src.map_or([false; 5], |d| d.mana_ext.pain_colors);
             if src.is_some_and(|d| {
                 d.pain_colored
@@ -14537,22 +14547,22 @@ impl Game {
             // Delighted Halfling: its mana for a legendary spell is the restricted ability's
             // (always the better choice), so "that spell can't be countered".
             if let PayFor::Spell(c) = spell {
-                if self.def_of(id).any_color_for_legendary && self.def_of(c).types.legendary {
+                if self.landtypes_mana_def(id).any_color_for_legendary && self.def_of(c).types.legendary {
                     self.obj_mut(c).cast_uncounterable = true;
                 }
             }
             self.note_haste_mana(id, spell);
             self.note_treasure_mana(id, spell);
             self.note_path_mana(id, spell);
-            let tomb = self.def_of(id).mana_tap_damage;
+            let tomb = self.landtypes_mana_def(id).mana_tap_damage;
             if tomb > 0 && !self.obj(id).tapped && !self.lppa_tap_damage_spared(id) {
                 self.deal_damage(id, Target::Player(p), tomb as i32); // Ancient Tomb, Tomb of Urami
             }
-            let henge = self.def_of(id).mana_tap_life;
+            let henge = self.landtypes_mana_def(id).mana_tap_life;
             if henge > 0 && !self.obj(id).tapped {
                 self.gain_life(p, henge); // The Great Henge
             }
-            let life_cost = self.def_of(id).mana_ext.mana_life_cost;
+            let life_cost = self.landtypes_mana_def(id).mana_ext.mana_life_cost;
             if life_cost > 0 && !self.obj(id).tapped {
                 self.pay_life(p, life_cost); // Mana Confluence: "Pay 1 life"
             }
@@ -14561,10 +14571,10 @@ impl Game {
             let gone = self.obj(id).zone != Zone::Battlefield;
             // Forbidden Orchard: once for the tap, not for each mana it makes.
             let first_unit = !self.obj(id).tapped && !gone;
-            if self.def_of(id).mana_ext.counter_mana_no_tap {
+            if self.landtypes_mana_def(id).mana_ext.counter_mana_no_tap {
                 let o = self.obj_mut(id);
                 o.kind_counters = (o.kind_counters - 1).max(0); // Druids' Repository
-            } else if !self.def_of(id).mana_ext.sac_mana_no_tap && !gone {
+            } else if !self.landtypes_mana_def(id).mana_ext.sac_mana_no_tap && !gone {
                 self.become_tapped(id);
             }
             self.land_tapped_for_mana(p, id);
@@ -14575,7 +14585,7 @@ impl Game {
                 self.fire_source(id, When::TappedForMana);
                 self.fire_opponent_taps_artifact_for_mana(id);
             }
-            if self.def_of(id).mana_taps_creature {
+            if self.landtypes_mana_def(id).mana_taps_creature {
                 if let Some(c) = self.relic_partner(p, exclude) {
                     self.become_tapped(c);
                 }
@@ -14592,6 +14602,9 @@ impl Game {
     /// Hall of the Bandit Lord: mana from `source` spent on a creature spell gives it haste once it
     /// enters (see [`Game::haste_from_mana`]).
     fn note_haste_mana(&mut self, source: ObjId, spell: PayFor) {
+        if self.landtypes_lost(source) {
+            return; // Blood Moon: not its own mana ability (game/w4c_landtypes.rs)
+        }
         self.lppb_note_spent(source, spell); // Scaled Nurturer, Gilanra (game/lp_pb.rs)
                                              // Cavern of Souls: a creature spell of the chosen type its mana pays for can't be countered.
         if let PayFor::Spell(c) = spell {
@@ -14674,7 +14687,7 @@ impl Game {
         let mut seen: Vec<ObjId> = Vec::new();
         let mut v = Vec::new();
         for (id, m) in self.untapped_sources(p) {
-            let d = self.def_of(id);
+            let d = self.landtypes_mana_def(id);
             if seen.contains(&id)
                 || d.mana_only_for_subtype.is_some()
                 || d.lp_f.mana_only_aura_equipment
@@ -14786,8 +14799,8 @@ impl Game {
         } else {
             0
         };
-        let vivid = self.def_of(id).vivid_mana;
-        let counter_mana = self.def_of(id).mana_ext.counter_mana_no_tap;
+        let vivid = self.landtypes_mana_def(id).vivid_mana;
+        let counter_mana = self.landtypes_mana_def(id).mana_ext.counter_mana_no_tap;
         for m in made.into_iter().take(if counter_mana { 1 } else { usize::MAX }) {
             let one = if vivid {
                 m
@@ -14823,42 +14836,42 @@ impl Game {
         if self.w4cp910.on {
             self.w4cp910_life_event(); // each tap is its own event (game/w4c_p910.rs)
         }
-        if (self.def_of(id).pain_colored && c != 5)
-            || (c < 5 && self.def_of(id).mana_ext.pain_colors[c as usize])
+        if (self.landtypes_mana_def(id).pain_colored && c != 5)
+            || (c < 5 && self.landtypes_mana_def(id).mana_ext.pain_colors[c as usize])
         {
             self.deal_damage(id, Target::Player(p), 1);
         }
-        if self.def_of(id).mana_ext.colored_life_cost && c != 5 {
+        if self.landtypes_mana_def(id).mana_ext.colored_life_cost && c != 5 {
             self.pay_life(p, 1); // Spire of Industry
         }
-        if self.def_of(id).mana_ext.colored_removes_kind_counter
+        if self.landtypes_mana_def(id).mana_ext.colored_removes_kind_counter
             && c != 5
-            && self.def_of(id).gr_pd.charge_free_color != Some(c)
+            && self.landtypes_mana_def(id).gr_pd.charge_free_color != Some(c)
         {
             let o = self.obj_mut(id);
             o.kind_counters = (o.kind_counters - 1).max(0); // Tendo Ice Bridge
         }
-        if self.def_of(id).mana_ext.colored_gives_opponent_life && c != 5 {
+        if self.landtypes_mana_def(id).mana_ext.colored_gives_opponent_life && c != 5 {
             for q in self.opponents(p) {
                 self.gain_life(q, 1);
             }
         }
-        let tomb = self.def_of(id).mana_tap_damage;
+        let tomb = self.landtypes_mana_def(id).mana_tap_damage;
         if tomb > 0 && !self.obj(id).tapped && !self.lppa_tap_damage_spared(id) {
             self.deal_damage(id, Target::Player(p), tomb as i32); // Ancient Tomb
         }
-        let henge = self.def_of(id).mana_tap_life;
+        let henge = self.landtypes_mana_def(id).mana_tap_life;
         if henge > 0 && !self.obj(id).tapped {
             self.gain_life(p, henge); // The Great Henge
         }
-        let life_cost = self.def_of(id).mana_ext.mana_life_cost;
+        let life_cost = self.landtypes_mana_def(id).mana_ext.mana_life_cost;
         if life_cost > 0 && !self.obj(id).tapped {
             self.pay_life(p, life_cost); // Mana Confluence: "Pay 1 life"
         }
-        if self.def_of(id).mana_ext.counter_mana_no_tap {
+        if self.landtypes_mana_def(id).mana_ext.counter_mana_no_tap {
             let o = self.obj_mut(id);
             o.kind_counters = (o.kind_counters - 1).max(0); // Druids' Repository
-        } else if !self.def_of(id).mana_ext.sac_mana_no_tap {
+        } else if !self.landtypes_mana_def(id).mana_ext.sac_mana_no_tap {
             self.become_tapped(id);
         }
         self.land_tapped_for_mana(p, id);
@@ -14868,7 +14881,7 @@ impl Game {
         // Forbidden Orchard: a triggered ability, put on the stack as you keep priority.
         self.fire_source(id, When::TappedForMana);
         self.fire_opponent_taps_artifact_for_mana(id);
-        if self.def_of(id).mana_taps_creature {
+        if self.landtypes_mana_def(id).mana_taps_creature {
             if let Some(partner) = self.relic_partner(p, None) {
                 self.become_tapped(partner);
             }
@@ -14897,20 +14910,32 @@ impl Game {
         exclude: Option<ObjId>,
         spell: PayFor,
     ) -> Vec<(ObjId, ManaSource)> {
-        let mut v: Vec<(ObjId, ManaSource)> = self
-            .untapped_sources(p)
+        let sources = self.untapped_sources(p);
+        // Their own mana abilities are gone, "Spend this mana only ..." too (game/w4c_landtypes.rs).
+        let lost: Vec<ObjId> = if self.landtypes_loss_seen {
+            let ids = sources.iter().map(|s| s.0);
+            ids.filter(|&id| self.lost_abilities(id)).collect()
+        } else {
+            Vec::new()
+        };
+        let mut v: Vec<(ObjId, ManaSource)> = sources
             .into_iter()
             .filter(|s| Some(s.0) != exclude)
-            .filter(|s| self.lpr_mana_may_pay(s.0, spell)) // Throne of Eldraine (game/lp_r.rs)
-            .filter(|s| self.lpf_mana_may_pay(s.0, spell)) // Codsworth (game/lp_f.rs)
-            .filter(|s| self.lppb_mana_may_pay(s.0, spell)) // part-3 mana dorks (game/lp_pb.rs)
             .filter(|s| {
-                !self.def_of(s.0).mana_only_for_creatures
+                lost.contains(&s.0)
+                    || (self.lpr_mana_may_pay(s.0, spell) // Throne of Eldraine (game/lp_r.rs)
+                        && self.lpf_mana_may_pay(s.0, spell) // Codsworth (game/lp_f.rs)
+                        && self.lppb_mana_may_pay(s.0, spell)) // part-3 mana dorks (game/lp_pb.rs)
+            })
+            .filter(|s| {
+                lost.contains(&s.0)
+                    || !self.def_of(s.0).mana_only_for_creatures
                     || matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature)
             })
             .filter(|s| {
                 // Powerstone: "This mana can't be spent to cast a nonartifact spell."
-                !self.def_of(s.0).zones.mana_not_for_nonartifact_spells
+                lost.contains(&s.0)
+                    || !self.def_of(s.0).zones.mana_not_for_nonartifact_spells
                     || match spell {
                         PayFor::Spell(c) => self.def_of(c).types.artifact,
                         PayFor::OmenSpell(_) => false,
@@ -14919,10 +14944,14 @@ impl Game {
             })
             .filter(|s| match self.def_of(s.0).mana_only_for_subtype {
                 None => true,
+                Some(_) if lost.contains(&s.0) => true,
                 // Giada: "Spend this mana only to cast an Angel spell."
                 Some(sub) => matches!(spell, PayFor::Spell(c) if self.has_base_subtype(c, sub)),
             })
             .map(|(id, m)| {
+                if lost.contains(&id) {
+                    return (id, m);
+                }
                 // Plaza of Heroes: any color for a legendary spell.
                 if self.def_of(id).plaza_mana
                     && matches!(spell, PayFor::Spell(c) if self.def_of(c).types.legendary)
@@ -14993,7 +15022,13 @@ impl Game {
                 }
             })
             .filter_map(|(id, m)| self.lpr_chosen_color_only(id, m, spell)) // Throne of Eldraine
-            .map(|(id, m)| self.lppb_widen_source(id, m, spell)) // Primal Beyond (game/lp_pb.rs)
+            .map(|(id, m)| {
+                if lost.contains(&id) {
+                    (id, m)
+                } else {
+                    self.lppb_widen_source(id, m, spell) // Primal Beyond (game/lp_pb.rs)
+                }
+            })
             .chain(self.lppb_extra_sources(p, exclude, spell)) // Overgrown Zealot (game/lp_pb.rs)
             .chain(self.convoke_sources(p, exclude, spell))
             .chain(self.eldrazi_temple_extra(p, exclude, spell))
@@ -17090,11 +17125,12 @@ impl Game {
             .filter(|&c| self.obj(c).zone == Zone::Exile)
             .collect();
         for (id, m) in base {
-            let life_cost = self.def_of(id).mana_ext.mana_life_cost;
+            let own = self.landtypes_mana_def(id); // game/w4c_landtypes.rs
+            let life_cost = own.mana_ext.mana_life_cost;
             if life_cost > 0 && self.players[p].life < life_cost {
                 continue; // Mana Confluence: can't pay the life
             }
-            if self.types_of(id).land && !self.def_of(id).vivid_mana {
+            if self.types_of(id).land && !own.vivid_mana {
                 out.extend(std::iter::repeat_n((id, m), dictates)); // Dictate of Karametra
             }
             if self.types_of(id).creature {
@@ -17156,7 +17192,7 @@ impl Game {
                     }
                 }
             }
-            if self.def_of(id).vivid_mana {
+            if own.vivid_mana {
                 // One mana of each color among permanents you control.
                 for c in 0..5 {
                     if self.permanents(p).any(|x| self.colors_of(x)[c]) {
@@ -17166,16 +17202,16 @@ impl Game {
                 continue;
             }
             // One activation makes this many mana; each is offered to the payer separately.
-            let n = self.def_of(id).mana_per_subtype.map_or(1, |sub| {
+            let n = own.mana_per_subtype.map_or(1, |sub| {
                 self.permanents(p)
                     .filter(|&x| self.has_subtype(x, sub))
                     .count()
                     .max(1)
             });
             // "an amount of {G} equal to this creature's power"
-            let n = if self.def_of(id).mana_equal_power {
+            let n = if own.mana_equal_power {
                 self.power(id).max(0) as usize
-            } else if self.def_of(id).lp_pd.mana_greatest_power_entered_this_turn {
+            } else if own.lp_pd.mana_greatest_power_entered_this_turn {
                 // Alena, Kessig Trapper (game/lp_pd.rs)
                 let turn = self.turn;
                 self.creatures(p)
@@ -17183,26 +17219,26 @@ impl Game {
                     .map(|x| self.power(x).max(0) as usize)
                     .max()
                     .unwrap_or(0)
-            } else if self.def_of(id).lp_pd.mana_two_if_modified && self.lppd_modified(id) {
+            } else if own.lp_pd.mana_two_if_modified && self.lppd_modified(id) {
                 2 // Orochi Merge-Keeper's "{T}: Add {G}{G}." while modified
-            } else if self.def_of(id).mana_per_creature {
+            } else if own.mana_per_creature {
                 self.creatures(p).count() // Circle of Dreams Druid
             } else {
                 n
             };
-            let n = n.max(self.def_of(id).mana_amount as usize); // Sol Ring: {C}{C}
-            let n = if self.def_of(id).lp_pb.mana_per_counter {
+            let n = n.max(own.mana_amount as usize); // Sol Ring: {C}{C}
+            let n = if own.lp_pb.mana_per_counter {
                 self.lppb_counters_on(id) // Nardole (game/lp_pb.rs)
             } else {
                 n
             };
-            let n = if self.def_of(id).mana_ext.mana_per_kind_counter {
+            let n = if own.mana_ext.mana_per_kind_counter {
                 self.obj(id).kind_counters.max(0) as usize // Everflowing Chalice: per charge counter
             } else {
                 n
             };
             let n = if tron {
-                n.max(self.def_of(id).mana_ext.tron_amount as usize) // Urza's Tower: {C}{C}{C}
+                n.max(own.mana_ext.tron_amount as usize) // Urza's Tower: {C}{C}{C}
             } else {
                 n
             };
@@ -17229,7 +17265,7 @@ impl Game {
                 n
             };
             // Serra's Sanctum, Sanctum Weaver: one mana for each enchantment you control.
-            let n = if self.def_of(id).mana_per_enchantment {
+            let n = if own.mana_per_enchantment {
                 self.permanents(p)
                     .filter(|&x| self.types_of(x).enchantment)
                     .count()
@@ -17237,7 +17273,7 @@ impl Game {
                 n
             };
             // Urza's Workshop: metalcraft, one {C} per Urza's land you control.
-            let n = match self.def_of(id).zones.mana_per_subtype_with_artifacts {
+            let n = match own.zones.mana_per_subtype_with_artifacts {
                 Some((sub, need))
                     if self.permanents(p).filter(|&x| self.types_of(x).artifact).count() >= need as usize =>
                 {
@@ -17255,7 +17291,7 @@ impl Game {
                 n
             };
             // Ugin's Labyrinth: {C}{C} while a card is exiled with it.
-            let n = if self.def_of(id).zones.mana_two_if_imprinted
+            let n = if own.zones.mana_two_if_imprinted
                 && self
                     .obj(id)
                     .hideaway
@@ -17265,7 +17301,7 @@ impl Game {
             } else {
                 n
             };
-            let fero = self.def_of(id).ferocious_mana_amount as usize;
+            let fero = own.ferocious_mana_amount as usize;
             let n = if fero > 0 && self.creatures(p).any(|c| self.power(c) >= 4) {
                 n.max(fero) // Ferocious: "{T}: Add {G}{G}{G}{G}"
             } else {
@@ -17284,8 +17320,7 @@ impl Game {
                 n
             };
             // Nyxbloom Ancient: a permanent tapped for mana produces three times as much.
-            let untapping =
-                self.def_of(id).mana_ext.sac_mana_no_tap || self.def_of(id).mana_ext.counter_mana_no_tap;
+            let untapping = own.mana_ext.sac_mana_no_tap || own.mana_ext.counter_mana_no_tap;
             let n = if nyxblooms > 0 && !untapping {
                 n * 3usize.pow(nyxblooms.min(6))
             } else {
@@ -17387,10 +17422,13 @@ impl Game {
                 if lands_black && self.types_of(id).land {
                     return Some((id, ManaSource::of(&[crate::Color::Black]))); // Infernal Darkness
                 }
-                if self.blood_mooned(id) {
+                if self.blood_mooned(id) && !self.landtypes_imprisoned(id) {
                     // Blood Moon: a Mountain's "{T}: Add {R}" (plus Urborg's Swamp, if one applies).
                     let mut m = ManaSource::of(&[crate::Color::Red]);
                     m.colors[crate::Color::Black as usize] |= self.urborged(id);
+                    if self.every_basic_type(id) {
+                        m.colors = [true; 5]; // a newer Dryad of the Ilysian Grove
+                    }
                     return Some((id, m));
                 }
                 if self.treasure_form(id) {
@@ -17406,6 +17444,12 @@ impl Game {
                 if self.lost_abilities(id) {
                     // Imprisoned in the Moon grants "{T}: Add {C}"; other ability loss leaves none.
                     let land = self.attached_static(id).filter(|s| s.becomes_land);
+                    if self.landtypes_aura_sets(id)
+                        && (self.landtypes_given_any_color(p, id) || self.every_basic_type(id))
+                    {
+                        // Song of the Dryads: what another effect gave the land stays (CR 305.7).
+                        return Some((id, ManaSource::of(&crate::Color::ALL)));
+                    }
                     return land.map(|s| {
                         // Song of the Dryads: a Forest's "{T}: Add {G}" (CR 305.6).
                         let basic = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
@@ -28376,6 +28420,12 @@ impl Game {
         if self.toxic_land(l) {
             return ManaSource::of(&crate::Color::ALL); // Toxicrene (game/lp_pd.rs)
         }
+        if self.blood_mooned(l) && self.landtypes_imprisoned(l) {
+            return ManaSource {
+                colorless: true,
+                ..ManaSource::default()
+            }; // a Mountain that lost its mana ability (game/w4c_landtypes.rs)
+        }
         if self.blood_mooned(l) {
             add(&mut m, ManaSource::of(&[crate::Color::Red]));
             return m; // CR 613.1d, 305.7: Blood Moon removes every other ability.
@@ -28392,6 +28442,9 @@ impl Game {
                         ..ManaSource::default()
                     },
                 ); // Imprisoned in the Moon: "{T}: Add {C}"
+            }
+            if self.landtypes_aura_sets(l) && self.landtypes_given_any_color(p, l) {
+                add(&mut m, all); // Song of the Dryads (game/w4c_landtypes.rs)
             }
             return m;
         }
