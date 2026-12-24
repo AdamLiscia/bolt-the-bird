@@ -1398,21 +1398,23 @@ impl Game {
                 instant_or_sorcery,
             } => {
                 let max = self.w3cg_num(item, max);
+                let what = if instant_or_sorcery {
+                    w3c_e::W3cECards::InstantOrSorcery
+                } else {
+                    w3c_e::W3cECards::Any
+                };
+                let limit = FreeLimit::new(max, what);
                 let cards: Vec<ObjId> = self.players[p]
                     .hand
                     .iter()
                     .copied()
-                    .filter(|&c| {
-                        let t = self.types_of(c);
-                        !t.land
-                            && self.def_of(c).cost.mana_value() <= max
-                            && (!instant_or_sorcery || t.instant || t.sorcery)
-                    })
+                    .filter(|&c| self.w4fc_any(c, limit))
                     .collect();
                 if !cards.is_empty() {
                     for &c in &cards {
                         self.obj_mut(c).cast_free = true;
                     }
+                    self.w4fc_allow(&cards, limit);
                     self.free_casts.extend(cards);
                     self.free_caster = p;
                     self.free_casts_one = true;
@@ -1823,6 +1825,7 @@ impl Game {
         if let Some(c) = hit.filter(|&c| self.obj(c).zone == Zone::Exile) {
             // As cascade: cast it now, or it goes to the bottom too.
             self.obj_mut(c).cast_free = true;
+            self.w4fc_allow(&[c], FreeLimit::ANY);
             self.free_casts.push(c);
             self.free_caster = q;
             self.free_casts_to_bottom = true;

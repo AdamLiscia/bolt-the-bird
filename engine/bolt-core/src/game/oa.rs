@@ -122,6 +122,7 @@ impl Game {
         self.move_to(id, Zone::Exile);
         (self.oa.exiling, self.oa.found) = (exiling, found);
         if self.obj(id).zone == Zone::Exile {
+            self.w4fc_allow(&[id], FreeLimit::ANY);
             let o = self.obj_mut(id);
             o.playable = Some((k, u32::MAX));
             o.any_color_mana = true;

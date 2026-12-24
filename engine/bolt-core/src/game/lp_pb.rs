@@ -577,6 +577,7 @@ impl Game {
                     // "cast": a land can't be (CR 305.9).
                     if self.obj(c).zone == Zone::Exile && !self.def_of(c).types.land {
                         let turn = self.turn;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         let o = self.obj_mut(c);
                         o.playable = Some((p, turn));
                         o.any_color_mana = true;
@@ -820,6 +821,7 @@ impl Game {
                         .is_none_or(|sub| self.def_of(c).types.creature && self.has_subtype(c, sub));
                     if ok && self.obj(c).zone == Zone::Exile {
                         let until = self.next_turn_of(p);
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((p, until));
                     }
                 }
@@ -924,6 +926,7 @@ impl Game {
                     let o = self.obj_mut(copy);
                     o.card_copy = true;
                     o.cast_free = true;
+                    self.w4fc_allow(&[copy], FreeLimit::ANY);
                     self.free_casts.push(copy);
                     self.free_caster = p;
                 }
@@ -1223,6 +1226,7 @@ impl Game {
                 LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
                 LpPbWhy::W4cMassOddOrEven => self.w4cmass.chosen_odd = Some(a == Action::Mode(1)),
+                LpPbWhy::W4cZonecast2(why) => self.w4zc2_decide(why, a), // game/w4c_zonecast2.rs
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
@@ -1367,6 +1371,7 @@ impl Game {
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::W4cMassOddOrEven => vec![Action::Mode(0), Action::Mode(1)],
+                LpPbWhy::W4cZonecast2(why) => self.w4zc2_legal(*player, *why),
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()

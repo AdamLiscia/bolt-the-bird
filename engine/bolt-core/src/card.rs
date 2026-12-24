@@ -2042,6 +2042,8 @@ pub struct ManaExt {
     pub w4c_p910: W4cP910Ext,
     /// Push 4 core, lane p2: abilities this card gives to others (game/w4c_p2.rs).
     pub w4c_p2: crate::game::w4c_p2::W4cP2Ext,
+    /// Push 4 core lane zonecast2's pieces, read in game/w4c_zonecast2.rs.
+    pub w4c_zonecast2: crate::game::w4c_zonecast2::W4cZonecast2Ext,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

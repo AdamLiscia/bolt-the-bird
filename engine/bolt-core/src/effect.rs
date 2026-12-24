@@ -376,6 +376,8 @@ pub enum LpPdCheck {
     HasTapActivatedAbility,
     /// "spell with {X} in its mana cost" (Frontline Medic; core push 3, lane F).
     W3cFSpellWithX,
+    /// A permanent that isn't an enchantment (lane zonecast2: Audacious Swap).
+    W4zc2Nonenchantment,
 }
 
 impl Filter {
@@ -4199,6 +4201,8 @@ pub enum Effect {
     LaneW4cMass(W4cMassEffect),
     /// Push 4 core, lane ready5 (game/w4c_ready5.rs).
     LaneW4cReady5(crate::game::w4c_ready5::W4cReady5Effect),
+    /// Push 4 core lane zonecast2's effects (the next spell, more ways to cast): game/w4c_zonecast2.rs.
+    LaneW4cZonecast2(crate::game::w4c_zonecast2::W4cZonecast2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5592,6 +5596,8 @@ pub enum Condition {
     /// Lane p2: the source isn't a token (Merchant of Truth: "a nontoken creature you control dies",
     /// itself included).
     W4cP2SourceIsntToken,
+    /// Push 4 core lane zonecast2's (game/w4c_zonecast2.rs).
+    W4cZonecast2(crate::game::w4c_zonecast2::W4zc2If),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

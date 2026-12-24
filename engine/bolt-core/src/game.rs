@@ -163,6 +163,8 @@ pub mod gr_pd;
 // Pool-grow round 11 (lane PC, scripted by PE): the 52 cards of grow_rounds.json[10].
 pub mod gr_pc11;
 pub mod gr_pd12;
+// Push 4 core, lane zonecast2: the next spell you cast, more ways to cast (game/w4c_zonecast2.rs).
+pub mod w4c_zonecast2;
 // Multiplayer lane MB: The Black Gate, Illusionist's Gambit at more than two players (game/mp_mb.rs).
 pub mod mp_mb;
 // Lane MD: secret choices, hidden until revealed together (game/mp_md.rs).
@@ -170,6 +172,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core, lane freecast: halves and faces cast without paying (game/w4c_freecast.rs).
+pub mod w4c_freecast;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 4 core, lane umbra: umbra armor and its Aura destroyed at once (game/w4c_umbra.rs).
@@ -201,6 +205,7 @@ use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
 pub use w3c_e::W3CE_WAY;
+use w4c_freecast::{FreeFace, FreeLimit};
 
 pub type PlayerId = usize;
 
@@ -2743,6 +2748,8 @@ pub enum LpPbWhy {
     W3cHPick(w3c_h::W3cHAsk),
     /// Core lane mass (game/w4c_mass.rs), "Choose odd or even": `Mode(0)` even, `Mode(1)` odd.
     W4cMassOddOrEven,
+    /// Core push 4, lane zonecast2 (game/w4c_zonecast2.rs): `Pick` a card to exile.
+    W4cZonecast2(w4c_zonecast2::W4zc2Why),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3680,6 +3687,8 @@ pub struct Game {
     pub lppc: lp_pc::LpPcState,
     /// Push 3 core lane G's state (coins, dice, random picks, clash): game/w3c_g.rs.
     pub w3cg: w3c_g::W3cGState,
+    /// What cards cast without paying may be cast as (push 4, lane freecast): game/w4c_freecast.rs.
+    pub w4fc: w4c_freecast::W4fcState,
     /// Pool-grow round 2 (lane PC): game/gr_pc.rs.
     pub grpc: gr_pc::GrowPcState,
     /// Pool-grow round 3 (lane PD): game/gr_pd.rs.
@@ -3716,6 +3725,8 @@ pub struct Game {
     pub w4cmass: w4c_mass::W4cMassState,
     /// Push 4 core, lane ready5: the next spells that have cascade (game/w4c_ready5.rs).
     pub w4cready5: w4c_ready5::W4cReady5State,
+    /// Push 4 core, lane zonecast2: game/w4c_zonecast2.rs. Untouched in games without its cards.
+    pub w4zc2: w4c_zonecast2::W4cZonecast2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4217,6 +4228,7 @@ impl Game {
             lppa: lp_pa::LpPaState::default(),
             lppc: lp_pc::LpPcState::default(),
             w3cg: w3c_g::W3cGState::default(),
+            w4fc: w4c_freecast::W4fcState::default(),
             grpc: gr_pc::GrowPcState::default(),
             grpd: gr_pd::GrowPdState::default(),
             w3ca: w3c_a::W3cAState::default(),
@@ -4235,6 +4247,7 @@ impl Game {
             w4cum: w4c_umbra::W4cUmbraState::default(),
             w4cmass: w4c_mass::W4cMassState::default(),
             w4cready5: w4c_ready5::W4cReady5State::default(),
+            w4zc2: w4c_zonecast2::W4cZonecast2State::default(),
         }
     }
 
@@ -4441,6 +4454,7 @@ impl Game {
         self.w4cp910_note_def(def); // game/w4c_p910.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
+        self.w4zc2_note_def(def); // game/w4c_zonecast2.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4cum_note_def(def); // game/w4c_umbra.rs
@@ -7789,6 +7803,7 @@ impl Game {
         self.put_among_rest(p, rest, false);
         if let Some(c) = hit {
             self.obj_mut(c).cast_free = true;
+            self.w4fc_allow(&[c], FreeLimit::new(x, w3c_e::W3cECards::Any));
             self.free_casts.push(c);
             self.free_caster = p;
             self.free_casts_to_hand = true;
@@ -8452,6 +8467,7 @@ impl Game {
             .collect();
         pinned.extend(&self.free_casts);
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
+        pinned.extend(self.w4zc2_pinned(viewer)); // a hand looked at (game/w4c_zonecast2.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
         pinned.extend(self.w4cp3.cards()); // revealed or exiled face up (game/w4c_p3.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
@@ -10467,6 +10483,9 @@ impl Game {
             // CR 610.3: cards exiled "until this leaves the battlefield" come back.
             let left_zcc = self.obj(id).zcc - 1;
             self.lppa_left_battlefield(id, left_zcc); // Kaya's Ghostform, Not Dead After All (game/lp_pa.rs)
+            if self.w4zc2.on {
+                self.w4zc2_left_battlefield(id, left_zcc); // The Day of the Doctor (game/w4c_zonecast2.rs)
+            }
             let back: Vec<ObjId> = self
                 .links
                 .iter()
@@ -11211,6 +11230,8 @@ impl Game {
                 f.players
                     && Game::controller_ok(f.controller, controller, p)
                     && (p == controller || !self.player_has_hexproof(p))
+                    // Cmdr. Troi: "whose turn it is" (game/w4c_zonecast2.rs).
+                    && (!f.mppb_active_player || p == self.active)
                     // The One Ring: protection from everything (CR 702.16b).
                     && self.player_protected_until[p].is_none_or(|until| self.turn >= until)
                     // Eon Frolicker: protection from that player (game/lp_pc_l.rs).
@@ -12147,7 +12168,9 @@ impl Game {
                 Zone::Hand
             };
             // A prepare card's spell half is cast only as a copy while it's prepared (game/prepare.rs).
-            if let (Some(o), true) = (&def.omen, self.obj(c).zone == omen_zone && !def.prepare.card) {
+            // A card an effect lets be cast without paying: its half too (game/w4c_freecast.rs).
+            let half_here = self.obj(c).zone == omen_zone || self.w4fc_ok(c, FreeFace::Half);
+            if let (Some(o), true) = (&def.omen, half_here && !def.prepare.card) {
                 let omen_mode = CastMode {
                     mode: Some(OMEN_MODE),
                     ..CastMode::default()
@@ -12168,6 +12191,9 @@ impl Game {
             // A modal double-faced card's nonland back face, cast from hand (game/zones.rs).
             if self.back_face_castable(p, c, sorcery_timing || flash_all) {
                 v.push(Action::CastModal(c, 1));
+            }
+            if !self.w4fc_ok(c, FreeFace::Front) {
+                continue; // Narset: "noncreature spells" (game/w4c_freecast.rs)
             }
             if def.aftermath && self.obj(c).zone == Zone::Graveyard {
                 continue; // only its aftermath half is cast from there
@@ -13089,6 +13115,16 @@ impl Game {
                         },
                     ));
                 }
+                // Prototyped from exile or a library too, in lane zonecast2's own windows.
+                if self.obj(c).zone != Zone::Hand && self.w4zc2_prototype(c) {
+                    v.push((
+                        Action::CastAlternative(c),
+                        CastMode {
+                            alt: true,
+                            ..CastMode::default()
+                        },
+                    ));
+                }
                 // Cleave: the bracketed words removed, for the cleave cost.
                 if def.mana_ext.cleave.is_some() && def.alt_cost.is_none() {
                     v.push((
@@ -13296,6 +13332,9 @@ impl Game {
             && !mode.flashback;
         // Squad: x is how often an additional cost is paid, no {X} (game/w3c_f.rs).
         let free = free || (self.w3cf.on && self.w3cf_squad_free(p, c, mode, free_subtype || citadel));
+        // A half paid for with life instead (game/w4c_zonecast2.rs).
+        let free = free || (self.w4zc2.on && self.w4zc2_life_instead(c, mode));
+        let free = free || (mode.alt && self.w4zc2_prototype(c)); // prototyped, still not paid for
         let pitched = (def.pitch_not_your_turn.is_some()
             || def.mana_ext.pitch_with_life.is_some()
             || def.gr_pc.pitch_blue > 0
@@ -13362,12 +13401,12 @@ impl Game {
             }
         } else if mode.flashback {
             def.flashback.unwrap_or(def.cost).with_x(mode.x)
+        } else if let Some(f) = self.lppc_airbend_cost(c) {
+            f // airbent: {2} rather than its mana cost, whichever half (game/lp_pc.rs)
         } else if mode.mode == Some(OMEN_MODE) {
             def.omen.as_ref().expect("an Omen").cost.with_x(mode.x)
         } else if let Some(left) = def.subsystems.left_cost {
             left.with_x(mode.x) // a split card's left half
-        } else if let Some(f) = self.lppc_airbend_cost(c) {
-            f // airbent: {2} rather than its mana cost (game/lp_pc.rs)
         } else if let (Some(f), true) = (def.mana_ext.foretell, self.foretold_cast(c)) {
             f.with_x(mode.x) // foretold: its foretell cost
         } else if let Some(f) = self.lpdk_disturb_cost(c) {
@@ -13379,6 +13418,9 @@ impl Game {
         } else {
             def.cost.with_x(mode.x)
         };
+        if self.w4zc2.on {
+            cost.generic += self.w4zc2_price(c); // Blue Mage's Cane (game/w4c_zonecast2.rs)
+        }
         // Spree: each chosen + mode's additional cost.
         if let Some(extra) = mode.mode.and_then(|m| def.mode_costs.get(m as usize)) {
             cost = add_costs(&cost, extra);
@@ -13747,6 +13789,9 @@ impl Game {
             cost.colored = [0; 5];
             cost.generic += cost.colorless;
             cost.colorless = 0;
+        }
+        if self.w4zc2.on && self.w4zc2_any_color(c) {
+            cost = w4c_zonecast2::any_color_cost(cost); // as the next lines do
         }
         if self.obj(c).any_color_mana || self.s13_spend_any_color(p) {
             // Elder Brain, Chromatic Orrery: "spend mana as though it were mana of any color": any mana pays its
@@ -17201,6 +17246,12 @@ impl Game {
                 }
                 _ => n,
             };
+            // Sarevok's Tome: {C}{C} with the initiative (game/w4c_zonecast2.rs).
+            let n = if self.w4zc2.on {
+                self.w4zc2_mana(p, id, n)
+            } else {
+                n
+            };
             // Ugin's Labyrinth: {C}{C} while a card is exiled with it.
             let n = if self.def_of(id).zones.mana_two_if_imprinted
                 && self
@@ -18787,6 +18838,10 @@ impl Game {
                 if self.w3ce.on {
                     self.w3ce_played(p, c); // game/w3c_e.rs
                 }
+                let under_you = self.w4zc2_land_under_you(p, c); // game/w4c_zonecast2.rs
+                if under_you {
+                    self.enter_under = Some(p); // as `move_to_under`
+                }
                 if self.lpd_land_played_under_you(p, c) || self.oa_land_played_under_you(p, c) {
                     // lane D: an opponent's card (Expensive Taste); Opposition Agent's finds and
                     // other exiled cards `p` may play: the player who plays a land controls it
@@ -18794,6 +18849,9 @@ impl Game {
                     self.move_to_under(c, p);
                 } else {
                     self.move_to(c, Zone::Battlefield);
+                }
+                if under_you {
+                    self.enter_under = None;
                 }
                 self.players[p].lands_played += 1;
                 self.lppa_card_played(p, c); // Rendmaw (game/lp_pa.rs)
@@ -19160,7 +19218,7 @@ impl Game {
                 )
             }
             (Pending::Priority(p), Action::CastModal(c, 1)) if self.casts_back_face(c) => {
-                self.obj_mut(c).transformed = true; // cast as its back face (CR 712.11b)
+                self.w4fc_turn_to_back(c); // cast as its back face (CR 712.8b)
                 self.cast(p, c, CastMode::default())
             }
             (Pending::Priority(p), Action::CastModal(c, m)) if self.def_of(c).cost.x > 0 => {
@@ -19196,14 +19254,7 @@ impl Game {
                 } else {
                     c
                 };
-                self.cast_maybe_x(
-                    p,
-                    c,
-                    CastMode {
-                        mode: Some(OMEN_MODE),
-                        ..CastMode::default()
-                    },
-                )
+                self.cast_maybe_x(p, c, self.w4fc_half_mode(c))
             }
             (Pending::Priority(p), Action::CastFlashback(c)) => self.cast(
                 p,
@@ -19483,6 +19534,9 @@ impl Game {
                     }
                     // The Ur-Dragon (lane U, game/lp_u.rs).
                     self.lpu_attacked();
+                    if self.w4zc2.on {
+                        self.w4zc2_attackers_declared(); // game/w4c_zonecast2.rs
+                    }
                     self.lpv_attackers_declared(); // lane V: Shared Animosity
                     if self.grpc.on {
                         self.grpc.attackers_declared_turn = self.turn; // Norwood Priestess (game/gr_pc6.rs)
@@ -19953,7 +20007,10 @@ impl Game {
         } else {
             mode.flashback && def.flashback.is_some_and(|f| f.x > 0)
         };
-        if !has_x {
+        let no_x = self.obj(card).cast_free || (mode.alt && !mode.flashback); // a miracle's half
+        let no_x = no_x || (self.w4zc2.on && self.w4zc2_life_instead(card, mode)); // game/w4c_zonecast2.rs
+        if !has_x || no_x || self.lppc_airbend_cost(card).is_some() {
+            // Without paying its mana cost, or for an alternative cost with no {X}, X is 0 (CR 107.3b).
             return self.cast(p, card, mode);
         }
         let max = self.cast_x_max(p);
@@ -20315,6 +20372,8 @@ impl Game {
             self.grpc_cast_from_library(p, card); // Thundermane Dragon (game/gr_pc6.rs)
         }
         let citadel = self.citadel_top(p, card);
+        // Cast free from the top instead (game/w4c_zonecast2.rs).
+        let citadel = citadel && !self.w4zc2_window_zone(Zone::Library);
         let from_command = self.obj(card).zone == Zone::Command;
         self.obj_mut(card).from_command = from_command;
         if from_command {
@@ -20341,6 +20400,9 @@ impl Game {
         }
         // Lane E's ways and windows (game/w3c_e.rs).
         let any_graveyard = (self.w3ce.on && self.w3ce_cast(p, card)) || any_graveyard;
+        if self.w4zc2.on {
+            self.w4zc2_window_cast(p, card, mode); // game/w4c_zonecast2.rs
+        }
         self.move_to(card, Zone::Stack);
         if mode.alt && self.def_of(card).mana_ext.bestow {
             self.obj_mut(card).bestowed = true; // CR 702.103b
@@ -21013,6 +21075,10 @@ impl Game {
         if self.w4cp2.on {
             self.w4cp2_spell_cast(p, card); // Folk Hero (game/w4c_p2.rs)
         }
+        if self.w4zc2.on {
+            let types = self.w3ck_cast_types(card, cast_mode);
+            self.w4zc2_spell_cast(p, card, !noncreature, types, spell_mv); // game/w4c_zonecast2.rs
+        }
         self.lppb_spell_cast(p, card, spell_mv); // lane PB: Vial Smasher
                                                  // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
         let spent = self.obj(card).mana_spent;
@@ -21322,6 +21388,7 @@ impl Game {
                 .iter()
                 .filter(|&&x| self.def_of(x).extra_land_drop_each_player && !self.lost_abilities(x))
                 .count() as u8;
+        let drops = drops + self.w4zc2_extra_lands(p); // game/w4c_zonecast2.rs
         self.players[p].lands_played < drops && !self.lppd_cant_play_lands(p) // Aggressive Mining
     }
 
@@ -21413,14 +21480,23 @@ impl Game {
                 || (lib && z == Zone::Library)
                 || (hand && z == Zone::Hand)
         };
+        // The top of your library, or graveyards, for lane zonecast2 (game/w4c_zonecast2.rs).
+        let free_zone = |z: Zone| free_zone(z) || self.w4zc2_window_zone(z);
         if self.free_casts_one && self.free_casts.iter().any(|&c| !free_zone(self.obj(c).zone)) {
             return v; // one spell, already cast (Rishkar's Expertise)
         }
         if self.free_casts_max > 0 && self.free_casts_cast() >= self.free_casts_max as usize {
             return v; // "up to three spells" (Ashiok, Nightmare Muse), all cast
         }
+        let mut others = Vec::new(); // other halves and faces (game/w4c_freecast.rs)
         for &c in &self.free_casts {
+            if free_zone(self.obj(c).zone) {
+                self.w4fc_window_actions(p, c, &mut others);
+            }
             let def = self.def_of(c);
+            if self.w4zc2_window_land(p, c) {
+                v.push(Action::PlayLand(c)); // Djinn of Wishes (game/w4c_zonecast2.rs)
+            }
             if def.types.land {
                 // Evercoat Ursine: a hidden land, played (not cast) with a land play left.
                 let zone = self.obj(c).zone;
@@ -21441,7 +21517,7 @@ impl Game {
                 continue;
             }
             let castable = def.types.is_permanent() || def.spell.is_some() || !def.modes.is_empty();
-            if !castable {
+            if !castable || !self.w4fc_ok(c, FreeFace::Front) {
                 continue;
             }
             // CR 601.2c: each way of casting needs a legal choice for every target it has (a
@@ -21452,12 +21528,16 @@ impl Game {
                 }
             }
         }
+        v.append(&mut others);
         // Rule of Law, Deafening Silence (game/lp_pb.rs): free casts count too (CR 101.2).
         if self.lppb.lock_seen {
             v.retain(|a| !self.lppb_offer_locked(p, a));
         }
         if self.w3ce.on {
             self.w3ce_filter(p, &mut v); // game/w3c_e.rs
+        }
+        if self.w4zc2.on {
+            self.w4zc2_window_filter(p, &mut v); // game/w4c_zonecast2.rs
         }
         v
     }
@@ -21496,7 +21576,9 @@ impl Game {
                 self.move_to(c, Zone::Graveyard); // Epic Experiment: those not cast
             }
         }
-        for c in std::mem::take(&mut self.free_casts) {
+        let offered = std::mem::take(&mut self.free_casts);
+        self.w4fc_closed(&offered);
+        for c in offered {
             self.obj_mut(c).cast_free = false;
             if self.obj(c).zone == Zone::Exile {
                 self.obj_mut(c).transformed = false; // a defeated Siege not cast: front face up
@@ -21516,6 +21598,9 @@ impl Game {
         }
         if let Some(p) = self.w3ce.on.then(|| self.w3ce_window_closed()).flatten() {
             return self.give_priority(p); // cast from priority (game/w3c_e.rs)
+        }
+        if self.w4zc2.on && self.w4zc2_window_closed() {
+            return; // the ability goes on (game/w4c_zonecast2.rs)
         }
         self.give_priority(self.active);
     }
@@ -22150,10 +22235,19 @@ impl Game {
             let (item, legal) = (r.item.clone(), r.legal.clone());
             self.run_effect(&item, &legal, e);
         }
+        if self.w4zc2.on && self.w4zc2_effects_done() {
+            return; // which River Song's Diary exiles the spell (game/w4c_zonecast2.rs)
+        }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
         let then = self.mana_ability_then.take().unwrap_or(self.active);
         let r = self.resolving.take().expect("resolving");
         let source = r.item.source;
+        // A copy of an Adventure isn't a permanent spell: no token (game/w4c_zonecast2.rs).
+        let r = if self.w4zc2.on && self.w4zc2_copied_half(&r.item) {
+            Resolving { acts: false, ..r }
+        } else {
+            r
+        };
         // CR 707.10f: a copy of a permanent spell becomes a token as it resolves.
         if r.item.kind == StackKind::SpellCopy && r.acts && self.types_of(source).is_permanent() {
             let def = self.obj(source).def;
@@ -22200,10 +22294,11 @@ impl Game {
             } else if aftermath && self.obj(source).zone == Zone::Stack {
                 self.move_to(source, Zone::Exile); // Aftermath: "Then exile it."
             } else if omen && self.def_of(source).adventure && self.obj(source).zone == Zone::Stack {
-                // An Adventure: exiled, and its owner may cast the card from exile later (CR 715.4).
-                let owner = self.obj(source).owner;
+                // An Adventure: its controller exiles it and may play the card from exile later (CR
+                // 716.3d), whoever owns it (Etali, Memory Plunder).
+                let caster = r.item.controller;
                 self.move_to(source, Zone::Exile);
-                self.obj_mut(source).playable = Some((owner, u32::MAX));
+                self.obj_mut(source).playable = Some((caster, u32::MAX));
             } else if (omen || shuffles) && self.obj(source).zone == Zone::Stack {
                 // An Omen: "Then shuffle this card into its owner's library."
                 let owner = self.obj(source).owner;
@@ -22331,6 +22426,8 @@ impl Game {
                         || self.def_of(source).zones.buyback_mana)
                 {
                     self.move_to(source, Zone::Hand); // buyback
+                } else if r.acts && self.w4zc2.on && self.w4zc2_exiled_as_it_resolves(source) {
+                    // River Song's Diary: exiled with it instead (game/w4c_zonecast2.rs).
                 } else if !self.exile_with_dream_counter(source) {
                     self.leave_stack(source, r.item.flashback);
                 }
@@ -25234,8 +25331,15 @@ impl Game {
                             },
                         );
                     } else {
+                        let exiled = chosen.clone();
                         for c in chosen {
                             self.move_to(c, Zone::Exile);
+                        }
+                        if self.w4zc2.on {
+                            // It escapes: Skyway Robber (game/w4c_zonecast2.rs). Two moves from here to
+                            // the battlefield.
+                            let permanent = (card, self.obj(card).zcc + 2);
+                            self.w4zc2_escaped(permanent, &exiled);
                         }
                         if self.def_of(card).cost.x > 0 {
                             // The player's X, as for a modal X spell (CR 601.2b).
@@ -25808,6 +25912,7 @@ impl Game {
                 } else {
                     self.turn + 1
                 };
+                self.w4fc_allow(&[c], FreeLimit::ANY);
                 self.obj_mut(c).playable = Some((p, until));
             }
             (Decision::NameCardInLibrary { .. }, a) => {
@@ -26018,20 +26123,26 @@ impl Game {
                             self.obj_mut(c).tapped = true;
                         }
                         LookTo::PlayFromExileThisTurn => {
+                            self.w4fc_allow(&[c], FreeLimit::ANY);
                             self.obj_mut(c).playable = Some((p, self.turn));
                         }
                         LookTo::PlayFromExileAnyColor => {
                             let until = self.lpd_until_next_turn_end(p); // lane D
+                            self.w4fc_allow(&[c], FreeLimit::ANY);
                             self.obj_mut(c).playable = Some((p, until));
                             self.obj_mut(c).any_color_mana = true;
                         }
                         LookTo::PlayFromExile => {
+                            if self.w4zc2.on && self.obj(c).zone == Zone::Library {
+                                self.move_to(c, Zone::Exile); // Durnan looks before he exiles it
+                            }
                             // Until the end of your next turn (CR 611.2c).
                             let until = if self.active == p {
                                 self.turn + 2
                             } else {
                                 self.turn + 1
                             };
+                            self.w4fc_allow(&[c], FreeLimit::ANY);
                             self.obj_mut(c).playable = Some((p, until));
                         }
                         LookTo::BattlefieldAttackingReturnAtEndOfCombat => {
@@ -26304,6 +26415,7 @@ impl Game {
                 for k in cards.into_iter().filter(|&k| k != c) {
                     if !self.types_of(k).land {
                         self.obj_mut(k).cast_free = true;
+                        self.w4fc_allow(&[k], FreeLimit::ANY);
                         self.free_casts.push(k);
                     }
                 }
@@ -26490,6 +26602,9 @@ impl Game {
                 } else {
                     self.w3ck.surveil_kept.push(card); // game/w3c_k.rs
                 }
+                if self.w4zc2.on {
+                    self.w4zc2_surveil_answered(card, cards.is_empty()); // game/w4c_zonecast2.rs
+                }
                 if !cards.is_empty() {
                     self.ask(p, Decision::Surveil { cards });
                 } else {
@@ -26513,6 +26628,7 @@ impl Game {
                     SearchTo::ExiledForOpponent => {
                         self.move_to(c, Zone::Exile);
                         if self.obj(c).zone == Zone::Exile {
+                            self.w4fc_allow(&[c], FreeLimit::ANY);
                             let o = self.obj_mut(c);
                             o.playable = agent_owner.map(|q| (q, u32::MAX));
                             o.any_color_mana = true;
@@ -26557,6 +26673,7 @@ impl Game {
                     SearchTo::ExileCastFreeThisTurn => {
                         self.move_to(c, Zone::Exile);
                         let turn = self.turn;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         let o = self.obj_mut(c);
                         o.playable = Some((p, turn));
                         o.cast_free = true;
@@ -27280,6 +27397,7 @@ impl Game {
             (Decision::ReturnOwnCreatureOfColor { .. }, Action::Pick(c)) => self.move_to(c, Zone::Hand),
             (Decision::PickVoidCard, Action::Pick(c)) => {
                 let turn = self.turn;
+                self.w4fc_allow(&[c], FreeLimit::ANY);
                 let o = self.obj_mut(c);
                 o.playable = Some((p, turn));
                 o.cast_free = true;
@@ -27951,6 +28069,7 @@ impl Game {
                 if free && self.obj(c).zone == Zone::Graveyard && !self.def_of(c).types.land {
                     // A one-spell window reaches the graveyard (`free_casts_one`); "you may": pass.
                     self.obj_mut(c).cast_free = true;
+                    self.w4fc_allow(&[c], FreeLimit::ANY);
                     self.free_casts.push(c);
                     self.free_casts_one = true;
                     self.free_caster = p;
@@ -29112,6 +29231,7 @@ impl Game {
         for c in cards {
             self.move_to(c, Zone::Exile);
             if self.obj(c).zone == Zone::Exile {
+                self.w4fc_allow(&[c], FreeLimit::ANY);
                 self.obj_mut(c).playable = Some((p, self.turn));
             }
         }
@@ -29560,6 +29680,9 @@ impl Game {
                 let lib = &self.players[item.controller].library;
                 let cards: Vec<ObjId> = lib.iter().rev().take(n as usize).copied().collect();
                 if !cards.is_empty() {
+                    if self.w4zc2.on {
+                        self.w4zc2_surveil(); // game/w4c_zonecast2.rs
+                    }
                     self.ask(item.controller, Decision::Surveil { cards });
                 }
             }
@@ -29711,6 +29834,7 @@ impl Game {
                         } else {
                             self.turn + 1
                         };
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((p, until));
                     }
                 }
@@ -29975,6 +30099,7 @@ impl Game {
                     let c = self.players[p].graveyard[self.rng.below(n)];
                     self.move_to(c, Zone::Exile);
                     let turn = self.turn;
+                    self.w4fc_allow(&[c], FreeLimit::ANY);
                     self.obj_mut(c).playable = Some((p, turn));
                 }
             }
@@ -29985,8 +30110,10 @@ impl Game {
                 for _ in 0..x {
                     if let Some(&c) = self.players[q].library.last() {
                         self.move_to(c, Zone::Exile);
-                        if !self.types_of(c).land && self.def_of(c).cost.mana_value() <= x as u32 {
+                        let limit = FreeLimit::new(x as u32, w3c_e::W3cECards::Any);
+                        if self.w4fc_any(c, limit) {
                             self.obj_mut(c).cast_free = true;
+                            self.w4fc_allow(&[c], limit);
                             self.free_casts.push(c);
                         }
                     }
@@ -30045,6 +30172,7 @@ impl Game {
                 for _ in 0..n {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((p, until));
                     }
                 }
@@ -30345,6 +30473,7 @@ impl Game {
                         let o = self.obj_mut(copy);
                         o.card_copy = true;
                         o.cast_free = true;
+                        self.w4fc_allow(&[copy], FreeLimit::ANY);
                         self.free_casts.push(copy);
                         self.free_caster = item.controller;
                     }
@@ -30411,8 +30540,10 @@ impl Game {
                     if self.def_of(c).types.land {
                         continue;
                     }
-                    if self.def_of(c).cost.mana_value() <= max_mv {
+                    let limit = FreeLimit::new(max_mv, w3c_e::W3cECards::Any);
+                    if self.w4fc_any(c, limit) {
                         self.obj_mut(c).cast_free = true;
+                        self.w4fc_allow(&[c], limit);
                         self.free_casts.push(c);
                         self.free_caster = p;
                         self.free_casts_to_hand = true;
@@ -31189,6 +31320,7 @@ impl Game {
                         self.move_to(c, Zone::Exile);
                         if !self.types_of(c).land {
                             self.obj_mut(c).cast_free = true;
+                            self.w4fc_allow(&[c], FreeLimit::ANY);
                             self.free_casts.push(c);
                             break;
                         }
@@ -31443,6 +31575,7 @@ impl Game {
                 if let (true, Some(c)) = (ok, self.obj(src).hideaway) {
                     if self.obj(c).zone == Zone::Exile {
                         let turn = self.turn;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         let o = self.obj_mut(c);
                         o.playable = Some((p, turn));
                         o.cast_free = true;
@@ -31486,6 +31619,7 @@ impl Game {
                 };
                 for c in hits.into_iter().take(take) {
                     self.obj_mut(c).cast_free = true;
+                    self.w4fc_allow(&[c], FreeLimit::new(u32::MAX, w3c_e::W3cECards::InstantOrSorcery));
                     self.free_casts.push(c);
                 }
                 self.free_caster = p;
@@ -31712,6 +31846,7 @@ impl Game {
                 for _ in 0..n {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((p, turn));
                         let zcc = self.obj(c).zcc;
                         self.exiled_until_end.push((c, zcc, p, def, at));
@@ -31740,6 +31875,7 @@ impl Game {
                     let o = self.obj_mut(copy);
                     o.card_copy = true;
                     o.cast_free = true;
+                    self.w4fc_allow(&[copy], FreeLimit::ANY);
                     self.free_casts.push(copy);
                     self.free_caster = p;
                 }
@@ -32354,16 +32490,18 @@ impl Game {
                 };
                 // Cast as the ability finishes resolving (CR 608.2g), one spell (`free_casts_one`).
                 let p = item.controller;
+                let limit = FreeLimit::new(max_mv, w3c_e::W3cECards::Any);
                 let cards: Vec<ObjId> = self.players[p]
                     .hand
                     .iter()
                     .copied()
-                    .filter(|&c| !self.types_of(c).land && self.def_of(c).cost.mana_value() <= max_mv)
+                    .filter(|&c| self.w4fc_any(c, limit))
                     .collect();
                 if !cards.is_empty() {
                     for &c in &cards {
                         self.obj_mut(c).cast_free = true;
                     }
+                    self.w4fc_allow(&cards, limit);
                     self.free_casts.extend(cards);
                     self.free_caster = p;
                     self.free_casts_one = true;
@@ -32683,12 +32821,13 @@ impl Game {
                     .hand
                     .iter()
                     .copied()
-                    .filter(|c| !before.contains(c) && !self.types_of(*c).land)
+                    .filter(|c| !before.contains(c) && self.w4fc_any(*c, FreeLimit::ANY))
                     .collect();
                 if !drawn.is_empty() {
                     for &c in &drawn {
                         self.obj_mut(c).cast_free = true;
                     }
+                    self.w4fc_allow(&drawn, FreeLimit::ANY);
                     self.free_casts.extend(drawn);
                     self.free_caster = p;
                     self.free_casts_one = true;
@@ -32749,13 +32888,11 @@ impl Game {
                         exiled.push(c);
                     }
                 }
+                let limit = FreeLimit::new(x, w3c_e::W3cECards::InstantOrSorcery);
                 let castable: Vec<ObjId> = exiled
                     .iter()
                     .copied()
-                    .filter(|&c| {
-                        let d = self.def_of(c);
-                        (d.types.instant || d.types.sorcery) && d.cost.mana_value() <= x
-                    })
+                    .filter(|&c| self.w4fc_any(c, limit))
                     .collect();
                 if castable.is_empty() {
                     for c in exiled {
@@ -32765,6 +32902,7 @@ impl Game {
                     for &c in &castable {
                         self.obj_mut(c).cast_free = true;
                     }
+                    self.w4fc_allow(&castable, limit);
                     self.free_casts.extend(castable);
                     self.free_caster = p;
                     self.free_casts_rest_to_graveyard.extend(exiled);
@@ -34676,6 +34814,7 @@ impl Game {
             Effect::PlayableThisTurn(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     let turn = self.turn;
+                    self.w4fc_allow(&[id], FreeLimit::ANY);
                     self.obj_mut(id).playable = Some((item.controller, turn));
                 }
             }
@@ -34694,8 +34833,9 @@ impl Game {
                 for q in std::iter::once(p).chain(self.opponents(p)) {
                     if let Some(&c) = self.players[q].library.last() {
                         self.move_to(c, Zone::Exile);
-                        if !self.types_of(c).land {
+                        if self.w4fc_any(c, FreeLimit::ANY) {
                             self.obj_mut(c).cast_free = true;
+                            self.w4fc_allow(&[c], FreeLimit::ANY);
                             self.free_casts.push(c);
                         }
                     }
@@ -34840,6 +34980,7 @@ impl Game {
                     if self.obj(id).zone == Zone::Graveyard {
                         self.move_to(id, Zone::Exile);
                         self.obj_mut(id).stash = true;
+                        self.w4fc_allow(&[id], FreeLimit::ANY);
                     }
                 }
             }
@@ -35581,6 +35722,7 @@ impl Game {
                     if self.obj(c).zone == Zone::Graveyard {
                         self.move_to(c, Zone::Exile);
                         let turn = self.turn;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((item.controller, turn));
                     }
                 }
@@ -35625,6 +35767,7 @@ impl Game {
                     self.move_to(c, Zone::Exile);
                     if self.obj(c).zone == Zone::Exile && !self.def_of(c).types.land {
                         self.obj_mut(c).cast_free = true;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.free_casts.push(c);
                         self.free_caster = p;
                     }
@@ -35959,6 +36102,7 @@ impl Game {
             Effect::LaneW4cP2(e) => self.w4cp2_effect(item, legal, e),
             Effect::LaneW4cMass(e) => self.w4cmass_effect(item, legal, e),
             Effect::LaneW4cReady5(e) => self.w4cready5_effect(item, legal, e),
+            Effect::LaneW4cZonecast2(e) => self.w4zc2_effect(item, legal, e), // game/w4c_zonecast2.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -35971,6 +36115,8 @@ impl Game {
                     self.move_to(c, Zone::Exile);
                     if !self.def_of(c).types.land && self.def_of(c).cost.mana_value() < mv {
                         hit = Some(c);
+                        // CR 702.85a: "if the resulting spell's mana value is less".
+                        self.w4fc_allow(&[c], FreeLimit::new(mv - 1, w3c_e::W3cECards::Any));
                         break;
                     }
                     exiled.push(c);
@@ -36001,13 +36147,14 @@ impl Game {
                 let cost = self.stack_mana_cost(spell);
                 let mv = cost.mana_value() + cost.x as u32 * x;
                 let p = item.controller;
+                let limit = FreeLimit::new(mv, w3c_e::W3cECards::Any);
                 let (mut hits, mut rest) = (Vec::new(), Vec::new());
                 for _ in 0..mv {
                     let Some(&c) = self.players[p].library.last() else {
                         break;
                     };
                     self.move_to(c, Zone::Exile);
-                    if !self.def_of(c).types.land && self.def_of(c).cost.mana_value() <= mv {
+                    if self.w4fc_any(c, limit) {
                         hits.push(c);
                     } else {
                         rest.push(c);
@@ -36021,6 +36168,7 @@ impl Game {
                     for &c in &hits {
                         self.obj_mut(c).cast_free = true;
                     }
+                    self.w4fc_allow(&hits, limit);
                     self.free_casts.extend(hits);
                     self.free_caster = p;
                     self.free_casts_one = true;
@@ -36412,6 +36560,7 @@ impl Game {
                 for _ in 0..n {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((p, turn));
                     }
                 }
@@ -37007,8 +37156,9 @@ impl Game {
                     };
                     self.move_to(c, Zone::Exile);
                     total += self.def_of(c).cost.mana_value();
-                    if !self.def_of(c).types.land {
+                    if self.w4fc_any(c, FreeLimit::ANY) {
                         self.obj_mut(c).cast_free = true;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.free_casts.push(c);
                         self.free_caster = p;
                     }
@@ -37647,6 +37797,7 @@ impl Game {
                 if let Some(&c) = self.players[p].library.last() {
                     self.move_to(c, Zone::Exile);
                     let turn = self.turn;
+                    self.w4fc_allow(&[c], FreeLimit::ANY);
                     let o = self.obj_mut(c);
                     o.playable = Some((p, turn));
                     o.cast_free = true;
@@ -38426,6 +38577,7 @@ impl Game {
                     let o = self.obj_mut(copy);
                     o.card_copy = true;
                     o.cast_free = true;
+                    self.w4fc_allow(&[copy], FreeLimit::ANY);
                     self.free_casts.push(copy);
                     self.free_caster = p;
                 }
@@ -38902,6 +39054,7 @@ impl Game {
                 if let Some(&c) = self.players[q].library.last() {
                     self.move_to(c, Zone::Exile);
                     let turn = self.turn;
+                    self.w4fc_allow(&[c], FreeLimit::ANY);
                     let o = self.obj_mut(c);
                     o.playable = Some((p, turn));
                     o.playable_cast_only = true;
@@ -38955,12 +39108,13 @@ impl Game {
                     .hand
                     .iter()
                     .copied()
-                    .filter(|&c| !self.types_of(c).land)
+                    .filter(|&c| self.w4fc_any(c, FreeLimit::ANY))
                     .collect();
                 if !cards.is_empty() {
                     for &c in &cards {
                         self.obj_mut(c).cast_free = true;
                     }
+                    self.w4fc_allow(&cards, FreeLimit::ANY);
                     self.free_casts.extend(cards);
                     self.free_caster = p;
                     self.free_casts_from_hand = true;
@@ -39746,8 +39900,9 @@ impl Game {
                 for _ in 0..n {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
-                        let t = self.def_of(c).types;
-                        if self.obj(c).zone == Zone::Exile && (t.instant || t.sorcery) {
+                        let limit = FreeLimit::new(u32::MAX, w3c_e::W3cECards::InstantOrSorcery);
+                        if self.obj(c).zone == Zone::Exile && self.w4fc_any(c, limit) {
+                            self.w4fc_allow(&[c], limit);
                             let o = self.obj_mut(c);
                             o.playable = Some((p, turn)); // this turn
                             o.cast_free = true; // without paying its mana cost
@@ -39772,6 +39927,9 @@ impl Game {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
                         if self.colors_of(c)[color as usize] && !self.def_of(c).types.land {
+                            if n == 1 {
+                                self.w4fc_allow(&[c], FreeLimit::ANY); // "if it's red, you may cast it"
+                            }
                             self.obj_mut(c).playable = Some((p, turn));
                         }
                     }
@@ -39884,6 +40042,7 @@ impl Game {
             }
             Some(Condition::W3cC(c)) => self.w3cc_condition(*c, controller, source),
             Some(Condition::W3cG(c)) => self.w3cg_condition(*c, controller, source), // game/w3c_g.rs
+            Some(Condition::W4cZonecast2(c)) => self.w4zc2_condition(*c, source),    // game/w4c_zonecast2.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
@@ -41336,6 +41495,7 @@ impl Game {
                     self.move_to(c, Zone::Exile);
                     if self.obj(c).zone == Zone::Exile {
                         let owner = self.obj(c).owner;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((owner, u32::MAX));
                     }
                 }
@@ -41584,6 +41744,8 @@ impl Game {
                     .map(|(c, _)| c)
                     .collect();
                 if !ready.is_empty() || !rebounds.is_empty() {
+                    self.w4fc_allow(&ready, FreeLimit::ANY);
+                    self.w4fc_allow(&rebounds, FreeLimit::ANY);
                     for c in ready {
                         let o = self.obj_mut(c);
                         o.cast_free = true;

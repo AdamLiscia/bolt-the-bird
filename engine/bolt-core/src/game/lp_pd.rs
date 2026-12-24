@@ -707,6 +707,7 @@ impl Game {
                     self.move_to(c, Zone::Exile);
                     if self.obj(c).zone == Zone::Exile {
                         self.obj_mut(c).cast_free = true;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.free_casts.push(c);
                         self.free_caster = p;
                         self.free_casts_one = true;
@@ -1648,6 +1649,7 @@ impl Game {
             C::InstantOrAuraSpell => on_stack && (ty.instant || self.has_subtype(x, "Aura")),
             C::ArtifactOrEnchantmentSpell => on_stack && (ty.artifact || ty.enchantment),
             C::W3cFSpellWithX => on_stack && self.def_of(x).cost.x > 0,
+            C::W4zc2Nonenchantment => !ty.enchantment,
             C::LegendarySpell => !on_stack || ty.legendary,
             C::Multicolored => self.colors_of(x).iter().filter(|&&c| c).count() >= 2,
             C::NeitherOwnNorControl => self.obj(x).owner != p && self.obj(x).controller != p,
@@ -1870,9 +1872,13 @@ impl Game {
 
     /// "Players can't cast noncreature spells from graveyards or exile."
     pub(super) fn lppd_jailer_blocks_cast(&self, c: ObjId) -> bool {
+        !self.def_of(c).types.creature && self.lppd_jailer_blocks_noncreature(c)
+    }
+
+    /// `lppd_jailer_blocks_cast` for a noncreature half of `c` (an Adventure).
+    pub(super) fn lppd_jailer_blocks_noncreature(&self, c: ObjId) -> bool {
         self.lppd.seen & SEEN_JAILER != 0
             && matches!(self.obj(c).zone, Zone::Graveyard | Zone::Exile)
-            && !self.def_of(c).types.creature
             && self.lppd_jailer_out()
     }
 
