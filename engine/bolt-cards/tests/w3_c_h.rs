@@ -342,7 +342,13 @@ fn uses_lane(d: &bolt_core::CardDef) -> bool {
             .any(|t| matches!(t.when, bolt_core::When::W3cH(_)))
 }
 
-/// Every card in the pool that isn't lane H's, tokens included, leaves the hooks off in any zone,
+/// Other lanes' cards built with this lane's pieces, which turn its hooks on as its own do.
+const BORROWERS: &[&str] = &[
+    "Kes, Evolving Telepath", // lane trek
+    "Conquest Mission",       // lane trek
+];
+
+/// Every other card in the pool that isn't lane H's, tokens included, leaves the hooks off in any zone,
 /// and none has a cost, static or trigger of the lane's.
 #[test]
 fn no_other_card_turns_the_hooks_on() {
@@ -350,7 +356,12 @@ fn no_other_card_turns_the_hooks_on() {
     let mut g = game2();
     let mut seen = 0;
     for (i, d) in set.defs.iter().enumerate() {
-        if bolt_cards::scripts::W3_C_H_SCRIPTED.contains(&d.name.as_str()) {
+        let name = d.name.as_str();
+        if BORROWERS.contains(&name) {
+            assert!(d.lp_pb.w3c_h.on, "{name} turns the hooks on");
+            continue;
+        }
+        if bolt_cards::scripts::W3_C_H_SCRIPTED.contains(&name) {
             continue;
         }
         seen += 1;
