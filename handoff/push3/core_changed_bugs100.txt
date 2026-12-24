@@ -1,0 +1,2 @@
+# Push 4 core, lane bugs100 (branch core-w4-bugs100): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+Jinnie Fay, Jetmir's Second	bugs100: more than two players: when a player with her question open or waiting leaves, the game goes on; before, it stopped or never finished the resolution (CR 800.4a)

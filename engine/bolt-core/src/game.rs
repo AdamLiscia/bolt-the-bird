@@ -174,6 +174,8 @@ pub use mp_md::SecretChoice;
 pub mod oa;
 // Push 4 core, lane freecast: halves and faces cast without paying (game/w4c_freecast.rs).
 pub mod w4c_freecast;
+// Push 4 core, lane bugs100: game/w4c_bugs100.rs.
+mod w4c_bugs100;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 4 core, lane umbra: umbra armor and its Aura destroyed at once (game/w4c_umbra.rs).
