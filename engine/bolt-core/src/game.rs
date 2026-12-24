@@ -11531,7 +11531,8 @@ impl Game {
     /// Whether an effect can turn `x` face up: a face-down permanent card (CR 701.40c: an instant or
     /// sorcery stays face down).
     fn can_turn_face_up(&self, x: ObjId) -> bool {
-        self.obj(x).face_down && self.defs[self.obj(x).def].types.is_permanent()
+        self.obj(x).face_down
+            && self.defs[self.obj(x).def].types.is_permanent()
             && !(self.w4cw11.on && self.w4cw11_toy(x)) // Unable to Scream (game/w4c_want11.rs)
     }
 
@@ -16206,7 +16207,8 @@ impl Game {
             if o.face_down
                 && (self.defs[o.def].types.creature || self.defs[o.def].morph.is_some())
                 && !self.lppa.forests.contains(&id)
-                && !(self.w4cw11.on && self.w4cw11_toy(id)) // Unable to Scream (game/w4c_want11.rs)
+                && !(self.w4cw11.on && self.w4cw11_toy(id))
+            // Unable to Scream (game/w4c_want11.rs)
             {
                 // (Yedora's face-down Forests aren't turned face up this way; game/lp_pa.rs.)
                 let cost = self.defs[o.def].morph.unwrap_or(self.defs[o.def].cost);

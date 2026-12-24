@@ -1653,7 +1653,10 @@ impl Game {
                     ty.instant || ty.sorcery
                 } else {
                     self.ability_on_stack(x).is_some_and(|n| {
-                        !matches!(self.items[n].kind, StackKind::Activated(_) | StackKind::Loyalty(_))
+                        !matches!(
+                            self.items[n].kind,
+                            StackKind::Activated(_) | StackKind::Loyalty(_)
+                        )
                     })
                 }
             }
