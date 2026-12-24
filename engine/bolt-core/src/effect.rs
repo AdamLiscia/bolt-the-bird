@@ -4203,6 +4203,8 @@ pub enum Effect {
     LaneW4cReady5(crate::game::w4c_ready5::W4cReady5Effect),
     /// Push 4 core lane zonecast2's effects (the next spell, more ways to cast): game/w4c_zonecast2.rs.
     LaneW4cZonecast2(crate::game::w4c_zonecast2::W4cZonecast2Effect),
+    /// Push 4 core, lane trigcond's effects: game/w4c_trigcond.rs.
+    LaneW4cTrigcond(crate::game::w4c_trigcond::W4cTrigcondEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5598,6 +5600,8 @@ pub enum Condition {
     W4cP2SourceIsntToken,
     /// Push 4 core lane zonecast2's (game/w4c_zonecast2.rs).
     W4cZonecast2(crate::game::w4c_zonecast2::W4zc2If),
+    /// Push 4 core, lane trigcond: game/w4c_trigcond.rs.
+    W4cTrigcond(crate::game::w4c_trigcond::W4cTrigcondCondition),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6669,6 +6673,8 @@ pub enum When {
     /// Lane p2: "Whenever you cast a spell that shares a creature type with this creature, ... This
     /// ability triggers only once each turn." (Folk Hero; game/w4c_p2.rs)
     W4cP2YouCastSharingTypeOnceEachTurn,
+    /// Push 4 core, lane trigcond's events: game/w4c_trigcond.rs.
+    W4cTrigcond(crate::game::w4c_trigcond::W4cTrigcondWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

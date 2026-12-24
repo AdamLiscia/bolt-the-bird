@@ -116,6 +116,10 @@ pub use game::w4c_ready5::W4cReady5Effect;
 pub use game::w4c_zonecast2::{
     W4cZonecast2Effect, W4cZonecast2Ext, W4zc2Cards, W4zc2From, W4zc2If, W4zc2Spells, W4zc2While, W4zc2Why,
 };
+pub use game::w4c_trigcond::{
+    W4cTrigcondAttack, W4cTrigcondCast, W4cTrigcondCondition, W4cTrigcondEffect, W4cTrigcondSpell,
+    W4cTrigcondWhen,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

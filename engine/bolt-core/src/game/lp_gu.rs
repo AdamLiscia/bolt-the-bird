@@ -248,6 +248,9 @@ impl Game {
                 for c in chosen {
                     // Still an untapped Myr of yours (nothing else acts mid-resolution).
                     if self.obj(c).zone == Zone::Battlefield && !self.obj(c).tapped {
+                        if self.w4ctc.on {
+                            self.w4ctc_tapped(c); // game/w4c_trigcond.rs
+                        }
                         self.obj_mut(c).tapped = true;
                         x += 1;
                     }
