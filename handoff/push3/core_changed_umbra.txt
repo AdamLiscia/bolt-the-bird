@@ -1,0 +1,7 @@
+Bear Umbra	saves the creature although its Aura is destroyed by the same effect (CR 702.89a, 608.2f)
+Crab Umbra	saves the creature although its Aura is destroyed by the same effect (CR 702.89a, 608.2f)
+Eel Umbra	saves the creature although its Aura is destroyed by the same effect (CR 702.89a, 608.2f)
+Felidar Umbra	saves the creature although its Aura is destroyed by the same effect (CR 702.89a, 608.2f)
+Hyena Umbra	saves the creature although its Aura is destroyed by the same effect (CR 702.89a, 608.2f)
+Octopus Umbra	saves the creature although its Aura is destroyed by the same effect (CR 702.89a, 608.2f)
+Umbra Mystic	saves the creature although the Mystic or its Aura is destroyed by the same effect (CR 702.89a, 608.2f)
