@@ -3,6 +3,8 @@
 //! The one-card pieces (Goblin Welder, Magma Opus, Overmaster, soulbond) are in bolt-cards'
 //! tests/w4_c_phases.rs.
 
+#![allow(dead_code)]
+
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
