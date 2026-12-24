@@ -515,13 +515,21 @@ fn zephyrim_can_pay_squad_with_its_miracle_cost() {
 
 // ---- The hooks and existing cards ----
 
-/// A game of random existing cards (none of this lane's) played by a seeded picker, with this
+/// Other lanes' cards built with this lane's pieces, which open its gate as its own do: "return a
+/// creature card from your graveyard to the battlefield".
+const BORROWERS: &[&str] = &["Sauron, Lord of the Rings"];
+
+/// Whether `name` has this lane's pieces.
+fn uses_lane(name: &str) -> bool {
+    bolt_cards::scripts::W3_C_F_SCRIPTED.contains(&name) || BORROWERS.contains(&name)
+}
+
+/// A game of random existing cards (none with this lane's pieces) played by a seeded picker, with this
 /// lane's gate as it is (`on` false) or forced open; what was offered and done at each step.
 fn played(n: usize, seed: u64, on: bool) -> Vec<String> {
     let pool = set("CMD").unwrap();
-    let mine = bolt_cards::scripts::W3_C_F_SCRIPTED;
     let cards: Vec<usize> = (0..pool.defs.len())
-        .filter(|&i| pool.supported[i] && !pool.defs[i].token && !mine.contains(&pool.defs[i].name.as_str()))
+        .filter(|&i| pool.supported[i] && !pool.defs[i].token && !uses_lane(&pool.defs[i].name))
         .collect();
     let lands = ["Plains", "Island", "Swamp", "Mountain", "Forest"].map(cid);
     let mut x = seed;
@@ -732,14 +740,20 @@ fn each_hook_leaves_existing_cards_as_they_were() {
 #[test]
 fn only_this_lanes_cards_open_its_gate() {
     let pool = set("CMD").unwrap();
-    let mine = bolt_cards::scripts::W3_C_F_SCRIPTED;
     let mut g = game_with(2, 0);
-    for i in (0..pool.defs.len()).filter(|&i| !mine.contains(&pool.defs[i].name.as_str())) {
+    for i in (0..pool.defs.len()).filter(|&i| !uses_lane(&pool.defs[i].name)) {
         g.add_card(0, i, Zone::Library);
+        assert!(!g.w3cf.on, "{}", pool.defs[i].name);
     }
-    assert!(!g.w3cf.on);
-    g.add_card(0, cid(mine[0]), Zone::Library);
+    g.add_card(0, cid(bolt_cards::scripts::W3_C_F_SCRIPTED[0]), Zone::Library);
     assert!(g.w3cf.on);
+    for name in BORROWERS {
+        let mut g = game_with(2, 0);
+        for i in (0..pool.defs.len()).filter(|&i| pool.defs[i].name == *name) {
+            g.add_card(0, i, Zone::Library);
+        }
+        assert!(g.w3cf.on, "{name}");
+    }
 }
 
 // ---- Valiant ----

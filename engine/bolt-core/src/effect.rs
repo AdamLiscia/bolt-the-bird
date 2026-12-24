@@ -4205,6 +4205,8 @@ pub enum Effect {
     LaneW4cZonecast2(crate::game::w4c_zonecast2::W4cZonecast2Effect),
     /// Push 4 core, lane trigcond's effects: game/w4c_trigcond.rs.
     LaneW4cTrigcond(crate::game::w4c_trigcond::W4cTrigcondEffect),
+    /// Push 4 core, lane small: several small mechanics (game/w4c_small.rs).
+    LaneW4cSmall(crate::game::w4c_small::W4cSmallEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4995,6 +4997,8 @@ pub enum Scope {
     W4cP910YourCreaturesWithAnyCounter,
     /// Push 4 core, lane ready5: other legendary creatures you control (Arvad the Cursed).
     W4cReady5OtherYourLegendaryCreatures,
+    /// Lane small: tokens you control with this subtype, any card type ("Zombie tokens you control").
+    W4cSmallYourSubtypeTokens(&'static str),
 }
 
 /// What a scaled static ability counts.
@@ -6675,6 +6679,8 @@ pub enum When {
     W4cP2YouCastSharingTypeOnceEachTurn,
     /// Push 4 core, lane trigcond's events: game/w4c_trigcond.rs.
     W4cTrigcond(crate::game::w4c_trigcond::W4cTrigcondWhen),
+    /// Push 4 core, lane small's triggers (game/w4c_small.rs).
+    LaneW4cSmall(crate::game::w4c_small::W4cSmallWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

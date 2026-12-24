@@ -209,6 +209,8 @@ pub mod w4c_mass;
 pub mod w4c_ready5;
 // Push 4 core, lane trigcond: triggers that know what caused them (game/w4c_trigcond.rs).
 pub mod w4c_trigcond;
+// Push 4 core, lane small: several small mechanics, behind `W4cSmallState::on` (game/w4c_small.rs).
+pub mod w4c_small;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2758,6 +2760,8 @@ pub enum LpPbWhy {
     W4cMassOddOrEven,
     /// Core push 4, lane zonecast2 (game/w4c_zonecast2.rs): `Pick` a card to exile.
     W4cZonecast2(w4c_zonecast2::W4zc2Why),
+    /// Push 4 core, lane small (game/w4c_small.rs): the question named by `W4cSmallAsk`.
+    W4cSmall(w4c_small::W4cSmallAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3745,6 +3749,8 @@ pub struct Game {
     pub w4zc2: w4c_zonecast2::W4cZonecast2State,
     /// Push 4 core, lane trigcond: game/w4c_trigcond.rs. Untouched in games without its cards.
     pub w4ctc: w4c_trigcond::W4cTrigcondState,
+    /// Push 4 core, lane small's state (game/w4c_small.rs).
+    pub w4cs: w4c_small::W4cSmallState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4271,6 +4277,7 @@ impl Game {
             w4cready5: w4c_ready5::W4cReady5State::default(),
             w4zc2: w4c_zonecast2::W4cZonecast2State::default(),
             w4ctc: w4c_trigcond::W4cTrigcondState::default(),
+            w4cs: w4c_small::W4cSmallState::default(),
         }
     }
 
@@ -4484,6 +4491,7 @@ impl Game {
         self.w4cum_note_def(def); // game/w4c_umbra.rs
         self.w4cp2_note_def(def); // game/w4c_p2.rs
         self.w4ctc_note_def(def); // game/w4c_trigcond.rs
+        self.w4cs_note_def(def); // game/w4c_small.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5626,6 +5634,10 @@ impl Game {
                                         .chosen_type
                                         .as_deref()
                                         .is_some_and(|t| self.has_base_subtype(id, t))
+                            }
+                            // Eternal Skylord (lane small)
+                            Scope::W4cSmallYourSubtypeTokens(sub) => {
+                                mine && self.is_token(id) && self.has_subtype(id, sub)
                             }
                         };
                         if !applies {
@@ -7301,6 +7313,10 @@ impl Game {
         // scaled in `add_counters` itself.
         let m = self.vorinclex_scale(p, 1 + self.s16_laezel_plus(p, id)); // Lae'zel (lane S16)
         for k in self.counter_kinds_on(id) {
+            let lore = k == 14 && self.w4cs.on && !self.cant_have_counters(id);
+            if lore && self.w4cs_put_lore(p, id, m) {
+                continue; // read ahead, the turn the Saga entered: all at once (game/w4c_small.rs)
+            }
             for _ in 0..if k == 0 { 1 } else { m } {
                 n += self.add_counter_kind(id, k);
             }
@@ -8295,6 +8311,9 @@ impl Game {
         if self.w3cf.on {
             self.w3cf_sacrificed(id, p); // Jenny Flint (game/w3c_f.rs)
         }
+        if self.w4cs.on {
+            self.w4cs_sacrificed(id, p); // Narci, Fable Singer (game/w4c_small.rs)
+        }
         self.fire(p, When::YouSacrifice, None);
         if self.types_of(id).land {
             self.fire(p, When::YouSacrificeLand, None); // Hearthhull
@@ -8501,6 +8520,9 @@ impl Game {
         pinned.extend(self.w4cp3.cards()); // revealed or exiled face up (game/w4c_p3.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
+        if self.w4cs.on {
+            self.w4cs_hide(viewer, &mut pinned, &mut rng); // secret numbers and cards (game/w4c_small.rs)
+        }
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
         // shown) sees which ones they may pick: those keep their identity, and the rest of each such
         // zone is redealt only within it, so no card there becomes pickable or stops being. Their
@@ -8887,6 +8909,9 @@ impl Game {
             }
             if self.w4ctc.on && to != Zone::Battlefield {
                 self.w4ctc_leaving(id); // Hawkeye (game/w4c_trigcond.rs)
+            }
+            if self.w4cs.on && to != Zone::Battlefield {
+                self.w4cs_leaving(id); // Narci, Fable Singer (game/w4c_small.rs)
             }
         }
         let last_controller = self.obj(id).controller;
@@ -9338,7 +9363,12 @@ impl Game {
     }
 
     fn zone_triggers_once(&mut self, id: ObjId, from: Zone, to: Zone, last_controller: PlayerId) {
-        if to == Zone::Battlefield && from != Zone::Battlefield && self.is_saga(id) {
+        if to == Zone::Battlefield
+            && from != Zone::Battlefield
+            && self.is_saga(id)
+            && !(self.w4cs.on && self.w4cs_reads_ahead(id))
+        // (read ahead: game/w4c_small.rs)
+        {
             self.add_lore(id); // CR 714.3a: a Saga enters with a lore counter
         }
         let dies = from == Zone::Battlefield && to == Zone::Graveyard;
@@ -9347,6 +9377,12 @@ impl Game {
         }
         if dies && !self.grpd.paragon.is_empty() {
             self.grpd_paragon_died(id, last_controller); // Serra Paragon's granted trigger (game/gr_pd.rs)
+        }
+        if self.w4cs.on && dies {
+            self.w4cs_died(id, last_controller); // Sauron, Lord of the Rings (game/w4c_small.rs)
+        }
+        if self.w4cs.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w4cs_saga_left(id); // Narci, Fable Singer (game/w4c_small.rs)
         }
         if self.grpd.on && from == Zone::Battlefield && to != Zone::Battlefield {
             self.grpd12_left_battlefield(id); // Super Shredder, Zenos yae Galvus (game/gr_pd12.rs)
@@ -13379,6 +13415,8 @@ impl Game {
         // A half paid for with life instead (game/w4c_zonecast2.rs).
         let free = free || (self.w4zc2.on && self.w4zc2_life_instead(c, mode));
         let free = free || (mode.alt && self.w4zc2_prototype(c)); // prototyped, still not paid for
+        // A guessed card's multikicker or "pay X life": no {X} either (game/w4c_small.rs).
+        let free = free || (self.w4cs.on && self.w4cs_free(c, mode));
         let pitched = (def.pitch_not_your_turn.is_some()
             || def.mana_ext.pitch_with_life.is_some()
             || def.gr_pc.pitch_blue > 0
@@ -14047,6 +14085,9 @@ impl Game {
     fn x_castable(&self, p: PlayerId, card: ObjId, mode: CastMode, x: u8) -> bool {
         if x == 0 && self.def_of(card).zones.lpn_x_cant_be_zero {
             return false; // "X can't be 0." (Mind Grind, lane N)
+        }
+        if x > 0 && self.w4cs.on && self.w4cs_x_is_zero(card, mode) {
+            return false; // a guessed card, cast free (game/w4c_small.rs)
         }
         if !self.mode_affordable(p, card, CastMode { x, ..mode }) {
             return false;
@@ -17934,6 +17975,9 @@ impl Game {
             }
         }
         self.w4cp3_note_player(before, c); // lane P3's own triggers (game/w4c_p3.rs)
+        if self.w4cs.on {
+            self.w4cs_note_defender(before, c); // The Seventh Doctor (game/w4c_small.rs)
+        }
         let zcc_now = self.obj(c).zcc;
         for (g, z, src, n, t) in self.granted_attack.clone() {
             if g == c && z == zcc_now && t == turn {
@@ -20584,6 +20628,9 @@ impl Game {
         // The spell's types as cast: an Omen, Adventure or prepared half is that instant or
         // sorcery (game/w3c_k.rs).
         let cast_mode = item.mode;
+        if self.w4cs.on && self.w4cs_asks_modes(&item) {
+            return; // Doomsday Confluence's X modes (game/w4c_small.rs)
+        }
         if self.lpec_ask_spell_pips(&item) {
             return; // K'rrik: which {B} are paid with life first (game/lp_ec.rs)
         }
@@ -21626,6 +21673,9 @@ impl Game {
         if self.w4zc2.on {
             self.w4zc2_window_filter(p, &mut v); // game/w4c_zonecast2.rs
         }
+        if self.w4cs.on {
+            self.w4cs_filter_casts(&mut v); // a guessed card (game/w4c_small.rs)
+        }
         v
     }
 
@@ -21679,6 +21729,9 @@ impl Game {
                 self.move_to(c, Zone::Library);
                 self.put_among_rest(owner, vec![c], false);
             }
+        }
+        if self.w4cs.on {
+            self.w4cs_window_closing(); // a guessed card not cast (game/w4c_small.rs)
         }
         if self.grpc.on && self.grpc.finale_copies {
             return self.put_pending_copies(self.active); // Finale of Promise's copies (game/gr_pc6.rs)
@@ -22338,6 +22391,9 @@ impl Game {
         } else {
             r
         };
+        if self.w4cs.on && r.acts {
+            self.w4cs_chapter_resolved(&r.item); // Narci, Fable Singer (game/w4c_small.rs)
+        }
         // CR 707.10f: a copy of a permanent spell becomes a token as it resolves.
         if r.item.kind == StackKind::SpellCopy && r.acts && self.types_of(source).is_permanent() {
             let def = self.obj(source).def;
@@ -25200,6 +25256,16 @@ impl Game {
         } = d
         {
             return self.lppb_assist_chosen(p, source, a); // game/lp_pb.rs
+        }
+        if let Decision::LpPbAsk {
+            source,
+            player,
+            why: LpPbWhy::W4cSmall(k),
+        } = d
+        {
+            if Game::w4cs_outside_resolution(k) {
+                return self.w4cs_decide(source, player, k, a); // game/w4c_small.rs
+            }
         }
         if let Decision::W3cE { cost: true, .. } = d {
             return self.w3ce_cost_picked(p, a); // game/w3c_e.rs
@@ -36206,6 +36272,7 @@ impl Game {
             Effect::LaneW4cReady5(e) => self.w4cready5_effect(item, legal, e),
             Effect::LaneW4cZonecast2(e) => self.w4zc2_effect(item, legal, e), // game/w4c_zonecast2.rs
             Effect::LaneW4cTrigcond(e) => self.w4ctc_effect(item, legal, e), // game/w4c_trigcond.rs
+            Effect::LaneW4cSmall(e) => self.w4cs_effect(item, legal, e), // game/w4c_small.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40936,6 +41003,9 @@ impl Game {
         if !self.lppd.enter_choices.is_empty() && !self.is_over() && self.lppd_ask_enter_choice(p) {
             return; // "as this enters, choose" however it entered (game/lp_pd.rs)
         }
+        if self.w4cs.on && !self.is_over() && self.w4cs_ask_read_ahead(p) {
+            return; // the chapter a Saga with read ahead starts on (game/w4c_small.rs)
+        }
         // Shock lands: "As this land enters, you may pay 2 life. If you don't, it enters tapped." The
         // choice is asked before anyone can act again, so nothing can use the land in between.
         if !self.is_over() {
@@ -43420,6 +43490,8 @@ impl Game {
                 }
             }
             dies.extend(self.legend_rule_losers());
+            // The Sagas sacrificed below (game/w4c_small.rs).
+            let mut narci_sagas: Vec<ObjId> = Vec::new();
             // CR 714.4: a Saga with lore counters at least its final chapter, and no chapter ability
             // of it waiting or on the stack, is sacrificed.
             for &id in &self.battlefield {
@@ -43433,6 +43505,9 @@ impl Game {
                     let resolving = self.resolving.as_ref().is_some_and(|r| r.item.source == id);
                     if !pending_chapter && !resolving {
                         dies.push(id);
+                        if self.w4cs.on {
+                            narci_sagas.push(id);
+                        }
                     }
                 }
             }
@@ -43587,7 +43662,13 @@ impl Game {
                 self.w4ctc_new_event(); // these die together (game/w4c_trigcond.rs)
             }
             for id in dies {
+                let last_controller = self.obj(id).controller;
                 self.move_to(id, Zone::Graveyard);
+                // Remove this call, `narci_sagas` and `last_controller` once lane bugs10 is merged: it
+                // announces a finished Saga's sacrifice for every card (else Narci triggers twice).
+                if narci_sagas.contains(&id) {
+                    self.w4cs_sacrificed(id, last_controller); // Narci, Fable Singer (game/w4c_small.rs)
+                }
             }
         }
     }

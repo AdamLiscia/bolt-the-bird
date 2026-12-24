@@ -120,6 +120,7 @@ pub use game::w4c_trigcond::{
     W4cTrigcondAttack, W4cTrigcondCast, W4cTrigcondCondition, W4cTrigcondEffect, W4cTrigcondSpell,
     W4cTrigcondWhen,
 };
+pub use game::w4c_small::{W4cSmallAsk, W4cSmallEffect, W4cSmallExt, W4cSmallThan, W4cSmallWhen};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

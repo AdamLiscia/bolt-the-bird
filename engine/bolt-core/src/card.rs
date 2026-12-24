@@ -4399,6 +4399,8 @@ pub struct LpPbExt {
     /// Core lane mass (cards push 4): counters of its own kind are gone when it enters again (they
     /// aren't cleared as a permanent leaves). For cards whose abilities spend them.
     pub w4c_mass_fresh_kind_counters: bool,
+    /// Push 4 core, lane small (game/w4c_small.rs).
+    pub w4c_small: crate::game::w4c_small::W4cSmallExt,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
