@@ -495,8 +495,12 @@ fn an_old_attach_ability_doesnt_find_an_equipment_that_came_back() {
                 }
                 act(&mut g, Action::Activate(e, 0));
                 match g.pending {
-                    Pending::ChooseTarget(_) => act(&mut g, Action::Target(obj(bears))),
-                    Pending::Decide(_) => act(&mut g, Action::Pick(bears)),
+                    Pending::ChooseTarget(_) => {
+                        act(&mut g, Action::Target(obj(bears)));
+                    }
+                    Pending::Decide(_) => {
+                        act(&mut g, Action::Pick(bears));
+                    }
                     _ => {}
                 }
                 assert_eq!(g.items.len(), 1, "{why}");
