@@ -522,7 +522,7 @@ impl Game {
                     self.move_to(c, Zone::Exile);
                 }
                 pile.retain(|&c| self.obj(c).zone == Zone::Exile);
-                self.rng.shuffle(&mut pile);
+                self.w4c_bugs57_shuffle_pile(&mut pile); // game/w4c_bugs57.rs
                 for c in pile {
                     self.manifest(p, c);
                 }
