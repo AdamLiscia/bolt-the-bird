@@ -13668,7 +13668,8 @@ impl Game {
                 .count()
                 .min(255) as u8,
             Some(Reduction::PerCreatureOnBattlefield) => {
-                (self.creatures(0).count() + self.creatures(1).count()).min(255) as u8
+                let each = self.seats().map(|q| self.creatures(q).count()); // every player's
+                each.sum::<usize>().min(255) as u8
             }
             Some(Reduction::GreatestPowerAmongYourCreatures) => self
                 .creatures(p)
@@ -21311,10 +21312,11 @@ impl Game {
         }
         self.push_item(item);
         if casts_this {
-            // Storm counts the spells cast before this one, as it's cast (CR 702.40a).
+            // Storm counts the spells cast before this one, as it's cast (CR 702.40a): by every
+            // player, one who has left the game since included.
             let before = self.triggered.len();
             self.fire_source(card, When::YouCastThis);
-            let earlier = (self.spells_cast[0] + self.spells_cast[1]).saturating_sub(1) as i32;
+            let earlier = self.spells_cast.iter().sum::<u32>().saturating_sub(1) as i32;
             for t in &mut self.triggered[before..] {
                 t.amount = earlier;
             }
@@ -40370,7 +40372,8 @@ impl Game {
                     .any(|&(s, _, t)| t == turn && self.obj(s).controller == controller)
             }
             Some(Condition::PlayerLostLifeThisTurnAtLeast(n)) => {
-                self.life_lost_now(0) >= *n || self.life_lost_now(1) >= *n
+                // Any player, one who has left the game since included.
+                (0..self.n_players()).any(|q| self.life_lost_now(q) >= *n)
             }
             Some(Condition::ManaSpentToCastIncludes(need)) => {
                 self.obj(source).was_cast && self.spent_could_include(source, *need)
