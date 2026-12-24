@@ -591,7 +591,8 @@ fn a_source_that_phases_out_still_holds() {
     for def in [CELL, VOID] {
         let mut g = game(2);
         let bear = put(&mut g, 1, BEAR);
-        let c = play(&mut g, def, if def == CELL { &[bear][..] } else { &[] });
+        let targets = [bear];
+        let c = play(&mut g, def, if def == CELL { &targets[..] } else { &[] });
         play(&mut g, PHASE_ALL, &[]);
         assert!(g.phased_out_now(c) && g.phased_out_now(bear));
         until(&mut g, |g| g.turn == 5 && g.step == M1);
