@@ -4190,6 +4190,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane P3: choices by each player or an opponent (game/w4c_p3.rs).
+    LaneW4cP3(crate::game::w4c_p3::W4cP3Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5575,6 +5577,9 @@ pub enum Condition {
     W3cHLessThan(W3cHCount, i32),
     /// Cards push 4, core lane p910: game/w4c_p910.rs.
     W4cP910(W4cP910Condition),
+    /// Push 4 core, lane P3: you control this many untapped permanents of this subtype (High Perfect
+    /// Morcant's cost, with `Activated::w4c_p3_tap`).
+    W4cP3UntappedSubtypeAtLeast(&'static str, u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
