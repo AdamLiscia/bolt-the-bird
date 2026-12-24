@@ -504,8 +504,11 @@ fn the_payer_doesnt_waste_tezzerets_discount() {
     assert!(g.obj(ring).tapped != g.obj(archive).tapped);
     let bauble = put(&mut g, 0, "Wayfarer's Bauble");
     act(&mut g, Action::Activate(bauble, 0));
-    let tapped = [ring, archive, stone].iter().filter(|&&x| g.obj(x).tapped);
-    assert_eq!(tapped.count(), 2, "its full {{2}}");
+    let tapped = [ring, archive, stone]
+        .iter()
+        .filter(|&&x| g.obj(x).tapped)
+        .count();
+    assert_eq!(tapped, 2, "its full {{2}}");
 }
 
 /// CR 702.51a: "you may tap an untapped creature you control rather than pay that mana". Which creatures
