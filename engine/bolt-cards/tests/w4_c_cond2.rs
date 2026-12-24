@@ -186,6 +186,14 @@ fn turn_of(g: &mut Game, turn: u32, q: usize) {
     });
 }
 
+/// Casts `card` and passes priority until something is asked or the stack is empty.
+fn cast_only(g: &mut Game, card: ObjId) {
+    act(g, Action::Cast(card));
+    while matches!(g.pending, Pending::Priority(_)) && !(g.items.is_empty() && g.triggered.is_empty()) {
+        act(g, Action::PassPriority);
+    }
+}
+
 /// Casts `card` from hand, answering targets and decisions with `f`, and resolves everything.
 fn cast_with(g: &mut Game, card: ObjId, f: impl FnMut(&Game) -> Action) {
     act(g, Action::Cast(card));
@@ -311,6 +319,10 @@ fn attach(g: &mut Game, x: ObjId, to: ObjId) {
 }
 
 /// Seat 0 casts an instant at `x`; what it leaves on the stack stays there.
+fn murder(g: &mut Game, x: ObjId) {
+    at_instant(g, "Murder", x);
+}
+
 fn at_instant(g: &mut Game, name: &str, x: ObjId) {
     let c = hand(g, 0, name);
     act(g, Action::Cast(c));
