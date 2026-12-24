@@ -517,7 +517,13 @@ fn zephyrim_can_pay_squad_with_its_miracle_cost() {
 
 /// Other lanes' cards built with this lane's pieces, which open its gate as its own do: "return a
 /// creature card from your graveyard to the battlefield".
-const BORROWERS: &[&str] = &["Sauron, Lord of the Rings"];
+const BORROWERS: &[&str] = &[
+    "Sauron, Lord of the Rings", // lane small
+    "Amphin Mutineer",           // lane tokens: encore
+    "Endless Foot Assault",      // squad
+    "Roadkill Rodney",           // squad
+    "Human Knight",              // the token of The Prydwen, Steel Flagship
+];
 
 /// Whether `name` has this lane's pieces.
 fn uses_lane(name: &str) -> bool {
