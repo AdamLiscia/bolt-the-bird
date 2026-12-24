@@ -398,6 +398,7 @@ fn sanctum_prelate_looks_at_the_half_or_face_being_cast() {
         let mut g = multi(n);
         put(&mut g, foe(n), "Sol Ring"); // for Wear
         put(&mut g, foe(n), "Virtue of Loyalty // Ardenvale Fealty"); // for Tear
+        #[allow(clippy::type_complexity)]
         let numbers: [(u8, &[(&str, Way, bool)]); 5] = [
             (
                 1,
