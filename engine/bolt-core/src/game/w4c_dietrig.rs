@@ -49,6 +49,7 @@ pub struct W4cDrState {
     keywords: bool,
     /// The counters permanents had as they left this turn: (permanent, its zone-change count after,
     /// the turn, (kind, how many)).
+    #[allow(clippy::type_complexity)]
     had: Vec<(ObjId, u32, u32, Vec<(u8, i32)>)>,
     /// Cards put into graveyards by the event under way.
     to_graveyard: Vec<ObjId>,

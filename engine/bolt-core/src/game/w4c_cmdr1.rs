@@ -292,7 +292,7 @@ impl Game {
                     return self.run_effect(item, legal, Effect::Draw { who: Who::You, n: 1 });
                 };
                 let d = self.def_of(c); // {X} is 0 in a library, a split card has both halves' (CR 202.3)
-                if d.types.land || d.cost.mana_value() % 2 == 0 {
+                if d.types.land || d.cost.mana_value().is_multiple_of(2) {
                     return self.run_effect(item, legal, Effect::Draw { who: Who::You, n: 1 });
                 }
                 self.w4cmdr1.odd_card = Some((Box::new(item.clone()), c, self.obj(c).zcc));
