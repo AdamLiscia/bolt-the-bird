@@ -17,7 +17,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, t| {
                 on(d, When::YouGainLife, vec![], vec![Effect::LoyaltySelf(1)]);
-                loyalty(d, 0, Ability::new(vec![], vec![Effect::GainLife { who: Who::You, amount: 1 }]));
+                loyalty(d, 0, Ability::new(vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]));
                 let cat = Effect::CreateToken { who: Who::You, def: t.ajanis_pridemate, n: 1 };
                 loyalty(d, -4, Ability::new(vec![], vec![cat]));
                 let emblem = Effect::Emblem(EmblemKind::W4cWant2YourCreaturesGet(2));
@@ -52,7 +52,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 let when = When::W4cWant2(W4cWant2When::AnotherCreatureOrPlaneswalkerYouControlEnters);
-                on(d, when, vec![], vec![Effect::GainLife { who: Who::You, amount: 1 }]);
+                on(d, when, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
                 let other = Filter { other: true, controller: Controller::You, ..CREATURE_OR_PLANESWALKER };
                 let grant = Effect::Grant { slot: 0, keywords: Keywords::HEXPROOF };
                 let n = activated(d, "{1}", true, vec![other], vec![grant]);
