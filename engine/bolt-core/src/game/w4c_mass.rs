@@ -1196,13 +1196,14 @@ mod tests {
         for seats in [2, 4] {
             let mut g = Game::empty(Arc::new(vec![land_with(When::Enters)]), 1, 0);
             g.n_players = seats;
-            let x = g.add_card(seats / 2, 0, Zone::Battlefield);
+            let owner = usize::from(seats / 2);
+            let x = g.add_card(owner, 0, Zone::Battlefield);
             let zcc = g.obj(x).zcc;
             g.w4bugs2_clones.held.push(w4c_bugs2::W4Bugs2Held {
                 card: x,
                 zcc,
                 from: Zone::Graveyard,
-                last: seats / 2,
+                last: owner,
                 tapped: false,
                 of: Vec::new(),
             });
