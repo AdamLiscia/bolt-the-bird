@@ -247,10 +247,8 @@ impl Game {
     /// `id` is about to leave the battlefield.
     pub(super) fn w4c_cond2_leaving(&mut self, id: ObjId) {
         self.w4ccond.cond2.nonbasic_types.retain(|&x| x != id);
-        if self.types_of(id).land {
-            if NONBASIC_LAND_TYPES.iter().any(|t| self.has_subtype(id, t)) {
-                self.w4ccond.cond2.nonbasic_types.push(id);
-            }
+        if self.types_of(id).land && NONBASIC_LAND_TYPES.iter().any(|t| self.has_subtype(id, t)) {
+            self.w4ccond.cond2.nonbasic_types.push(id);
         }
         if !self.def_of(id).mana_ext.w4c_cond.card {
             return;

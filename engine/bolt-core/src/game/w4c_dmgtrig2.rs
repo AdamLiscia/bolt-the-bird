@@ -341,6 +341,7 @@ impl Game {
             return;
         }
         // The holder, its trigger, the player and the creature it's about, and the damage.
+        #[allow(clippy::type_complexity)]
         let mut fired: Vec<(ObjId, usize, Option<PlayerId>, Option<ObjId>, i32)> = Vec::new();
         for &x in &self.battlefield {
             for (n, tr) in self.def_of(x).triggers.iter().enumerate() {

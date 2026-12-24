@@ -611,7 +611,7 @@ impl Game {
                 continue;
             }
             if self.obj(x).stun > 0 {
-                if !every && !(creatures && self.types_of(x).creature) {
+                if !(every || creatures && self.types_of(x).creature) {
                     self.obj_mut(x).stun -= 1; // CR 122.1d
                 }
                 continue;
