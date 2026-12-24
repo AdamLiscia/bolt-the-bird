@@ -1,0 +1,55 @@
+# Push 4 core, lane mass (c5cb05ac): additive (no live code removed); games change only where its newly scripted cards are in a deck. Names only. Written by f3 at the train merge.
+Banishment	mass: newly scripted
+Beyond the Quiet	mass: newly scripted
+Broadcast Takeover	mass: newly scripted
+Calamity of the Titans	mass: newly scripted
+Child of Alara	mass: newly scripted
+Citywide Bust	mass: newly scripted
+Crisis of Conscience	mass: newly scripted
+Crystal Chimes	mass: newly scripted
+Dauntless Dismantler	mass: newly scripted
+Day of Black Sun	mass: newly scripted
+Delete	mass: newly scripted
+Desynchronization	mass: newly scripted
+Dread Cacodemon	mass: newly scripted
+Extinction Event	mass: newly scripted
+Extinguish All Hope	mass: newly scripted
+Eyeblight Massacre	mass: newly scripted
+Famine	mass: newly scripted
+Fell the Mighty	mass: newly scripted
+Grimoire of the Dead	mass: newly scripted
+Harbinger of the Hunt	mass: newly scripted
+Hourglass of the Lost	mass: newly scripted
+Insurrection	mass: newly scripted
+Iridian Maelstrom	mass: newly scripted
+Let the Galaxy Burn	mass: newly scripted
+Magmaquake	mass: newly scripted
+Mandate of Abaddon	mass: newly scripted
+Mob Rule	mass: newly scripted
+Monstrosity of the Lake	mass: newly scripted
+Mutinous Massacre	mass: newly scripted
+Nightmare Unmaking	mass: newly scripted
+Perilous Vault	mass: newly scripted
+Pest Control	mass: newly scripted
+Praetor's Counsel	mass: newly scripted
+Raging Swordtooth	mass: newly scripted
+Raise the Palisade	mass: newly scripted
+Ravnica at War	mass: newly scripted
+Redress Fate	mass: newly scripted
+Reiver Demon	mass: newly scripted
+Return to the Light Realms	mass: newly scripted
+Ruination	mass: newly scripted
+Silklash Spider	mass: newly scripted
+Slinn Voda, the Rising Deep	mass: newly scripted
+Subjugate the Hobbits	mass: newly scripted
+Sudden Demise	mass: newly scripted
+Summon: Leviathan	mass: newly scripted
+Terminus	mass: newly scripted
+Too Greedily, Too Deep	mass: newly scripted
+Wake the Past	mass: newly scripted
+Wash Out	mass: newly scripted
+Wave of Reckoning	mass: newly scripted
+Whelming Wave	mass: newly scripted
+Whipflare	mass: newly scripted
+Whirlwind	mass: newly scripted
+Zombie Apocalypse	mass: newly scripted

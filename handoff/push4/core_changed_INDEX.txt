@@ -1,0 +1,21 @@
+# Push 4 core train v3 (core-w4-train): the rules files for mp_gate_attrib2.py, one path per line (repo-relative).
+# Pass them all: mp_gate_attrib2.py <out dir> $(grep -v '^#' handoff/push4/core_changed_INDEX.txt)
+# Lanes (each with its own green Mac run): svc (labels and views only: no game change), p910, morphcost, p3, umbra,
+# ready5 (carries mass), zonecast2 (carries freecast + freecast2), bugs100a, landtypes1, trigcond, bugs57, small,
+# consult, bugs95.
+handoff/push3/core_changed_morphcost.txt
+handoff/push3/core_changed_umbra.txt
+handoff/push3/core_changed_ready5.txt
+handoff/push3/core_changed_zonecast2.txt
+handoff/push3/core_changed_freecast.txt
+handoff/push3/core_changed_freecast2.txt
+handoff/push3/core_changed_bugs100.txt
+handoff/push3/core_changed_landtypes.txt
+handoff/push3/core_changed_bugs57.txt
+handoff/push3/core_changed_consult.txt
+handoff/push4/core_changed_bugs95.txt
+handoff/push4/core_changed_p910.txt
+handoff/push4/core_changed_p3.txt
+handoff/push4/core_changed_mass.txt
+handoff/push4/core_changed_trigcond.txt
+handoff/push4/core_changed_small.txt

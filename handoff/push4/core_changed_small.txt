@@ -1,0 +1,16 @@
+# Push 4 core, lane small (353a186ffbbb5bf1489a84dfc634a873d4e535ca): games change only where its newly scripted cards are in a deck (no other live change found at the merge). Names only. Written by f3.
+Barbara Wright	small: newly scripted
+Commence the Endgame	small: newly scripted
+Doomsday Confluence	small: newly scripted
+Eternal Skylord	small: newly scripted
+Garnet, Princess of Alexandria	small: newly scripted
+Hakbal of the Surging Soul	small: newly scripted
+Jenny, Generated Anomaly	small: newly scripted
+Love Song of Night and Day	small: newly scripted
+Narci, Fable Singer	small: newly scripted
+Sauron, Lord of the Rings	small: newly scripted
+The Elder Dragon War	small: newly scripted
+The Mouth of Sauron	small: newly scripted
+The Seventh Doctor	small: newly scripted
+The Toymaker's Trap	small: newly scripted
+Tree of Redemption	small: newly scripted

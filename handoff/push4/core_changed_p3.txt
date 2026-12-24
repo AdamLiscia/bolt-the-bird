@@ -1,0 +1,45 @@
+# Push 4 core, lane p3 (1a043aea): additive (no live code removed); games change only where its newly scripted cards are in a deck. Names only. Written by f3 at the train merge.
+Anowon, the Ruin Sage	p3: newly scripted
+Archfiend of Depravity	p3: newly scripted
+Bellowing Mauler	p3: newly scripted
+Boneyard Parley	p3: newly scripted
+Combustible Gearhulk	p3: newly scripted
+Damocles Base, Sword of Kang	p3: newly scripted
+Demanding Dragon	p3: newly scripted
+Destined Confrontation	p3: newly scripted
+Divine Reckoning	p3: newly scripted
+Drana, the Last Bloodchief	p3: newly scripted
+Dredge the Mire	p3: newly scripted
+Druid of Purification	p3: newly scripted
+Fact or Fiction	p3: newly scripted
+Fortunate Few	p3: newly scripted
+High Perfect Morcant	p3: newly scripted
+Highcliff Felidar	p3: newly scripted
+Killmonger, Ruthless Usurper	p3: newly scripted
+Manifold Insights	p3: newly scripted
+Midnight Crusader Shuttle	p3: newly scripted
+Mire in Misery	p3: newly scripted
+Murmurs from Beyond	p3: newly scripted
+Planetary Annihilation	p3: newly scripted
+Plargg and Nassari	p3: newly scripted
+Rejoin the Fight	p3: newly scripted
+Relic of Progenitus	p3: newly scripted
+Ruin Grinder	p3: newly scripted
+Ruthless Winnower	p3: newly scripted
+Sadistic Shell Game	p3: newly scripted
+Seize the Spotlight	p3: newly scripted
+Shadrix Silverquill	p3: newly scripted
+Skullwinder	p3: newly scripted
+Slaughter the Strong	p3: newly scripted
+Snort	p3: newly scripted
+Sphinx of Uthuun	p3: newly scripted
+Stick Together	p3: newly scripted
+Syphon Flesh	p3: newly scripted
+Tempt with Glory	p3: newly scripted
+Tempt with Immortality	p3: newly scripted
+Terrapact Intimidator	p3: newly scripted
+Tragic Arrogance	p3: newly scripted
+Tribute to Hunger	p3: newly scripted
+Tribute to the Wild	p3: newly scripted
+Voracious Fell Beast	p3: newly scripted
+Will of the Jeskai	p3: newly scripted

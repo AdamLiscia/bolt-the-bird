@@ -1,0 +1,5 @@
+# Test and example processes only (cargo sets this for what it runs; the wheel and the live service are untouched).
+# Debug-build card tests passed the 2 MB default test-thread stack in push 4 (live a3fa55aa already needed 1.8-2 MB
+# for converge's an_x_cost_counts_the_mana_paying_x); release play threads use play::STACK_BYTES (64 MB).
+[env]
+RUST_MIN_STACK = "8388608"

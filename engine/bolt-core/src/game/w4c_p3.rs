@@ -817,16 +817,27 @@ impl Game {
             return self.w4cp3_ask(
                 r,
                 q,
+                // Fact or Fiction and Sphinx of Uthuun reveal; Boneyard Parley's are graveyard cards.
                 Decision::SplitPiles {
                     rest,
                     a,
                     b,
                     owner: you,
+                    face_down: false,
                 },
             );
         }
         let Some(first) = r.chosen_pile.take() else {
-            return self.w4cp3_ask(r, you, Decision::ChoosePile { a, b, owner: you });
+            return self.w4cp3_ask(
+                r,
+                you,
+                Decision::ChoosePile {
+                    a,
+                    b,
+                    owner: you,
+                    face_down: false,
+                },
+            );
         };
         let (mine, other) = if first { (a, b) } else { (b, a) };
         if r.task == W4cP3Effect::PilesFromTargets {

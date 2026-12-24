@@ -1,0 +1,14 @@
+# Push 4 core, lane trigcond (90186350fd804aa27d64eb75afe6003d9ebf93f4): games change only where its newly scripted cards are in a deck (no other live change found at the merge). Names only. Written by f3.
+Captain America, Living Legend	trigcond: newly scripted
+Cryoshatter	trigcond: newly scripted
+Don't Move	trigcond: newly scripted
+Hawkeye's Bow	trigcond: newly scripted
+Hawkeye, Avenging Archer	trigcond: newly scripted
+Lady Loki, Agent of Chaos	trigcond: newly scripted
+Love on the Battlefield	trigcond: newly scripted
+Nakia, Wakandan Operative	trigcond: newly scripted
+Sabotage Strategist	trigcond: newly scripted
+She-Hulk, Wallbreaker	trigcond: newly scripted
+Storm, Queen of Wakanda	trigcond: newly scripted
+Vein Drinker	trigcond: newly scripted
+W'Kabi, Shield of the Nation	trigcond: newly scripted

@@ -203,8 +203,8 @@ pub mod w3c_d;
 // Cards push 4, core lane p910: triggers on players' actions and tests on attackers (game/w4c_p910.rs).
 pub mod w4c_p910;
 // Push 4 core, lane P3: choices by each player or an opponent (game/w4c_p3.rs).
-pub mod w4c_p3;
 pub mod w4c_p2;
+pub mod w4c_p3;
 // Core lane mass (cards push 4): effects on everything that passes a list of tests (game/w4c_mass.rs).
 pub mod w4c_mass;
 // Push 4 core, lane ready5: another player's mana and next spell with cascade (game/w4c_ready5.rs).
@@ -13420,7 +13420,7 @@ impl Game {
         // A half paid for with life instead (game/w4c_zonecast2.rs).
         let free = free || (self.w4zc2.on && self.w4zc2_life_instead(c, mode));
         let free = free || (mode.alt && self.w4zc2_prototype(c)); // prototyped, still not paid for
-        // A guessed card's multikicker or "pay X life": no {X} either (game/w4c_small.rs).
+                                                                  // A guessed card's multikicker or "pay X life": no {X} either (game/w4c_small.rs).
         let free = free || (self.w4cs.on && self.w4cs_free(c, mode));
         let pitched = (def.pitch_not_your_turn.is_some()
             || def.mana_ext.pitch_with_life.is_some()
@@ -36271,8 +36271,8 @@ impl Game {
             Effect::LaneW4cMass(e) => self.w4cmass_effect(item, legal, e),
             Effect::LaneW4cReady5(e) => self.w4cready5_effect(item, legal, e),
             Effect::LaneW4cZonecast2(e) => self.w4zc2_effect(item, legal, e), // game/w4c_zonecast2.rs
-            Effect::LaneW4cTrigcond(e) => self.w4ctc_effect(item, legal, e), // game/w4c_trigcond.rs
-            Effect::LaneW4cSmall(e) => self.w4cs_effect(item, legal, e), // game/w4c_small.rs
+            Effect::LaneW4cTrigcond(e) => self.w4ctc_effect(item, legal, e),  // game/w4c_trigcond.rs
+            Effect::LaneW4cSmall(e) => self.w4cs_effect(item, legal, e),      // game/w4c_small.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
