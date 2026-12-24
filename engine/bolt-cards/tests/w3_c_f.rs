@@ -579,15 +579,22 @@ fn played(n: usize, seed: u64, on: bool) -> Vec<String> {
 
 #[test]
 fn existing_cards_play_the_same_with_the_hooks_on() {
+    // The decks are drawn from the whole pool, so every new card deals other ones, and now and then a
+    // game is over early. Every game is compared; three of each size have to be long ones.
     for n in [2, 4] {
-        for seed in 1..=3 {
+        let mut long = 0;
+        for seed in 1..=10 {
             let (off, on) = (played(n, seed, false), played(n, seed, true));
-            assert!(off.len() > 100, "{n} seats, seed {seed}: {}", off.len());
             for (i, (a, b)) in off.iter().zip(&on).enumerate() {
                 assert_eq!(a, b, "{n} seats, seed {seed}, step {i}");
             }
-            assert_eq!(off.len(), on.len());
+            assert_eq!(off.len(), on.len(), "{n} seats, seed {seed}");
+            long += usize::from(off.len() > 100);
+            if long == 3 {
+                break;
+            }
         }
+        assert_eq!(long, 3, "{n} seats: games of more than 100 steps");
     }
 }
 

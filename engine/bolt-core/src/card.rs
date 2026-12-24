@@ -609,6 +609,9 @@ pub struct Activated {
     /// included, the player choosing which (`Decision::W4cP3TapForCost`, game/w4c_p3.rs). Goes with
     /// `lpa_only_if: Condition::W4cP3UntappedSubtypeAtLeast`.
     pub w4c_p3_tap: Option<(&'static str, u8)>,
+    /// Core lane mass (cards push 4): "Remove X [kind] counters from this" in the cost, X from 0 to
+    /// as many as it has (`Action::ActivateX`).
+    pub w4c_mass_remove_x_kind_counters: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -2037,6 +2040,8 @@ pub struct ManaExt {
     /// Cards push 4, core lane p910, read in game/w4c_p910.rs. Kept here, not in `CardDef` itself,
     /// because bolt-cards builds that struct field by field.
     pub w4c_p910: W4cP910Ext,
+    /// Push 4 core, lane p2: abilities this card gives to others (game/w4c_p2.rs).
+    pub w4c_p2: crate::game::w4c_p2::W4cP2Ext,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -4389,6 +4394,9 @@ pub struct LpPbExt {
     /// Push 4 core, lane P3 (Shadrix Silverquill): "you may choose" its modal trigger's modes: none is
     /// a choice (`No` to `Decision::ChooseMode`, game/w4c_p3.rs).
     pub w4c_p3_may_decline: bool,
+    /// Core lane mass (cards push 4): counters of its own kind are gone when it enters again (they
+    /// aren't cleared as a permanent leaves). For cards whose abilities spend them.
+    pub w4c_mass_fresh_kind_counters: bool,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).

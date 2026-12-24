@@ -1,0 +1,7 @@
+# Push 4 core, lane ready5 (branch core-w4-ready5): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# All 24 artifact types (CR 205.3g) count as no creature types, where 19 of them (Blood, Map, Powerstone, Spacecraft, ...) counted as creature
+# types, and a changeling was a Food, Clue, Treasure and Vehicle, and also a Desert, Gate, Cave, Shrine, Curse, Class and the like.
+@text	\b[Cc]hangeling\b|([Ee]very|[Aa]ll) creature types?	ready5: "every creature type" gives no artifact type, nor a nonbasic land type, Shrine, Curse or Class
+@text	shares? (a|at least one) creature type|[Cc]hoose a creature type	ready5: artifact types such as Blood, Map or Spacecraft aren't creature types: not shared, not offered
+@text	loses all other (card types|creature types|types)|[Ll]oses all [^.]*creature types|becomes? a [^.]*\bElk\b|4/4 black Zombie	ready5: an artifact that loses its creature types keeps an artifact type such as Blood, Map or Spacecraft
+@text	\b[Bb]estow\b	ready5: artifact types aren't creature types (a bestowed Aura that is given one)

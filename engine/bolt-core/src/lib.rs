@@ -96,6 +96,9 @@ pub use effect::{LpPaCount, LpPaEffect};
 pub use effect::{W3cBAct, W3cBCond, W3cBEffect, W3cBWho};
 pub use effect::{W3cHCount, W3cHEffect, W3cHFrom, W3cHKinds, W3cHSet, W3cHWhen};
 pub use effect::{W4cP910At, W4cP910Condition, W4cP910Effect, W4cP910What, W4cP910When};
+pub use effect::{
+    W4cMassAct, W4cMassCards, W4cMassCmp, W4cMassEffect, W4cMassKind, W4cMassNum, W4cMassTest, W4cMassWho,
+};
 pub use game::mp_md::SecretChoice;
 pub use game::w3c_d::{
     W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCond, W3cDCount, W3cDEffect, W3cDExt, W3cDPermanents,
@@ -108,6 +111,8 @@ pub use game::w3c_e::{
 pub use game::w4c_p3::{
     W4cP3Effect, W4cP3From, W4cP3Keep, W4cP3Pick, W4cP3Shown, W4cP3Then, W4cP3What, W4cP3Who,
 };
+pub use game::w4c_p2::{W4cP2Effect, W4cP2Ext, W4cP2Gives, W4cP2Grant, W4cP2To, W4cP2Until, W4cP2Who};
+pub use game::w4c_ready5::W4cReady5Effect;
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
