@@ -220112,5 +220112,23 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "173"
+ },
+ {
+  "token": "worm_1_1_black_green"
+ },
+ {
+  "token": "serf_0_1_black"
+ },
+ {
+  "token": "robot_1_1_artifact_flying"
+ },
+ {
+  "token": "dinosaur_dragon_4_4_red_flying"
+ },
+ {
+  "token": "zombie_1_1_white"
+ },
+ {
+  "token": "merfolk_1_1_blue"
  }
 ]

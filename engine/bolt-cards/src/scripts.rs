@@ -2018,6 +2018,13 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
+    // Cards push 5, token lane T (keys and texts as on core-w4-tokens where it has them).
+    "worm_1_1_black_green",           // Wriggling Grub
+    "serf_0_1_black",                 // Sengir Autocrat
+    "robot_1_1_artifact_flying",      // Robotics Mastery
+    "dinosaur_dragon_4_4_red_flying", // Draconautics Engineer
+    "zombie_1_1_white",               // Wizened Mentor
+    "merfolk_1_1_blue",               // Namor, Atlantean King
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3860,6 +3867,57 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             1,
             Keywords::FLYING,
             [false, false, true, false, false],
+        )),
+        // Wriggling Grub: "two 1/1 black and green Worm creature tokens".
+        "worm_1_1_black_green" => Some(token(
+            "Worm",
+            "Worm",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, true, false, true],
+        )),
+        // Sengir Autocrat: "three 0/1 black Serf creature tokens".
+        "serf_0_1_black" => Some(token(
+            "Serf",
+            "Serf",
+            0,
+            1,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Robotics Mastery: "two 1/1 colorless Robot artifact creature tokens with flying".
+        "robot_1_1_artifact_flying" => {
+            let mut t = token("Robot", "Robot", 1, 1, Keywords::FLYING, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Draconautics Engineer: "a 4/4 red Dinosaur Dragon creature token with flying".
+        "dinosaur_dragon_4_4_red_flying" => Some(token(
+            "Dinosaur Dragon",
+            "Dinosaur Dragon",
+            4,
+            4,
+            Keywords::FLYING,
+            [false, false, false, true, false],
+        )),
+        // Wizened Mentor: "a 1/1 white Zombie creature token".
+        "zombie_1_1_white" => Some(token(
+            "Zombie",
+            "Zombie",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Namor, Atlantean King: "a 1/1 blue Merfolk creature token".
+        "merfolk_1_1_blue" => Some(token(
+            "Merfolk",
+            "Merfolk",
+            1,
+            1,
+            Keywords::NONE,
+            [false, true, false, false, false],
         )),
         _ => None,
     }
