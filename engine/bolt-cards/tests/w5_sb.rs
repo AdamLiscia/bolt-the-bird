@@ -202,6 +202,10 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 #[test]
 fn every_lane_w5_sb_card_is_supported() {
     // Parked, one line per card:
+    // Elektra, Daughter of the Hand: [needs:other] sneak on a permanent: a sneaked creature must enter tapped and attacking, which `lp_pb.sneak` doesn't model (card.rs: instants and sorceries only); as Donatello and Dark Leo & Shredder
+    // Nighthowl Pursuer: [needs:other] ferocious "while" checked only as it triggers (ControlPowerAtLeast is rechecked on resolution)
+    // The Chief Warg: [needs:other] ferocious "while" checked only as it triggers (ControlPowerAtLeast is rechecked on resolution)
+    // Hunter's Axe: [needs:other] granted "whenever this creature attacks" trigger owned by the creature (today it lives on the Equipment, the Equipment's controller chooses, and the choice is a mode made as it triggers)
     // Fblthp, Knows the Way: [needs:other] search for up to X basic land cards with different names (the X search and the different-names rule)
     // Flourishing Grapple: [needs:other] a two-colour target restriction ("that's red or white"); no either-colour target filter
     // Ghalta the Immovable: [needs:cost][needs:other] {X} less where X is the greatest toughness; "can attack as though they didn't have defender"; toughness damage for each creature you control
@@ -217,7 +221,7 @@ fn every_lane_w5_sb_card_is_supported() {
     // Marwyn, the Clearcutter: [needs:cost] "Sacrifice an artifact or land" cost
     // Marwyn, the Preserver: [needs:other] "Lands you control have hexproof" (no lands-you-control scope)
     // Precise Redaction: [needs:other] two-colour target restriction ("white or black spell")
-    // Proft, Sinister Mastermind: [needs:cost] "You can't cast this spell unless there are seven or more cards in your graveyard"; discard-this-card activated ability from hand
+    // Proft, Sinister Mastermind: [needs:cost] "You can't cast this spell unless there are seven or more cards in your graveyard" (the discard-from-hand ability exists as `from_hand_discard`)
     // Prophesied End: [needs:branch] "If it wasn't attacking, its controller draws a card"
     // Recursive Recruitment: [needs:branch][needs:count] "if this spell was cast from a graveyard", counters "for every three cards in your graveyard"
     // Refute Destiny: [needs:other] two-colour target restriction ("green or blue")
@@ -530,32 +534,6 @@ fn vigorbloom_vanguard_gives_vigilance_to_creatures_with_counters() {
 }
 
 #[test]
-fn nighthowl_pursuer_grows_only_beside_a_four_power_creature() {
-    let mut g = game2();
-    let n = put(&mut g, 0, "Nighthowl Pursuer");
-    attack_with(&mut g, &[n], first);
-    assert_eq!(life(&g)[1], 39, "no four-power creature: 1 damage");
-    turn_of(&mut g, 5, 0);
-    put(&mut g, 0, "Colossal Dreadmaw");
-    attack_with(&mut g, &[n], first);
-    assert_eq!(life(&g)[1], 36, "+2/+2 with a Dreadmaw");
-}
-
-#[test]
-fn the_chief_warg_draws_and_loses_one_only_beside_a_four_power_creature() {
-    let mut g = game2();
-    let w = put(&mut g, 0, "The Chief Warg");
-    let h = hand_len(&g, 0);
-    attack_with(&mut g, &[w], first);
-    assert_eq!((hand_len(&g, 0), life(&g)), (h, vec![40, 37]));
-    turn_of(&mut g, 5, 0);
-    put(&mut g, 0, "Colossal Dreadmaw");
-    let h = hand_len(&g, 0);
-    attack_with(&mut g, &[w], first);
-    assert_eq!((hand_len(&g, 0), life(&g)[0]), (h + 1, 39));
-}
-
-#[test]
 fn loot_the_nexus_adds_one_mana_for_each_different_power() {
     let mut g = game2();
     let l = put(&mut g, 0, "Loot, the Nexus");
@@ -632,44 +610,28 @@ fn agent_13_investigates_only_when_one_creature_attacks() {
 }
 
 #[test]
-fn elektra_destroys_a_small_creature_of_a_non_adjacent_opponent() {
-    let mut g = multi(4);
-    let small = put(&mut g, 2, "Grizzly Bears");
-    let big = put(&mut g, 2, "Colossal Dreadmaw");
-    let mine = put(&mut g, 0, "Savannah Lions");
-    let e = hand(&mut g, 0, "Elektra, Daughter of the Hand");
-    act(&mut g, Action::Cast(e));
-    let mut seen = Vec::new();
-    run(&mut g, |g| {
-        if matches!(g.pending, Pending::ChooseTarget(_)) {
-            seen = object_targets(g);
-        }
-        pick(t(small))(g)
-    });
-    assert!(seen.contains(&small) && !seen.contains(&big) && !seen.contains(&mine));
-    assert_eq!(g.obj(small).zone, Zone::Graveyard);
-    assert_eq!(g.obj(big).zone, Zone::Battlefield);
-    assert_eq!(
-        g.def_of(e).lp_pb.sneak,
-        bolt_core::mana::ManaCost::parse("{1}{B}{B}")
-    );
-}
-
-#[test]
-fn hunters_axe_pumps_and_lets_you_choose_deathtouch_on_attack() {
+fn loot_the_nexus_the_player_chooses_the_color() {
     let mut g = game2();
-    let b = put(&mut g, 0, "Grizzly Bears");
-    let axe = put(&mut g, 0, "Hunter's Axe");
-    activate(&mut g, axe, 0, pick(t(b)));
-    assert_eq!(g.power(b), 4);
-    attack_with(&mut g, &[b], |g| {
+    let l = put(&mut g, 0, "Loot, the Nexus");
+    put(&mut g, 0, "Colossal Dreadmaw");
+    let n = g.players[0].pool.len();
+    let mut offered = Vec::new();
+    activate(&mut g, l, 0, |g: &Game| {
         let l = g.legal_actions();
-        if l.contains(&Action::Mode(1)) {
-            Action::Mode(1)
+        if l.contains(&Action::Mode(4)) {
+            offered = l.clone();
+            Action::Mode(4)
         } else {
             l[0]
         }
     });
-    assert!(g.keywords(b).has(Keywords::DEATHTOUCH) && !g.keywords(b).has(Keywords::TRAMPLE));
-    assert_eq!(life(&g)[1], 36);
+    assert_eq!(offered.len(), 5, "any of the five colors");
+    let added = &g.players[0].pool[n..];
+    assert_eq!(added.len(), 2, "powers 2 and 6");
+    assert!(
+        added
+            .iter()
+            .all(|m| m.colors == [false, false, false, false, true]),
+        "green, not the first color"
+    );
 }

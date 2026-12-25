@@ -18,7 +18,10 @@ fn prepare(d: &mut CardDef, name: &str, cost: &str, spell: Ability) {
 }
 
 /// "At the beginning of your upkeep, if this creature isn't prepared, it becomes prepared." (as
-/// Stingerquill Voxmancer's: becoming prepared while prepared does nothing).
+/// Stingerquill Voxmancer's: becoming prepared while prepared does nothing). Cap: no Condition reads
+/// "isn't prepared", so the trigger goes on the stack every upkeep, prepared or not. The state ends up
+/// right (the copy is sorcery-speed, so the card can't become unprepared during the upkeep), but a
+/// phantom trigger uses the stack when the card is already prepared.
 fn upkeep_prepared(d: &mut CardDef) {
     let prep = Effect::LaneLpPa(LpPaEffect::BecomePrepared);
     on(d, When::Upkeep { your_turn_only: true }, vec![], vec![prep]);
@@ -72,20 +75,6 @@ pub fn script(name: &str) -> Option<Script> {
                 static_on(d, Scope::YourCreaturesWithCounters, false, Keywords::VIGILANCE);
             },
         ),
-        "Nighthowl Pursuer" => s(
-            &["Ferocious — Whenever this creature attacks while you control a creature with power 4 or greater, this creature gets +2/+2 until end of turn."],
-            |d, _| {
-                let pump = Effect::PumpSelf { power: 2, toughness: 2 };
-                conditional(d, When::Attacks, Condition::ControlPowerAtLeast(4), vec![], vec![pump]);
-            },
-        ),
-        "The Chief Warg" => s(
-            &["Ferocious — Whenever you attack while you control a creature with power 4 or greater, you draw a card and lose 1 life."],
-            |d, _| {
-                let lose = Effect::LoseLife { who: Who::You, n: 1 };
-                conditional(d, When::YouAttack, Condition::ControlPowerAtLeast(4), vec![], vec![draw(1), lose]);
-            },
-        ),
         // A mana ability: the color is asked as it resolves (as Glittering Stockpile's).
         "Loot, the Nexus" => s(
             &["{T}: Choose a color. Add one mana of that color for each different power among creatures you control."],
@@ -130,30 +119,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, alone, vec![], vec![Effect::Investigate { def: t.clue, n: 1 }]);
             },
         ),
-        "Elektra, Daughter of the Hand" => s(
-            &["Sneak {1}{B}{B}", "When Elektra enters, destroy target creature an opponent controls with power 3 or less."],
-            |d, _| {
-                d.lp_pb.sneak = ManaCost::parse("{1}{B}{B}");
-                let small = Filter { creature_max_power: Some(3), ..OPP_CREATURE };
-                on(d, When::Enters, vec![small], vec![Effect::Destroy(0)]);
-            },
-        ),
-        // The granted trigger as the Equipment's own (as Medic's Kitesail's); the choice is a mode.
-        "Hunter's Axe" => s(
-            &[
-                "Equipped creature gets +2/+0 and has \"Whenever this creature attacks, it gains your choice of trample or deathtouch until end of turn.\"",
-                "Equip {2}",
-            ],
-            |d, _| {
-                attached(d, false, 2, 0, Keywords::NONE);
-                let modes = vec![
-                    Ability::new(vec![], vec![Effect::GrantAttached(Keywords::TRAMPLE)]),
-                    Ability::new(vec![], vec![Effect::GrantAttached(Keywords::DEATHTOUCH)]),
-                ];
-                on_modal(d, When::EquippedAttacks, None, modes);
-                equip(d, "{2}");
-            },
-        ),
         _ => None,
     }
 }
@@ -163,12 +128,8 @@ pub const W5_SB_SCRIPTED: &[&str] = &[
     "Woodwork Prodigy // Soul Tether",
     "Theorix Metamage // Omit Variables",
     "Vigorbloom Vanguard // Seed Suture",
-    "Nighthowl Pursuer",
-    "The Chief Warg",
     "Loot, the Nexus",
     "Fateshaper Aspirant",
     "The Astonishing Ant-Man",
     "Agent 13, Sharon Carter",
-    "Elektra, Daughter of the Hand",
-    "Hunter's Axe",
 ];
