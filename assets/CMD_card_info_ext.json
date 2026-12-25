@@ -113603,5 +113603,61 @@
   "types": [
    "Creature"
   ]
+ },
+ {
+  "name": "Cactuar",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Charmed Sleep",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Commune with Nature",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Flame Lash",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Glass Casket",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Rumbling Rockslide",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Skulduggery",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
  }
 ]
