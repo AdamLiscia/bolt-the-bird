@@ -760,7 +760,10 @@ fn reinforced_ronin_returns_at_your_end_step_and_channels() {
 fn reinforced_ronin_channel_is_not_cycling() {
     let s = set("CMD").unwrap();
     let d = &s.defs[cid("Reinforced Ronin")];
-    assert!(!d.activated.iter().any(|a| bolt_core::W3cDAbilityCost::is_cycling(d, a)));
+    assert!(!d
+        .activated
+        .iter()
+        .any(|a| bolt_core::W3cDAbilityCost::is_cycling(d, a)));
 }
 
 #[test]
