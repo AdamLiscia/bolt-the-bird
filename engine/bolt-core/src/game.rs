@@ -5542,7 +5542,11 @@ impl Game {
                             Scope::LpJSubtypeCreatures(sub) => creature && self.has_base_subtype(id, sub),
                             // Lord of Atlantis, Illness in the Ranks, Plague Engineer (game/w5c_meta3.rs)
                             Scope::W5cMeta3OtherSubtypeCreatures(sub) => {
-                                creature && src != id && self.has_base_subtype(id, sub)
+                                creature
+                                    && src != id
+                                    && (self.has_base_subtype(id, sub)
+                                        || self.def_of(id).changeling
+                                        || self.obj(id).copy_changeling)
                             }
                             Scope::W5cMeta3CreatureTokens => creature && self.is_token(id),
                             Scope::W5cMeta3OpponentsCreaturesOfChosenType => {
@@ -10740,6 +10744,11 @@ impl Game {
 
     /// `draw` without the queue: the draw happens now.
     fn draw_now(&mut self, p: PlayerId) {
+        // Quantum Riddler: that many plus one, before any replacement of a single card's draw
+        // (its ruling; game/w5c_meta3.rs).
+        if self.w5cm3.on && self.w5cm3_draw(p) {
+            return;
+        }
         // Narset, Parter of Veils: an opponent of hers draws at most one card each turn.
         if self.draws_this_turn[p] >= 1
             && self.opponents(p).any(|q| {
@@ -10782,10 +10791,6 @@ impl Game {
             self.draw(p);
             self.draw(p);
             self.draw_replacing = false;
-            return;
-        }
-        // Quantum Riddler: that many plus one (game/w5c_meta3.rs).
-        if self.w5cm3.on && self.w5cm3_draw(p) {
             return;
         }
         match self.players[p].library.last().copied() {

@@ -34,15 +34,22 @@
 //! - **Loses all abilities for as long as the source remains on the battlefield**
 //!   ([`W5cMeta3Effect::LosesAbilitiesWhileSource`], The Wondrous Wasp), as a resolved effect's loss.
 //! - **Scopes**: other creatures of a subtype, anyone's (`Scope::W5cMeta3OtherSubtypeCreatures`,
-//!   printed types as `Scope::LpJSubtypeCreatures`); creature tokens, anyone's
+//!   printed types as `Scope::LpJSubtypeCreatures`, and changeling cards); creature tokens, anyone's
 //!   (`Scope::W5cMeta3CreatureTokens`); creatures of the source's chosen type your opponents
 //!   control (`Scope::W5cMeta3OpponentsCreaturesOfChosenType`, a changeling card included).
 //! - **Choose a creature type** an opponent's creatures have ([`W5cMeta3Ext::choose_any_seen_type`]).
 //! - **Look-at picks**: a colorless card (`Pick::W5cMeta3Colorless`).
 //!
-//! Caps: Quantum Riddler's replacement and Alhammarret's Archive-style doubling are applied in a
-//! fixed order (the doubling first), not the affected player's (CR 616.1). The chosen-type scope
-//! counts a changeling card's every creature type even if it has lost its abilities.
+//! Caps: Quantum Riddler applies to a whole draw instruction before any replacement of a single
+//! card's draw (its ruling: "draw two" becomes three, each then doubled by Thought Reflection), as
+//! the first check in `Game::draw_now`; its extra draws skip the dredge queue (`Game::draw`, which
+//! would replace them again), and inside the draw step they're the draw step's draw to the
+//! Archive-style doublers (both skipped). The chosen-type scope counts a changeling card's every
+//! creature type even if it has lost its abilities. Plague Engineer may name only a creature type
+//! it has seen (its controller's cards, creatures on the battlefield, creature cards in
+//! graveyards; opponents' battlefield types first if more than 64), not any existing type. An
+//! Adventure half on the stack has its card's colors and mana value (the engine's, from before
+//! this lane): Seek the Beast is a green spell to Questing Druid.
 
 use super::*;
 
@@ -304,24 +311,37 @@ impl Game {
         self.has_base_subtype(id, t) || self.def_of(id).changeling || self.obj(id).copy_changeling
     }
 
-    /// Plague Engineer's creature-type choices: `options`, plus every creature type among creatures
-    /// on the battlefield and creature cards in graveyards (public), sorted, at most 64.
-    pub(super) fn w5cm3_more_types(&self, source: ObjId, mut options: Vec<String>) -> Vec<String> {
+    /// Plague Engineer's creature-type choices: opponents' battlefield creature types first, then
+    /// `options` (its controller's), then creature types in graveyards and the rest of the
+    /// battlefield (public); at most 64, sorted.
+    pub(super) fn w5cm3_more_types(&self, source: ObjId, options: Vec<String>) -> Vec<String> {
         if !self.def_of(source).lp_pb.w5c_meta3.choose_any_seen_type {
             return options;
         }
-        let seen = (0..self.objects.len() as u32).map(ObjId).filter(|&x| {
-            let z = self.obj(x).zone;
-            (z == Zone::Battlefield || z == Zone::Graveyard) && self.types_of(x).creature
-        });
-        let more: Vec<String> = seen
+        let me = self.obj(source).controller;
+        let creatures = |z: Zone, theirs: bool| {
+            (0..self.objects.len() as u32).map(ObjId).filter(move |&x| {
+                let o = self.obj(x);
+                o.zone == z && self.types_of(x).creature && (!theirs || o.controller != me)
+            })
+        };
+        let mut all: Vec<String> = Vec::new();
+        let ordered = creatures(Zone::Battlefield, true)
             .flat_map(|x| self.def_of(x).subtypes.iter().cloned())
-            .collect();
-        options.extend(more);
-        options.sort();
-        options.dedup();
-        options.truncate(64);
-        options
+            .chain(options)
+            .chain(
+                creatures(Zone::Graveyard, false)
+                    .chain(creatures(Zone::Battlefield, false))
+                    .flat_map(|x| self.def_of(x).subtypes.iter().cloned()),
+            );
+        for t in ordered {
+            if !all.contains(&t) {
+                all.push(t);
+            }
+        }
+        all.truncate(64);
+        all.sort();
+        all
     }
 
     pub(super) fn w5cm3_effect(&mut self, item: &StackItem, legal: &[bool], e: W5cMeta3Effect) {

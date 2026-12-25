@@ -478,6 +478,53 @@ fn quantum_riddler_draws_one_more_with_one_or_fewer_cards_in_hand() {
     assert_eq!(hand_len(&g, 0), 2);
 }
 
+/// The ruling: Riddler applies to the whole instruction first ("draw two" becomes three), then
+/// Alhammarret's Archive doubles each card's draw: six.
+#[test]
+fn quantum_riddler_applies_before_the_archive_doubles() {
+    let mut g = with_lands(2, &["Island", "Island", "Island"]);
+    while let Some(x) = g.players[0].hand.pop() {
+        g.objects[x.0 as usize].zone = Zone::Graveyard;
+    }
+    put(&mut g, 0, "Quantum Riddler");
+    put(&mut g, 0, "Alhammarret's Archive");
+    let c = hand(&mut g, 0, "Divination");
+    cast(&mut g, c, first);
+    assert_eq!(hand_len(&g, 0), 6);
+}
+
+#[test]
+fn no_more_lies_asks_the_spells_controller_four_seats() {
+    let mut g = game_with(4, 1);
+    act(&mut g, Action::PassPriority); // seat 0
+    act(&mut g, Action::PassPriority); // seat 1
+    assert_eq!(g.pending, Pending::Priority(2));
+    let bolt = hand(&mut g, 2, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(0)));
+    act(&mut g, Action::PassPriority); // seat 2
+    act(&mut g, Action::PassPriority); // seat 3
+    assert_eq!(g.pending, Pending::Priority(0));
+    let c = hand(&mut g, 0, "No More Lies");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(obj(bolt)));
+    let mut asked = None;
+    run(&mut g, |g| {
+        if matches!(g.decision, Some(Decision::PayOrCountered { .. })) {
+            asked = Some(g.pending);
+            return Action::No;
+        }
+        first(g)
+    });
+    assert_eq!(
+        asked,
+        Some(Pending::Decide(2)),
+        "the spell's controller pays or not"
+    );
+    assert_eq!(zone(&g, bolt), Zone::Exile);
+    assert_eq!(life(&g)[0], 40);
+}
+
 // ---- mass destruction, combat ----
 
 #[test]
@@ -759,6 +806,26 @@ fn pick_your_poison_each_opponent_sacrifices_a_flier_four_seats() {
     assert_eq!(zone(&g, seat1), Zone::Battlefield);
     assert_eq!(zone(&g, mine), Zone::Battlefield, "opponents only");
 
+    // Seat 2 with two fliers chooses which.
+    let mut g = with_lands(4, &["Forest"]);
+    let angel = put(&mut g, 2, "Serra Angel");
+    let birds = put(&mut g, 2, "Birds of Paradise");
+    let c = hand(&mut g, 0, "Pick Your Poison");
+    act(&mut g, Action::CastModal(c, 2));
+    let mut asked = Vec::new();
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(birds)) {
+            asked.push(g.pending);
+            assert!(l.contains(&Action::Pick(angel)));
+            return Action::Pick(birds);
+        }
+        first(g)
+    });
+    assert_eq!(asked, vec![Pending::Decide(2)]);
+    assert_eq!(zone(&g, birds), Zone::Graveyard);
+    assert_eq!(zone(&g, angel), Zone::Battlefield);
+
     let mut g = with_lands(2, &["Forest"]);
     let ring = put(&mut g, 1, "Sol Ring");
     let c = hand(&mut g, 0, "Pick Your Poison");
@@ -784,6 +851,18 @@ fn eidolon_of_the_great_revel_hits_whoever_casts_a_small_spell_four_seats() {
     let before = life(&g);
     cast(&mut g, big, first);
     assert_eq!(life(&g)[0], before[0]);
+
+    // An X spell's mana value includes X: X = 1 is 2, X = 3 is 4.
+    let mut g = with_lands(2, &["Plains", "Plains", "Plains", "Plains", "Plains", "Plains"]);
+    put(&mut g, 1, "Eidolon of the Great Revel");
+    let c = hand(&mut g, 0, "Secure the Wastes");
+    act(&mut g, Action::CastX(c, 1));
+    run(&mut g, first);
+    assert_eq!(life(&g)[0], 38);
+    let c = hand(&mut g, 0, "Secure the Wastes");
+    act(&mut g, Action::CastX(c, 3));
+    run(&mut g, first);
+    assert_eq!(life(&g)[0], 38, "mana value 4");
 }
 
 #[test]

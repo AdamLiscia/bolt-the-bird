@@ -594,6 +594,8 @@ fn the_scopes() {
     let theirs = put(&mut g, 1, "Llanowar Elves");
     assert_eq!(g.power(l), 1, "not itself");
     assert_eq!(g.power(theirs), 2);
+    let changeling = put(&mut g, 1, "Changeling Outcast");
+    assert_eq!(g.power(changeling), 2, "a changeling is an Elf");
 
     let mut g = game_with(2, 0);
     let mut d = creature("Test Illness", "{0}", 1, 1);
