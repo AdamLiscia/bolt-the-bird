@@ -927,6 +927,27 @@ fn insufferable_balladeer_stops_a_block_and_goads() {
 }
 
 #[test]
+fn insufferable_balladeer_goads_a_far_creature_until_your_next_turn() {
+    let mut g = multi(4);
+    let near = put(&mut g, 1, "Grizzly Bears");
+    let bear = put(&mut g, 2, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Insufferable Balladeer");
+    cast_with(&mut g, c, want(vec![at(bear)]));
+    assert!(g.keywords(bear).has(Keywords::CANT_BLOCK));
+    assert!(g.is_goaded(bear));
+    assert!(!g.is_goaded(near) && !g.keywords(near).has(Keywords::CANT_BLOCK));
+    turn_of(&mut g, 5, 2);
+    assert!(g.is_goaded(bear), "still goaded on seat 2's turn");
+    assert!(
+        !g.keywords(bear).has(Keywords::CANT_BLOCK),
+        "can't block was this turn only"
+    );
+    g.objects[bear.0 as usize].tapped = true; // keeps it home so the walk to turn 7 has no forced attack
+    turn_of(&mut g, 7, 0);
+    assert!(!g.is_goaded(bear), "goad ends at your next turn");
+}
+
+#[test]
 fn agent_of_the_fates_makes_each_opponent_sacrifice() {
     supported("Agent of the Fates");
     let mut g = multi(4);
@@ -1260,6 +1281,7 @@ fn every_lane_w5_ac_card_is_supported() {
         supported(name);
     }
     // Parked, one line per card:
+    // Sphere of the Suns: [needs:counters] mana that always removes a charge counter, with no free {C} (colored_removes_kind_counter assumes one).
     // The Fall of Lord Konda // Fragment of Konda: [needs:other] chapter II "each player gains control of all permanents they own" (only creatures exist).
     // Apocalypse Demon: [needs:other] "tap this creature unless you sacrifice another creature" in the upkeep.
     // Nimrodel Watcher: [needs:keyword-trigger] "whenever you scry" (only scry-or-surveil exists).
@@ -1484,17 +1506,6 @@ fn study_enters_tapped_and_investigates() {
     act(&mut g, Action::Activate(c, 0));
     settle(&mut g);
     assert_eq!(tokens(&g, 0, "Clue").len(), 1);
-}
-
-#[test]
-fn sphere_of_the_suns_enters_tapped_with_three_charge_counters() {
-    supported("Sphere of the Suns");
-    let mut g = game2();
-    let c = hand(&mut g, 0, "Sphere of the Suns");
-    cast_with(&mut g, c, first);
-    assert_eq!(zone(&g, c), Zone::Battlefield);
-    assert!(g.obj(c).tapped);
-    assert_eq!(g.obj(c).kind_counters, 3);
 }
 
 #[test]

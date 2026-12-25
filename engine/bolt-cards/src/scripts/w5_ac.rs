@@ -283,7 +283,8 @@ pub fn script(name: &str) -> Option<Script> {
                 unearth(d, "{2}{G}{G}");
             },
         ),
-        // t.spirit is the white 1/1 flier (Kykar's).
+        // t.spirit is the white 1/1 flier (Kykar's). Cap: "another Spirit" checks printed subtypes
+        // only (changelings miss).
         "Drogskol Cavalry" => s(
             &[
                 "Whenever another Spirit you control enters, you gain 2 life.",
@@ -372,7 +373,8 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouCastSpellTargetingThis, vec![], vec![Effect::SacrificeCreatures { who: Who::EachOpponent, n: 1 }]);
             },
         ),
-        // Presence of Gond's granted ability, Minion's Return's return.
+        // Presence of Gond's granted ability, Minion's Return's return. Cap (as Umbral Mantle): the
+        // granted pump is lost if the Aura leaves in response to its activation.
         "Shade's Form" => s(
             &[
                 "Enchant creature",
@@ -498,6 +500,7 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         // The granted trigger, carried by the enchantment while threshold holds.
+        // Cap: threshold is rechecked when the trigger resolves (same recipe as tdm_c.rs's).
         "Hunting Grounds" => s(
             &["Threshold — As long as there are seven or more cards in your graveyard, this enchantment has \"Whenever an opponent casts a spell, you may put a creature card from your hand onto the battlefield.\""],
             |d, _| conditional(d, When::OpponentCasts, Condition::Threshold, vec![], vec![Effect::MayPutCreatureFromHand]),
@@ -548,19 +551,6 @@ pub fn script(name: &str) -> Option<Script> {
             d.mana = Some(ManaSource::of(&[Color::White, Color::Blue]));
             activated(d, "{4}", true, vec![], vec![Effect::Investigate { def: t.clue, n: 1 }]);
         }),
-        // Vivid lands' charge counters, with no free colour.
-        "Sphere of the Suns" => s(
-            &[
-                "This artifact enters tapped and with three charge counters on it.",
-                "{T}, Remove a charge counter from this artifact: Add one mana of any color.",
-            ],
-            |d, _| {
-                d.enters_tapped = true;
-                d.zones.enters_with_kind_counters = 3;
-                d.mana = Some(ManaSource::of(&Color::ALL));
-                d.mana_ext.colored_removes_kind_counter = true;
-            },
-        ),
         "Rishadan Port" => s(&["{T}: Add {C}.", "{1}, {T}: Tap target land."], |d, _| {
             d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
             let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
@@ -811,6 +801,7 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         // Lane F's subtype discount, once per spell (a Treefolk Shaman costs {1} less, not {2}).
+        // Cap: printed subtypes only, so changeling spells miss the discount.
         "Bosk Banneret" => s(&["Treefolk spells and Shaman spells you cast cost {1} less to cast."], |d, _| {
             d.lp_f.spell_discount_subtypes = &["Treefolk", "Shaman"];
         }),
@@ -888,7 +879,6 @@ pub const W5_AC_SCRIPTED: &[&str] = &[
     "Darksteel Pendant",
     "Thermal Navigator",
     "Study",
-    "Sphere of the Suns",
     "Rishadan Port",
     "Blossom Dryad",
     "Madame Hydra, Reanimated",
