@@ -539,6 +539,10 @@ const BORROWERS: &[&str] = &[
     "Ash, Party Crasher",          // w5_w: celebration
     "Saiba Cryptomancer",          // w5_w: backup
     "Boon-Bringer Valkyrie",       // w5_y: backup
+    "Falcon, Joaquin Torres",      // w5_aa
+    "Gloomfang Mauler",            // w5_aa
+    "Elvish Dreadlord",            // w5_ac
+    "Haazda Marshal",              // w5_ac
     // Their grown tokens: The Prydwen's Human Knight (an artifact-entered static) and Torens's
     // Human Soldier (training).
     "Human Knight",

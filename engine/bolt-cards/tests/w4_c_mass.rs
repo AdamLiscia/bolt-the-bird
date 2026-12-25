@@ -351,6 +351,10 @@ fn only_this_lanes_cards_use_its_effects_and_flags() {
         "Vicious Rivalry",
         "Solar Blaze",
         "Triumphant Reckoning",
+        "Bloodline Culling",
+        "Deluge",
+        "Elvish Dreadlord",
+        "Lita, Mechanical Engineer",
     ]);
     for d in set("CMD").unwrap().defs.iter() {
         let text = format!("{d:?}");
