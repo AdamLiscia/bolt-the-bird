@@ -357,6 +357,8 @@ fn no_other_card_turns_the_hooks_on() {
         // Arcbound Stinger (w5_y); Arcbound Shikari, Arcbound Reclaimer (w5_ac); Workhorse, Arcbound Mouser (w5_ae).
         if bolt_cards::scripts::W3_C_H_SCRIPTED.contains(&d.name.as_str())
             || [
+                "Fatal Push",         // w5_mm
+                "Galvanic Discharge", // w5_mm
                 "Crumbling Ashes",
                 "Mabel, Bitter Recluse",
                 "Mister Hyde, Monster Within",

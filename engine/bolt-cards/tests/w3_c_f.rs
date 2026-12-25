@@ -519,6 +519,7 @@ fn zephyrim_can_pay_squad_with_its_miracle_cost() {
 /// creature card from your graveyard to the battlefield".
 const BORROWERS: &[&str] = &[
     "Sauron, Lord of the Rings",
+    "Fatal Push", // w5_mm: revolt
     // Push 5 card lanes that borrow this lane's pieces.
     "Fell Stinger",                // w5_d: exploit
     "Rot-Tide Gargantua",          // w5_h: exploit
