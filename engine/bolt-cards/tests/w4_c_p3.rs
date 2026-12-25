@@ -2283,7 +2283,12 @@ fn existing_piles_and_modal_triggers_are_unchanged() {
     let taps = names(&|d| d.activated.iter().any(|a| a.w4c_p3_tap.is_some()));
     assert_eq!(taps, ["High Perfect Morcant"]);
     // Push 5 card lanes that borrow this lane's pieces: Call to the Grave (w5_r); Merrow Bonegnawer (w5_ah).
-    let borrowers = ["Call to the Grave", "Merrow Bonegnawer", "Consuming Vapors"];
+    let borrowers = [
+        "Call to the Grave",
+        "Merrow Bonegnawer",
+        "Consuming Vapors",
+        "Pick Your Poison",
+    ];
     let lane = names(&|d| format!("{d:?}").contains("LaneW4cP3") && !borrowers.contains(&d.name.as_str()));
     for name in borrowers {
         assert!(format!("{:?}", defs[cid(name)]).contains("LaneW4cP3"), "{name}");

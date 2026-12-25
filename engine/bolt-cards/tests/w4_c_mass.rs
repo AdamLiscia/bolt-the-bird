@@ -344,6 +344,9 @@ fn only_this_lanes_cards_use_its_effects_and_flags() {
         "Sever the Bloodline",     // w5_pe
         "Oros, the Avenger",       // w5_pc
         "Crater Hellion",          // w5_pc
+        "Engineered Explosives",   // w5_meta6
+        "Gemstone Mine",           // w5_meta6
+        "Mass Calcify",            // w5_np
         "Crippling Fear",
         "Knights' Charge",
         "Thundermaw Hellkite",

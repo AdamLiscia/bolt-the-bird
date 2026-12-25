@@ -360,12 +360,15 @@ fn no_other_card_turns_the_hooks_on() {
                 "Fatal Push",         // w5_mm
                 "Galvanic Discharge", // w5_mm
                 "Cursed Recording",
-                "Wickerbough Elder",  // w5_pd
-                "Sun Droplet",        // w5_pd
-                "Bellowing Aegisaur", // w5_pd
-                "Phantom Nantuko",    // w5_pa
-                "Realm Seekers",      // w5_pa
-                "Wingspan Mentor",    // w5_pa
+                "Wickerbough Elder",   // w5_pd
+                "Sun Droplet",         // w5_pd
+                "Bellowing Aegisaur",  // w5_pd
+                "Phantom Nantuko",     // w5_pa
+                "Realm Seekers",       // w5_pa
+                "Wingspan Mentor",     // w5_pa
+                "Heartless Act",       // w5_meta6
+                "Ambitious Augmenter", // w5_meta6
+                "Bristlebane Battler", // w5_meta6
                 "Power Conduit",
                 "Selfless Police Captain",
                 "The Astonishing Ant-Man",
