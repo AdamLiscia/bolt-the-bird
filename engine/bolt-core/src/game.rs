@@ -10067,6 +10067,7 @@ impl Game {
                 || many_lands
                 || self.mana_ext_enters_tapped(id, controller_now)
                 || self.lppd_enters_tapped(id, controller_now) // the Annexes and Commons (game/lp_pd.rs)
+                || self.w5cs_enters_tapped(id) // "unless a player has 13 or less life" (game/w5c_small.rs)
                 || self.lpf_enters_tapped(id, controller_now)
                 || (!self.lppa.watch.is_empty() && self.lppa_censor_taps(id))
             // Phyrexian Censor
@@ -36295,7 +36296,7 @@ impl Game {
             Effect::LaneW4cZonecast2(e) => self.w4zc2_effect(item, legal, e), // game/w4c_zonecast2.rs
             Effect::LaneW4cTrigcond(e) => self.w4ctc_effect(item, legal, e),  // game/w4c_trigcond.rs
             Effect::LaneW4cSmall(e) => self.w4cs_effect(item, legal, e),      // game/w4c_small.rs
-            Effect::LaneW5cSmall(e) => self.w5cs_effect(item, e),             // game/w5c_small.rs
+            Effect::LaneW5cSmall(e) => self.w5cs_effect(item, legal, e),      // game/w5c_small.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
