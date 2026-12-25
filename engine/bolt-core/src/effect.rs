@@ -4207,6 +4207,8 @@ pub enum Effect {
     LaneW4cTrigcond(crate::game::w4c_trigcond::W4cTrigcondEffect),
     /// Push 4 core, lane small: several small mechanics (game/w4c_small.rs).
     LaneW4cSmall(crate::game::w4c_small::W4cSmallEffect),
+    /// Push 5 core, lane meta1: the Standard meta decks' last pieces (game/w5c_meta.rs).
+    LaneW5cMeta(crate::game::w5c_meta::W5cMetaEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4234,6 +4236,8 @@ pub enum RestrictedManaUse {
     CreatureMvFourOrX,
     /// Pool-grow r13: {B} for creature spells (Mudflat Village).
     G13BlackCreatureSpell,
+    /// Push 5 core, lane meta1: instant and sorcery spells (Great Hall of the Biblioplex).
+    W5cMetaInstantOrSorcerySpell,
 }
 
 /// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.
@@ -5183,6 +5187,8 @@ pub enum StaticCondition {
     /// "as long as an artifact entered the battlefield under your control this turn" (Sentinel Sarah
     /// Lyons; game/w3c_f.rs).
     W3cFArtifactEntered,
+    /// Push 5 core, lane meta1: card types among cards exiled with the source (game/w5c_meta.rs).
+    W5cMeta(crate::game::w5c_meta::W5cMetaStaticCond),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -5606,6 +5612,8 @@ pub enum Condition {
     W4cZonecast2(crate::game::w4c_zonecast2::W4zc2If),
     /// Push 4 core, lane trigcond: game/w4c_trigcond.rs.
     W4cTrigcond(crate::game::w4c_trigcond::W4cTrigcondCondition),
+    /// Push 5 core, lane meta1: animated for good by its own ability (game/w5c_meta.rs).
+    W5cMeta(crate::game::w5c_meta::W5cMetaCond),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6681,6 +6689,8 @@ pub enum When {
     W4cTrigcond(crate::game::w4c_trigcond::W4cTrigcondWhen),
     /// Push 4 core, lane small's triggers (game/w4c_small.rs).
     LaneW4cSmall(crate::game::w4c_small::W4cSmallWhen),
+    /// Push 5 core, lane meta1's triggers (game/w5c_meta.rs).
+    LaneW5cMeta(crate::game::w5c_meta::W5cMetaWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

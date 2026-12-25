@@ -121,6 +121,7 @@ pub use game::w4c_trigcond::{
 pub use game::w4c_zonecast2::{
     W4cZonecast2Effect, W4cZonecast2Ext, W4zc2Cards, W4zc2From, W4zc2If, W4zc2Spells, W4zc2While, W4zc2Why,
 };
+pub use game::w5c_meta::{W5cMetaCond, W5cMetaEffect, W5cMetaStaticCond, W5cMetaWhen};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

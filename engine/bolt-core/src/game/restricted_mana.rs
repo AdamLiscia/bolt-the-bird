@@ -43,6 +43,15 @@ impl Game {
             }
             (RestrictedManaUse::DragonSpellOrAbility, PayFor::Ability(s)) => self.has_subtype(s, "Dragon"),
             (RestrictedManaUse::G13BlackCreatureSpell, PayFor::Spell(c)) => self.def_of(c).types.creature,
+            // Great Hall of the Biblioplex (game/w5c_meta.rs).
+            (RestrictedManaUse::W5cMetaInstantOrSorcerySpell, PayFor::Spell(c)) => {
+                let t = self.def_of(c).types;
+                t.instant || t.sorcery
+            }
+            // An Adventure's or Omen's instant or sorcery half (a Room's door is an enchantment).
+            (RestrictedManaUse::W5cMetaInstantOrSorcerySpell, PayFor::OmenSpell(c)) => {
+                !self.def_of(c).zones.room
+            }
             (RestrictedManaUse::CreatureMvFourOrX, PayFor::Spell(c)) => {
                 let d = self.def_of(c);
                 d.types.creature && (d.cost.mana_value() >= 4 || d.cost.x > 0)

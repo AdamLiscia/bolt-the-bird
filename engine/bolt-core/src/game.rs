@@ -213,6 +213,8 @@ pub mod w4c_ready5;
 pub mod w4c_trigcond;
 // Push 4 core, lane small: several small mechanics, behind `W4cSmallState::on` (game/w4c_small.rs).
 pub mod w4c_small;
+// Push 5 core, lane meta1: the Standard meta decks' last pieces (game/w5c_meta.rs).
+pub mod w5c_meta;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3755,6 +3757,8 @@ pub struct Game {
     pub w4ctc: w4c_trigcond::W4cTrigcondState,
     /// Push 4 core, lane small's state (game/w4c_small.rs).
     pub w4cs: w4c_small::W4cSmallState,
+    /// Push 5 core, lane meta1's state (game/w5c_meta.rs).
+    pub w5cm: w5c_meta::W5cMetaState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4283,6 +4287,7 @@ impl Game {
             w4zc2: w4c_zonecast2::W4cZonecast2State::default(),
             w4ctc: w4c_trigcond::W4cTrigcondState::default(),
             w4cs: w4c_small::W4cSmallState::default(),
+            w5cm: w5c_meta::W5cMetaState::default(),
         }
     }
 
@@ -4497,6 +4502,7 @@ impl Game {
         self.w4cp2_note_def(def); // game/w4c_p2.rs
         self.w4ctc_note_def(def); // game/w4c_trigcond.rs
         self.w4cs_note_def(def); // game/w4c_small.rs
+        self.w5cm_note_def(def); // game/w5c_meta.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5771,6 +5777,8 @@ impl Game {
                                 c @ (StaticCondition::LpVLifeAtLeastOpponentAtMost(..)
                                 | StaticCondition::LpVTopOfLibraryBlack),
                             ) => self.lpv_condition(c, so.controller),
+                            // Keen-Eyed Curator (game/w5c_meta.rs)
+                            Some(StaticCondition::W5cMeta(c)) => self.w5cm_static_condition(c, src),
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -9164,6 +9172,9 @@ impl Game {
             self.players[owner].library = lib;
         }
         self.events.push(Event::Moved { card: id, from, to });
+        if self.w5cm.watching {
+            self.w5cm_moved(id, from, to); // Elven Passage, Ill-Timed Explosion (game/w5c_meta.rs)
+        }
         if let (Some(v), Zone::Exile) = (valgavoth, self.obj(id).zone) {
             let entry = (v, self.obj(v).zcc, id, self.obj(id).zcc);
             self.exiled_with.push(entry); // "cards exiled with Valgavoth"
@@ -20938,6 +20949,17 @@ impl Game {
         for t in &mut self.triggered[before..] {
             t.extra = t.extra.or(Some(card)); // "that spell" (Lavinia)
         }
+        if self.w5cm.on {
+            // Scalding Viper: "a spell with mana value 3 or less" (game/w5c_meta.rs). An Omen or
+            // Adventure half's mana value is its own (CR 715.3); X counts on the stack.
+            let d = self.def_of(card);
+            let cost = match (&d.omen, item.mode) {
+                (Some(o), Some(OMEN_MODE)) if !d.subsystems.split_card && !d.zones.room => o.cost,
+                _ => self.cast_mana_cost(&item),
+            };
+            let mv = cost.mana_value() + cost.x as u32 * item.x as u32;
+            self.w5cm_spell_cast(p, card, mv);
+        }
         self.fire_spent_more_than_power(p, card);
         if noncreature {
             // Uncover the Moon-Letters: X is the mana spent to cast it.
@@ -22391,6 +22413,9 @@ impl Game {
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
         let then = self.mana_ability_then.take().unwrap_or(self.active);
         let r = self.resolving.take().expect("resolving");
+        if self.w5cm.watching {
+            self.w5cm_resolution_done(); // a skipped "if you do" (game/w5c_meta.rs)
+        }
         let source = r.item.source;
         // A copy of an Adventure isn't a permanent spell: no token (game/w4c_zonecast2.rs).
         let r = if self.w4zc2.on && self.w4zc2_copied_half(&r.item) {
@@ -22581,6 +22606,8 @@ impl Game {
                     self.move_to(source, Zone::Hand); // buyback
                 } else if r.acts && self.w4zc2.on && self.w4zc2_exiled_as_it_resolves(source) {
                     // River Song's Diary: exiled with it instead (game/w4c_zonecast2.rs).
+                } else if r.acts && self.w5cm_returns_transformed(source) {
+                    // Esper Origins: exiled, then returned transformed (game/w5c_meta.rs).
                 } else if !self.exile_with_dream_counter(source) {
                     self.leave_stack(source, r.item.flashback);
                 }
@@ -36273,6 +36300,7 @@ impl Game {
             Effect::LaneW4cZonecast2(e) => self.w4zc2_effect(item, legal, e), // game/w4c_zonecast2.rs
             Effect::LaneW4cTrigcond(e) => self.w4ctc_effect(item, legal, e),  // game/w4c_trigcond.rs
             Effect::LaneW4cSmall(e) => self.w4cs_effect(item, legal, e),      // game/w4c_small.rs
+            Effect::LaneW5cMeta(e) => self.w5cm_effect(item, legal, e),       // game/w5c_meta.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40214,6 +40242,7 @@ impl Game {
             Some(Condition::W3cG(c)) => self.w3cg_condition(*c, controller, source), // game/w3c_g.rs
             Some(Condition::W4cZonecast2(c)) => self.w4zc2_condition(*c, source),    // game/w4c_zonecast2.rs
             Some(Condition::W4cTrigcond(c)) => self.w4ctc_condition(*c, controller), // game/w4c_trigcond.rs
+            Some(Condition::W5cMeta(c)) => self.w5cm_condition(*c, source),          // game/w5c_meta.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
