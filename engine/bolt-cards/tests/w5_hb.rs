@@ -626,6 +626,54 @@ fn sea_gate_wreckage_draws_only_with_an_empty_hand() {
     assert!(o(&g, w).tapped);
 }
 
+// ---- Defenders of Humanity ----
+
+fn activate_x_offered(g: &Game, id: ObjId, x: u8) -> Option<Action> {
+    g.legal_actions()
+        .into_iter()
+        .find(|a| matches!(*a, Action::ActivateX { id: i, x: n, .. } if i == id && n == x))
+}
+
+#[test]
+fn defenders_of_humanity_makes_x_astartes_as_it_enters() {
+    supported("Defenders of Humanity");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Defenders of Humanity");
+    act(&mut g, Action::CastX(c, 2));
+    settle(&mut g);
+    let made = tokens(&g, 0, "Astartes Warrior");
+    assert_eq!(made.len(), 2);
+    for &t in &made {
+        assert_eq!(g.obj(t).def, grown("astartes_warrior_2_2_white_vigilance"));
+        assert_eq!((g.power(t), g.toughness(t)), (2, 2));
+        assert!(g.keywords(t).has(Keywords::VIGILANCE));
+    }
+}
+
+/// Only with no creatures and only during your turn; X tokens, and the enchantment is exiled.
+#[test]
+fn defenders_of_humanity_exiles_itself_for_x_astartes_with_no_creatures_on_your_turn() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Defenders of Humanity");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    assert!(activate_x_offered(&g, c, 3).is_none(), "you control a creature");
+    g.move_card(bear, Zone::Graveyard);
+    let a = activate_x_offered(&g, c, 3).expect("no creatures, your turn");
+    act(&mut g, a);
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Astartes Warrior").len(), 3);
+    assert_eq!(o(&g, c).zone, Zone::Exile);
+    let again = put(&mut g, 1, "Defenders of Humanity");
+    turn_of(&mut g, 4, 1);
+    assert!(activate_x_offered(&g, again, 1).is_some(), "seat 1's own turn");
+    let mine = put(&mut g, 0, "Defenders of Humanity");
+    for t in tokens(&g, 0, "Astartes Warrior") {
+        g.move_card(t, Zone::Graveyard);
+    }
+    advance(&mut g, |g| g.pending == Pending::Priority(0));
+    assert!(activate_x_offered(&g, mine, 1).is_none(), "not your turn");
+}
+
 #[test]
 fn every_lane_w5_hb_card_is_supported() {
     // Park harvest round 1: no new parks (every card tried here is scripted). Patterns that kept

@@ -5,7 +5,7 @@
 use super::*;
 use bolt_core::effect::{W3cBAct, W3cBWho};
 use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAOn, W3cAWhat, W3cAWho};
-use bolt_core::{GrowPdEffect, LpPaEffect, W3cBCond, W3cBEffect, W5cSmallCond, W5cSmallEffect};
+use bolt_core::{GrowPdEffect, LpBEffect, LpPaEffect, W3cBCond, W3cBEffect, W5cSmallCond, W5cSmallEffect};
 
 /// "If `cond`, `then`", checked as it resolves (w3_c_b's `when`, as lane Z's).
 fn when(cond: W3cBCond, then: Vec<Effect>) -> Effect {
@@ -162,6 +162,24 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].lpa_only_if = Some(Condition::HandSizeExactly(0));
             },
         ),
+        // The enters tokens as Champions from Beyond's (the X paid to cast it); the activated X
+        // pays no victim (exiling the source itself), with "Activate only if" as Thran Quarry's
+        // condition and only during your turn.
+        "Defenders of Humanity" => s(
+            &[
+                "When this enchantment enters, create X 2/2 white Astartes Warrior creature tokens with vigilance.",
+                "{X}{2}{W}, Exile this enchantment: Create X 2/2 white Astartes Warrior creature tokens with vigilance. Activate only if you control no creatures and only during your turn.",
+            ],
+            |d, t| {
+                let def = t.grown("astartes_warrior_2_2_white_vigilance");
+                on(d, When::Enters, vec![], vec![Effect::LaneLpB(LpBEffect::CreateTokensSourceX(def))]);
+                let make = W3cAEffect::Run(W3cACount::X, W3cADo::Tokens { who: W3cAWho::You, def }).effect();
+                let n = activated(d, "{X}{2}{W}", false, vec![], vec![make]);
+                d.activated[n].exile_self = true;
+                d.activated[n].your_turn_only = true;
+                d.activated[n].lpa_only_if = Some(Condition::LpPaControlNoCreatures);
+            },
+        ),
         _ => None,
     }
 }
@@ -179,4 +197,5 @@ pub const W5_HB_SCRIPTED: &[&str] = &[
     "Furnace Celebration",
     "Merchant of Venom",
     "Sea Gate Wreckage",
+    "Defenders of Humanity",
 ];
