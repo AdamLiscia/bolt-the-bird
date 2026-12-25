@@ -587,17 +587,6 @@ fn fountain_of_youth_gains_one() {
 }
 
 #[test]
-fn freeze_in_place_taps_and_stuns_three_times() {
-    supported("Freeze in Place");
-    let mut g = game2();
-    let theirs = put(&mut g, 1, "Grizzly Bears");
-    let c = hand(&mut g, 0, "Freeze in Place");
-    cast_with(&mut g, c, pick(vec![obj(theirs)]));
-    assert!(g.obj(theirs).tapped);
-    assert_eq!(g.obj(theirs).stun, 3);
-}
-
-#[test]
 fn burrowguard_mentor_counts_your_creatures() {
     supported("Burrowguard Mentor");
     let mut g = game2();
@@ -825,23 +814,6 @@ fn balduvian_rage_pumps_an_attacker_and_draws_next_upkeep() {
 }
 
 #[test]
-fn captains_claws_makes_an_attacking_kor_ally() {
-    supported("Captain's Claws");
-    let mut g = game2();
-    let claws = put(&mut g, 0, "Captain's Claws");
-    let bears = put(&mut g, 0, "Grizzly Bears");
-    act(&mut g, Action::Activate(claws, 0));
-    run(&mut g, pick(vec![obj(bears)]));
-    assert_eq!(g.power(bears), 3);
-    attack_with(&mut g, &[bears], 1, first);
-    let k = tokens(&g, 0, "Kor Ally");
-    assert_eq!(k.len(), 1);
-    assert!(g.obj(k[0]).tapped && g.colors_of(k[0]) == W);
-    finish_combat(&mut g);
-    assert_eq!(life(&g), [40, 36]);
-}
-
-#[test]
 fn cleansing_wildfire_destroys_a_land_they_may_replace_and_draws() {
     supported("Cleansing Wildfire");
     let mut g = game2();
@@ -991,26 +963,6 @@ fn arterial_flow_drains_only_with_a_vampire() {
         assert_eq!(after[p], before[p] - 2, "seat {p}");
     }
     assert_eq!(life(&g), [40, 40, 40, 40], "no Vampire");
-}
-
-#[test]
-fn over_the_edge_explores_twice() {
-    supported("Over the Edge");
-    let mut g = game2();
-    let bears = put(&mut g, 0, "Grizzly Bears");
-    let c = hand(&mut g, 0, "Over the Edge");
-    act(&mut g, Action::CastModal(c, 1));
-    run(&mut g, |g: &Game| {
-        let l = g.legal_actions();
-        if l.contains(&Action::Target(obj(bears))) {
-            Action::Target(obj(bears))
-        } else {
-            yes_or_first(g)
-        }
-    });
-    // The library is all Plains: each explore reveals a land and puts it into hand.
-    assert_eq!(g.obj(bears).counters, 0);
-    assert_eq!(g.obj(c).zone, Zone::Graveyard);
 }
 
 #[test]
@@ -1808,6 +1760,9 @@ fn every_lane_w5_u_card_is_supported() {
     // Of One Mind: [needs:cost] costs {2} less with a Human and a non-Human creature.
     // Ertai's Scorn: [needs:cost] costs {U} less if an opponent cast two or more spells this turn.
     // Curse of Hospitality: [needs:zone-cast] the attacking player may play the exiled card, mana as any color.
+    // Freeze in Place: [needs:counters] three stun counters on one target as one put-counters event (three TapAndStun fire three counter events).
+    // Over the Edge: [needs:other] explore twice: core Explore ends the rest of the resolution on a land and has no non-mill graveyard move on a nonland.
+    // Captain's Claws: [needs:multiplayer][needs:choice] the engine picks which player the tapped-and-attacking Kor Ally attacks at 3+ seats (CreateTokensTappedAndAttacking).
     for name in bolt_cards::scripts::W5_U_SCRIPTED {
         supported(name);
     }

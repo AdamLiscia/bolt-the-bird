@@ -226,14 +226,6 @@ pub fn script(name: &str) -> Option<Script> {
         "Fountain of Youth" => s(&["{2}, {T}: You gain 1 life."], |d, _| {
             activated(d, "{2}", true, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
         }),
-        // TapAndStun taps and adds one stun counter (as Constable Odo's two).
-        "Freeze in Place" => s(
-            &["Tap target creature an opponent controls and put three stun counters on it. Scry 2."],
-            |d, _| {
-                let stun = Effect::TapAndStun(0);
-                spell(d, vec![OPP_CREATURE], vec![stun, stun, stun, Effect::Scry { n: 2 }]);
-            },
-        ),
         "Burrowguard Mentor" => s(
             &["Burrowguard Mentor's power and toughness are each equal to the number of creatures you control."],
             |d, _| {
@@ -371,19 +363,6 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![attacker], vec![Effect::PumpXAndGrant { slot: 0, keywords: Keywords::NONE }, later]);
             },
         ),
-        "Captain's Claws" => s(
-            &[
-                "Equipped creature gets +1/+0.",
-                "Whenever equipped creature attacks, create a 1/1 white Kor Ally creature token that's tapped and attacking.",
-                "Equip {1}",
-            ],
-            |d, t| {
-                attached(d, false, 1, 0, Keywords::NONE);
-                let ally = Effect::CreateTokensTappedAndAttacking { def: t.grown("kor_ally_1_1_white"), n: 1 };
-                on(d, When::EquippedAttacks, vec![], vec![ally]);
-                equip(d, "{1}");
-            },
-        ),
         "Cleansing Wildfire" => s(
             &[
                 "Destroy target land. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle.",
@@ -463,14 +442,6 @@ pub fn script(name: &str) -> Option<Script> {
                 let mut a = Ability::new(vec![], vec![theirs, Effect::StopUnlessCondition, drain[0], drain[1]]);
                 a.condition = Some(Condition::ControlSubtypeAtLeast("Vampire", 1));
                 d.spell = Some(a);
-            },
-        ),
-        "Over the Edge" => s(
-            &["Choose one —", "• Destroy target artifact or enchantment.", "• Target creature you control explores, then it explores again."],
-            |d, _| {
-                let twice = vec![Effect::Explore(0), Effect::Explore(0)];
-                let destroy = Ability::new(vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
-                modes(d, vec![destroy, Ability::new(vec![YOUR_CREATURE], twice)]);
             },
         ),
         "Mizzium Skin" => s(
@@ -860,7 +831,6 @@ pub const W5_U_SCRIPTED: &[&str] = &[
     "Jeskai Barricade",
     "Fogwell's Gym",
     "Fountain of Youth",
-    "Freeze in Place",
     "Burrowguard Mentor",
     "Granite Grip",
     "Rotting Rats",
@@ -878,7 +848,6 @@ pub const W5_U_SCRIPTED: &[&str] = &[
     "Cradle of the Accursed",
     "Undying Rage",
     "Balduvian Rage",
-    "Captain's Claws",
     "Cleansing Wildfire",
     "Eye of Vecna",
     "Deadly Derision",
@@ -889,7 +858,6 @@ pub const W5_U_SCRIPTED: &[&str] = &[
     "Angelic Exaltation",
     "Black Panther, Claws of Bast",
     "Arterial Flow",
-    "Over the Edge",
     "Mizzium Skin",
     "Deathspore Thallid",
     "Hell's Caretaker",
