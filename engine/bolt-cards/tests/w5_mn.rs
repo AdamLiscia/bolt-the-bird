@@ -311,6 +311,22 @@ fn faerie_macabre_exiles_two_graveyard_cards_from_hand() {
 }
 
 #[test]
+fn faerie_macabre_exiles_up_to_two_one_target() {
+    let mut g = game_n(4);
+    let fm = hand(&mut g, 0, "Faerie Macabre");
+    let a = graveyard(&mut g, 2, "Grizzly Bears");
+    let b = graveyard(&mut g, 2, "Lightning Bolt");
+    act(&mut g, Action::Activate(fm, 0));
+    act(&mut g, Action::Target(obj(a)));
+    assert!(g.legal_actions().contains(&Action::No), "up to two: stop at one");
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(g.obj(fm).zone, Zone::Graveyard, "discarded as the cost");
+    assert_eq!(g.obj(a).zone, Zone::Exile);
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+}
+
+#[test]
 fn force_of_despair_destroys_only_creatures_that_entered_this_turn() {
     let mut g = game2();
     let force = hand(&mut g, 0, "Force of Despair");
@@ -402,6 +418,25 @@ fn abstergo_entertainment_returns_a_historic_card_then_exiles_all_graveyards() {
     run(&mut g, pick(vec![obj(ring)]));
     assert_eq!(g.obj(ring).zone, Zone::Hand);
     assert_eq!(g.obj(bear).zone, Zone::Exile);
+    assert_eq!(g.obj(ab).zone, Zone::Exile);
+    assert_eq!(graveyard_sizes(&g), vec![0, 0, 0, 0]);
+}
+
+#[test]
+fn abstergo_entertainment_with_no_target_still_exiles_all_graveyards() {
+    let mut g = game_n(4);
+    let ab = put(&mut g, 0, "Abstergo Entertainment");
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    for q in 1..4 {
+        graveyard(&mut g, q, "Lightning Bolt");
+    }
+    let hand_before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(ab, 0));
+    assert!(g.legal_actions().contains(&Action::No), "up to one");
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), hand_before, "nothing returned");
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
     assert_eq!(g.obj(ab).zone, Zone::Exile);
     assert_eq!(graveyard_sizes(&g), vec![0, 0, 0, 0]);
 }
@@ -543,7 +578,6 @@ fn every_lane_w5_mn_card_is_supported() {
     // Illness in the Ranks: [needs:other] no static scope for every creature token (anyone's).
     // Ashiok, Dream Render: [needs:other] "can't cause their controller to search their library" (opponents_cant_search also stops searches your spells make them do).
     // Drown in the Loch: [needs:count] mana value at most the cards in the target's controller's graveyard.
-    // Bloodchief's Thirst: scripted (the old [needs:branch] park is stale: kicked_spell carries the wider target).
     // Goryo's Vengeance: [needs:other] splice onto Arcane.
     // Seasoned Pyromancer: [needs:count] an Elemental token for each nonland card discarded this way.
     // Nethergoyf: [needs:cost][needs:choice] escape exiling any number of other cards with four or more card types among them (the CDA exists as W3cA cda).
