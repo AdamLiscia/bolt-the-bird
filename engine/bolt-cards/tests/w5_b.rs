@@ -803,6 +803,116 @@ fn hearthborn_battler_pings_a_far_opponent_on_any_second_spell_at_four_seats() {
 }
 
 #[test]
+fn ruthless_lawbringer_sacrifices_to_destroy_a_nonland_permanent() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let ring = put(&mut g, 1, "Sol Ring");
+    let l = hand(&mut g, 0, "Ruthless Lawbringer");
+    act(&mut g, Action::Cast(l));
+    run(&mut g, |g: &Game| {
+        let a = g.legal_actions();
+        if a.contains(&Action::Target(Target::Object(ring))) {
+            Action::Target(Target::Object(ring))
+        } else if a.contains(&Action::Pick(b)) {
+            Action::Pick(b)
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    assert_eq!(g.obj(l).zone, Zone::Battlefield);
+}
+
+#[test]
+fn basim_draws_once_a_turn_for_historic_spells_and_grows_on_hits() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Basim Ibn Ishaq");
+    let (r, m) = (hand(&mut g, 0, "Sol Ring"), hand(&mut g, 0, "Mind Stone"));
+    let n = hand_len(&g, 0);
+    cast_with(&mut g, r, first);
+    assert_eq!(hand_len(&g, 0), n);
+    assert!(g.keywords(b).has(Keywords::UNBLOCKABLE));
+    cast_with(&mut g, m, first);
+    assert_eq!(hand_len(&g, 0), n - 1, "once each turn");
+    attack(&mut g, &[(b, 1)], first);
+    assert_eq!(life(&g), vec![40, 38]);
+    assert_eq!(counters(&g, b), 1);
+}
+
+#[test]
+fn buried_treasure_discovers_five_from_the_graveyard() {
+    let mut g = game2();
+    let bt = graveyard(&mut g, 0, "Buried Treasure");
+    let bears = top(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(bt, 0));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.obj(bt).zone, Zone::Exile);
+    assert_ne!(g.obj(bears).zone, Zone::Library);
+}
+
+#[test]
+fn bombadils_song_pumps_and_grants_hexproof() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let s = hand(&mut g, 0, "Bombadil's Song");
+    act(&mut g, Action::Cast(s));
+    run(&mut g, |g: &Game| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            assert!(!object_targets(g).contains(&theirs), "yours");
+            Action::Target(Target::Object(b))
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!(pt(&g, b), (3, 3));
+    assert!(g.keywords(b).has(Keywords::HEXPROOF));
+}
+
+#[test]
+fn generous_pup_shares_counters_once_each_turn() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Generous Pup");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let u = put(&mut g, 0, "Unspeakable Symbol");
+    act(&mut g, Action::Activate(u, 0));
+    run(&mut g, pick(t(p)));
+    assert_eq!(
+        (counters(&g, p), counters(&g, b), counters(&g, theirs)),
+        (1, 1, 0)
+    );
+    act(&mut g, Action::Activate(u, 0));
+    run(&mut g, pick(t(p)));
+    assert_eq!((counters(&g, p), counters(&g, b)), (2, 1), "only once each turn");
+}
+
+#[test]
+fn nut_collector_makes_squirrels_that_grow_with_threshold() {
+    let mut g = game2();
+    put(&mut g, 0, "Nut Collector");
+    advance_yes(&mut g, |g| (g.turn, g.step) == (5, Step::Main1));
+    let sq = tokens(&g, 0, "Squirrel");
+    assert_eq!(sq.len(), 1);
+    assert_eq!(pt(&g, sq[0]), (1, 1));
+    for _ in 0..7 {
+        graveyard(&mut g, 0, "Grizzly Bears");
+    }
+    assert_eq!(pt(&g, sq[0]), (3, 3));
+}
+
+#[test]
+fn civic_saber_counts_the_equipped_creatures_colors() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Civic Saber");
+    let m = put(&mut g, 0, "Boros Guildmage");
+    act(&mut g, Action::Activate(s, 0));
+    run(&mut g, pick(t(m)));
+    assert_eq!(pt(&g, m), (4, 2));
+}
+
+#[test]
 fn every_lane_w5_b_card_is_supported() {
     // Parked, one line per card:
     for name in bolt_cards::scripts::W5_B_SCRIPTED {

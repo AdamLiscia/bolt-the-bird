@@ -216,6 +216,73 @@ pub fn script(name: &str) -> Option<Script> {
             let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
             on(d, When::PlayerCastsSecondSpell, vec![opponent], vec![damage(2, Recipient::Target(0))]);
         }),
+        // The reflexive "when you do" as Cavalier of Night's.
+        "Ruthless Lawbringer" => s(
+            &["When this creature enters, you may sacrifice another creature. When you do, destroy target nonland permanent."],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::MaySacrificeAnother, Effect::Reflexive(1)]);
+                let nonland = Filter { controller: Controller::Any, ..OPP_NONLAND };
+                on(d, When::Never, vec![nonland], vec![Effect::Destroy(0)]); // trigger 1: "when you do"
+            },
+        ),
+        "Basim Ibn Ishaq" => s(
+            &[
+                "Whenever you cast a historic spell, draw a card. Basim Ibn Ishaq can't be blocked this turn. This ability triggers only once each turn.",
+                "Whenever Basim Ibn Ishaq deals combat damage to a player, put a +1/+1 counter on it.",
+            ],
+            |d, _| {
+                let effects = vec![Effect::OnlyOnceEachTurn, draw(1), Effect::GrantSelf { keywords: Keywords::UNBLOCKABLE }];
+                on(d, When::LpPcYouCastHistoric, vec![], effects);
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        "Buried Treasure" => s(
+            &[
+                "{T}, Sacrifice this artifact: Add one mana of any color.",
+                "{5}, Exile this card from your graveyard: Discover 5. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                d.sac_for_mana = true;
+                renew(d, "{5}", vec![], vec![Effect::Discover(5)]);
+            },
+        ),
+        "Bombadil's Song" => s(
+            &["Target creature you control gets +1/+1 and gains hexproof until end of turn. The Ring tempts you."],
+            |d, _| {
+                let effects = vec![
+                    Effect::Pump { slot: 0, power: 1, toughness: 1 },
+                    Effect::Grant { slot: 0, keywords: Keywords::HEXPROOF },
+                    Effect::Subsystem(bolt_core::SubsystemEffect::RingTempts),
+                ];
+                spell(d, vec![YOUR_CREATURE], effects);
+            },
+        ),
+        "Generous Pup" => s(
+            &["Whenever one or more +1/+1 counters are put on this creature, put a +1/+1 counter on each other creature you control. This ability triggers only once each turn."],
+            |d, _| {
+                let others = run(N::Fixed(1), Do::Counters(On::Each(W::You, What::CREATURE.other())));
+                on(d, When::PlusCountersPutOnThis, vec![], vec![Effect::OnlyOnceEachTurn, others]);
+            },
+        ),
+        "Nut Collector" => s(
+            &[
+                "At the beginning of your upkeep, you may create a 1/1 green Squirrel creature token.",
+                "Threshold \u{2014} All Squirrels get +2/+2 as long as there are seven or more cards in your graveyard.",
+            ],
+            |d, t| {
+                let squirrel = Effect::CreateToken { who: Who::You, def: t.grown("squirrel_1_1_green"), n: 1 };
+                may(d, When::Upkeep { your_turn_only: true }, vec![], vec![squirrel]);
+                threshold(d, 2, 2, Keywords::NONE);
+                d.statics.last_mut().expect("just added").scope = Scope::LpJSubtypeCreatures("Squirrel");
+            },
+        ),
+        "Civic Saber" => s(&["Equipped creature gets +1/+0 for each of its colors.", "Equip {1}"], |d, _| {
+            static_on(d, Scope::Attached, false, Keywords::NONE);
+            let st = d.statics.last_mut().expect("just added");
+            (st.power, st.toughness, st.scale) = (1, 0, Some(N::It(Stat::Colors).scale()));
+            equip(d, "{1}");
+        }),
         _ => None,
     }
 }
@@ -256,4 +323,11 @@ pub const W5_B_SCRIPTED: &[&str] = &[
     "Ranger's Path",
     "Princess Irulan Corrino",
     "Hearthborn Battler",
+    "Ruthless Lawbringer",
+    "Basim Ibn Ishaq",
+    "Buried Treasure",
+    "Bombadil's Song",
+    "Generous Pup",
+    "Nut Collector",
+    "Civic Saber",
 ];
