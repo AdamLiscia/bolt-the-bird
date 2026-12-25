@@ -48,6 +48,10 @@ pub enum W3cDCond {
     YouControlYourCommander,
     /// You've cast a noncreature spell this turn (Traxos, Academy Guardian).
     YouCastNoncreatureThisTurn,
+    /// Push 5 core, lane post1: a lane small condition holds for you, the spell (or permanent)
+    /// the change comes from as its source ("if your opponents control three or more creatures",
+    /// "if you control a permanent with mana value 4 or greater"; game/w5c_post1.rs).
+    W5cPost1(crate::game::w5c_small::W5cSmallCond),
 }
 
 /// "... for each ..." (see [`W3cDAmount::Per`]). "You" is the player casting the spell.
@@ -75,6 +79,10 @@ pub enum W3cDCount {
     PlusCountersOnSource,
     /// The power of the creature it targets (Belt of Giant Strength).
     PowerOfTarget,
+    /// Push 5 core, lane post1: any lane A count, for you, the spell (or permanent) the change
+    /// comes from as its source ("for each artifact and/or creature card in your graveyard",
+    /// "where X is your speed"; game/w5c_post1.rs).
+    W5cPost1(&'static crate::game::w3c_a::W3cACount),
 }
 
 /// Permanents a lane D count counts.
@@ -396,7 +404,7 @@ impl Game {
         match amount {
             W3cDAmount::Flat(n) => n as u32,
             W3cDAmount::If(cond, n) => {
-                if self.w3cd_condition(p, cond, targets) {
+                if self.w3cd_condition(p, cond, source, targets) {
                     n as u32
                 } else {
                     0
@@ -408,8 +416,9 @@ impl Game {
         }
     }
 
-    fn w3cd_condition(&self, p: PlayerId, cond: W3cDCond, targets: &[Chosen]) -> bool {
+    fn w3cd_condition(&self, p: PlayerId, cond: W3cDCond, source: ObjId, targets: &[Chosen]) -> bool {
         match cond {
+            W3cDCond::W5cPost1(c) => self.w5cs_condition(c, p, source, None), // game/w5c_post1.rs
             W3cDCond::InstantsSorceriesInYourGraveyard(n) => {
                 self.w3cd_instants_sorceries(p).count() >= n as usize
             }
@@ -519,6 +528,7 @@ impl Game {
                 .sum(),
             W3cDCount::YourExperienceCounters => self.grpd.experience[p] as usize,
             W3cDCount::PlusCountersOnSource => self.obj(source).counters.max(0) as usize,
+            W3cDCount::W5cPost1(c) => self.w3ca_count_now(c, p, source).max(0) as usize, // game/w5c_post1.rs
             W3cDCount::PowerOfTarget => match targets.first() {
                 Some(&Chosen::Object(x, z)) if self.obj(x).zcc == z => self.power(x).max(0) as usize,
                 _ => 0,

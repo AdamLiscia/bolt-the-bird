@@ -4209,6 +4209,8 @@ pub enum Effect {
     LaneW4cSmall(crate::game::w4c_small::W4cSmallEffect),
     /// Push 5 core, lane small: small additive pieces (game/w5c_small.rs).
     LaneW5cSmall(crate::game::w5c_small::W5cSmallEffect),
+    /// Push 5 core, lane post1: speed (game/w5c_post1.rs).
+    LaneW5cPost1(crate::game::w5c_post1::W5cPost1Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5629,6 +5631,8 @@ pub enum Condition {
     /// Push 5 core, lane small: delirium, greatest toughness, mana value N or greater, power above
     /// base power (game/w5c_small.rs).
     W5cSmall(crate::game::w5c_small::W5cSmallCond),
+    /// Push 5 core, lane post1: max speed (game/w5c_post1.rs).
+    W5cPost1(crate::game::w5c_post1::W5cPost1Cond),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

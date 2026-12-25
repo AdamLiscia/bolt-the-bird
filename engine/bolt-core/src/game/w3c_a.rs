@@ -331,6 +331,8 @@ pub enum W3cACount {
     DamageDealtThisWay,
     /// The total of one of their numbers.
     ThisWayTotal(W3cAStat, W3cAWho),
+    /// Push 5 core, lane post1: your speed (game/w5c_post1.rs).
+    W5cPost1(crate::game::w5c_post1::W5cPost1Count),
 }
 
 /// Which objects an effect is about. "Each" groups are fixed as the effect starts (CR 611.2c).
@@ -1089,6 +1091,7 @@ impl Game {
                     .count() as i32
             }
             W3cACount::DamageDealtThisWay => self.w3ca.dealt,
+            W3cACount::W5cPost1(k) => self.w5cp1_count(k, at.you), // game/w5c_post1.rs
             W3cACount::ThisWayTotal(stat, who) => {
                 let players = self.w3ca_players(who, at);
                 self.w3ca
