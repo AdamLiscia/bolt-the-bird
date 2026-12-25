@@ -258913,5 +258913,32 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "167"
+ },
+ {
+  "token": "zombie_3_3_artifact"
+ },
+ {
+  "token": "human_rogue_1_1_white"
+ },
+ {
+  "token": "zombie_giant_5_5_black"
+ },
+ {
+  "token": "spider_2_1_black_reach_menace"
+ },
+ {
+  "token": "soldier_1_1_red_haste"
+ },
+ {
+  "token": "metallic_sliver"
+ },
+ {
+  "token": "dinosaur_1_1_red_haste"
+ },
+ {
+  "token": "hellion_4_4_red_haste"
+ },
+ {
+  "token": "pirate_1_1_red_menace_haste"
  }
 ]

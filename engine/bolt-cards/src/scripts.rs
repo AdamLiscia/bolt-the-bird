@@ -2076,6 +2076,16 @@ pub const GROWN_TOKENS: &[&str] = &[
     "wall_0_4_artifact_defender",           // The Birth of Meletis
     "kraken_8_8_blue_hexproof",             // Kiora Bests the Sea God
     "mowu", // Jiang Yanggu, Never Alone (f3's ask; the card is a later lane's)
+    // Cards push 5, token lane T3 (round 3 of the token asks).
+    "zombie_3_3_artifact",           // Ashnod, Flesh Mechanist
+    "human_rogue_1_1_white",         // Distract the Guards
+    "zombie_giant_5_5_black",        // Quest for the Gravelord
+    "spider_2_1_black_reach_menace", // Drider
+    "soldier_1_1_red_haste",         // Akroan Crusader
+    "metallic_sliver",               // Sliversmith
+    "dinosaur_1_1_red_haste",        // Forbidden Friendship
+    "hellion_4_4_red_haste",         // Hellion Crucible
+    "pirate_1_1_red_menace_haste",   // Daring Piracy (f3's ask; the card waits for core-small2)
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -4505,6 +4515,82 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             t.types.legendary = true;
             Some(t)
         }
+        // ---- Cards push 5, token lane T3 ----
+        // Ashnod, Flesh Mechanist: "a tapped 3/3 colorless Zombie artifact creature token".
+        "zombie_3_3_artifact" => {
+            let mut t = token("Zombie", "Zombie", 3, 3, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Distract the Guards: "three 1/1 white Human Rogue creature tokens".
+        "human_rogue_1_1_white" => Some(token(
+            "Human Rogue",
+            "Human Rogue",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Quest for the Gravelord: "a 5/5 black Zombie Giant creature token".
+        "zombie_giant_5_5_black" => Some(token(
+            "Zombie Giant",
+            "Zombie Giant",
+            5,
+            5,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Drider: "a 2/1 black Spider creature token with reach and menace".
+        "spider_2_1_black_reach_menace" => Some(token(
+            "Spider",
+            "Spider",
+            2,
+            1,
+            Keywords::REACH.with(Keywords::MENACE),
+            [false, false, true, false, false],
+        )),
+        // Akroan Crusader: "a 1/1 red Soldier creature token with haste".
+        "soldier_1_1_red_haste" => Some(token(
+            "Soldier",
+            "Soldier",
+            1,
+            1,
+            Keywords::HASTE,
+            [false, false, false, true, false],
+        )),
+        // Sliversmith: "a 1/1 colorless Sliver artifact creature token named Metallic Sliver".
+        "metallic_sliver" => {
+            let mut t = token("Metallic Sliver", "Sliver", 1, 1, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Forbidden Friendship: "a 1/1 red Dinosaur creature token with haste".
+        "dinosaur_1_1_red_haste" => Some(token(
+            "Dinosaur",
+            "Dinosaur",
+            1,
+            1,
+            Keywords::HASTE,
+            [false, false, false, true, false],
+        )),
+        // Hellion Crucible: "a 4/4 red Hellion creature token with haste".
+        "hellion_4_4_red_haste" => Some(token(
+            "Hellion",
+            "Hellion",
+            4,
+            4,
+            Keywords::HASTE,
+            [false, false, false, true, false],
+        )),
+        // Daring Piracy: "a 1/1 red Pirate creature token with menace and haste".
+        "pirate_1_1_red_menace_haste" => Some(token(
+            "Pirate",
+            "Pirate",
+            1,
+            1,
+            Keywords::MENACE.with(Keywords::HASTE),
+            [false, false, false, true, false],
+        )),
         _ => None,
     }
 }
