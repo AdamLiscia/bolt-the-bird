@@ -7,7 +7,7 @@ use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
     W3cAWho as W,
 };
-use bolt_core::{GrowPcEffect, LpPaEffect, W3cFEffect};
+use bolt_core::{GrowPcEffect, LpPaEffect, W3cFEffect, W3cHCount, W3cHEffect, W3cHKinds};
 
 const ENCHANTMENT: Filter = Filter {
     players: false,
@@ -77,6 +77,18 @@ fn threaten(d: &mut CardDef, target: Filter) {
     spell(d, vec![target], effects);
 }
 
+/// "Enchant creature" and the Aura's static (as Lifelink's, w5_s).
+fn aura_creature(d: &mut CardDef, power: i32, toughness: i32, keywords: Keywords) {
+    d.aura = true;
+    d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+    attached(d, false, power, toughness, keywords);
+}
+
+/// "Madness {cost}" (as Dark Withering's, w3_d2).
+fn madness(d: &mut CardDef, cost: &str) {
+    d.mana_ext.madness = Some(ManaCost::parse(cost).expect("cost"));
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -96,7 +108,7 @@ pub fn script(name: &str) -> Option<Script> {
                         gain(3),
                     ],
                 );
-                d.mana_ext.madness = Some(ManaCost::parse("{B}").expect("cost"));
+                madness(d, "{B}");
             },
         ),
         // Up to three targets as Baral's Expertise's (week_wa): same-filter slots can't overlap.
@@ -317,6 +329,88 @@ pub fn script(name: &str) -> Option<Script> {
             let n = activated(d, "{2}{B}", false, vec![], vec![draw(1)]);
             d.activated[n].sacrifice_creature = true;
         }),
+        // ---- batch 4 ----
+        "Barricade Breaker" => s(&["Improvise", "This creature attacks each combat if able."], |d, _| {
+            d.mana_ext.improvise = true;
+            d.must_attack = true;
+        }),
+        // As week_wa's sac lands (Crystal Vein).
+        "Svyelunite Temple" => s(&["This land enters tapped.", "{T}: Add {U}.", "{T}, Sacrifice this land: Add {U}{U}."], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::Blue]));
+            let n = activated(d, "", true, vec![], vec![Effect::AddMana { color: Color::Blue, n: 2 }]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        "Gift of Orzhova" => s(&["Enchant creature", "Enchanted creature gets +1/+1 and has flying and lifelink."], |d, _| {
+            aura_creature(d, 1, 1, Keywords::FLYING.with(Keywords::LIFELINK));
+        }),
+        "Warren Elder" => s(&["{3}{W}: Creatures you control get +1/+1 until end of turn."], |d, _| {
+            activated(d, "{3}{W}", false, vec![], vec![Effect::PumpAll { who: Who::You, power: 1, toughness: 1 }]);
+        }),
+        // Modular as Arcbound Ravager's (w3_c_h).
+        "Arcbound Stinger" => s(&["Modular 1"], |d, _| {
+            d.lp_pb.w3c_h.on = true;
+            d.enters_counters = Some((1, Condition::Always));
+            const SHARE: Effect = Effect::Counters { slot: 0, n: 1 };
+            let machine = Filter { artifact_cards: true, ..CREATURE };
+            let moved = Effect::LaneW3cH(W3cHEffect::With { count: W3cHCount::OnSource(W3cHKinds::PLUS), e: &SHARE });
+            may(d, When::Dies, vec![machine], vec![moved]);
+        }),
+        "Cloakwood Swarmkeeper" => s(
+            &["Gathered Swarm — Whenever one or more tokens you control enter, put a +1/+1 counter on this creature."],
+            |d, _| on(d, When::OneOrMoreTokensYouControlEnter, vec![], vec![Effect::CountersSelf { n: 1 }]),
+        ),
+        "Tyrant's Scorn" => s(
+            &["Choose one —", "• Destroy target creature with mana value 3 or less.", "• Return target creature to its owner's hand."],
+            |d, _| {
+                let small = Filter { max_mana_value: Some(3), ..CREATURE };
+                modes(d, vec![Ability::new(vec![small], vec![Effect::Destroy(0)]), Ability::new(vec![CREATURE], vec![Effect::Bounce(0)])]);
+            },
+        ),
+        // "You may tap or untap" as Fatestitcher's (w5_s, Hidden Strings).
+        "Puppeteer" => s(&["{U}, {T}: You may tap or untap target creature."], |d, _| {
+            activated(d, "{U}", true, vec![CREATURE], vec![Effect::GrowPc(GrowPcEffect::MayTapOrUntap(0))]);
+            d.gr_pc.round11 = true;
+        }),
+        // As Falcon's Wing Harness (w3_s3).
+        "Dueling Rapier" => s(
+            &["When this Equipment enters, attach it to target creature you control.", "Equipped creature gets +2/+0.", "Equip {4}"],
+            |d, _| {
+                on(d, When::Enters, vec![YOUR_CREATURE], vec![Effect::Attach { slot: 0 }]);
+                attached(d, false, 2, 0, Keywords::NONE);
+                equip(d, "{4}");
+            },
+        ),
+        "Downpour" => s(&["Tap up to three target creatures."], |d, _| {
+            let c = CREATURE;
+            d.spell = Some(up_to(vec![c, c, c], vec![Effect::Tap(0), Effect::Tap(1), Effect::Tap(2)]));
+        }),
+        "Serrated Scorpion" => s(&["When this creature dies, it deals 2 damage to each opponent and you gain 2 life."], |d, _| {
+            on(d, When::Dies, vec![], vec![damage(2, Recipient::EachOpponent), gain(2)]);
+        }),
+        "Symbiote Spawn" => s(&["When this creature dies, each opponent loses 2 life and you gain 2 life."], |d, _| {
+            on(d, When::Dies, vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 2 }, gain(2)]);
+        }),
+        "Tattered Mummy" => s(&["When this creature dies, each opponent loses 2 life."], |d, _| {
+            on(d, When::Dies, vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 2 }]);
+        }),
+        "Geist of the Archives" => s(&["At the beginning of your upkeep, scry 1."], |d, _| {
+            on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::Scry { n: 1 }]);
+        }),
+        "Incorrigible Youths" => s(&["Madness {2}{R}"], |d, _| madness(d, "{2}{R}")),
+        "Weirded Vampire" => s(&["Madness {2}{B}"], |d, _| madness(d, "{2}{B}")),
+        "Not on My Watch" => s(&["Exile target attacking creature."], |d, _| {
+            spell(d, vec![Filter { attacking: true, ..CREATURE }], vec![Effect::Exile(0)]);
+        }),
+        "Kor Celebrant" => s(&["Whenever this creature or another creature you control enters, you gain 1 life."], |d, _| {
+            on(d, When::Enters, vec![], vec![gain(1)]);
+            on(d, When::AnotherCreatureYouControlEnters, vec![], vec![gain(1)]);
+        }),
+        // -X/-X as pg_d2's PumpMinusXMinusX.
+        "Battle at the Bridge" => s(&["Improvise", "Target creature gets -X/-X until end of turn. You gain X life."], |d, _| {
+            d.mana_ext.improvise = true;
+            spell(d, vec![CREATURE], vec![Effect::PumpMinusXMinusX(0), run(N::X, Do::GainLife(W::You))]);
+        }),
         _ => None,
     }
 }
@@ -353,4 +447,23 @@ pub const W5_Y_SCRIPTED: &[&str] = &[
     "Arni Slays the Troll",
     "Head of the Homestead",
     "Soulreaper of Mogis",
+    "Barricade Breaker",
+    "Svyelunite Temple",
+    "Gift of Orzhova",
+    "Warren Elder",
+    "Arcbound Stinger",
+    "Cloakwood Swarmkeeper",
+    "Tyrant's Scorn",
+    "Puppeteer",
+    "Dueling Rapier",
+    "Downpour",
+    "Serrated Scorpion",
+    "Symbiote Spawn",
+    "Tattered Mummy",
+    "Geist of the Archives",
+    "Incorrigible Youths",
+    "Weirded Vampire",
+    "Not on My Watch",
+    "Kor Celebrant",
+    "Battle at the Bridge",
 ];
