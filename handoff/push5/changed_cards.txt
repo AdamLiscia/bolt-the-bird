@@ -28,6 +28,318 @@ Ulvenwald Oddity // Ulvenwald Behemoth	w5_a
 Jace, Arcane Strategist	w5_a
 Heat Shimmer	w5_a
 Urza, Prince of Kroog	w5_a
+Withstand Death	w5_aa
+Kozilek's Predator	w5_aa
+Kazuul Warlord	w5_aa
+Spidersilk Armor	w5_aa
+Lunar Frenzy	w5_aa
+Treva's Ruins	w5_aa
+Asha's Favor	w5_aa
+Fear	w5_aa
+Grisly Transformation	w5_aa
+Mind Control	w5_aa
+Leaf Gilder	w5_aa
+Crowned Ceratok	w5_aa
+Dual Shot	w5_aa
+Falcon, Joaquin Torres	w5_aa
+Urban Daggertooth	w5_aa
+Golgari Raiders	w5_aa
+Lionheart Glimmer	w5_aa
+Plunge into Winter	w5_aa
+Callous Bloodmage	w5_aa
+Desperate Bloodseeker	w5_aa
+Dwarven Reinforcements	w5_aa
+Ethereal Absolution	w5_aa
+Plan the Heist	w5_aa
+Slumbering Keepguard	w5_aa
+Ebonblade Reaper	w5_aa
+Irencrag Pyromancer	w5_aa
+Glissa, the Traitor	w5_aa
+Memorial to Unity	w5_aa
+Bloodfire Dwarf	w5_aa
+Rolling Earthquake	w5_aa
+Sizzle	w5_aa
+Seal of Fire	w5_aa
+Whirlpool Drake	w5_aa
+Sun-Crowned Hunters	w5_aa
+Ulvenwald Bear	w5_aa
+Chandra's Pyrohelix	w5_aa
+Combat Thresher	w5_aa
+Scorned Villager // Moonscarred Werewolf	w5_aa
+Persuasive Interrogators	w5_aa
+Epic Confrontation	w5_aa
+Izzet Cluestone	w5_aa
+Tajuru Preserver	w5_aa
+Lawmage's Binding	w5_aa
+Forerunner of the Heralds	w5_aa
+Witchstalker Frenzy	w5_aa
+Knight of Glory	w5_aa
+Spined Megalodon	w5_aa
+Thornplate Intimidator	w5_aa
+Peregrination	w5_aa
+Night Clubber	w5_aa
+Deathcap Marionette	w5_aa
+Makeshift Munitions	w5_aa
+Reckless Wurm	w5_aa
+Lumberknot	w5_aa
+Epitaph Golem	w5_aa
+Goliath Paladin	w5_aa
+Ominous Parcel	w5_aa
+Dangerous Wager	w5_aa
+Mourner's Surprise	w5_aa
+They Went This Way	w5_aa
+Squire's Devotion	w5_aa
+Paranoid Delusions	w5_aa
+Tiamat's Fanatics	w5_aa
+Mischievous Poltergeist	w5_aa
+Farideh's Fireball	w5_aa
+Sarpadian Simulacrum	w5_aa
+Power Matrix	w5_aa
+Devouring Swarm	w5_aa
+Gaea's Embrace	w5_aa
+Fangren Marauder	w5_aa
+Basilica Skullbomb	w5_aa
+Aftershock	w5_aa
+Cragplate Baloth	w5_aa
+Volcanic Geyser	w5_aa
+The Dross Pits	w5_aa
+Bloodwater Entity	w5_aa
+Tempted by the Oriq	w5_aa
+Divine Offering	w5_aa
+Dwarven Miner	w5_aa
+Night of Souls' Betrayal	w5_aa
+Ruins Recluse	w5_aa
+Gnaw to the Bone	w5_aa
+Map the Wastes	w5_aa
+Hookblade	w5_aa
+Student of Warfare	w5_aa
+Alpha Status	w5_aa
+Prodigal Sorcerer	w5_aa
+Eland Umbra	w5_aa
+Hexgold Halberd	w5_aa
+Cacophodon	w5_aa
+Disowned Ancestor	w5_aa
+Placid Rottentail	w5_aa
+Blighted Fen	w5_aa
+Implement of Improvement	w5_aa
+Bolt Hound	w5_aa
+Ghoultree	w5_aa
+Intrepid Rabbit	w5_aa
+Flight Spellbomb	w5_aa
+Westgate Regent	w5_aa
+Memory Drain	w5_aa
+Eriette's Tempting Apple	w5_aa
+Biting Rain	w5_aa
+Firebolt	w5_aa
+Infernal Rebirth	w5_aa
+Dream Twist	w5_aa
+Guided Strike	w5_aa
+Battlefield Promotion	w5_aa
+Okiba-Gang Shinobi	w5_aa
+Gloomfang Mauler	w5_aa
+Hermetic Study	w5_aa
+Rabbit Response	w5_aa
+Goblin Morningstar	w5_aa
+Shuko	w5_ab
+Nikko-Onna	w5_ab
+Akrasan Squire	w5_ab
+Consign // Oblivion	w5_ab
+Midnight Recovery	w5_ab
+Season of Renewal	w5_ab
+Spellgorger Weird	w5_ab
+Spore Swarm	w5_ab
+Lost Leonin	w5_ab
+Jewel-Eyed Cobra	w5_ab
+Hidden Footblade	w5_ab
+Aether Figment	w5_ab
+Imposing Sovereign	w5_ab
+Phantom Warrior	w5_ab
+Archivist	w5_ab
+Insatiable Gorgers	w5_ab
+Recollect	w5_ab
+Swift Response	w5_ab
+Claustrophobia	w5_ab
+Last Thoughts	w5_ab
+Logic Knot	w5_ab
+Remember the Fallen	w5_ab
+Doublecast	w5_ab
+Pause for Reflection	w5_ab
+Millstone	w5_ab
+Fortuitous Find	w5_ab
+Colossal Collision	w5_ab
+Accelerate	w5_ab
+Battle-Rage Blessing	w5_ab
+Spare Supplies	w5_ab
+Bastion Inventor	w5_ab
+Black Poplar Shaman	w5_ab
+Skywhaler's Shot	w5_ab
+Thoughtrender Lamia	w5_ab
+Dark Bargain	w5_ab
+Marchesa, Dealer of Death	w5_ab
+Blade-Blizzard Kitsune	w5_ab
+Terminal Moraine	w5_ab
+Kazandu Blademaster	w5_ab
+Earthshaker Giant	w5_ab
+Nature's Way	w5_ab
+Kobold Taskmaster	w5_ab
+Phalanx Leader	w5_ab
+Executioner's Hood	w5_ab
+Bladed Pinions	w5_ab
+Protective Bubble	w5_ab
+Copper Longlegs	w5_ab
+Mutant's Prey	w5_ab
+Splash Lasher	w5_ab
+Daughter of the Deep	w5_ab
+Hive Stirrings	w5_ab
+Mad Ratter	w5_ab
+Expose Evil	w5_ab
+Dauthi Trapper	w5_ab
+Empyrial Armor	w5_ab
+Out Cold	w5_ab
+Archaeomender	w5_ab
+Jayemdae Tome	w5_ab
+Tramway Station	w5_ab
+Azorius Cluestone	w5_ab
+Conviction	w5_ab
+Shimmering Wings	w5_ab
+Recruitment Officer	w5_ab
+Diamond Lion	w5_ab
+Pledge of Unity	w5_ab
+Bountiful Harvest	w5_ab
+Seismic Strike	w5_ab
+Battle Squadron	w5_ab
+Pestilence Rats	w5_ab
+Armored Armadillo	w5_ab
+Beastbond Outcaster	w5_ab
+Mind Games	w5_ab
+Forked Bolt	w5_ab
+Cloister Gargoyle	w5_ab
+Mephitic Vapors	w5_ab
+Choose Your Weapon	w5_ab
+Ghitu Encampment	w5_ab
+Radioactive Man	w5_ab
+Mantle of the Wolf	w5_ab
+Bitter Chill	w5_ab
+Neverwinter Dryad	w5_ab
+Cinder Pyromancer	w5_ab
+Raiders' Spoils	w5_ab
+Murder Investigation	w5_ab
+Fleetwheel Cruiser	w5_ab
+Grindclock	w5_ab
+Tel-Jilad Stylus	w5_ab
+Primal Order	w5_ab
+Twinblade Geist // Twinblade Invocation	w5_ab
+Ajani's Presence	w5_ab
+Bottle Golems	w5_ab
+Plague Witch	w5_ab
+Plasma Jockey	w5_ab
+Second Wind	w5_ab
+Taranika, Akroan Veteran	w5_ab
+Annex	w5_ab
+Twisted Embrace	w5_ab
+Viconia, Drow Apostate	w5_ab
+Locust Miser	w5_ac
+Vraska's Contempt	w5_ac
+Library Larcenist	w5_ac
+Homestead Courage	w5_ac
+Tremor	w5_ac
+Unhallowed Phalanx	w5_ac
+Myr Kinsmith	w5_ac
+Relearn	w5_ac
+Strangle	w5_ac
+Thundering Rebuke	w5_ac
+Angel's Mercy	w5_ac
+Succumb to Temptation	w5_ac
+Brotherhood Patriarch	w5_ac
+Thorn of the Black Rose	w5_ac
+Galadhrim Guide	w5_ac
+Skittering Surveyor	w5_ac
+Death Ward	w5_ac
+Rend Flesh	w5_ac
+Stern Dismissal	w5_ac
+Nylea's Forerunner	w5_ac
+Forsake the Worldly	w5_ac
+Frenzied Rage	w5_ac
+Prodigious Growth	w5_ac
+Birthing Boughs	w5_ac
+Sunblade Samurai	w5_ac
+Dragonsguard Elite	w5_ac
+Vermin Gorger	w5_ac
+Squelching Leeches	w5_ac
+Citanul Flute	w5_ac
+Owlbear Shepherd	w5_ac
+Twisted Spider-Clone	w5_ac
+Maximize Altitude	w5_ac
+Explosive Entry	w5_ac
+Scrapwork Mutt	w5_ac
+Simian Simulacrum	w5_ac
+Drogskol Cavalry	w5_ac
+Kaervek, the Spiteful	w5_ac
+Beyeen Veil // Beyeen Coast	w5_ac
+Coalhauler Swine	w5_ac
+Needletooth Raptor	w5_ac
+Justice Strike	w5_ac
+Taigam's Scheming	w5_ac
+Magus of the Future	w5_ac
+Dokuchi Shadow-Walker	w5_ac
+Lantern Bearer // Lanterns' Lift	w5_ac
+Jugan, the Rising Star	w5_ac
+Insufferable Balladeer	w5_ac
+Agent of the Fates	w5_ac
+Shade's Form	w5_ac
+Elvish Dreadlord	w5_ac
+Packsong Pup	w5_ac
+Chilling Trap	w5_ac
+Spawn of Mayhem	w5_ac
+Chandra's Pyreling	w5_ac
+Arcbound Shikari	w5_ac
+Cartouche of Ambition	w5_ac
+Bloodline Culling	w5_ac
+Spread the Sickness	w5_ac
+Cinder Elemental	w5_ac
+Mandibular Kite	w5_ac
+Hunting Grounds	w5_ac
+Deluge	w5_ac
+Soul Read	w5_ac
+Salvage Scout	w5_ac
+Goblin Fireslinger	w5_ac
+Sugar Rush	w5_ac
+Darksteel Pendant	w5_ac
+Thermal Navigator	w5_ac
+Study	w5_ac
+Rishadan Port	w5_ac
+Blossom Dryad	w5_ac
+Madame Hydra, Reanimated	w5_ac
+Sylvok Replica	w5_ac
+Big Bertha	w5_ac
+Join the Dance	w5_ac
+Ruin Rat	w5_ac
+Phoenix of Ash	w5_ac
+The Immortal Weapons	w5_ac
+Resolute Blademaster	w5_ac
+Minotaur, Roxxon CEO	w5_ac
+Molten Monstrosity	w5_ac
+Bandage	w5_ac
+Rush of Blood	w5_ac
+Tidecaller Mentor	w5_ac
+Arc Lightning	w5_ac
+Perilous Myr	w5_ac
+Oversoul of Dusk	w5_ac
+Haazda Marshal	w5_ac
+Felonious Rage	w5_ac
+Thieving Magpie	w5_ac
+Adventurous Impulse	w5_ac
+Rustvine Cultivator	w5_ac
+Arcbound Reclaimer	w5_ac
+Agent of Erebos	w5_ac
+Just the Wind	w5_ac
+Foggy Nelson, On Retainer	w5_ac
+Thundersteel Colossus	w5_ac
+Hope-Ender Coatl	w5_ac
+Ferocification	w5_ac
+Case of the Crimson Pulse	w5_ac
+Contact Other Plane	w5_ac
+Bosk Banneret	w5_ac
 Sidisi, Brood Tyrant	w5_b
 Caustic Caterpillar	w5_b
 Tormod, the Desecrator	w5_b
@@ -1128,6 +1440,31 @@ Torens, Fist of the Angels	w5_t
 Baron Bertram Graywater	w5_t
 Llanowar Mentor	w5_t
 Kura, the Boundless Sky	w5_t
+Master of Waves	w5_t
+Gelatinous Genesis	w5_t
+Rakka Mar	w5_t
+Hellspur Posse Boss	w5_t
+Sprouting Renewal	w5_t
+Dwarven Hammer	w5_t
+Citizen's Crowbar	w5_t
+Nezumi Linkbreaker	w5_t
+Prickly Pair	w5_t
+Zuko, Avatar Hunter	w5_t
+Flaxen Intruder // Welcome Home	w5_t
+Gremlin Tamer	w5_t
+Stonybrook Schoolmaster	w5_t
+Broodspinner	w5_t
+The Spear of Leonidas	w5_t
+Lita, Mechanical Engineer	w5_t
+The Birth of Meletis	w5_t
+Ashnod, Flesh Mechanist	w5_t
+Distract the Guards	w5_t
+Quest for the Gravelord	w5_t
+Drider	w5_t
+Akroan Crusader	w5_t
+Sliversmith	w5_t
+Forbidden Friendship	w5_t
+Hellion Crucible	w5_t
 Sokka's Charge	w5_u
 Wild Guess	w5_u
 Lullmage Mentor	w5_u
@@ -1573,3 +1910,29 @@ Ultimo, Civilization's End	w5_y
 Runed Servitor	w5_y
 Vendetta	w5_y
 Inkrise Infiltrator	w5_y
+Topplegeist	w5_z
+Abzan Beastmaster	w5_z
+Ascendant Packleader	w5_z
+Baird, Argivian Recruiter	w5_z
+Guildpact Informant	w5_z
+On Wings of Gold	w5_z
+Ivory Tower	w5_z
+The Weatherseed Treaty	w5_z
+Harried Dronesmith	w5_z
+Rise of the Deathbringer	w5_z
+Signal Pest	w5_z
+Abandoned Campground	w5_z
+Bleeding Woods	w5_z
+Etched Cornfield	w5_z
+Murky Sewer	w5_z
+Peculiar Lighthouse	w5_z
+Raucous Carnival	w5_z
+Razortrap Gorge	w5_z
+Strangled Cemetery	w5_z
+Goldmeadow Dodger	w5_z
+Beloved Princess	w5_z
+Kavaron Harrier	w5_z
+Mordor Trebuchet	w5_z
+Merfolk Trickster	w5_z
+Keeper of Kookus	w5_z
+Barrage of Boulders	w5_z
