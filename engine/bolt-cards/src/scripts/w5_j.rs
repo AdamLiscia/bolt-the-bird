@@ -171,7 +171,8 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{3}", true, vec![], vec![goblin]);
             },
         ),
-        // Storm as Grapeshot's: the copies keep the original's target.
+        // Storm as Grapeshot's: put_pending_copies asks a new target for each copy (the same one is
+        // allowed), which is "you may choose new targets for the copies".
         "Tendrils of Agony" => s(&["Target player loses 2 life and you gain 2 life.", "Storm"], |d, _| {
             let effects = vec![
                 Effect::LoseLife {

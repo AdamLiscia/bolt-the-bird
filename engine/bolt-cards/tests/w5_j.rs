@@ -482,13 +482,30 @@ fn moggcatcher_finds_a_goblin_permanent() {
 }
 
 #[test]
-fn tendrils_of_agony_storms_at_a_far_player() {
+fn tendrils_of_agony_storms_and_the_copy_takes_a_new_target() {
     let mut g = game_n(4);
     let opt = hand(&mut g, 0, "Opt");
     cast_with(&mut g, opt, first);
     let t = hand(&mut g, 0, "Tendrils of Agony");
-    cast_with(&mut g, t, pick(vec![Target::Player(2)]));
-    assert_eq!(life(&g), vec![44, 40, 36, 40], "the original and one storm copy");
+    // The original at seat 2 (chosen on cast), then the storm copy at seat 3.
+    let mut aims = vec![Target::Player(3), Target::Player(2)];
+    let mut asked = 0;
+    cast_with(&mut g, t, |g: &Game| {
+        let l = g.legal_actions();
+        if l.iter().any(|a| matches!(a, Action::Target(Target::Player(_)))) {
+            asked += 1;
+            let aim = aims.pop().expect("two target choices");
+            assert!(l.contains(&Action::Target(aim)));
+            return Action::Target(aim);
+        }
+        l[0]
+    });
+    assert_eq!(asked, 2, "the copy chose its own target");
+    assert_eq!(
+        life(&g),
+        vec![44, 40, 38, 38],
+        "the original at seat 2, the copy at seat 3"
+    );
 }
 
 #[test]
