@@ -642,6 +642,32 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_self = true;
             },
         ),
+        "Spirit Bonds" => s(
+            &[
+                "Whenever a nontoken creature you control enters, you may pay {W}. If you do, create a 1/1 white Spirit creature token with flying.",
+                "{1}{W}, Sacrifice a Spirit: Target non-Spirit creature gains indestructible until end of turn.",
+            ],
+            |d, t| {
+                let pay = Effect::MayPay(ManaCost::parse("{W}").expect("cost"));
+                let spirit = Effect::CreateToken { who: Who::You, def: t.spirit, n: 1 };
+                // An enchantment: "another" excludes nothing.
+                on(d, When::AnotherNontokenCreatureYouControlEnters, vec![], vec![pay, spirit]);
+                let non_spirit = Filter { not_subtype: Some("Spirit"), ..CREATURE };
+                let n = activated(d, "{1}{W}", false, vec![non_spirit], vec![Effect::Grant { slot: 0, keywords: Keywords::INDESTRUCTIBLE }]);
+                d.activated[n].sacrifice_subtype = Some("Spirit");
+            },
+        ),
+        // "Equip creature token" as Equip legendary creature's (pg_d3): an attach at sorcery speed.
+        "Team Pennant" => s(
+            &["Equipped creature gets +1/+1 and has vigilance and trample.", "Equip creature token {1}", "Equip {3}"],
+            |d, _| {
+                attached(d, false, 1, 1, Keywords::VIGILANCE.with(Keywords::TRAMPLE));
+                let token = Filter { tokens_only: true, ..YOUR_CREATURE };
+                let n = activated(d, "{1}", false, vec![token], vec![Effect::Attach { slot: 0 }]);
+                d.activated[n].sorcery = true;
+                equip(d, "{3}");
+            },
+        ),
         _ => None,
     }
 }
@@ -728,4 +754,6 @@ pub const W5_AD_SCRIPTED: &[&str] = &[
     "Rift Bolt",
     "Blighted Burgeoning",
     "Enslaved Dwarf",
+    "Spirit Bonds",
+    "Team Pennant",
 ];

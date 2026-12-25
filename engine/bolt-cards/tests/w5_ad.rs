@@ -1446,13 +1446,59 @@ fn enslaved_dwarf_pumps_only_a_black_creature() {
     assert_eq!(g.obj(x).zone, Zone::Graveyard);
 }
 
+// ---- Batch 6 ----
+
+#[test]
+fn spirit_bonds_pays_w_for_a_spirit_and_saves_a_non_spirit() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Spirit Bonds");
+    let c = hand(&mut g, 0, "Omenspeaker");
+    cast_with(&mut g, c, yes_or_first);
+    let sp = tokens(&g, 0, "Spirit");
+    assert_eq!(sp.len(), 1);
+    assert!(g.keywords(sp[0]).has(Keywords::FLYING));
+    assert_eq!(g.colors_of(sp[0]), [true, false, false, false, false]);
+    // A token entering doesn't trigger it.
+    act(&mut g, Action::ActivateWith(e, 0, sp[0]));
+    run(&mut g, |g| {
+        assert!(!object_targets(g).contains(&sp[0]));
+        pick(vec![obj(c)])(g)
+    });
+    assert!(g.keywords(c).has(Keywords::INDESTRUCTIBLE));
+    assert_eq!(tokens(&g, 0, "Spirit").len(), 0);
+    // Declining the payment makes nothing.
+    let c2 = hand(&mut g, 0, "Omenspeaker");
+    cast_with(&mut g, c2, no_or_first);
+    assert!(tokens(&g, 0, "Spirit").is_empty());
+}
+
+#[test]
+fn team_pennant_equips_tokens_for_one() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Team Pennant");
+    let card = put(&mut g, 0, "Omenspeaker");
+    let c = hand(&mut g, 0, "History of Benalia");
+    cast_with(&mut g, c, first);
+    let knight = tokens(&g, 0, "Knight")[0];
+    act(&mut g, Action::Activate(p, 0));
+    run(&mut g, |g| {
+        assert!(!object_targets(g).contains(&card), "creature tokens only");
+        pick(vec![obj(knight)])(g)
+    });
+    assert_eq!((g.power(knight), g.toughness(knight)), (3, 3));
+    assert!(g.keywords(knight).has(Keywords::TRAMPLE));
+    act(&mut g, Action::Activate(p, 1));
+    run(&mut g, pick(vec![obj(card)]));
+    assert_eq!(g.power(card), 2);
+}
+
 #[test]
 fn every_lane_w5_ad_card_is_supported() {
     // Already supported: Gladecover Scout, Isamaru, Hound of Konda, Ajani's Sunstriker (keywords only).
     // Parked, one line per card:
     // Rohirrim Chargers: [needs:other] exert, and reveal until an Equipment that enters attached.
     // Witch-king, Sky Scourge: [needs:count] exile X where X is the attacking Wraiths' total power.
-    // Arna Kenneruud, Skycaptain: [needs:counters][needs:copy] double each kind of counter; token copies of attachments.
+    // Arna Kennerüd, Skycaptain: [needs:counters][needs:copy] double each kind of counter; token copies of attachments.
     // Practical Research: [needs:other] "discard two unless you discard an instant or sorcery card" (only the creature version exists).
     // Starforged Sword: [needs:other][needs:multiplayer] gift on a permanent (an enters trigger "if the gift was promised").
     // Staunch Crewmate: [needs:other] no look-at-top pick for "an artifact or Pirate card".
@@ -1477,6 +1523,73 @@ fn every_lane_w5_ad_card_is_supported() {
     // Betrayal: [needs:other] no "enchanted creature becomes tapped" trigger.
     // Llanowar Druid: [needs:other] no "untap all Forests" effect.
     // Predator's Rapport: [needs:count] gain life equal to a creature's power plus toughness.
+    // Lethal Sting: [needs:cost] additional cost "put a -1/-1 counter on a creature you control".
+    // Return Triumphant: [needs:token=Young Hero Role (Aura Role: enchanted creature has "Whenever this creature attacks, if its toughness is 3 or less, put a +1/+1 counter on it.")] not grown.
+    // Hedron Matrix: [needs:count] equipped creature gets +X/+X for its own mana value.
+    // Grand Melee: [needs:other] all creatures must attack and block each combat if able.
+    // King Harald's Revenge: [needs:count][needs:other] +1/+1 for each creature you control on a target, and "must be blocked if able".
+    // Corpse Explosion: [needs:cost] exile a creature card from your graveyard as a cost, damage by its power.
+    // Ratchet, Field Medic // Ratchet, Rescue Racer: [needs:other] More Than Meets the Eye, convert, living metal.
+    // Well of Knowledge: [needs:multiplayer] any player may activate it during their own draw step.
+    // Aven Heartstabber: [needs:count] five or more mana values among cards in your graveyard.
+    // Mine Worker: [needs:branch] gain 3 instead if you control creatures named Power Plant Worker and Tower Worker.
+    // Tower Worker: [needs:branch] add {C}{C}{C} instead if you control creatures named Mine Worker and Power Plant Worker.
+    // Gilt-Leaf Winnower: [needs:other] no "non-Elf creature whose power and toughness aren't equal" filter.
+    // Howl of the Hunt: [needs:branch] "if enchanted creature is a Wolf or Werewolf, untap that creature".
+    // Tuktuk Scrapper: [needs:count][needs:branch] damage equal to the Allies you control if the artifact went to a graveyard.
+    // Hurkyl, Master Wizard: [needs:count][needs:choice] card types among noncreature spells cast this turn, one pick per type.
+    // Sensei Golden-Tail: [needs:counters][needs:other] training counter that grants bushido and the Samurai type.
+    // Cytoplast Root-Kin: [needs:counters] move a +1/+1 counter from a target creature you control onto this one.
+    // Near-Death Experience: [needs:branch] no "exactly 1 life" condition.
+    // Trait Doctoring: [needs:other] text-changing effects, cipher.
+    // Chancellor of Tales: [needs:copy] copy an Adventure spell you cast.
+    // Shapeshifter: [needs:choice] choose a number 0-7 as it enters and each upkeep.
+    // Death or Glory: [needs:choice] an opponent chooses between two piles.
+    // Mavinda, Students' Advocate: [needs:zone-cast][needs:cost] cast from graveyard costing {8} more unless it targets your creature.
+    // Pixie Guide: [needs:random] roll an extra die and ignore the lowest.
+    // Goblin Snowman: [needs:other] prevent combat damage to and by it when it blocks; ping a creature it's blocking.
+    // Recall: [needs:count] discard X, return that many cards.
+    // Najal, the Storm Runner: [needs:other][needs:copy] sorceries at flash speed; delayed copy of the next instant or sorcery.
+    // Rime Tender: [needs:other] no snow permanent filter.
+    // Zurgo Bellstriker: [needs:other] "can't block creatures with power 2 or greater".
+    // Sickening Shoal: [needs:cost] alternative cost: exile a black card with mana value X from your hand.
+    // Glacial Revelation: [needs:other] no pick for "any number of snow permanent cards".
+    // Contested Game Ball: [needs:multiplayer] the attacking player gains control of it; point counters.
+    // Evil Eye of Urborg: [needs:other] non-Eye creatures you control can't attack; destroy each creature blocking it.
+    // Rest for the Weary: [needs:branch] no "a land entered under your control this turn" condition.
+    // Long Rest: [needs:count] X targets with different mana values; starting life if eight or more.
+    // Moonstone Harbinger: [needs:other] "whenever you gain or lose life during your turn", once each turn.
+    // Greatbow Doyen: [needs:other] Archer damage to a creature dealt again to its controller.
+    // Promise of Tomorrow: [needs:other] exile your dying creatures, linked return when you control none.
+    // Explosive Singularity: [needs:cost] tap any number of creatures to reduce the cost.
+    // The Biblioplex: [needs:branch] activate only with exactly zero or seven cards in hand (one exact count only).
+    // Gorging Vulture: [needs:count] gain 1 life for each creature card milled this way.
+    // Tangle: [needs:other] attacking creatures don't untap during their controllers' next untap step.
+    // Honor the God-Pharaoh: [needs:choice] amass Zombies (which Army).
+    // Raff, Weatherlight Stalwart: [needs:cost][needs:choice] "you may tap two untapped creatures you control" on a cast trigger.
+    // Donnie & April, Adorkable Duo: [needs:other] "target player returns an artifact, instant or sorcery card from their graveyard" (their choice).
+    // Lich's Tomb: [needs:other] don't lose at 0 life; sacrifice a permanent per life lost.
+    // You've Been Caught Stealing: [needs:other][needs:count] each creature blocks if able; Treasure per opponent dealt damage this turn.
+    // Bushi Tenderfoot // Kenzo the Hardhearted: [needs:other] flip cards.
+    // Ob Nixilis, the Adversary: [needs:copy][needs:cost] casualty X copy with loyalty X.
+    // Kenessos, Priest of Thassa: [needs:other] scry replacement (one more), Kraken/Leviathan/Octopus/Serpent put onto the battlefield.
+    // Tunnel Ignus: [needs:other] second land entering under an opponent's control this turn.
+    // Savage Swipe: [needs:branch] +2/+2 only if its power is 2, then fight.
+    // Citadel of Pain: [needs:count] damage equal to the untapped lands the active player controls.
+    // Compost: [needs:other] no "a black card is put into an opponent's graveyard from anywhere" trigger.
+    // Farsight Mask: [needs:other] only the "you or a permanent you control" opponent-source damage trigger exists; "if untapped".
+    // Slitherhead: [needs:zone-cast][needs:count] scavenge (counters equal to this card's power, from the graveyard).
+    // Sphinx of Clear Skies: [needs:choice][needs:count] domain reveal, an opponent separates into piles.
+    // Fumble: [needs:other] gain control of the Auras and Equipment and reattach them.
+    // Nick Fury, Spymaster: [needs:other] put a creature from hand tapped and attacking with indestructible.
+    // Rampaging Raptor: [needs:other] combat damage to an opponent redirected to their planeswalker or battle.
+    // Jace, the Living Guildpact: [needs:other] look at the top two, one into the graveyard (no LookTo graveyard).
+    // Start Your Engines: [needs:other] Vehicles become artifact creatures until end of turn.
+    // Anointed Peacekeeper: [needs:choice] look at an opponent's hand and choose a card name.
+    // Concerted Defense: [needs:count] party size.
+    // Howlpack Piper // Wildsong Howler: [needs:other] daybound/nightbound, put a creature from hand and untap if a Wolf.
+    // Neera, Wild Mage: [needs:zone-cast] put the spell on the bottom and cast a revealed card free.
+    // Stoic Angel: [needs:other] players can't untap more than one creature (only the nonbasic land version).
     // Emerald Dragon // Dissonant Wave: [needs:other] counter an ability only "from a noncreature source".
     for name in bolt_cards::scripts::W5_AD_SCRIPTED {
         supported(name);
