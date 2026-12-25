@@ -755,6 +755,14 @@ fn reinforced_ronin_returns_at_your_end_step_and_channels() {
     assert_eq!(hand_len(&g, 0), n);
 }
 
+/// Channel isn't cycling: "whenever you cycle" must not see Reinforced Ronin's channel ability.
+#[test]
+fn reinforced_ronin_channel_is_not_cycling() {
+    let s = set("CMD").unwrap();
+    let d = &s.defs[cid("Reinforced Ronin")];
+    assert!(!d.activated.iter().any(|a| bolt_core::W3cDAbilityCost::is_cycling(d, a)));
+}
+
 #[test]
 fn archwing_dragon_returns_at_every_end_step() {
     let mut g = game2();
