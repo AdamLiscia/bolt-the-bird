@@ -3,8 +3,12 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::game::w3c_a::{W3cAEffect, W3cAOn, W3cAWhat, W3cAWho};
-use bolt_core::{MpPaEffect, W3cFEffect, W4cP910When as P9When, W4cTrigcondEffect, W4cTrigcondWhen};
+use bolt_core::game::w3c_a::W3cACount;
+use bolt_core::game::w3c_a::{W3cADo, W3cAEffect, W3cAOn, W3cAWhat, W3cAWho};
+use bolt_core::{
+    LpPbEffect, MpPaEffect, W3cFEffect, W4cP910Effect, W4cP910When as P9When, W4cTrigcondEffect,
+    W4cTrigcondWhen,
+};
 
 /// You create one `def` token.
 fn one(def: usize) -> Effect {
@@ -163,6 +167,104 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, attacks, vec![], vec![Effect::LaneW4cTrigcond(others)]);
             },
         ),
+        // The Shrine count as Honden of Life's Web's.
+        "Crescent Island Temple" => s(
+            &[
+                "When Crescent Island Temple enters, for each Shrine you control, create a 1/1 red Monk creature token with prowess.",
+                "Whenever another Shrine you control enters, create a 1/1 red Monk creature token with prowess.",
+            ],
+            |d, t| {
+                let def = t.grown("monk_1_1_red_prowess");
+                let each = Effect::LaneLpPb(LpPbEffect::CreateTokensPerSubtype { def, sub: "Shrine" });
+                on(d, When::Enters, vec![], vec![each]);
+                on(d, When::AnotherYouControlEntersWithAnySubtype(&["Shrine"]), vec![], vec![one(def)]);
+            },
+        ),
+        // The exile as Crib Swap's, the encore as w3_c_f's.
+        "Amphin Mutineer" => s(
+            &[
+                "When this creature enters, exile up to one target non-Salamander creature. That creature's controller creates a 4/3 blue Salamander Warrior creature token.",
+                "Encore {4}{U}{U}",
+            ],
+            |d, t| {
+                let other = Filter { not_subtype: Some("Salamander"), ..CREATURE };
+                let def = t.grown("salamander_warrior_4_3_blue");
+                let token = Effect::CreateToken { who: Who::ControllerOf(0), def, n: 1 };
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![other], vec![Effect::Exile(0), token]) });
+                renew(d, "{4}{U}{U}", vec![], vec![Effect::LaneW3cF(W3cFEffect::Encore)]);
+            },
+        ),
+        // The upkeep as Smothering Abomination's.
+        "Abhorrent Overlord" => s(
+            &[
+                "When this creature enters, create a number of 1/1 black Harpy creature tokens with flying equal to your devotion to black.",
+                "At the beginning of your upkeep, sacrifice a creature.",
+            ],
+            |d, t| {
+                let def = t.grown("harpy_1_1_black_flying");
+                let devotion = W3cACount::Devotion([false, false, true, false, false]);
+                let harpies = W3cAEffect::Run(devotion, W3cADo::Tokens { who: W3cAWho::You, def }).effect();
+                on(d, When::Enters, vec![], vec![harpies]);
+                let sacrifice = Effect::SacrificeCreatures { who: Who::You, n: 1 };
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![sacrifice]);
+            },
+        ),
+        "Ultron, Unlimited" => s(
+            &[
+                "Whenever Ultron attacks, he connives.",
+                "Whenever a creature you control connives, you may pay {1}. If you do, create a 2/2 colorless Robot Villain artifact creature token.",
+            ],
+            |d, t| {
+                on(d, When::Attacks, vec![], vec![Effect::ConniveSelf]);
+                let pay = Effect::MayPay(ManaCost::parse("{1}").expect("cost"));
+                let robot = one(t.grown("robot_villain_2_2_artifact"));
+                on(d, When::W3cFYourCreatureConnives, vec![], vec![pay, robot]);
+            },
+        ),
+        "Voice of Resurgence" => s(
+            &["Whenever an opponent casts a spell during your turn and when this creature dies, create a green and white Elemental creature token with \"This token's power and toughness are each equal to the number of creatures you control.\""],
+            |d, t| {
+                let def = t.grown("elemental_green_white_your_creatures");
+                conditional(d, When::OpponentCasts, Condition::YourTurn, vec![], vec![one(def)]);
+                on(d, When::Dies, vec![], vec![one(def)]);
+            },
+        ),
+        "Vernal Sovereign" => s(
+            &["Whenever this creature enters or attacks, create a green and white Elemental creature token with \"This token's power and toughness are each equal to the number of creatures you control.\""],
+            |d, t| {
+                let def = t.grown("elemental_green_white_your_creatures");
+                on(d, When::Enters, vec![], vec![one(def)]);
+                on(d, When::Attacks, vec![], vec![one(def)]);
+            },
+        ),
+        // The trigger as Weapons Manufacturing's on core-w4-tokens; crew as w3_c_f's.
+        "The Prydwen, Steel Flagship" => s(
+            &[
+                "Whenever another nontoken artifact you control enters, create a 2/2 white Human Knight creature token with \"This token gets +2/+2 as long as an artifact entered the battlefield under your control this turn.\"",
+                "Crew 2",
+            ],
+            |d, t| {
+                d.lp_pb.on_nontoken_artifact = true;
+                // +0/+0: with the Knights' condition on the ship too, the game notes artifacts that
+                // enter before the first Knight exists (`Game::w3cf_note_def`).
+                static_on(d, Scope::This, false, Keywords::NONE);
+                d.statics.last_mut().expect("just added").condition = Some(StaticCondition::W3cFArtifactEntered);
+                let knight = one(t.grown("human_knight_2_2_white_artifact_entered"));
+                on(d, When::LpPbAnotherNontokenArtifactEnters, vec![], vec![knight]);
+                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+                d.activated[n].crew = 2;
+            },
+        ),
+        // The attacking token as Mardu Ascendancy's (you choose what it attacks, CR 508.4).
+        "Fire Navy Trebuchet" => s(
+            &[
+                "Whenever you attack, create a 2/1 colorless Construct artifact creature token with flying named Ballistic Boulder that's tapped and attacking. Sacrifice that token at the beginning of the next end step.",
+            ],
+            |d, t| {
+                let boulder = W4cP910Effect::TokenAttackingYourChoice { def: t.grown("ballistic_boulder") };
+                on(d, When::YouAttack, vec![], vec![Effect::LaneW4cP910(boulder), Effect::SacrificeCreatedAtEnd]);
+            },
+        ),
         _ => None,
     }
 }
@@ -181,4 +283,12 @@ pub const W5_T_SCRIPTED: &[&str] = &[
     "Draconautics Engineer",
     "Wizened Mentor",
     "Namor, Atlantean King",
+    "Crescent Island Temple",
+    "Amphin Mutineer",
+    "Abhorrent Overlord",
+    "Ultron, Unlimited",
+    "Voice of Resurgence",
+    "Vernal Sovereign",
+    "The Prydwen, Steel Flagship",
+    "Fire Navy Trebuchet",
 ];

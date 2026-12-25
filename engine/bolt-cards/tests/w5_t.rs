@@ -357,6 +357,55 @@ fn prints() -> Vec<Print> {
             no,
             false,
         ),
+        p(
+            "salamander_warrior_4_3_blue",
+            (
+                "Amphin Mutineer",
+                "creates a 4/3 blue Salamander Warrior creature token.",
+            ),
+            "Salamander Warrior",
+            &["Salamander", "Warrior"],
+            U,
+            (4, 3),
+            no,
+            false,
+        ),
+        p(
+            "harpy_1_1_black_flying",
+            ("Abhorrent Overlord", "1/1 black Harpy creature tokens with flying"),
+            "Harpy",
+            &["Harpy"],
+            B,
+            (1, 1),
+            fly,
+            false,
+        ),
+        p(
+            "robot_villain_2_2_artifact",
+            (
+                "Ultron, Unlimited",
+                "create a 2/2 colorless Robot Villain artifact creature token.",
+            ),
+            "Robot Villain",
+            &["Robot", "Villain"],
+            C,
+            (2, 2),
+            no,
+            true,
+        ),
+        p(
+            "ballistic_boulder",
+            (
+                "Fire Navy Trebuchet",
+                "create a 2/1 colorless Construct artifact creature token with flying named Ballistic Boulder",
+            ),
+            "Ballistic Boulder",
+            &["Construct"],
+            C,
+            (2, 1),
+            fly,
+            true,
+        ),
     ]
 }
 
@@ -829,6 +878,312 @@ fn namor_helps_only_the_others_attacking_the_player_with_more_life() {
         turn_of(&mut g, 4, 1);
         assert_eq!(of(&g), vec![2, 2], "until end of turn");
     }
+}
+
+const GW: [bool; 5] = [true, false, false, false, true];
+
+#[test]
+fn w5_t_tokens_with_abilities_match_their_print() {
+    let set = set("CMD").unwrap();
+    let monk = &set.defs[grown("monk_1_1_red_prowess")];
+    assert_eq!(
+        (monk.name.as_str(), monk.power, monk.toughness, monk.colors),
+        ("Monk", 1, 1, R)
+    );
+    assert!(monk.token && monk.types.creature && !monk.types.artifact);
+    let elemental = &set.defs[grown("elemental_green_white_your_creatures")];
+    assert_eq!((elemental.name.as_str(), elemental.colors), ("Elemental", GW));
+    assert!(elemental.token && elemental.types.creature && elemental.keywords == Keywords::NONE);
+    let knight = &set.defs[grown("human_knight_2_2_white_artifact_entered")];
+    assert_eq!(
+        (
+            knight.name.as_str(),
+            knight.power,
+            knight.toughness,
+            knight.colors
+        ),
+        ("Human Knight", 2, 2, W)
+    );
+    assert_eq!(knight.subtypes.join(" "), "Human Knight");
+    assert!(knight.token && knight.types.creature && !knight.types.artifact);
+}
+
+#[test]
+fn crescent_island_temple_counts_shrines_and_sees_the_next() {
+    supported("Crescent Island Temple");
+    let mut g = game_with(2, 8);
+    put(&mut g, 0, "Honden of Cleansing Fire");
+    put(&mut g, 1, "Honden of Life's Web");
+    let temple = hand(&mut g, 0, "Crescent Island Temple");
+    cast_with(&mut g, temple, first);
+    let monks = tokens(&g, 0, "Monk");
+    assert_eq!(monks.len(), 2, "your two Shrines, itself included");
+    assert_eq!(g.obj(monks[0]).def, grown("monk_1_1_red_prowess"));
+    let next = hand(&mut g, 0, "Honden of Infinite Rage");
+    cast_with(&mut g, next, first);
+    assert_eq!(tokens(&g, 0, "Monk").len(), 3);
+    assert_eq!(
+        g.power(monks[0]),
+        2,
+        "prowess: the Honden was a noncreature spell"
+    );
+    assert_eq!(g.colors_of(monks[0]), R);
+    assert!(tokens(&g, 1, "Monk").is_empty());
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, bears, first);
+    assert_eq!(g.power(monks[0]), 2, "a creature spell: no prowess");
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.power(monks[0]), 1, "until end of turn");
+}
+
+#[test]
+fn amphin_mutineer_swaps_a_creature_for_its_controllers_salamander() {
+    supported("Amphin Mutineer");
+    let mut g = game_n(4);
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    let mutineer = hand(&mut g, 0, "Amphin Mutineer");
+    act(&mut g, Action::Cast(mutineer));
+    advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    assert!(
+        !object_targets(&g).contains(&mutineer),
+        "a Salamander isn't a target"
+    );
+    run(&mut g, pick(vec![obj(theirs)]));
+    assert_eq!(g.obj(theirs).zone, Zone::Exile);
+    let made = tokens(&g, 2, "Salamander Warrior");
+    assert_eq!(made.len(), 1, "that creature's controller");
+    assert_eq!(g.obj(made[0]).def, grown("salamander_warrior_4_3_blue"));
+    assert_eq!((g.power(made[0]), g.toughness(made[0])), (4, 3));
+    assert_eq!(g.colors_of(made[0]), U);
+    assert!([0, 1, 3]
+        .iter()
+        .all(|&p| tokens(&g, p, "Salamander Warrior").is_empty()));
+}
+
+#[test]
+fn amphin_mutineer_may_target_nothing_and_has_encore() {
+    let mut g = game_n(4);
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let stop = |g: &Game| {
+        let l = g.legal_actions();
+        l.iter()
+            .copied()
+            .find(|a| !matches!(a, Action::Target(_)))
+            .unwrap_or(l[0])
+    };
+    let mutineer = hand(&mut g, 0, "Amphin Mutineer");
+    cast_with(&mut g, mutineer, stop);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert!((0..4).all(|p| tokens(&g, p, "Salamander Warrior").is_empty()));
+    let dead = graveyard(&mut g, 0, "Amphin Mutineer");
+    turn_of(&mut g, 7, 0);
+    act(&mut g, Action::Activate(dead, 0));
+    run(&mut g, stop);
+    assert_eq!(g.obj(dead).zone, Zone::Exile);
+    assert_eq!(tokens(&g, 0, "Amphin Mutineer").len(), 3, "one for each opponent");
+}
+
+#[test]
+fn abhorrent_overlord_brings_harpies_by_devotion_and_eats_a_creature_each_upkeep() {
+    supported("Abhorrent Overlord");
+    let mut g = game_with(2, 8);
+    put(&mut g, 0, "Phyrexian Arena"); // {1}{B}{B}
+    put(&mut g, 1, "Phyrexian Arena"); // not yours
+    let overlord = hand(&mut g, 0, "Abhorrent Overlord");
+    cast_with(&mut g, overlord, first);
+    let harpies = tokens(&g, 0, "Harpy");
+    assert_eq!(harpies.len(), 4, "its {{B}}{{B}} and the Arena's");
+    for &h in &harpies {
+        assert_eq!(g.obj(h).def, grown("harpy_1_1_black_flying"));
+        assert!(g.keywords(h).has(Keywords::FLYING) && g.colors_of(h) == B);
+    }
+    assert!(tokens(&g, 1, "Harpy").is_empty());
+    turn_of(&mut g, 4, 1);
+    assert_eq!(tokens(&g, 0, "Harpy").len(), 4, "your upkeep only");
+    turn_of(&mut g, 5, 0);
+    let left = tokens(&g, 0, "Harpy").len() + named(&g, 0, "Abhorrent Overlord").len();
+    assert_eq!(left, 4, "one creature sacrificed");
+}
+
+#[test]
+fn ultron_connives_and_pays_for_a_robot_villain() {
+    supported("Ultron, Unlimited");
+    for pay in [true, false] {
+        let mut g = game2();
+        let ultron = put(&mut g, 0, "Ultron, Unlimited");
+        for _ in 0..3 {
+            g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+        }
+        attack_with(&mut g, &[ultron], 1, if pay { yes_or_first } else { no_or_first });
+        let made = tokens(&g, 0, "Robot Villain");
+        assert_eq!(made.len(), usize::from(pay), "paid {pay}");
+        if pay {
+            assert_eq!(g.obj(made[0]).def, grown("robot_villain_2_2_artifact"));
+            assert!(g.types_of(made[0]).artifact && g.colors_of(made[0]) == C);
+        }
+        // It drew, then discarded (a Plains from the opening hand: no counter).
+        assert_eq!(g.players[0].graveyard.len(), 1, "paid {pay}");
+        assert_eq!(g.power(ultron), 2, "a land: no counter");
+    }
+}
+
+#[test]
+fn voice_of_resurgence_answers_spells_on_your_turn_and_its_own_death() {
+    supported("Voice of Resurgence");
+    for (seats, q) in [(2, 1), (4, 2)] {
+        let mut g = game_n(seats);
+        let voice = put(&mut g, 0, "Voice of Resurgence");
+        put(&mut g, 0, "Grizzly Bears");
+        // Seat q bolts Voice on seat 0's turn: one Elemental for the spell, one for the death.
+        let bolt = hand(&mut g, q, "Lightning Bolt");
+        advance(&mut g, |g| g.pending == Pending::Priority(q));
+        assert_eq!(g.active, 0);
+        act(&mut g, Action::Cast(bolt));
+        run(&mut g, pick(vec![obj(voice)]));
+        assert_eq!(g.obj(voice).zone, Zone::Graveyard);
+        let made = tokens(&g, 0, "Elemental");
+        assert_eq!(made.len(), 2, "{seats} seats");
+        for &e in &made {
+            assert_eq!(g.obj(e).def, grown("elemental_green_white_your_creatures"));
+            assert_eq!(
+                (g.power(e), g.toughness(e)),
+                (3, 3),
+                "the Bears and two Elementals"
+            );
+            assert_eq!(g.colors_of(e), GW);
+        }
+        put(&mut g, 0, "Grizzly Bears");
+        assert_eq!(g.power(made[0]), 4, "it grows with your creatures");
+        put(&mut g, q, "Grizzly Bears");
+        assert_eq!(g.power(made[0]), 4, "yours only");
+    }
+}
+
+#[test]
+fn voice_of_resurgence_is_quiet_on_other_turns_and_for_your_spells() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Voice of Resurgence");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    cast_with(&mut g, ring, first);
+    assert!(tokens(&g, 0, "Elemental").is_empty(), "your own spell");
+    turn_of(&mut g, 4, 1);
+    let ring = hand(&mut g, 1, "Sol Ring");
+    cast_with(&mut g, ring, first);
+    assert!(tokens(&g, 0, "Elemental").is_empty(), "their turn");
+}
+
+#[test]
+fn vernal_sovereign_brings_elementals_that_count_your_creatures() {
+    supported("Vernal Sovereign");
+    let mut g = game_with(2, 8);
+    let sovereign = hand(&mut g, 0, "Vernal Sovereign");
+    cast_with(&mut g, sovereign, first);
+    put(&mut g, 1, "Grizzly Bears"); // not yours
+    let made = tokens(&g, 0, "Elemental");
+    assert_eq!(made.len(), 1);
+    assert_eq!((g.power(made[0]), g.toughness(made[0])), (2, 2));
+    g.objects[sovereign.0 as usize].since_turn = 0;
+    attack_with(&mut g, &[sovereign], 1, first);
+    let made = tokens(&g, 0, "Elemental");
+    assert_eq!(made.len(), 2);
+    for x in made {
+        assert_eq!((g.power(x), g.toughness(x)), (3, 3));
+    }
+}
+
+/// The count is a characteristic-defining ability (CR 604.3): counters add to it, and an effect that
+/// sets base power and toughness wins over it.
+#[test]
+fn the_counting_elemental_takes_counters_and_a_set_base() {
+    let mut g = game_with(2, 8);
+    let x = token(&mut g, 0, "elemental_green_white_your_creatures");
+    token(&mut g, 0, "elemental_green_white_your_creatures");
+    g.objects[x.0 as usize].counters = 1;
+    assert_eq!((g.power(x), g.toughness(x)), (3, 3), "two and a counter");
+    let umbra = hand(&mut g, 0, "Octopus Umbra"); // base power and toughness 8/8
+    act(&mut g, Action::Cast(umbra));
+    run(&mut g, pick(vec![obj(x)]));
+    assert_eq!((g.power(x), g.toughness(x)), (9, 9), "8/8 and a counter");
+}
+
+#[test]
+fn the_prydwen_musters_knights_that_grow_with_artifacts() {
+    supported("The Prydwen, Steel Flagship");
+    let mut g = game_with(2, 8);
+    let ship = hand(&mut g, 0, "The Prydwen, Steel Flagship");
+    cast_with(&mut g, ship, first);
+    assert!(tokens(&g, 0, "Human Knight").is_empty(), "another artifact");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    cast_with(&mut g, ring, first);
+    let knight = tokens(&g, 0, "Human Knight");
+    assert_eq!(knight.len(), 1);
+    let knight = knight[0];
+    assert_eq!(
+        g.obj(knight).def,
+        grown("human_knight_2_2_white_artifact_entered")
+    );
+    assert_eq!(g.colors_of(knight), W);
+    assert_eq!((g.power(knight), g.toughness(knight)), (4, 4), "this turn");
+    turn_of(&mut g, 4, 1);
+    assert_eq!((g.power(knight), g.toughness(knight)), (2, 2));
+    // Their artifact isn't under your control.
+    let theirs = hand(&mut g, 1, "Sol Ring");
+    cast_with(&mut g, theirs, first);
+    assert_eq!(g.power(knight), 2);
+    assert_eq!(tokens(&g, 0, "Human Knight").len(), 1);
+    // Another of yours next turn: a second Knight, and both grow.
+    turn_of(&mut g, 5, 0);
+    let stone = hand(&mut g, 0, "Mind Stone");
+    cast_with(&mut g, stone, first);
+    let knights = tokens(&g, 0, "Human Knight");
+    assert_eq!(knights.len(), 2);
+    assert!(knights.iter().all(|&k| g.power(k) == 4), "an artifact entered");
+    // Crew 2.
+    assert!(!g.types_of(ship).creature);
+    act(&mut g, Action::ActivateWith(ship, 0, knight));
+    settle(&mut g);
+    assert!(g.types_of(ship).creature && g.keywords(ship).has(Keywords::FLYING));
+    assert_eq!((g.power(ship), g.toughness(ship)), (6, 6));
+}
+
+#[test]
+fn fire_navy_trebuchet_lobs_a_boulder_at_the_player_you_choose() {
+    supported("Fire Navy Trebuchet");
+    let mut g = multi(4);
+    let wall = put(&mut g, 0, "Fire Navy Trebuchet");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    assert!(
+        !g.legal_actions().contains(&Action::AttackPlayer(wall, 1)),
+        "defender"
+    );
+    act(&mut g, Action::AttackPlayer(bears, 1));
+    act(&mut g, Action::FinishAttacks);
+    // The Boulder attacks seat 2, not next to seat 0, as chosen.
+    let mut asked = false;
+    run(&mut g, |g| {
+        if matches!(g.decision, Some(Decision::LpPaReselectAttack { .. })) {
+            asked = true;
+            return Action::ChoosePlayer(2);
+        }
+        first(g)
+    });
+    let boulder = tokens(&g, 0, "Ballistic Boulder");
+    assert_eq!(boulder.len(), 1);
+    let boulder = boulder[0];
+    assert_eq!(g.obj(boulder).def, grown("ballistic_boulder"));
+    assert!(g.obj(boulder).tapped && g.keywords(boulder).has(Keywords::FLYING));
+    assert!(asked, "you choose what it attacks");
+    assert_eq!(g.defending_player(boulder), 2);
+    finish_combat(&mut g);
+    assert_eq!(life(&g), [40, 38, 38, 40]);
+    turn_of(&mut g, 4, 1);
+    assert_ne!(
+        g.obj(boulder).zone,
+        Zone::Battlefield,
+        "sacrificed at the end step"
+    );
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
 }
 
 #[test]

@@ -2019,12 +2019,19 @@ pub const GROWN_TOKENS: &[&str] = &[
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
     // Cards push 5, token lane T (keys and texts as on core-w4-tokens where it has them).
-    "worm_1_1_black_green",           // Wriggling Grub
-    "serf_0_1_black",                 // Sengir Autocrat
-    "robot_1_1_artifact_flying",      // Robotics Mastery
-    "dinosaur_dragon_4_4_red_flying", // Draconautics Engineer
-    "zombie_1_1_white",               // Wizened Mentor
-    "merfolk_1_1_blue",               // Namor, Atlantean King
+    "worm_1_1_black_green",                    // Wriggling Grub
+    "serf_0_1_black",                          // Sengir Autocrat
+    "robot_1_1_artifact_flying",               // Robotics Mastery
+    "dinosaur_dragon_4_4_red_flying",          // Draconautics Engineer
+    "zombie_1_1_white",                        // Wizened Mentor
+    "merfolk_1_1_blue",                        // Namor, Atlantean King
+    "monk_1_1_red_prowess",                    // Crescent Island Temple
+    "salamander_warrior_4_3_blue",             // Amphin Mutineer
+    "harpy_1_1_black_flying",                  // Abhorrent Overlord
+    "robot_villain_2_2_artifact",              // Ultron, Unlimited
+    "elemental_green_white_your_creatures",    // Voice of Resurgence, Vernal Sovereign
+    "human_knight_2_2_white_artifact_entered", // The Prydwen, Steel Flagship
+    "ballistic_boulder",                       // Fire Navy Trebuchet
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3919,6 +3926,97 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::NONE,
             [false, true, false, false, false],
         )),
+        // Crescent Island Temple: "a 1/1 red Monk creature token with prowess".
+        "monk_1_1_red_prowess" => {
+            let mut t = token(
+                "Monk",
+                "Monk",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            let grow = Effect::PumpSelf {
+                power: 1,
+                toughness: 1,
+            };
+            on(&mut t, When::YouCastNoncreature, vec![], vec![grow]);
+            Some(t)
+        }
+        // Amphin Mutineer: "a 4/3 blue Salamander Warrior creature token".
+        "salamander_warrior_4_3_blue" => Some(token(
+            "Salamander Warrior",
+            "Salamander Warrior",
+            4,
+            3,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        // Abhorrent Overlord: "1/1 black Harpy creature tokens with flying".
+        "harpy_1_1_black_flying" => Some(token(
+            "Harpy",
+            "Harpy",
+            1,
+            1,
+            Keywords::FLYING,
+            [false, false, true, false, false],
+        )),
+        // Ultron, Unlimited: "a 2/2 colorless Robot Villain artifact creature token".
+        "robot_villain_2_2_artifact" => {
+            let mut t = token("Robot Villain", "Robot Villain", 2, 2, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Voice of Resurgence, Vernal Sovereign: 'a green and white Elemental creature token with
+        // "This token's power and toughness are each equal to the number of creatures you control."'
+        // (a characteristic-defining ability, CR 604.3).
+        "elemental_green_white_your_creatures" => {
+            let mut t = token(
+                "Elemental",
+                "Elemental",
+                0,
+                0,
+                Keywords::NONE,
+                [true, false, false, false, true],
+            );
+            let n = Some(bolt_core::game::w3c_a::W3cACount::Permanents(
+                bolt_core::game::w3c_a::W3cAWho::You,
+                bolt_core::game::w3c_a::W3cAWhat::CREATURE,
+            ));
+            t.subsystems.w3c_a.cda = Some((n, n));
+            Some(t)
+        }
+        // The Prydwen, Steel Flagship: 'a 2/2 white Human Knight creature token with "This token gets
+        // +2/+2 as long as an artifact entered the battlefield under your control this turn."'
+        "human_knight_2_2_white_artifact_entered" => {
+            let mut d = token(
+                "Human Knight",
+                "Human Knight",
+                2,
+                2,
+                Keywords::NONE,
+                [true, false, false, false, false],
+            );
+            static_on(&mut d, Scope::This, false, Keywords::NONE);
+            let st = d.statics.last_mut().expect("just added");
+            (st.power, st.toughness) = (2, 2);
+            st.condition = Some(StaticCondition::W3cFArtifactEntered);
+            Some(d)
+        }
+        // Fire Navy Trebuchet: "a 2/1 colorless Construct artifact creature token with flying named
+        // Ballistic Boulder".
+        "ballistic_boulder" => {
+            let mut t = token(
+                "Ballistic Boulder",
+                "Construct",
+                2,
+                1,
+                Keywords::FLYING,
+                [false; 5],
+            );
+            t.types.artifact = true;
+            Some(t)
+        }
         _ => None,
     }
 }
