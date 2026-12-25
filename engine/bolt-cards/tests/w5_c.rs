@@ -306,6 +306,45 @@ fn every_lane_w5_c_card_is_supported() {
     // Supported already, from its keyword line alone (undying):
     supported("Butcher Ghoul");
     // Parked:
+    // Apothecary White: [count][cost] a Food per player being attacked; "Tap X untapped Foods" cost
+    // Bilbo, Unexpected Adventurer: [other] evasion from power 3+ blockers for itself alone; combat damage "to a player or battle"
+    // Molten Duplication: [copy] token copy "except it's an artifact in addition" (CopyToken has no added card type)
+    // Worldfire: [other] exile all permanents, hands and graveyards; life totals become 1
+    // Larval Scoutlander: [branch] "you may sacrifice a land or Lander. If you do, ..."
+    // Mindless Conscription: [keyword-trigger] "whenever you draw your third card each turn"
+    // Vraska Joins Up: [counters][keyword-trigger] deathtouch counter on each creature you control; a legendary creature you control deals combat damage
+    // Trickster's Elk: [other] bestow Aura that makes the creature lose all abilities and become a 3/3 green Elk
+    // Roiling Vortex: [multiplayer] "whenever a player casts a spell" with no mana spent (only opponents' exists); opponents can't gain life this turn
+    // Reckoner Bankbuster // Reckoner Bankbuster: [branch][needs:token=Pilot, 1/1 colorless creature with "This token crews Vehicles as though its power were 2 greater."] "then if there are no charge counters"
+    // Sorin Markov: [other] life total becomes 10; control target player's next turn
+    // Queen Allenal of Ruadach: [other] the extra Soldier only when creature tokens are created (tokens_plus_one is any token)
+    // Sunderflock: [cost] costs {X} less, X the greatest mana value among your Elementals
+    // Summer Bloom: [other] up to three additional lands this turn (only ExtraLandsThisTurnX exists)
+    // Ardyn, the Usurper: [copy] token copy that's a 5/5 black Demon
+    // Gleaming Bastion: [other] as Hidden Lair
+    // Pick Your Poison: [other] each opponent sacrifices an artifact / an enchantment / a creature with flying
+    // Jin Sakai, Ghost of Tsushima: [multiplayer] "attacks a player, if no other creatures are attacking that player"
+    // Ethereal Haze: [other] prevent all damage dealt by creatures this turn
+    // Dr. Beverly Crusher: [other] life-gain triggers trigger an additional time
+    // Goblin Rabblemaster: [other] other Goblins attack each combat if able; +1/+0 per other attacking Goblin
+    // Dúnedain Rangers: [branch] "if you don't control a Ring-bearer"
+    // Dark Matter Manipulator: [count] +2/+0 for every seven cards in your graveyard
+    // Judith, the Scourge Diva: [keyword-trigger] "a nontoken creature you control dies", itself included
+    // Thorin, Company's Leader: [other] combat damage "to a player or battle"
+    // Thorin Oakenshield: [keyword-trigger] storied / enduring story
+    // Thranduil the Strategist: [other] other Elves gain a mana ability
+    // Thunderblust: [counters] trample while it has a -1/-1 counter
+    // Training Compound: [other] as Hidden Lair
+    // Vivi's Persistence: [zone-cast][needs:token=Wizard, 0/1 black creature with "Whenever you cast a noncreature spell, this token deals 1 damage to each opponent."] return from graveyard when your commander enters or attacks
+    // Bloodsoaked Insight // Sanguine Morass: [cost][zone-cast] cost per life opponents lost; play exiled cards until your next turn
+    // Power Artifact: [cost] enchanted artifact's activated abilities cost {2} less (not below one)
+    // Soul Diviner: [counters] remove a counter of any kind from a permanent as a cost
+    // Dwalin, Weaponmaster: [counters] hone counters on Equipment
+    // Gather the Townsfolk: [branch] fateful hour
+    // Loki, Lord of Misrule: [copy] your other creatures become copies until end of turn
+    // Virtue of Knowledge // Vantress Visions: [copy] entering-triggers trigger again; adventure copies an activated/triggered ability
+    // Blood Sun: [other] all lands lose all abilities except mana abilities
+    // Rise of the Deathbringer: [count] "lose life equal to the number of cards drawn this way" needs the cards really drawn this resolution (a short library draws fewer); W3cA has no per-resolution draw count and its Sum clamps negative terms, so "drawn after less drawn before" can't be written
     // Thomil, the Destroyer: [branch][needs:token=Lord of the Pit, 7/7 black Demon creature with flying, trample and "At the beginning of your upkeep, sacrifice another creature. If you can't, this token deals 7 damage to you."] 0 ability's "you may sacrifice a creature. If you do, add {B}{B}{B}"
     // Polymorph: [other] the destroyed creature's controller reveals until a creature card, puts it onto the battlefield, shuffles the rest in
     // Lyra, Tolarian Archangel: [count][needs:token=3/3 blue Angel creature with flying] "if you've drawn three or more cards this turn" end-step condition; activated grant of a combat-damage draw trigger
@@ -371,29 +410,15 @@ fn carnivorous_cultivator_enroots_and_regrows_a_land() {
     advance(&mut g, |g| g.step == Step::Main2 && g.items.is_empty());
     assert_eq!(life(&g), vec![40, 38]);
     assert_eq!(zone(&g, forest), Zone::Hand);
-}
 
-#[test]
-fn rise_of_the_deathbringer_draws_by_greatest_power_or_shrinks_everything() {
-    let mut g = game2();
-    put(&mut g, 0, "Grizzly Bears");
-    put(&mut g, 0, "Serra Angel");
-    put(&mut g, 1, "Serra Angel");
-    let c = hand(&mut g, 0, "Rise of the Deathbringer");
-    let h = hn(&g, 0);
-    act(&mut g, Action::CastModal(c, 0));
-    settle(&mut g);
-    assert_eq!(hn(&g, 0), h - 1 + 4);
-    assert_eq!(life(&g), vec![36, 40]);
-
-    let mut g = game2();
-    let bears = put(&mut g, 0, "Grizzly Bears");
-    let angel = put(&mut g, 1, "Serra Angel");
-    let c = hand(&mut g, 0, "Rise of the Deathbringer");
-    act(&mut g, Action::CastModal(c, 1));
-    settle(&mut g);
-    assert_eq!(zone(&g, bears), Zone::Graveyard);
-    assert_eq!(pt(&g, angel), (1, 1));
+    // Four seats, attacking the non-adjacent opponent.
+    let mut g = multi(4);
+    let c = put(&mut g, 0, "Carnivorous Cultivator // Enroot");
+    let forest = graveyard(&mut g, 0, "Forest");
+    attack(&mut g, &[c], 2, first);
+    advance(&mut g, |g| g.step == Step::Main2 && g.items.is_empty());
+    assert_eq!(moved(&g), vec![0, 0, -2, 0]);
+    assert_eq!(zone(&g, forest), Zone::Hand);
 }
 
 #[test]
@@ -714,4 +739,19 @@ fn begin_combat(g: &mut Game, f: impl FnMut(&Game) -> Action) {
         act(g, Action::PassPriority);
     }
     run(g, f);
+}
+
+#[test]
+fn monica_rambeau_transforms_and_photon_grows_the_others_on_noncreature_spells() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Monica Rambeau // Photon, Living Light");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    activate(&mut g, m, 0, first);
+    assert_eq!(g.def_of(m).name, "Photon, Living Light");
+    assert!(g.keywords(m).has(Keywords::HEXPROOF));
+    assert!(g.keywords(m).has(Keywords::FLYING));
+    play(&mut g, "Divination", first);
+    assert_eq!(counters(&g, b), 1);
+    assert_eq!(pt(&g, m), (5, 5), "prowess");
+    assert_eq!(counters(&g, m), 0, "each other creature");
 }
