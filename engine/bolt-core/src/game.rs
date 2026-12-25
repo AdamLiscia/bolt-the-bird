@@ -213,6 +213,8 @@ pub mod w4c_ready5;
 pub mod w4c_trigcond;
 // Push 4 core, lane small: several small mechanics, behind `W4cSmallState::on` (game/w4c_small.rs).
 pub mod w4c_small;
+// Push 5 core, lane small: small additive pieces (game/w5c_small.rs).
+pub mod w5c_small;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3755,6 +3757,8 @@ pub struct Game {
     pub w4ctc: w4c_trigcond::W4cTrigcondState,
     /// Push 4 core, lane small's state (game/w4c_small.rs).
     pub w4cs: w4c_small::W4cSmallState,
+    /// Push 5 core, lane small's state (game/w5c_small.rs).
+    pub w5cs: w5c_small::W5cSmallState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4283,6 +4287,7 @@ impl Game {
             w4zc2: w4c_zonecast2::W4cZonecast2State::default(),
             w4ctc: w4c_trigcond::W4cTrigcondState::default(),
             w4cs: w4c_small::W4cSmallState::default(),
+            w5cs: w5c_small::W5cSmallState::default(),
         }
     }
 
@@ -4497,6 +4502,7 @@ impl Game {
         self.w4cp2_note_def(def); // game/w4c_p2.rs
         self.w4ctc_note_def(def); // game/w4c_trigcond.rs
         self.w4cs_note_def(def); // game/w4c_small.rs
+        self.w5cs_note_def(def); // game/w5c_small.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5643,6 +5649,15 @@ impl Game {
                             // Eternal Skylord (lane small)
                             Scope::W4cSmallYourSubtypeTokens(sub) => {
                                 mine && self.is_token(id) && self.has_subtype(id, sub)
+                            }
+                            // Push 5 core, lane small (game/w5c_small.rs): counted once either way.
+                            Scope::W5cSmallYourEither(a, b, other) => {
+                                mine && creature
+                                    && !(other && src == id)
+                                    && (self.w3ck_lord_subtype(id, a) || self.w3ck_lord_subtype(id, b))
+                            }
+                            Scope::W5cSmallYourSubtypeOrToken(sub) => {
+                                mine && creature && (self.is_token(id) || self.w3ck_lord_subtype(id, sub))
                             }
                         };
                         if !applies {
@@ -10367,6 +10382,7 @@ impl Game {
                     Condition::OpponentLostLifeThisTurn => false,
                     Condition::SourceWasNot(_) => false,
                     Condition::HadRevival => false,
+                    Condition::W5cSmall(c) => self.w5cs_condition(c, controller, Some(id)), // game/w5c_small.rs
                     _ => false,
                 };
                 let n = if yes { self.enter_plus_counters(id, n) } else { 0 }; // game/lp_hs.rs
@@ -18098,6 +18114,9 @@ impl Game {
         if self.w3cf.on && self.w3cf_cant_block(blocker, attacker) {
             return false; // Legion Loyalist, Security Bypass (game/w3c_f.rs)
         }
+        if self.w5cs.on && self.w5cs_cant_block(blocker, attacker) {
+            return false; // Signal Pest, Canopy Cover, "can block only creatures with flying" (game/w5c_small.rs)
+        }
         if self.lps_cant_attack_or_block(blocker) {
             return false; // Heliod's Punishment (game/lp_s.rs)
         }
@@ -19641,6 +19660,8 @@ impl Game {
                                 When::LpJYouAttackWithNonSubtype(sub) => {
                                     attackers.iter().any(|&a| !self.has_subtype(a, sub))
                                 }
+                                // Mordor Trebuchet (game/w5c_small.rs)
+                                When::LaneW5cSmall(_) => self.w5cs_attack_fires(w, &attackers),
                                 // Akiri (lane F, game/lp_f.rs)
                                 When::LpFYouAttackPlayerWithEquipped => {
                                     self.lpf_attacks_player_with_equipped(&attackers)
@@ -22887,6 +22908,7 @@ impl Game {
                 d.types.artifact || d.types.legendary || d.subtypes.iter().any(|s| s == "Saga")
             }
             Pick::LpPaSubtypeCreature(sub) => d.types.creature && d.subtypes.iter().any(|s| s == sub), // Ureni
+            Pick::W5cSmallCreature => d.types.creature, // game/w5c_small.rs
         }
     }
 
@@ -36273,6 +36295,7 @@ impl Game {
             Effect::LaneW4cZonecast2(e) => self.w4zc2_effect(item, legal, e), // game/w4c_zonecast2.rs
             Effect::LaneW4cTrigcond(e) => self.w4ctc_effect(item, legal, e),  // game/w4c_trigcond.rs
             Effect::LaneW4cSmall(e) => self.w4cs_effect(item, legal, e),      // game/w4c_small.rs
+            Effect::LaneW5cSmall(e) => self.w5cs_effect(item, e),             // game/w5c_small.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40214,6 +40237,7 @@ impl Game {
             Some(Condition::W3cG(c)) => self.w3cg_condition(*c, controller, source), // game/w3c_g.rs
             Some(Condition::W4cZonecast2(c)) => self.w4zc2_condition(*c, source),    // game/w4c_zonecast2.rs
             Some(Condition::W4cTrigcond(c)) => self.w4ctc_condition(*c, controller), // game/w4c_trigcond.rs
+            Some(Condition::W5cSmall(c)) => self.w5cs_condition(*c, controller, None), // game/w5c_small.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
@@ -42292,6 +42316,9 @@ impl Game {
             }
         }
         self.in_combat_damage = false;
+        if self.w5cs.on {
+            self.w5cs_combat_hits(events_before); // Guildpact Informant (game/w5c_small.rs)
+        }
         // Briarbridge Patrol: "Whenever this creature deals damage to one or more creatures", once
         // for the step.
         let mut hit_creatures: Vec<ObjId> = Vec::new();

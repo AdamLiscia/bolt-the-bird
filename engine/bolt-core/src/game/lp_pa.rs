@@ -2785,7 +2785,7 @@ impl Game {
     }
 
     /// `id`'s base power (CR 208.2): printed, or as set by an effect.
-    fn lppa_base_power(&self, id: ObjId) -> i32 {
+    pub(super) fn lppa_base_power(&self, id: ObjId) -> i32 {
         self.ability_loss(id)
             .filter(|_| !self.loses_abilities_only(id))
             .map_or(self.base_pt(id).0, |pt| pt.0)

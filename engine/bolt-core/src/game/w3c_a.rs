@@ -220,6 +220,11 @@ pub enum W3cACount {
     HalfUp(&'static W3cACount),
     /// Half that, rounded down.
     HalfDown(&'static W3cACount),
+    /// The first minus the second ("the number of cards in your hand minus 4"); it may be
+    /// negative. Push 5 core, lane small.
+    Minus(&'static W3cACount, &'static W3cACount),
+    /// Domain: the number of basic land types among lands you control. Push 5 core, lane small.
+    Domain,
     /// The spell's or ability's X, as chosen on cast or activation.
     X,
     /// "That many", "that much": the trigger's amount, fixed as it triggered.
@@ -866,6 +871,8 @@ impl Game {
                 n / 2 + n % 2
             }
             W3cACount::HalfDown(c) => self.w3ca_count(*c, at).max(0) / 2,
+            W3cACount::Minus(a, b) => self.w3ca_count(*a, at).saturating_sub(self.w3ca_count(*b, at)),
+            W3cACount::Domain => i32::from(self.lppa_domain(at.you)),
             W3cACount::X => at
                 .item
                 .map_or(i32::from(self.obj(at.source).x), |(i, _)| i32::from(i.x)),
