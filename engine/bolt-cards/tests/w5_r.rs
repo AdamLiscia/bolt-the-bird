@@ -1117,3 +1117,86 @@ fn archpriest_backs_up_with_deathtouch_and_the_reanimating_hit() {
     assert_eq!(zone(&g, dead), Zone::Battlefield);
     assert!(g.keywords(a).has(Keywords::DEATHTOUCH));
 }
+
+/// Casts `name` (it enters with -1/-1 counters), adds a stun counter, activates ability 0 and answers
+/// the kind of counter with the stun counter; returns the game and the card, the -1/-1 counters kept.
+fn remove_the_stun_counter(name: &str, target: Option<ObjId>, g: &mut Game) -> ObjId {
+    let c = hand(g, 0, name);
+    cast_with(g, c, first);
+    let minus = g.obj(c).counters;
+    assert!(minus < 0, "{name} enters with -1/-1 counters");
+    g.objects[c.0 as usize].stun = 1;
+    act(g, Action::Activate(c, 0));
+    let mut asked_kind = false;
+    run(g, |g| {
+        if let Some(Decision::W3cPRemoveCounter { kinds, .. }) = &g.decision {
+            asked_kind = true;
+            assert!(kinds.len() >= 2);
+            return Action::Mode(2);
+        }
+        if let Some(t) = target {
+            if object_targets(g).contains(&t) {
+                return Action::Target(obj(t));
+            }
+        }
+        first(g)
+    });
+    assert!(asked_kind, "{name}: which kind of counter is asked");
+    assert_eq!(g.obj(c).stun, 0);
+    assert_eq!(g.obj(c).counters, minus, "the -1/-1 counters stay");
+    c
+}
+
+#[test]
+fn burdened_stoneback_removes_the_counter_picked_for_indestructible() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let s = remove_the_stun_counter("Burdened Stoneback", Some(bears), &mut g);
+    assert_eq!(g.obj(s).counters, -2);
+    assert!(g.keywords(bears).has(Keywords::INDESTRUCTIBLE));
+}
+
+#[test]
+fn moonlit_lamenter_removes_the_counter_picked_to_draw() {
+    let mut g = game2();
+    let before = hand_len(&g, 0);
+    let m = remove_the_stun_counter("Moonlit Lamenter", None, &mut g);
+    assert_eq!(g.obj(m).counters, -1);
+    assert_eq!(hand_len(&g, 0), before + 1, "one drawn");
+}
+
+#[test]
+fn hovel_hurler_removes_the_counter_picked_to_lift_another() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let h = remove_the_stun_counter("Hovel Hurler", Some(bears), &mut g);
+    assert_eq!(g.obj(h).counters, -2);
+    assert_eq!(g.power(bears), 3);
+    assert!(g.keywords(bears).has(Keywords::FLYING));
+}
+
+#[test]
+fn double_major_copies_a_legendary_creature_spell_as_a_nonlegendary_token() {
+    let mut g = game2();
+    let lyra = hand(&mut g, 0, "Lyra Dawnbringer");
+    act(&mut g, Action::Cast(lyra));
+    let d = hand(&mut g, 0, "Double Major");
+    act(&mut g, Action::Cast(d));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(obj(lyra))) {
+            Action::Target(obj(lyra))
+        } else {
+            no_or_first(g)
+        }
+    });
+    let both = named(&g, 0, "Lyra Dawnbringer");
+    assert_eq!(both.len(), 2, "the legend rule doesn't apply");
+    let token = both
+        .iter()
+        .copied()
+        .find(|&x| g.is_token(x))
+        .expect("a token copy");
+    assert!(!g.types_of(token).legendary);
+    assert!(g.types_of(lyra).legendary);
+}

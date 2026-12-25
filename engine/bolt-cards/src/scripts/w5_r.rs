@@ -365,6 +365,64 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::DealsCombatDamageToPlayer, vec![card], vec![Effect::Reanimate(0)]);
             },
         ),
+        // "Remove a counter from this creature" as Glen Elendra Guardian's: w3c_p asks the kind when
+        // there are several (Decision::W3cPRemoveCounter).
+        "Burdened Stoneback" => s(
+            &[
+                "This creature enters with two -1/-1 counters on it.",
+                "{1}{W}, Remove a counter from this creature: Target creature gains indestructible until end of turn. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                d.mana_ext.enters_with_minus_counters = 2;
+                let grant = Effect::Grant { slot: 0, keywords: Keywords::INDESTRUCTIBLE };
+                let n = activated(d, "{1}{W}", false, vec![CREATURE], vec![grant]);
+                d.activated[n].remove_counters_self = 1;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Moonlit Lamenter" => s(
+            &[
+                "This creature enters with a -1/-1 counter on it.",
+                "{1}{W}, Remove a counter from this creature: Draw a card. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                d.mana_ext.enters_with_minus_counters = 1;
+                let n = activated(d, "{1}{W}", false, vec![], vec![draw(1)]);
+                d.activated[n].remove_counters_self = 1;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Hovel Hurler" => s(
+            &[
+                "This creature enters with two -1/-1 counters on it.",
+                "{R/W}{R/W}, Remove a counter from this creature: Another target creature you control gets +1/+0 and gains flying until end of turn. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                d.mana_ext.enters_with_minus_counters = 2;
+                let another = Filter { other: true, ..YOUR_CREATURE };
+                let effects = vec![
+                    Effect::Pump { slot: 0, power: 1, toughness: 0 },
+                    Effect::Grant { slot: 0, keywords: Keywords::FLYING },
+                ];
+                let n = activated(d, "{R/W}{R/W}", false, vec![another], effects);
+                d.activated[n].remove_counters_self = 1;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        // As Choreographed Sparks's creature-spell copy (w3c_c), "except it isn't legendary".
+        "Double Major" => s(
+            &["Copy target creature spell you control, except it isn't legendary if the spell is legendary."],
+            |d, _| {
+                let creature = Filter { spell_creature: Some(true), controller: Controller::You, ..SPELL };
+                let copy = Effect::LaneW3cC(bolt_core::effect::W3cCEffect::CopySpell {
+                    of: bolt_core::effect::W3cSpell::Slot(0),
+                    n: bolt_core::effect::W3cTimes::N(1),
+                    rider: Some(bolt_core::effect::W3cRider(bolt_core::game::w3c_c::w3c_nonlegendary)),
+                    gains: None,
+                });
+                spell(d, vec![creature], vec![copy]);
+            },
+        ),
         _ => None,
     }
 }
@@ -408,4 +466,8 @@ pub const W5_R_SCRIPTED: &[&str] = &[
     "Angrath, Captain of Chaos",
     "Cult of Skaro",
     "Archpriest of Shadows",
+    "Burdened Stoneback",
+    "Moonlit Lamenter",
+    "Hovel Hurler",
+    "Double Major",
 ];
