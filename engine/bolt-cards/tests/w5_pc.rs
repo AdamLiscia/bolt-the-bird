@@ -497,6 +497,102 @@ fn oros_may_pay_to_hit_each_nonwhite_creature() {
     assert_eq!(zone(&declined, mine), Zone::Battlefield, "you may pay");
 }
 
+// ---- Round 2 ----
+
+/// Taps every land of `p`'s that `keep` doesn't name.
+fn tap_lands_except(g: &mut Game, p: usize, keep: impl Fn(&str) -> bool) {
+    let lands: Vec<ObjId> = g.permanents(p).filter(|&x| g.def_of(x).types.land).collect();
+    for x in lands {
+        let name = g.def_of(x).name.clone();
+        g.objects[x.0 as usize].tapped = !keep(&name);
+    }
+}
+
+#[test]
+fn rampaging_ferocidon_pings_the_controller_of_each_other_creature() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Rampaging Ferocidon");
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Cast(b));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![39, 40, 40, 40]);
+    turn_of(&mut g, 5, 2);
+    let theirs = hand(&mut g, 2, "Grizzly Bears");
+    act(&mut g, Action::Cast(theirs));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![39, 40, 39, 40], "that creature's controller");
+}
+
+#[test]
+fn crater_hellion_hits_each_other_creature_and_has_echo() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let h = hand(&mut g, 0, "Crater Hellion");
+    act(&mut g, Action::Cast(h));
+    settle(&mut g);
+    assert_eq!(
+        (zone(&g, bears), zone(&g, angel)),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    assert_eq!(zone(&g, h), Zone::Battlefield, "each other creature");
+    advance_with(&mut g, |g| g.turn == 5 && g.step == Step::Main1, no_or_first);
+    assert_eq!(zone(&g, h), Zone::Graveyard, "echo not paid");
+}
+
+#[test]
+fn persistent_constrictor_drains_each_opponent_on_their_upkeep_and_persists() {
+    let mut g = multi(4);
+    let c = put(&mut g, 0, "Persistent Constrictor");
+    let near = put(&mut g, 1, "Grizzly Bears");
+    let far = put(&mut g, 2, "Grizzly Bears");
+    let m = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(m));
+    act(&mut g, Action::Target(obj(c)));
+    settle(&mut g);
+    assert_eq!(zone(&g, c), Zone::Battlefield, "persist");
+    assert_eq!((g.power(c), g.toughness(c)), (4, 2));
+    advance_with(
+        &mut g,
+        |g| g.turn == 5 && g.step == Step::Main1,
+        |g| {
+            if matches!(g.pending, Pending::ChooseTarget(_)) {
+                let l = g.legal_actions();
+                let (mine, other) = if g.turn == 4 { (near, far) } else { (far, near) };
+                assert!(
+                    !l.contains(&Action::Target(obj(other))),
+                    "a creature they control"
+                );
+                return Action::Target(obj(mine));
+            }
+            first(g)
+        },
+    );
+    assert_eq!(
+        life(&g),
+        vec![40, 39, 39, 40],
+        "each opponent's upkeep, not yours"
+    );
+    assert_eq!((g.power(near), g.power(far)), (1, 1));
+}
+
+#[test]
+fn court_hussar_looks_at_three_and_is_sacrificed_unless_white_was_spent() {
+    let mut g = game2();
+    tap_lands_except(&mut g, 0, |n| n != "Plains");
+    let h = hand(&mut g, 0, "Court Hussar");
+    let n = hand_len(&g, 0);
+    act(&mut g, Action::Cast(h));
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), n, "Hussar left, one card came");
+    assert_eq!(zone(&g, h), Zone::Graveyard, "no {{W}} spent");
+    tap_lands_except(&mut g, 0, |n| n == "Plains" || n == "Island");
+    let w = hand(&mut g, 0, "Court Hussar");
+    act(&mut g, Action::Cast(w));
+    settle(&mut g);
+    assert_eq!(zone(&g, w), Zone::Battlefield, "{{W}} spent");
+}
+
 #[test]
 fn every_lane_w5_pc_card_is_supported() {
     for name in bolt_cards::scripts::W5_PC_SCRIPTED {
@@ -540,4 +636,61 @@ fn every_lane_w5_pc_card_is_supported() {
     // Volcanic Offering: [needs:choice] targets of an opponent's choice.
     // Benevolent Offering: [needs:multiplayer] choose an opponent for the Spirits and the life (only Intellectual Offering's effects exist).
     // Tornado Elemental: [needs:other] this creature may assign combat damage as though unblocked (Zilortha's covers every non-Human).
+    // Round 2:
+    // Grab the Prize: [needs:branch] no condition on the discarded card being a nonland card.
+    // Suspended Sentence: [needs:other] exile itself with three time counters as it resolves.
+    // Kardur, Doomscourge: [needs:other][needs:multiplayer] opponents' creatures attack a player other than you until your next turn.
+    // Barbflare Gremlin: [needs:other] mana trigger on any player's lands while tapped.
+    // Star Athlete: [needs:choice] its controller may sacrifice it, else 5 damage; blitz.
+    // Fear of Burning Alive: [needs:keyword-trigger] delirium noncombat-damage trigger.
+    // Skaab Ruinator: [needs:cost] exile three creature cards as an additional cost from both zones.
+    // Giggling Skitterspike: [needs:counters] Monstrosity 5 (only Monstrosity X exists).
+    // Glitch Interpreter: [needs:other] manifest dread; colorless creatures' combat damage trigger.
+    // Growing Dread: [needs:keyword-trigger] manifest dread; "whenever you turn a permanent face up".
+    // Disorienting Choice: [needs:choice][needs:multiplayer] each controller may exile; search for that many.
+    // Shriekwood Devourer: [needs:count] untap up to X lands by the greatest attacking power.
+    // Curator Beastie: [needs:other] manifest dread; colorless creatures enter with two more counters.
+    // Athreos, Shroud-Veiled: [needs:counters] coin counters and their return trigger.
+    // Ancient Cellarspawn: [needs:count] mana spent less than mana value.
+    // Metamorphosis Fanatic: [needs:cost][needs:counters] miracle; lifelink counter.
+    // Fear of Sleep Paralysis: [needs:keyword-trigger] eerie; stun counters can't be removed.
+    // Thirst for Meaning: [needs:branch] discard two unless you discard an enchantment.
+    // Cramped Vents // Access Maze: [needs:other] Room with excess-damage life gain.
+    // Vish Kal, Blood Arbiter: [needs:count] counters by sacrificed power; remove all for -X/-X.
+    // Chorus of the Conclave: [needs:cost] pay any amount extra for counters on creature spells.
+    // Footbottom Feast: [needs:count] any number of graveyard targets to the top.
+    // Sigil Captain: [needs:keyword-trigger] "if that creature is 1/1".
+    // Alliance of Arms: [needs:count] join forces tokens by the total paid (Liege's version is per player).
+    // Trench Gorger: [needs:count] base P/T by lands exiled.
+    // Vengeful Rebirth: [needs:branch][needs:count] damage by the returned card's mana value.
+    // Crescendo of War: [needs:counters] strife counters scaling attackers and your blockers.
+    // Trade Secrets: [needs:choice][needs:multiplayer] repeat at the opponent's choice.
+    // Scattering Stroke: [needs:random] clash.
+    // Goblin Cadets: [needs:other] target opponent gains control of the source (no plain effect).
+    // Jötun Grunt: [needs:cost] cumulative upkeep with graveyard cards.
+    // Punishing Fire: [needs:zone-cast] return from graveyard when an opponent gains life.
+    // Prison Term: [needs:other] move the Aura onto an entering creature.
+    // Gomazoa: [needs:other] blocked creatures to library tops.
+    // Spurnmage Advocate: [needs:other] two cards from one opponent's graveyard plus an attacking creature.
+    // Lim-Dûl's Vault: [needs:other] repeated look-and-bottom for life.
+    // Augury Adept: [needs:other] reveal top to hand and gain life by mana value (only the lose version exists).
+    // Act of Authority: [needs:branch] if you do, its controller gains control of this.
+    // Survival Cache: [needs:branch] "if you have more life than an opponent".
+    // Springjack Pasture: [needs:cost][needs:token=0/1 white Goat creature token] sacrifice X Goats for mana.
+    // Stormscape Battlemage: [needs:cost] two separate kickers.
+    // Serene Master: [needs:other] exchange powers until end of combat.
+    // Fiery Justice: [needs:other] divided damage among any number alongside an opponent gaining life.
+    // Furnace Celebration: [needs:keyword-trigger] whenever you sacrifice another permanent.
+    // Fell Shepherd: [needs:other] return creature cards put into the graveyard from the battlefield this turn.
+    // Brooding Saurian: [needs:other] each player gains control of the nontoken permanents they own.
+    // Night Soil: [needs:cost] exile two creature cards from a single graveyard.
+    // Twilight Shepherd: [needs:other] return cards put into your graveyard from the battlefield this turn.
+    // Celestial Crusader: [needs:other] "other white creatures" of every player (no such scope).
+    // Crown of Doom: [needs:other] attackers of you or your planeswalkers; give to a player other than its owner.
+    // Fathom Seer: [needs:cost] morph by returning two Islands.
+    // Phyrexian Ingester: [needs:count] +X/+Y from the exiled card.
+    // Dulcet Sirens: [needs:other] target creature attacks target opponent this turn if able.
+    // Promise of Power: [needs:count][needs:token=X/X black Demon creature token with flying] X the cards in your hand.
+    // Xathrid Demon: [needs:branch] sacrifice another, else tap and lose 7.
+    // Urza's Rage: [needs:other] kicked damage can't be prevented.
 }

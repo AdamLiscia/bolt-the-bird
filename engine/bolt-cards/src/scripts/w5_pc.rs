@@ -4,8 +4,8 @@
 
 use super::*;
 use bolt_core::{
-    W3cBCond, W3cBEffect, W3cEEffect, W3cEFrom, W3cEN, W3cEPlay, W3cEUntil, W3cEWay, W3cEWho, W3cHCount,
-    W3cHEffect, W4cMassAct, W4cMassEffect, W4cMassKind, W4cMassNum, W4cMassTest, W4cMassWho,
+    LpPaEffect, W3cBCond, W3cBEffect, W3cEEffect, W3cEFrom, W3cEN, W3cEPlay, W3cEUntil, W3cEWay, W3cEWho,
+    W3cHCount, W3cHEffect, W4cMassAct, W4cMassEffect, W4cMassKind, W4cMassNum, W4cMassTest, W4cMassWho,
 };
 
 /// "If `cond`, `then`; otherwise `otherwise`", checked as it resolves (w3_c_b's `when`).
@@ -144,6 +144,65 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::DealsCombatDamageToPlayer, vec![], vec![pay, hit]);
             },
         ),
+        // ---- Round 2 ----
+        // "Another creature" is any player's (as Essence Warden). "That creature's controller": you
+        // for one entering under your control, the opponent the trigger is about for theirs.
+        "Rampaging Ferocidon" => s(
+            &["Players can't gain life.", "Whenever another creature enters, this creature deals 1 damage to that creature's controller."],
+            |d, _| {
+                d.lp_pb.players_cant_gain_life = true;
+                on(d, When::AnotherCreatureYouControlEnters, vec![], vec![damage(1, Recipient::You)]);
+                on(d, When::CreatureOpponentControlsEnters, vec![], vec![damage(1, Recipient::OpponentThatPlayer)]);
+            },
+        ),
+        // Echo as Bone Shredder's; "each other creature" as lane mass's tests.
+        "Crater Hellion" => s(
+            &["Echo {4}{R}{R}", "When this creature enters, it deals 4 damage to each other creature."],
+            |d, _| {
+                let echo = ManaCost::parse("{4}{R}{R}").expect("cost");
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::Echo(echo)]);
+                let hit = Effect::LaneW4cMass(W4cMassEffect::All {
+                    who: W4cMassWho::Everyone,
+                    tests: &[W4cMassTest::OneOf(&[W4cMassKind::Creature]), W4cMassTest::NotSource],
+                    acts: &[W4cMassAct::Damage(W4cMassNum::N(4))],
+                });
+                on(d, When::Enters, vec![], vec![hit]);
+            },
+        ),
+        // An opponent's upkeep is one that isn't yours; "they" is the active player, and "a creature
+        // they control" as Citadel Siege's (`mppb_active_player`). Persist as Puppeteer Clique's.
+        "Persistent Constrictor" => s(
+            &[
+                "At the beginning of each opponent's upkeep, they lose 1 life and you put a -1/-1 counter on up to one target creature they control.",
+                "Persist",
+            ],
+            |d, _| {
+                let theirs = Filter { mppb_active_player: true, ..Filter::CREATURE.controlled_by(Controller::Opponent) };
+                let effects = vec![
+                    Effect::LoseLife { who: Who::ActivePlayer, n: 1 },
+                    Effect::LaneLpPa(LpPaEffect::MinusCounters { slot: 0, n: 1 }),
+                ];
+                let mut a = up_to(vec![theirs], effects);
+                a.condition = Some(Condition::NotYourTurn);
+                d.triggers.push(Trigger { when: When::Upkeep { your_turn_only: false }, ability: a });
+                on(d, When::Dies, vec![], vec![Effect::Persist]);
+            },
+        ),
+        // The look as Impulse-style lane PA's; the sacrifice as w3_c_b's `sacrifice_unless_spent`
+        // (not cast: no {W} was spent).
+        "Court Hussar" => s(
+            &[
+                "When this creature enters, look at the top three cards of your library, then put one of them into your hand and the rest on the bottom of your library in any order.",
+                "When this creature enters, sacrifice it unless {W} was spent to cast it.",
+            ],
+            |d, _| {
+                let look = Effect::LookAtTop { n: 3, pick: Pick::Any, chosen_to: LookTo::Hand, rest_to: LookRest::BottomAnyOrderTakeOne };
+                on(d, When::Enters, vec![], vec![look]);
+                let spent = W3cBCond::Holds(Condition::ManaSpentToCastIncludes([1, 0, 0, 0, 0]));
+                let sac = branch(W3cBCond::Not(Box::leak(Box::new(spent))), vec![Effect::SacrificeSource], vec![]);
+                on(d, When::Enters, vec![], vec![sac]);
+            },
+        ),
         _ => None,
     }
 }
@@ -157,4 +216,8 @@ pub const W5_PC_SCRIPTED: &[&str] = &[
     "Primal Empathy",
     "Sulfurous Blast",
     "Oros, the Avenger",
+    "Rampaging Ferocidon",
+    "Crater Hellion",
+    "Persistent Constrictor",
+    "Court Hussar",
 ];
