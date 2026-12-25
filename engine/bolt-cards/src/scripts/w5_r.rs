@@ -3,9 +3,409 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::W4cMassAct as Act;
+use bolt_core::W4cMassCmp::AtMost;
+use bolt_core::W4cMassEffect as Mass;
+use bolt_core::W4cMassKind::{Artifact, Color as OfColor, Commander, Creature, Planeswalker};
+use bolt_core::W4cMassNum::XPlus;
+use bolt_core::W4cMassTest::{ManaValue, NoneOf, NotSource, OneOf};
+use bolt_core::W4cMassWho::{Everyone, You};
+use bolt_core::{LpPaEffect, W4cMassTest, W4cMassWho};
+use bolt_core::{W3cECards, W3cEOnce, W3cEWay};
+use bolt_core::{W4cP3Effect, W4cP3From, W4cP3Pick, W4cP3Then, W4cP3What, W4cP3Who};
 
-pub fn script(_name: &str) -> Option<Script> {
-    None
+/// `acts` on every permanent of `who` that passes `tests` (as w4_c_mass's `all`).
+fn all(who: W4cMassWho, tests: &'static [W4cMassTest], acts: &'static [Act]) -> Effect {
+    Effect::LaneW4cMass(Mass::All { who, tests, acts })
 }
 
-pub const W5_R_SCRIPTED: &[&str] = &[];
+fn prepared() -> Effect {
+    Effect::LaneLpPa(LpPaEffect::BecomePrepared)
+}
+
+/// A prepare card's spell half (game/prepare.rs), as Studious First-Year's.
+fn prepare(d: &mut CardDef, enters_prepared: bool, name: &str, cost: &str, spell: Ability) {
+    d.prepare.card = true;
+    d.prepare.enters_prepared = enters_prepared;
+    d.omen = Some(bolt_core::Omen {
+        name: name.into(),
+        cost: ManaCost::parse(cost).expect("cost"),
+        instant: false,
+        spell,
+    });
+}
+
+/// Kirol, History Buff (two pool rows): Pack a Punch.
+fn kirol(d: &mut CardDef, _t: &Tokens) {
+    let punch = vec![
+        Effect::Mill { who: Who::You, n: 1 },
+        Effect::Counters { slot: 0, n: 2 },
+        Effect::Grant {
+            slot: 0,
+            keywords: Keywords::TRAMPLE,
+        },
+    ];
+    prepare(
+        d,
+        false,
+        "Pack a Punch",
+        "{1}{R}{W}",
+        Ability::new(vec![CREATURE], punch),
+    );
+    on(d, When::CardsLeaveYourGraveyard, vec![], vec![prepared()]);
+}
+
+const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
+
+/// Amass Orcs `n`.
+fn orcs(t: &Tokens, n: u8) -> Effect {
+    Effect::Amass {
+        subtype: "Orc",
+        n,
+        def: t.orc_army,
+    }
+}
+
+pub fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
+    match name {
+        // As w4_c_mass's sweeps; the creatures are fixed as it resolves (CR 611.2c).
+        "Festergloom" => s(&["Nonblack creatures get -1/-1 until end of turn."], |d, _| {
+            let shrink = all(Everyone, &[OneOf(&[Creature]), NoneOf(&[OfColor(2)])], &[Act::Pump(-1, -1)]);
+            spell(d, vec![], vec![shrink]);
+        }),
+        "Slash the Ranks" => s(&["Destroy all creatures and planeswalkers except for commanders."], |d, _| {
+            let wipe = all(Everyone, &[OneOf(&[Creature, Planeswalker]), NoneOf(&[Commander])], &[Act::Destroy]);
+            spell(d, vec![], vec![wipe]);
+        }),
+        "Copperhorn Scout" => s(&["Whenever this creature attacks, untap each other creature you control."], |d, _| {
+            on(d, When::Attacks, vec![], vec![all(You, &[OneOf(&[Creature]), NotSource], &[Act::Untap])]);
+        }),
+        // X life as Toxic Deluge's (X capped at 30, as its cast modes are); X read as w4_c_mass's XPlus.
+        "Vicious Rivalry" => s(
+            &[
+                "As an additional cost to cast this spell, pay X life.",
+                "Destroy all artifacts and creatures with mana value X or less.",
+            ],
+            |d, _| {
+                d.mana_ext.pay_x_life = true;
+                let tests = &[OneOf(&[Artifact, Creature]), ManaValue(AtMost, XPlus(0))];
+                spell(d, vec![], vec![all(Everyone, tests, &[Act::Destroy])]);
+            },
+        ),
+        // Surveil order: w3c_k's ScryOrder once two or more are kept.
+        "Notion Rain" => s(&["Surveil 2, then draw two cards. Notion Rain deals 2 damage to you."], |d, _| {
+            spell(d, vec![], vec![Effect::Surveil { n: 2 }, draw(2), damage(2, Recipient::You)]);
+        }),
+        "Valkyrie Aerial Unit" => s(&["Affinity for artifacts", "When this creature enters, surveil 2."], |d, _| {
+            d.reduction = Some(Reduction::PerArtifactYouControl);
+            on(d, When::Enters, vec![], vec![Effect::Surveil { n: 2 }]);
+        }),
+        // "Sacrifice three Treasures" as Peregrin Took's; w3c_p asks for the other two.
+        "Ruthless Knave" => s(
+            &["{2}{B}, Sacrifice a creature: Create two Treasure tokens.", "Sacrifice three Treasures: Draw a card."],
+            |d, t| {
+                let treasures = Effect::CreateToken { who: Who::You, def: t.treasure, n: 2 };
+                let n = activated(d, "{2}{B}", false, vec![], vec![treasures]);
+                d.activated[n].sacrifice_creature = true;
+                let n = activated(d, "", false, vec![], vec![draw(1)]);
+                d.activated[n].sacrifice_subtype = Some("Treasure");
+                d.activated[n].sacrifice_subtype_count = 3;
+            },
+        ),
+        // Prepare halves: w3c_k reads the spell half's own types (cast triggers, prowess, "cast an
+        // instant or sorcery spell this turn").
+        "Pompous Battlemage // Improvised Act" => s(&["Prowess", "This creature enters prepared."], |d, _| {
+            on(d, When::YouCastNoncreature, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
+            prepare(d, true, "Improvised Act", "{R}", Ability::new(vec![], vec![Effect::MayDiscardToDraw]));
+        }),
+        "Abigale, Poet Laureate // Heroic Stanza" => s(
+            &["Whenever you cast a creature spell, Abigale becomes prepared."],
+            |d, _| {
+                let counter = Ability::new(vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
+                prepare(d, false, "Heroic Stanza", "{1}{W/B}", counter);
+                on(d, When::YouCastCreature, vec![], vec![prepared()]);
+            },
+        ),
+        "Kirol, History Buff" | "Kirol, History Buff // Pack a Punch" => {
+            s(&["Whenever one or more cards leave your graveyard, Kirol becomes prepared."], kirol)
+        }
+        // Striking Palette's delayed copy as Ether's.
+        "Pigment Wrangler // Striking Palette" => s(&["This creature enters prepared."], |d, _| {
+            on(d, When::Never, vec![], vec![Effect::CopySpellNewTargets]);
+            let palette = Ability::new(vec![], vec![Effect::CopyNextInstantOrSorceryThisTurn(0)]);
+            prepare(d, true, "Striking Palette", "{R}", palette);
+        }),
+        // The Treasure ability as Potioner's Trove's gain.
+        "Sanar, Unfinished Genius // Wild Idea" => s(
+            &[
+                "Sanar enters prepared.",
+                "{T}: Create a Treasure token. Activate only if you've cast an instant or sorcery spell this turn.",
+            ],
+            |d, t| {
+                let idea = Ability::new(vec![], vec![search(SearchFor::InstantOrSorcery, SearchTo::Hand)]);
+                prepare(d, true, "Wild Idea", "{3}{U}{R}", idea);
+                let treasure = Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 };
+                let n = activated(d, "", true, vec![], vec![treasure]);
+                d.activated[n].min_instants_sorceries_this_turn = 1;
+            },
+        ),
+        // Amass: w3c_p asks which Army gets the counters (Decision::W3cPAmassArmy) when there are two.
+        "Mordor Muster" => s(&["You draw a card and you lose 1 life.", "Amass Orcs 1."], |d, t| {
+            spell(d, vec![], vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }, orcs(t, 1)]);
+        }),
+        "Saruman the White" => s(&["Ward {2}", "Whenever you cast your second spell each turn, amass Orcs 2."], |d, t| {
+            d.ward = ManaCost::parse("{2}");
+            on(d, When::YouCastSecondSpell, vec![], vec![orcs(t, 2)]);
+        }),
+        // The discard as Render Speechless's.
+        "The Torment of Gollum" => s(
+            &[
+                "Target opponent reveals their hand. You choose a nonland card from it. That player discards that card.",
+                "Amass Orcs 2.",
+            ],
+            |d, t| spell(d, vec![OPPONENT], vec![Effect::ChooseDiscard { slot: 0 }, orcs(t, 2)]),
+        ),
+        "Saruman's Trickery" => s(&["Counter target spell.", "Amass Orcs 1."], |d, t| {
+            spell(d, vec![SPELL], vec![Effect::Counter(0), orcs(t, 1)]);
+        }),
+        // The token anthem as Somberwald Beastmaster's.
+        "Gothmog, Morgul Lieutenant" => s(
+            &["When Gothmog enters, amass Orcs 1.", "Creature tokens you control have deathtouch."],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![orcs(t, 1)]);
+                static_on(d, Scope::YourCreatureTokens, false, Keywords::DEATHTOUCH);
+            },
+        ),
+        "Warg Rider" => s(
+            &[
+                "Other Orcs and Goblins you control have menace.",
+                "At the beginning of combat on your turn, amass Orcs 2.",
+            ],
+            |d, t| {
+                static_on(d, Scope::OtherYourSubtype("Orc"), false, Keywords::MENACE);
+                static_on(d, Scope::OtherYourSubtype("Goblin"), false, Keywords::MENACE);
+                on(d, When::BeginCombatYourTurn, vec![], vec![orcs(t, 2)]);
+            },
+        ),
+        // Ruthless Winnower's upkeep sacrifice (w4c_p3) and Pyrohemia's end-step check.
+        "Call to the Grave" => s(
+            &[
+                "At the beginning of each player's upkeep, that player sacrifices a non-Zombie creature of their choice.",
+                "At the beginning of the end step, if no creatures are on the battlefield, sacrifice this enchantment.",
+            ],
+            |d, _| {
+                let sacrifice = Effect::LaneW4cP3(W4cP3Effect::Pick(W4cP3Pick {
+                    who: W4cP3Who::Active,
+                    by_you: false,
+                    from: W4cP3From::Controls(W4cP3What::CreatureNot("Zombie")),
+                    may: false,
+                    distinct: false,
+                    then: W4cP3Then::Sacrifice,
+                }));
+                on(d, When::Upkeep { your_turn_only: false }, vec![], vec![sacrifice]);
+                let end = When::EndStep { your_turn_only: false };
+                conditional(d, end, Condition::NoCreaturesOnBattlefield, vec![], vec![Effect::SacrificeSource]);
+            },
+        ),
+        // As Banon's "once during each of your turns" way (w3c_e).
+        "Danitha, New Benalia's Light" => s(
+            &["Once during each of your turns, you may cast an Aura or Equipment spell from your graveyard."],
+            |d, _| {
+                let cards = W3cECards::SubtypesAny(&["Aura", "Equipment"]);
+                d.zones.w3c_e.ways = vec![W3cEWay { cards, once: W3cEOnce::EachYourTurn, ..W3cEWay::NONE }];
+            },
+        ),
+        // Surveil 2+: w3c_k asks the kept cards' order (Decision::ScryOrder).
+        "A.I.M. Synthoids" | "Wreckage Wickerfolk" => s(&["When this creature enters, surveil 2."], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::Surveil { n: 2 }]);
+        }),
+        "Textbook Tabulator" => s(&["Increment", "When this creature enters, surveil 2."], |d, _| {
+            on(d, When::YouCast, vec![], vec![Effect::IncrementSelf]);
+            on(d, When::Enters, vec![], vec![Effect::Surveil { n: 2 }]);
+        }),
+        // Warp as Weftstalker Ardent's.
+        "Starbreach Whale" => s(&["When this creature enters, surveil 2.", "Warp {1}{U}"], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::Surveil { n: 2 }]);
+            d.warp = ManaCost::parse("{1}{U}");
+        }),
+        "Unwelcome Sprite" => s(&["Whenever you cast a spell during an opponent's turn, surveil 2."], |d, _| {
+            on(d, When::YouCastOnOpponentsTurn, vec![], vec![Effect::Surveil { n: 2 }]);
+        }),
+        "Rogue Artificial Intelligence" => s(
+            &["When this creature enters, choose one —", "• You gain 3 life.", "• Surveil 2.", "Basic landcycling {2}"],
+            |d, _| {
+                let gain = Ability::new(vec![], vec![Effect::GainLife { who: Who::You, n: 3 }]);
+                on_modal(d, When::Enters, None, vec![gain, Ability::new(vec![], vec![Effect::Surveil { n: 2 }])]);
+                let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        // The first mode as Distortion Strike's.
+        "Lore, Positronic Provocateur" => s(
+            &[
+                "When Lore enters, choose one —",
+                "• Target creature gets +1/+0 until end of turn and can't be blocked this turn.",
+                "• Surveil 2.",
+            ],
+            |d, _| {
+                let sneak = vec![
+                    Effect::Pump { slot: 0, power: 1, toughness: 0 },
+                    Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE },
+                ];
+                let surveil = Ability::new(vec![], vec![Effect::Surveil { n: 2 }]);
+                on_modal(d, When::Enters, None, vec![Ability::new(vec![CREATURE], sneak), surveil]);
+            },
+        ),
+        // The token as Artistic Process's.
+        "Muse's Encouragement" => s(
+            &["Create a 3/3 blue and red Elemental creature token with flying.", "Surveil 2."],
+            |d, t| {
+                let elemental = Effect::CreateToken { who: Who::You, def: t.grown("elemental_3_3_blue_red_flying"), n: 1 };
+                spell(d, vec![], vec![elemental, Effect::Surveil { n: 2 }]);
+            },
+        ),
+        "Grim Bauble" => s(
+            &[
+                "When this artifact enters, target creature an opponent controls gets -2/-2 until end of turn.",
+                "{2}{B}, {T}, Sacrifice this artifact: Surveil 2.",
+            ],
+            |d, _| {
+                let theirs = CREATURE.controlled_by(Controller::Opponent);
+                on(d, When::Enters, vec![theirs], vec![Effect::Pump { slot: 0, power: -2, toughness: -2 }]);
+                let n = activated(d, "{2}{B}", true, vec![], vec![Effect::Surveil { n: 2 }]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // The flicker as the "next end step" return of pg_c's.
+        "Test of Priorities" => s(
+            &[
+                "Choose one —",
+                "• Power to Engines — Surveil 2, then draw a card.",
+                "• Power to Life Support — Exile target creature you control. Return that card to the battlefield under its owner's control at the beginning of the next end step.",
+            ],
+            |d, _| {
+                let engines = Ability::new(vec![], vec![Effect::Surveil { n: 2 }, draw(1)]);
+                let support = Ability::new(vec![YOUR_CREATURE], vec![Effect::Flicker(0)]);
+                modes(d, vec![engines, support]);
+            },
+        ),
+        "Emergency Holographic Crew" => s(
+            &[
+                "When this creature enters, choose one —",
+                "• Return target Spacecraft card from your graveyard to your hand.",
+                "• Surveil 2.",
+            ],
+            |d, _| {
+                let spacecraft = Filter { subtype: Some("Spacecraft"), ..graveyard_cards(false, Controller::You) };
+                let back = Ability::new(vec![spacecraft], vec![Effect::Bounce(0)]);
+                on_modal(d, When::Enters, None, vec![back, Ability::new(vec![], vec![Effect::Surveil { n: 2 }])]);
+            },
+        ),
+        // Station as Hearthhull's: the keywords are printed and matter only while it's a creature.
+        "Wurmwall Sweeper" => s(&["When this Spacecraft enters, surveil 2.", "Station", "4+ | Flying"], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::Surveil { n: 2 }]);
+            let n = activated(d, "", false, vec![], vec![Effect::KindCountersSelfAmount]);
+            d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+            d.activated[n].sorcery = true;
+            d.activated[n].amount_from_victim_power = true;
+            d.station_creature_at = 4;
+            d.keywords = d.keywords.with(Keywords::FLYING);
+        }),
+        "Book of Mazarbul" => s(
+            &["I — Amass Orcs 1.", "II — Amass Orcs 2.", "III — Creatures you control get +1/+0 and gain menace until end of turn."],
+            |d, t| {
+                chapter(d, 1, Ability::new(vec![], vec![orcs(t, 1)]));
+                chapter(d, 2, Ability::new(vec![], vec![orcs(t, 2)]));
+                let pump = Effect::PumpAll { who: Who::You, power: 1, toughness: 0 };
+                let menace = Effect::GrantAll { who: Who::You, keywords: Keywords::MENACE };
+                chapter(d, 3, Ability::new(vec![], vec![pump, menace]));
+            },
+        ),
+        "Easterling Vanguard" => s(&["When this creature dies, amass Orcs 1."], |d, t| {
+            on(d, When::Dies, vec![], vec![orcs(t, 1)]);
+        }),
+        // The Zombie Army as Lazotep Reaver's.
+        "Angrath, Captain of Chaos" => s(&["Creatures you control have menace.", "\u{2212}2: Amass Zombies 2."], |d, t| {
+            static_on(d, Scope::YourCreatures, false, Keywords::MENACE);
+            let amass = Effect::Amass { subtype: "Zombie", n: 2, def: t.grown("zombie_army") };
+            loyalty(d, -2, Ability::new(vec![], vec![amass]));
+        }),
+        // A random mode as Umaro's (w3c_g); Thay as Steel Overseer's counters.
+        "Cult of Skaro" => s(
+            &[
+                "Whenever Cult of Skaro attacks, choose one at random —",
+                "• Thay — Put a +1/+1 counter on each artifact creature you control.",
+                "• Caan — Draw two cards.",
+                "• Sec — Create a 3/3 black Dalek artifact creature token with menace.",
+                "• Jast — Each opponent loses 4 life.",
+            ],
+            |d, t| {
+                let dalek = Effect::CreateToken { who: Who::You, def: t.grown("dalek_3_3_black_artifact_menace"), n: 1 };
+                let modes = vec![
+                    Ability::new(vec![], vec![Effect::LaneLpGu(bolt_core::LpGuEffect::CountersOnEachYourArtifactCreature)]),
+                    Ability::new(vec![], vec![draw(2)]),
+                    Ability::new(vec![], vec![dalek]),
+                    Ability::new(vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 4 }]),
+                ];
+                on_modal(d, When::Attacks, None, modes);
+                d.lp_pb.w3c_g.modes = bolt_core::game::w3c_g::W3cGModes::Random;
+            },
+        ),
+        // Backup as w3_c_f's (the backed creature gains the trigger below it); no battles in this pool.
+        "Archpriest of Shadows" => s(
+            &[
+                "Backup 1",
+                "Whenever this creature deals combat damage to a player or battle, return target creature card from your graveyard to the battlefield.",
+            ],
+            |d, _| {
+                let backup = bolt_core::W3cFEffect::Backup { slot: 0, n: 1, keywords: Keywords::DEATHTOUCH };
+                on(d, When::Enters, vec![CREATURE], vec![Effect::LaneW3cF(backup)]);
+                let card = graveyard_cards(true, Controller::You);
+                on(d, When::DealsCombatDamageToPlayer, vec![card], vec![Effect::Reanimate(0)]);
+            },
+        ),
+        _ => None,
+    }
+}
+
+pub const W5_R_SCRIPTED: &[&str] = &[
+    "Festergloom",
+    "Slash the Ranks",
+    "Copperhorn Scout",
+    "Vicious Rivalry",
+    "Notion Rain",
+    "Valkyrie Aerial Unit",
+    "Ruthless Knave",
+    "Pompous Battlemage // Improvised Act",
+    "Abigale, Poet Laureate // Heroic Stanza",
+    "Kirol, History Buff",
+    "Kirol, History Buff // Pack a Punch",
+    "Pigment Wrangler // Striking Palette",
+    "Sanar, Unfinished Genius // Wild Idea",
+    "Mordor Muster",
+    "Saruman the White",
+    "The Torment of Gollum",
+    "Saruman's Trickery",
+    "Gothmog, Morgul Lieutenant",
+    "Warg Rider",
+    "Call to the Grave",
+    "Danitha, New Benalia's Light",
+    "A.I.M. Synthoids",
+    "Wreckage Wickerfolk",
+    "Textbook Tabulator",
+    "Starbreach Whale",
+    "Unwelcome Sprite",
+    "Rogue Artificial Intelligence",
+    "Lore, Positronic Provocateur",
+    "Muse's Encouragement",
+    "Grim Bauble",
+    "Test of Priorities",
+    "Emergency Holographic Crew",
+    "Wurmwall Sweeper",
+    "Book of Mazarbul",
+    "Easterling Vanguard",
+    "Angrath, Captain of Chaos",
+    "Cult of Skaro",
+    "Archpriest of Shadows",
+];
