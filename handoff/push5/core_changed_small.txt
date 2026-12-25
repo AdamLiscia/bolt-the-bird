@@ -1,0 +1,5 @@
+# Push 5 core, lane small: additive only (no live code removed or changed). Every piece is read only by a card that opts in
+# (W5cSmallExt flags, Condition::W5cSmall, When::LaneW5cSmall, Effect::LaneW5cSmall, Pick::W5cSmallCreature,
+# W3cACount::Minus / Domain, Scope::W5cSmallYourEither / W5cSmallYourSubtypeOrToken), and no script uses one yet.
+# The one visibility change (lp_pa's lppa_base_power: private -> pub(super)) changes no behaviour.
+# No live card changes, so this file lists none. Names only.

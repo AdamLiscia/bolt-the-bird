@@ -4207,6 +4207,8 @@ pub enum Effect {
     LaneW4cTrigcond(crate::game::w4c_trigcond::W4cTrigcondEffect),
     /// Push 4 core, lane small: several small mechanics (game/w4c_small.rs).
     LaneW4cSmall(crate::game::w4c_small::W4cSmallEffect),
+    /// Push 5 core, lane small: small additive pieces (game/w5c_small.rs).
+    LaneW5cSmall(crate::game::w5c_small::W5cSmallEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4999,6 +5001,12 @@ pub enum Scope {
     W4cReady5OtherYourLegendaryCreatures,
     /// Lane small: tokens you control with this subtype, any card type ("Zombie tokens you control").
     W4cSmallYourSubtypeTokens(&'static str),
+    /// Push 5 core, lane small: creatures you control with either subtype, each counted once
+    /// ("Insects and Spiders you control", "Goblins and/or Orcs"); `true`: other ones only.
+    W5cSmallYourEither(&'static str, &'static str, bool),
+    /// Push 5 core, lane small: creatures you control that are tokens and/or have this subtype,
+    /// each counted once ("creatures you control that are Zombies and/or tokens").
+    W5cSmallYourSubtypeOrToken(&'static str),
 }
 
 /// What a scaled static ability counts.
@@ -5282,6 +5290,8 @@ pub enum Pick {
     LpPbHistoric,
     /// pool-grow round 4 (Ureni of the Unwritten): a creature card with this subtype.
     LpPaSubtypeCreature(&'static str),
+    /// Push 5 core, lane small: a creature card.
+    W5cSmallCreature,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5606,6 +5616,9 @@ pub enum Condition {
     W4cZonecast2(crate::game::w4c_zonecast2::W4zc2If),
     /// Push 4 core, lane trigcond: game/w4c_trigcond.rs.
     W4cTrigcond(crate::game::w4c_trigcond::W4cTrigcondCondition),
+    /// Push 5 core, lane small: delirium, greatest toughness, mana value N or greater, power above
+    /// base power (game/w5c_small.rs).
+    W5cSmall(crate::game::w5c_small::W5cSmallCond),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6681,6 +6694,8 @@ pub enum When {
     W4cTrigcond(crate::game::w4c_trigcond::W4cTrigcondWhen),
     /// Push 4 core, lane small's triggers (game/w4c_small.rs).
     LaneW4cSmall(crate::game::w4c_small::W4cSmallWhen),
+    /// Push 5 core, lane small's triggers (game/w5c_small.rs).
+    LaneW5cSmall(crate::game::w5c_small::W5cSmallWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
