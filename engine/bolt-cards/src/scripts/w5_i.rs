@@ -191,12 +191,6 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![CREATURE], effects);
             },
         ),
-        // The draw first, as Glen Elendra Guardian's "Its controller draws a card": its controller
-        // is read while the permanent is still there.
-        "Introduction to Annihilation" => s(&["Exile target nonland permanent. Its controller draws a card."], |d, _| {
-            let nonland = Filter { controller: Controller::Any, ..OPP_NONLAND };
-            spell(d, vec![nonland], vec![Effect::Draw { who: Who::ControllerOf(0), n: 1 }, Effect::Exile(0)]);
-        }),
         "Raiders' Wake" => s(
             &[
                 "Whenever an opponent discards a card, that player loses 2 life.",
@@ -253,14 +247,6 @@ pub fn script(name: &str) -> Option<Script> {
                 let count = W3cAEffect::Keep(N::Slot(0, Stat::AnyCounters)).effect();
                 let gain = W3cAEffect::Run(N::Kept, Do::GainLife(W::You)).effect();
                 spell(d, vec![CREATURE_OR_PLANESWALKER], vec![count, Effect::Exile(0), gain]);
-            },
-        ),
-        "Practiced Scrollsmith" => s(
-            &["When this creature enters, exile target noncreature, nonland card from your graveyard. Until the end of your next turn, you may cast that card."],
-            |d, _| {
-                // A noncreature, nonland card: "play" it is casting it.
-                let card = Filter { noncreature_nonland: true, ..graveyard_cards(false, Controller::You) };
-                on(d, When::Enters, vec![card], vec![Effect::ExileGraveyardCardPlayableUntilYourNextTurn(0)]);
             },
         ),
         "Andúril, Narsil Reforged // Andúril, Narsil Reforged" => s(
@@ -328,14 +314,12 @@ pub const W5_I_SCRIPTED: &[&str] = &[
     "Genemorph Imago",
     "Oxidize",
     "Act of Treason",
-    "Introduction to Annihilation",
     "Raiders' Wake",
     "Time Reversal",
     "Gretchen Titchwillow",
     "Goblin Chainwhirler",
     "Mistblade Shinobi",
     "Flay Essence",
-    "Practiced Scrollsmith",
     "Andúril, Narsil Reforged // Andúril, Narsil Reforged",
     "Glistening Oil",
     "Shred Memory",

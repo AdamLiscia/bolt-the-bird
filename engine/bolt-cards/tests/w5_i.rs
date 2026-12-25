@@ -386,6 +386,8 @@ fn every_lane_w5_i_card_is_supported() {
     // Ori, Keeper of Songs: [needs:other] storied, enduring story
     // Getaway Barrel: [needs:random] a random creature among the top thirteen
     // Bothersome Noisemaker: [needs:choice] amass Goblins
+    // Practiced Scrollsmith: [needs:multiplayer] "until the end of your next turn": ExileGraveyardCardPlayableUntilYourNextTurn sets until = turn+1/+2, which ends before your next turn at 3+ seats (core: from next_turn_of)
+    // Introduction to Annihilation: [needs:other] "its controller" after the exile needs the last-known controller; drawing first lets the permanent's own draw triggers and replacements apply
     for name in bolt_cards::scripts::W5_I_SCRIPTED {
         supported(name);
     }
@@ -707,18 +709,6 @@ fn act_of_treason_steals_untaps_and_hastes_until_end_of_turn() {
 }
 
 #[test]
-fn introduction_to_annihilation_exiles_and_its_controller_draws_at_four_seats() {
-    let mut g = multi(4);
-    let r = put(&mut g, 2, "Sol Ring");
-    let before: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
-    let c = hand(&mut g, 0, "Introduction to Annihilation");
-    cast_with(&mut g, c, pick(t(r)));
-    assert_eq!(g.obj(r).zone, Zone::Exile);
-    let after: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
-    assert_eq!(after, vec![before[0], before[1], before[2] + 1, before[3]]);
-}
-
-#[test]
 fn raiders_wake_makes_a_chosen_opponent_discard_after_a_raid_and_drains_them_at_four_seats() {
     let mut g = multi(4);
     put(&mut g, 0, "Raiders' Wake");
@@ -817,25 +807,6 @@ fn flay_essence_exiles_and_gains_life_per_counter() {
     cast_with(&mut g, f, pick(t(b)));
     assert_eq!(g.obj(b).zone, Zone::Exile);
     assert_eq!(life(&g), vec![43, 40]);
-}
-
-#[test]
-fn practiced_scrollsmith_exiles_a_noncreature_card_you_may_cast_until_your_next_turn_ends() {
-    let mut g = game2();
-    let m = graveyard(&mut g, 0, "Mobilize");
-    let bear = graveyard(&mut g, 0, "Grizzly Bears");
-    let s = hand(&mut g, 0, "Practiced Scrollsmith");
-    act(&mut g, Action::Cast(s));
-    run(&mut g, |g: &Game| {
-        let o = object_targets(g);
-        assert!(o.contains(&m) && !o.contains(&bear), "noncreature, nonland");
-        Action::Target(Target::Object(m))
-    });
-    assert_eq!(g.obj(m).zone, Zone::Exile);
-    turn_of(&mut g, 5, 0);
-    assert!(can(&g, Action::Cast(m)), "through your next turn");
-    cast_with(&mut g, m, first);
-    assert_eq!(g.obj(m).zone, Zone::Graveyard);
 }
 
 #[test]
