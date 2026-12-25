@@ -913,8 +913,190 @@ fn civic_saber_counts_the_equipped_creatures_colors() {
 }
 
 #[test]
+fn hearthborn_battler_triggers_on_an_opponents_second_spell_at_four_seats() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Hearthborn Battler");
+    turn_of(&mut g, 5, 2);
+    let (a, b) = (hand(&mut g, 2, "Shock"), hand(&mut g, 2, "Shock"));
+    cast_with(&mut g, a, pick(pl(1)));
+    assert_eq!(life(&g), vec![40, 38, 40, 40]);
+    act(&mut g, Action::Cast(b));
+    let mut k = 0;
+    run(&mut g, |g: &Game| {
+        k += 1;
+        if k == 1 {
+            Action::Target(Target::Player(1))
+        } else {
+            assert!(
+                !can(g, Action::Target(Target::Player(0))),
+                "an opponent of the Battler's controller"
+            );
+            Action::Target(Target::Player(3))
+        }
+    });
+    assert_eq!(life(&g), vec![40, 36, 40, 38]);
+}
+
+#[test]
+fn ingris_attackers_ping_each_opponent_and_cadets_get_haste_at_four_seats() {
+    let mut g = multi(4);
+    let i = put(&mut g, 0, "Ingris Stingerquill");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(i, 0));
+    settle(&mut g);
+    let c = tokens(&g, 0, "Cadet");
+    assert_eq!(c.len(), 1);
+    assert!(g.keywords(c[0]).has(Keywords::HASTE));
+    attack(&mut g, &[(b, 2)], first);
+    // One ping from the Bears to each opponent, then 2 combat damage to seat 2.
+    assert_eq!(life(&g), vec![40, 39, 37, 39]);
+}
+
+#[test]
+fn crumbling_ashes_destroys_a_withered_creature_in_your_upkeep() {
+    let mut g = game2();
+    put(&mut g, 0, "Crumbling Ashes");
+    let f = put(&mut g, 0, "Fume Spitter");
+    let theirs = put(&mut g, 1, "Shivan Dragon");
+    act(&mut g, Action::Activate(f, 0));
+    run(&mut g, pick(t(theirs)));
+    let clean = put(&mut g, 1, "Grizzly Bears");
+    advance_with(
+        &mut g,
+        |g| (g.turn, g.step) == (5, Step::Main1),
+        |g: &Game| {
+            if matches!(g.pending, Pending::ChooseTarget(_)) {
+                assert!(!object_targets(g).contains(&clean), "only with a -1/-1 counter");
+                Action::Target(Target::Object(theirs))
+            } else {
+                first(g)
+            }
+        },
+    );
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+}
+
+#[test]
+fn mabel_removes_up_to_three_counters() {
+    let mut g = game2();
+    let b = put(&mut g, 1, "Grizzly Bears");
+    g.objects[b.0 as usize].counters = 3;
+    let m = hand(&mut g, 0, "Mabel, Bitter Recluse");
+    act(&mut g, Action::Cast(m));
+    run(&mut g, |g: &Game| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            assert!(!object_targets(g).contains(&m), "another");
+            Action::Target(Target::Object(b))
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(counters(&g, b), 0);
+}
+
+#[test]
+fn long_lost_lances_gives_first_strike_and_vigilance_on_your_turn() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Long-Lost Lances");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(l, 0));
+    run(&mut g, pick(t(b)));
+    assert_eq!(pt(&g, b), (4, 2));
+    assert!(g.keywords(b).has(Keywords::FIRST_STRIKE) && g.keywords(b).has(Keywords::VIGILANCE));
+    turn_of(&mut g, 4, 1);
+    assert!(!g.keywords(b).has(Keywords::FIRST_STRIKE), "your turn only");
+    assert_eq!(pt(&g, b), (4, 2));
+}
+
+#[test]
+fn perilous_forays_sacrifices_a_creature_for_a_tapped_land() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Perilous Forays");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let f = top(&mut g, 0, "Forest");
+    act(&mut g, Action::ActivateWith(p, 0, b));
+    run(&mut g, |g: &Game| {
+        if can(g, Action::Pick(f)) {
+            Action::Pick(f)
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+    assert_eq!(g.obj(f).zone, Zone::Battlefield);
+    assert!(g.obj(f).tapped);
+}
+
+#[test]
 fn every_lane_w5_b_card_is_supported() {
-    // Parked, one line per card:
+    // Parked, one line per card (lane B's half: list names 1-100):
+    // Lukka, Coppercoat Outcast: [needs:zone-cast] exiled creature cards castable while you control a Lukka; also reveal until a creature card with greater mana value
+    // Enlightened Confidant: [needs:branch][needs:count] surveil 1, then take the card back if it was binned and its mana value is at most the life gained this turn
+    // Beacon of Immortality: [needs:count] double target player's life total
+    // Bilbo's Ring: [needs:other] equip only to a Halfling for {1}; "during your turn" hexproof and can't be blocked on the equipped creature
+    // Words of Wilding: [needs:token=2/2 green Bear][needs:other] the next draw this turn replaced by a token (only Words of War's damage version exists)
+    // Transmogrify: [needs:other] the exiled creature's controller reveals until a creature card and puts it onto the battlefield, then shuffles the rest in
+    // Quest for Renewal: [needs:keyword-trigger][needs:counters] a creature you control becomes tapped; untap during each other player's untap step at four quest counters
+    // Emeritus of Woe // Demonic Tutor: [needs:count] becomes prepared if two or more creatures died this turn
+    // Mikey & Don, Party Planners: [needs:zone-cast] cast Mutant, Ninja or Turtle spells from the top of your library, with an extra +1/+1 counter
+    // Liliana the Repentant: [needs:keyword-trigger] another creature or planeswalker you control enters; exhaust reanimating a creature or planeswalker card
+    // Archangel of Wrath: [needs:cost] kicker {B} and/or {R}, kicked once or twice
+    // Drivnod, Carnage Dominus: [needs:choice] exile three creature cards from your graveyard as a cost; death-trigger doubling
+    // Marina Vendrell's Grimoire: [needs:other] don't lose for 0 life; draw on life gained and discard on life lost, then lose with an empty hand
+    // The Astonishing Ant-Man: [needs:counters] remove any number of +1/+1 counters as a cost, tokens equal to that many (no 1/1 green Insect token either)
+    // Obelisk Spider: [needs:keyword-trigger] you put one or more -1/-1 counters on a creature; combat damage to a creature puts a -1/-1 counter on it
+    // Teferi, Hero of Dominaria: [needs:other] untap up to two lands at the next end step; third from the top; draw-trigger emblem
+    // Kuja, Genome Sorcerer // Trance Kuja, Fate Defied: [needs:token=0/1 black Wizard, tapped, "Whenever you cast a noncreature spell, this token deals 1 damage to each opponent."][needs:count] transform at four Wizards
+    // Court of Cunning: [needs:multiplayer][needs:branch] any number of target players mill two, ten if you're the monarch
+    // Rodolf Duskbringer: [needs:count] reflexive pay {1}{W/B}, reanimate with mana value at most the life gained this turn
+    // Wrenn and Six: [needs:zone-cast] emblem granting retrace to instants and sorceries in your graveyard
+    // Copperhorn Scout: [needs:other] untap each OTHER creature you control (only an all-creatures untap exists)
+    // Eirdu, Carrier of Dawn // Isilu, Carrier of Twilight: [needs:cost] convoke for creature spells; transform by paying {B} at first main
+    // Pawpatch Recruit: [needs:copy] offspring; trigger: a creature you control becomes the target of an opponent's spell or ability, other-than-that-creature target
+    // Blossoming Tortoise: [needs:cost] activated abilities of lands you control cost {1} less
+    // April O'Neil, Human Element: [needs:keyword-trigger] any player casts an artifact, instant or sorcery spell
+    // Wriggling Grub: [needs:token=1/1 black and green Worm]
+    // Double Major: [needs:copy] copy a creature spell you control, not legendary
+    // Lady Octopus, Inspired Inventor: [needs:zone-cast][needs:counters] free artifact spell with mana value at most its ingenuity counters
+    // The Ring Goes South: [needs:count] reveal until X land cards, X the legendary creatures you control
+    // Geometer's Arthropod: [needs:count] look at the top X, X of the cast spell
+    // Gathering Place: [needs:other] {G} or {W} only if it entered this turn or you control a basic land
+    // Unctus, Grand Metatect: [needs:other] grants a becomes-tapped loot trigger to other blue creatures; becomes a blue artifact
+    // Kibo, Uktabi Prince: [needs:token=colorless artifact Banana, "{T}, Sacrifice this token: Add {R} or {G}. You gain 2 life."][needs:multiplayer] each player creates one
+    // Toph, Greatest Earthbender: [needs:count] earthbend X, X the mana spent to cast it
+    // Fear of Missing Out: [needs:count] delirium attack trigger, first time each turn, extra combat
+    // Rottenmouth Viper: [needs:cost][needs:counters] sacrifice any number of nonland permanents for {1} less each; blight counters
+    // Panoptic Mirror: [needs:copy] imprint an instant or sorcery, copy and cast it each upkeep
+    // The Ghoul, Gunslinger: [needs:counters] rad counters on target player, Treasure if that player is you
+    // Famished Worldsire: [needs:counters] devour land 3
+    // Withering Boon: [needs:cost] additional cost: pay 3 life
+    // Festergloom: [needs:other] nonblack creatures get -1/-1 until end of turn (no "not this color" group)
+    // Desert Were-Worm: [needs:keyword-trigger] attack with total power 12 or greater for the first time each turn, untap attackers, extra combat
+    // Champion of the Path: [needs:other] another Elemental enters: it deals damage equal to its power (behold and exile exists)
+    // Winota, Joiner of Forces: [needs:choice] a Human from the top six onto the battlefield tapped and attacking (whom it attacks at 3+ seats)
+    // Koth, the Geomancer: [needs:branch] if that land is a Mountain, add {R}
+    // Archpriest of Shadows: [needs:keyword-trigger] backup 1
+    // Anger of the Gods: [needs:other] exile instead of dying for every creature dealt damage (only one-slot ExileIfDiesThisTurn)
+    // Fires of Invention: [needs:zone-cast] free casts up to lands' count; two spells a turn, your turn only
+    // Joshua, Phoenix's Dominant // Phoenix, Warden of Fire: [needs:count] discard up to two, draw that many; transform
+    // Antiquities on the Loose: [needs:branch] +1/+1 counters if cast from anywhere other than your hand (2/2 red and white Spirit exists)
+    // Old-Growth Troll: [needs:other] returns as an Aura enchanting a Forest
+    // Omnath, Locus of Creation: [needs:count] landfall by how many times it has resolved this turn
+    // Nibelheim Aflame: [needs:branch] if cast from a graveyard, discard your hand and draw four
+    // Swashbuckler Extraordinaire: [needs:count] sacrifice one or more Treasures, up to that many targets
+    // Atraxa, Grand Unifier: [needs:choice] one card of each card type from the top ten
+    // Brighthearth Banneret: [needs:cost] Elemental and Warrior spells cost {1} less; reinforce
+    // Warren Instigator: [needs:other] trigger: deals damage to an opponent (any damage), then a Goblin from hand
+    // Bristlebane Battler: [needs:counters] enters with five -1/-1 counters; remove one when another creature enters
+    // Gandalf, Goblins' Bane // Flameshape: [needs:zone-cast] Flameshape's face-down exiled cards playable while you control a Wizard
+    // Jeweled Amulet: [needs:other] remembers the mana type spent
+    // Golbez, Crystal Collector: [needs:count] if eight or more artifacts, each opponent loses life equal to the returned card's power
+    // Submerge: [needs:cost] free if an opponent controls a Forest and you control an Island
+    // Karn, Scion of Urza: [needs:choice][needs:counters] an opponent chooses the card; silver counters
+    // Thorin, Mountain-king: [needs:other] attach any number of Equipment, reflexive on attaching
+    // Yorion, Sky Nomad: [needs:other] companion; blink any number of your nonland permanents until the next end step
+    // Charred Foyer // Warped Space: [needs:other] Room (door halves)
+    // Strangleroot Geist: already supported (keywords only), no script needed
     for name in bolt_cards::scripts::W5_B_SCRIPTED {
         supported(name);
     }

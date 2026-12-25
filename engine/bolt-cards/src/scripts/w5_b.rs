@@ -7,7 +7,10 @@ use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
     W3cAWho as W,
 };
-use bolt_core::GrowPdEffect;
+use bolt_core::{
+    GrowPdEffect, W3cHEffect, W3cHFrom, W3cHKinds, W4cP910At as P9At, W4cP910What as P9What,
+    W4cP910When as P9When,
+};
 
 /// Count on resolution, then do it (lane C_A's counts, game/w3c_a.rs).
 fn run(n: N, what: Do) -> Effect {
@@ -283,6 +286,51 @@ pub fn script(name: &str) -> Option<Script> {
             (st.power, st.toughness, st.scale) = (1, 0, Some(N::It(Stat::Colors).scale()));
             equip(d, "{1}");
         }),
+        // "that creature": the attacker, as core lane p910's attack triggers say (`extra`).
+        "Ingris Stingerquill" => s(
+            &[
+                "Whenever a creature you control attacks, that creature deals 1 damage to each opponent.",
+                "{4}: Create a 2/2 colorless Wizard Soldier creature token named Cadet. Then creatures you control gain haste until end of turn.",
+            ],
+            |d, t| {
+                let attacks = P9When::Attacks { yours: true, at: P9At::Anything, what: P9What::Any, another: false };
+                let ping = run(N::Fixed(1), Do::DamageBy(On::Extra, To::Players(W::Opponents)));
+                on(d, When::W4cP910(attacks), vec![], vec![ping]);
+                let cadet = Effect::CreateToken { who: Who::You, def: t.grown("cadet"), n: 1 };
+                activated(d, "{4}", false, vec![], vec![cadet, Effect::GrantAll { who: Who::You, keywords: Keywords::HASTE }]);
+            },
+        ),
+        "Crumbling Ashes" => s(&["At the beginning of your upkeep, destroy target creature with a -1/-1 counter on it."], |d, _| {
+            d.lp_pb.w3c_h.on = true;
+            let withered = Filter { w3ch_counter: Some(W3cHKinds::MINUS), ..CREATURE };
+            on(d, When::Upkeep { your_turn_only: true }, vec![withered], vec![Effect::Destroy(0)]);
+        }),
+        "Mabel, Bitter Recluse" => s(&["When Mabel enters, remove up to three counters from another target creature or planeswalker."], |d, _| {
+            d.lp_pb.w3c_h.on = true;
+            let other = Filter { other: true, ..CREATURE_OR_PLANESWALKER };
+            let strip = Effect::LaneW3cH(W3cHEffect::Remove { from: W3cHFrom::Slot(0), kinds: W3cHKinds::Any, n: 3, up_to: true });
+            on(d, When::Enters, vec![other], vec![strip]);
+        }),
+        "Long-Lost Lances" => s(
+            &[
+                "Equipped creature gets +2/+0.",
+                "During your turn, creatures you control that are equipped have first strike and vigilance.",
+                "Equip {2}",
+            ],
+            |d, _| {
+                attached(d, false, 2, 0, Keywords::NONE);
+                static_on(d, Scope::LpFYourEquippedCreatures, true, Keywords::FIRST_STRIKE.with(Keywords::VIGILANCE));
+                equip(d, "{2}");
+            },
+        ),
+        "Perilous Forays" => s(
+            &["{1}, Sacrifice a creature: Search your library for a land card with a basic land type, put it onto the battlefield tapped, then shuffle."],
+            |d, _| {
+                let land = SearchFor::LandTypes { types: [true; 5], basic: false };
+                let n = activated(d, "{1}", false, vec![], vec![search(land, SearchTo::Battlefield { tapped: true })]);
+                d.activated[n].sacrifice_creature = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -330,4 +378,9 @@ pub const W5_B_SCRIPTED: &[&str] = &[
     "Generous Pup",
     "Nut Collector",
     "Civic Saber",
+    "Ingris Stingerquill",
+    "Crumbling Ashes",
+    "Mabel, Bitter Recluse",
+    "Long-Lost Lances",
+    "Perilous Forays",
 ];
