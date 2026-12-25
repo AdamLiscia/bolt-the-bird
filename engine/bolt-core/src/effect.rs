@@ -4211,6 +4211,8 @@ pub enum Effect {
     LaneW5cSmall(crate::game::w5c_small::W5cSmallEffect),
     /// Push 5 core, lane meta2: Modern meta pieces (game/w5c_meta2.rs).
     LaneW5cMeta2(crate::game::w5c_meta2::W5cMeta2Effect),
+    /// Push 5 core, lane std1: tokens with counters, converge (game/w5c_std1.rs).
+    LaneW5cStd1(crate::game::w5c_std1::W5cStd1Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).

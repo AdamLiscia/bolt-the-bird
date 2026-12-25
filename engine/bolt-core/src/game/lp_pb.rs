@@ -1603,7 +1603,8 @@ impl Game {
                 self.fire(p, When::LpPbYouCastMvAtLeast(n), None);
             }
         }
-        if self.obj(card).kicked {
+        if self.obj(card).kicked && self.w5cstd1_teamwork(card) == 0 {
+            // (a spell cast using teamwork is marked kicked, but isn't: game/w5c_std1.rs)
             self.fire(p, When::LpPbYouCastKicked, None);
         }
         if !self.obj(card).from_hand {
