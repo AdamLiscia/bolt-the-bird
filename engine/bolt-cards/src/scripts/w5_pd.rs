@@ -3,9 +3,185 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::game::w3c_a::{W3cACount as N, W3cADo as Do, W3cAEffect, W3cAWho as W};
+use bolt_core::W4cMassAct as Act;
+use bolt_core::W4cMassEffect as Mass;
+use bolt_core::W4cMassKind::Creature;
+use bolt_core::W4cMassTest::{NotSource, OneOf};
+use bolt_core::W4cMassWho::Everyone;
+use bolt_core::{LpBEffect, LpFEffect, W3cHCount, W3cHEffect as Op, W3cHFrom as At, W3cHKinds as Kinds};
 
-pub fn script(_name: &str) -> Option<Script> {
-    None
+/// A lane A count run ("draws X cards", "mills twice X cards").
+fn run(n: N, what: Do) -> Effect {
+    W3cAEffect::Run(n, what).effect()
 }
 
-pub const W5_PD_SCRIPTED: &[&str] = &[];
+pub fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
+    match name {
+        // Purestrain Genestealer's enters counters; Steelbane Hydra's counter cost; Restorative
+        // Technique's "target player searches".
+        "Fertilid" => s(
+            &[
+                "This creature enters with two +1/+1 counters on it.",
+                "{1}{G}, Remove a +1/+1 counter from this creature: Target player searches their library for a basic land card, puts it onto the battlefield tapped, then shuffles.",
+            ],
+            |d, _| {
+                d.enters_counters = Some((2, Condition::Always));
+                let search = Effect::SlotPlayerSearches {
+                    slot: 0,
+                    what: SearchFor::BasicLand,
+                    to: SearchTo::Battlefield { tapped: true },
+                };
+                let n = activated(d, "{1}{G}", false, vec![Filter::PLAYER], vec![search]);
+                d.activated[n].remove_plus_counters = 1;
+            },
+        ),
+        // Glen Elendra Guardian's -1/-1 counter; Grim Poppet's -1/-1 counter cost (core lane H).
+        "Wickerbough Elder" => s(
+            &[
+                "This creature enters with a -1/-1 counter on it.",
+                "{G}, Remove a -1/-1 counter from this creature: Destroy target artifact or enchantment.",
+            ],
+            |d, _| {
+                d.lp_pb.w3c_h.on = true;
+                d.mana_ext.enters_with_minus_counters = 1;
+                let n = activated(d, "{G}", false, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
+                d.activated[n].w3c_h.remove = Some((Kinds::MINUS, 1));
+            },
+        ),
+        // Multikicker (its kicks are the permanent's X, `Game::times_kicked`) and Champions from
+        // Beyond's X tokens; d1's 2/2 green Wolf. Cap (that recipe's): the count is the permanent's
+        // X as the trigger resolves, so if this creature has left the battlefield by then (its X is
+        // reset as it moves), no Wolves are made, where last-known information would make them.
+        "Wolfbriar Elemental" => s(
+            &[
+                "Multikicker {G}",
+                "When this creature enters, create a 2/2 green Wolf creature token for each time it was kicked.",
+            ],
+            |d, t| {
+                d.mana_ext.multikicker = ManaCost::parse("{G}");
+                on(d, When::Enters, vec![], vec![Effect::LaneLpB(LpBEffect::CreateTokensSourceX(t.wolf_green))]);
+            },
+        ),
+        // Dwarven Mauler's equip discount; any other attacking creature as the target.
+        "Helitrooper" => s(
+            &[
+                "Whenever this creature attacks, another target attacking creature gains flying until end of turn.",
+                "Equip abilities you activate that target this creature cost {2} less to activate.",
+            ],
+            |d, _| {
+                let other_attacker = Filter { attacking: true, other: true, ..CREATURE };
+                on(d, When::Attacks, vec![other_attacker], vec![Effect::Grant { slot: 0, keywords: Keywords::FLYING }]);
+                d.lp_f.equip_discount_targeting_self = 2;
+            },
+        ),
+        // Puresteel Paladin's Equipment trigger; lane F's 2/2 red Rebel; Swordsman, Sharp
+        // Scoundrel's "attach up to one target Equipment you control to target creature" (the
+        // Rebel slot first, the Equipment slot optional).
+        "Barret, Avalanche Leader" => s(
+            &[
+                "Avalanche! \u{2014} Whenever an Equipment you control enters, create a 2/2 red Rebel creature token.",
+                "At the beginning of combat on your turn, attach up to one target Equipment you control to target Rebel you control.",
+            ],
+            |d, t| {
+                let rebel = Effect::CreateToken { who: Who::You, def: t.rebel, n: 1 };
+                on(d, When::LpSEquipmentYouControlEnters, vec![], vec![rebel]);
+                let gear = Filter { subtype: Some("Equipment"), controller: Controller::You, ..ARTIFACT };
+                let your_rebel = Filter { subtype: Some("Rebel"), ..YOUR_CREATURE };
+                let attach = Effect::LaneLpF(LpFEffect::AttachSlotTo { what: 1, to: 0 });
+                let mut a = Ability::new(vec![your_rebel, gear], vec![attach]);
+                a.min_targets = Some(1);
+                d.triggers.push(Trigger { when: When::BeginCombatYourTurn, ability: a });
+            },
+        ),
+        // The commander "choose both" as Nexus Mentality's; X draws and twice X milled as lane A
+        // counts. Both modes: two "target player" words, so the second slot's filter differs
+        // (`other`, which players ignore) and one player may be chosen for both.
+        "Drown in Dreams" => s(
+            &[
+                "Choose one. If you control a commander as you cast this spell, you may choose both instead.",
+                "\u{2022} Target player draws X cards.",
+                "\u{2022} Target player mills twice X cards.",
+            ],
+            |d, _| {
+                let again = Filter { other: true, ..Filter::PLAYER };
+                let draw = run(N::X, Do::Draw(W::Slot(0)));
+                let mill = |slot| run(N::Times(2, &N::X), Do::Mill(W::Slot(slot)));
+                d.modes = vec![
+                    Ability::new(vec![Filter::PLAYER], vec![draw]),
+                    Ability::new(vec![Filter::PLAYER], vec![mill(0)]),
+                    Ability::new(vec![Filter::PLAYER, again], vec![draw, mill(1)]),
+                ];
+                d.last_mode_needs_commander = true;
+            },
+        ),
+        "Restore" => s(&["Put target land card from a graveyard onto the battlefield under your control."], |d, _| {
+            let land = Filter { land_cards: true, ..graveyard_cards(false, Controller::Any) };
+            spell(d, vec![land], vec![Effect::Reanimate(0)]);
+        }),
+        // Eternal Skylord's amass and Zombie-token static (the Army is asked for with two or more).
+        "Gleaming Overseer" => s(
+            &["When this creature enters, amass Zombies 1.", "Zombie tokens you control have hexproof and menace."],
+            |d, t| {
+                let amass = Effect::Amass { subtype: "Zombie", n: 1, def: t.grown("zombie_army") };
+                on(d, When::Enters, vec![], vec![amass]);
+                let both = Keywords::HEXPROOF.with(Keywords::MENACE);
+                static_on(d, Scope::W4cSmallYourSubtypeTokens("Zombie"), false, both);
+            },
+        ),
+        // Architect of the Untamed's energy cost; lane mass's "all other creatures" to hand.
+        "Aethersquall Ancient" => s(
+            &[
+                "At the beginning of your upkeep, you get {E}{E}{E} .",
+                "Pay eight {E}: Return all other creatures to their owners' hands. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::Energy(3)]);
+                let others = Effect::LaneW4cMass(Mass::All {
+                    who: Everyone,
+                    tests: &[OneOf(&[Creature]), NotSource],
+                    acts: &[Act::ReturnToHand],
+                });
+                let n = activated(d, "", false, vec![], vec![others]);
+                d.activated[n].lppa_energy = 8;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        // Darien's "whenever you're dealt damage" (the damage as the amount); Prize Pig's "that
+        // many" counters of the card's own kind (charge); Purestrain Genestealer's "you may remove
+        // ... If you do".
+        "Sun Droplet" => s(
+            &[
+                "Whenever you're dealt damage, put that many charge counters on this artifact.",
+                "At the beginning of each upkeep, you may remove a charge counter from this artifact. If you do, you gain 1 life.",
+            ],
+            |d, _| {
+                d.lp_pb.w3c_h.on = true;
+                const CHARGE: Effect = Effect::LaneW3cH(Op::Put { on: At::Source, kind: Kinds::OWN, n: 1 });
+                let that_many = Effect::LaneW3cH(Op::With { count: W3cHCount::EventAmount, e: &CHARGE });
+                on(d, When::LpOYoureDealtDamage, vec![], vec![that_many]);
+                const THEN: &[Effect] = &[
+                    Effect::LaneW3cH(Op::Remove { from: At::Source, kinds: Kinds::OWN, n: 1, up_to: false }),
+                    Effect::GainLife { who: Who::You, n: 1 },
+                ];
+                let ask = Effect::LaneW3cH(Op::May { count: W3cHCount::OnSource(Kinds::OWN), at_least: 1, then: THEN });
+                on(d, When::Upkeep { your_turn_only: false }, vec![], vec![ask]);
+            },
+        ),
+        _ => None,
+    }
+}
+
+pub const W5_PD_SCRIPTED: &[&str] = &[
+    "Fertilid",
+    "Wickerbough Elder",
+    "Wolfbriar Elemental",
+    "Helitrooper",
+    "Barret, Avalanche Leader",
+    "Drown in Dreams",
+    "Restore",
+    "Gleaming Overseer",
+    "Aethersquall Ancient",
+    "Sun Droplet",
+];
