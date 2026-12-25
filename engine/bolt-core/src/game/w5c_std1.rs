@@ -39,9 +39,12 @@
 //!   casts only that one. A teamwork cast isn't a kicked spell to anything else ("whenever you cast
 //!   a kicked spell").
 //!
-//! Caps: teamwork offers creatures with power above 0 and stops asking once the total is reached
-//! (as crew does), and only picks that leave the spell's mana payable (as conspire does). The
-//! creatures are tapped as the spell is cast, before its mana is paid (as conspire's are).
+//! Caps: teamwork offers creatures with power above 0 and stops asking once the total power
+//! reaches N (as crew does: a creature beyond N can't be added), and only picks that leave the
+//! spell's mana payable (as conspire does). The creatures are tapped as the spell is cast, before
+//! its mana is paid (as conspire's are). Teamwork can't be paid during a free cast (cascade, "cast
+//! without paying its mana cost" windows): those cast it plainly, and a modal teamwork card's
+//! both-modes mode is never offered there.
 
 use super::*;
 use crate::game::w3c_a::W3cACount;
@@ -302,6 +305,16 @@ impl Game {
             .iter()
             .map(|&c| self.power(c))
             .fold(0i32, |a, b| a.saturating_add(b))
+    }
+
+    /// A modal teamwork card's both-modes mode is never one of its ordinary ways to be cast (free
+    /// casts included): only a teamwork cast chooses it.
+    pub(super) fn w5cstd1_drop_both_modes(&self, card: ObjId, modes: &mut Vec<(Action, CastMode)>) {
+        let def = self.def_of(card);
+        if def.lp_pb.w5c_std1.teamwork > 0 && !def.modes.is_empty() {
+            let last = (def.modes.len() - 1) as u8;
+            modes.retain(|m| m.0 != Action::CastModal(card, last));
+        }
     }
 
     /// `card`'s ways to be cast with its teamwork ones added (and a modal card's both-modes mode

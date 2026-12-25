@@ -240,12 +240,13 @@ fn arcane_omens_discards_converge_four_seats() {
         hand(&mut g, 2, "Plains");
     }
     let before = hand_len(&g, 2);
+    let seat1 = hand_len(&g, 1);
     let c = hand(&mut g, 0, "Arcane Omens");
     act(&mut g, Action::Cast(c));
     act(&mut g, Action::Target(Target::Player(2)));
     run(&mut g, first);
     assert_eq!(hand_len(&g, 2), before - 3, "black, white and blue spent");
-    assert_eq!(hand_len(&g, 1), 7.min(hand_len(&g, 1)));
+    assert_eq!(hand_len(&g, 1), seat1, "only the target discards");
 }
 
 #[test]
@@ -623,6 +624,31 @@ fn iron_fist_divides_five_damage() {
     assert_eq!(counters(&g, f), 5);
 }
 
+/// {5}{R/G}{R/G} less its {3}{R/G} the turn it entered: {2}{R/G}.
+#[test]
+fn abomination_power_up_hybrid_reduction() {
+    let mut g = game_with(2, 2);
+    let a = put(&mut g, 0, "Abomination, Terrifying Titan");
+    g.objects[a.0 as usize].entered_turn = g.turn;
+    let before = untapped_lands(&g, 0);
+    activate(&mut g, a, 0, first);
+    assert_eq!(before - untapped_lands(&g, 0), 3, "{{2}}{{R/G}}");
+    assert_eq!(counters(&g, a), 1);
+}
+
+/// Hulk's {3} and the entered-this-turn reduction stack: {4}{W} less {1}{W} less {3} is free.
+#[test]
+fn hulk_stacks_with_the_entered_this_turn_reduction() {
+    let mut g = game_with(2, 2);
+    put(&mut g, 0, "Hulk, Gamma Goliath");
+    let b = hand(&mut g, 0, "Brave Brawler");
+    cast(&mut g, b, first);
+    let before = untapped_lands(&g, 0);
+    activate(&mut g, b, 0, first);
+    assert_eq!(before - untapped_lands(&g, 0), 0);
+    assert_eq!(counters(&g, b), 2);
+}
+
 #[test]
 fn abomination_power_up_fights() {
     let mut g = game_with(2, 2);
@@ -722,20 +748,91 @@ fn cruel_alliance_exiles_any_creature_and_gains_with_teamwork() {
 }
 
 #[test]
-fn widows_bite_does_both_with_teamwork() {
-    let mut g = game_with(2, 1);
+fn widows_bite_does_both_to_one_creature_with_teamwork() {
+    // Both modes on one creature: two "target" words (CR 115.3), at two and four seats.
+    for n in [2, 4] {
+        let mut g = game_with(n, 1);
+        let tapper = put(&mut g, 0, "Volcanic Villain");
+        let target = put(&mut g, n - 1, "Pet Avengers");
+        let c = hand(&mut g, 0, "Widow's Bite");
+        assert!(!g.legal_actions().contains(&Action::CastModal(c, 2)));
+        let power = g.power(target);
+        teamwork(&mut g, c, &[tapper], pick(vec![obj(target)]));
+        assert!(g.keywords(target).has(Keywords::DEATHTOUCH), "{n} seats");
+        assert_eq!(g.power(target), power - 2, "{n} seats");
+    }
+}
+
+/// Passes and answers until `card` is offered to be cast for free; returns those actions.
+fn free_cast_offer(g: &mut Game, card: ObjId) -> Vec<Action> {
+    let mut guard = 0;
+    loop {
+        let l = g.legal_actions();
+        if l.iter()
+            .any(|a| matches!(a, Action::CastModal(c, _) if *c == card))
+        {
+            return l;
+        }
+        guard += 1;
+        assert!(guard < 200, "no free cast offered: {:?}", g.pending);
+        let a = if l.contains(&Action::PassPriority) {
+            Action::PassPriority
+        } else {
+            l[0]
+        };
+        act(g, a);
+    }
+}
+
+/// Teamwork can't be paid during a free cast: cascading into a teamwork card offers no both-modes.
+#[test]
+fn a_cascade_into_a_teamwork_card_offers_no_both_modes() {
+    for name in ["Widow's Bite", "HULK SMASH!"] {
+        let mut g = game_with(2, 2);
+        put(&mut g, 1, "Pet Avengers");
+        put(&mut g, 1, "Sol Ring");
+        put(&mut g, 0, "Brave Brawler");
+        let card = g.add_card(0, cid(name), Zone::Library);
+        let altisaur = hand(&mut g, 0, "Annoyed Altisaur");
+        act(&mut g, Action::Cast(altisaur));
+        let offered = free_cast_offer(&mut g, card);
+        assert!(
+            offered.contains(&Action::CastModal(card, 0)),
+            "{name}: {offered:?}"
+        );
+        assert!(
+            offered.contains(&Action::CastModal(card, 1)),
+            "{name}: {offered:?}"
+        );
+        assert!(
+            !offered.contains(&Action::CastModal(card, 2)),
+            "{name}: both modes only with teamwork"
+        );
+        assert!(
+            !offered
+                .iter()
+                .any(|a| matches!(a, Action::CastWith(c, _) if *c == card)),
+            "{name}"
+        );
+    }
+}
+
+/// Lullmage's Familiar: "Whenever you cast a kicked spell": a teamwork cast isn't one.
+#[test]
+fn a_teamwork_cast_is_not_a_kicked_spell() {
+    let mut g = game_with(2, 2);
+    put(&mut g, 0, "Lullmage's Familiar");
     let tapper = put(&mut g, 0, "Volcanic Villain");
-    let target = put(&mut g, 1, "Hulk, Gamma Goliath");
-    let c = hand(&mut g, 0, "Widow's Bite");
-    assert!(!g.legal_actions().contains(&Action::CastModal(c, 2)));
-    let second = put(&mut g, 1, "Pet Avengers");
-    let mut order = vec![Action::Target(obj(second)), Action::Target(obj(target))];
-    teamwork(&mut g, c, &[tapper], move |g: &Game| match g.pending {
-        Pending::ChooseTarget(_) => order.pop().unwrap_or_else(|| first(g)),
-        _ => first(g),
-    });
-    assert!(g.keywords(target).has(Keywords::DEATHTOUCH));
-    assert_eq!(g.power(second), 2);
+    let target = put(&mut g, 0, "Brave Brawler");
+    let c = hand(&mut g, 0, "Team Tactics");
+    teamwork(&mut g, c, &[tapper], pick(vec![obj(target)]));
+    assert!(tapped(&g, tapper));
+    assert_eq!(life(&g)[0], 40, "teamwork: no life");
+    let victim = put(&mut g, 1, "Pet Avengers");
+    let lesson = hand(&mut g, 0, "Firebending Lesson");
+    act(&mut g, Action::CastKicked(lesson));
+    run(&mut g, pick(vec![obj(victim)]));
+    assert_eq!(life(&g)[0], 42, "a kicked spell: 2 life");
 }
 
 #[test]
@@ -831,8 +928,8 @@ fn only_lane_w5_std1_cards_use_the_std1_pieces() {
         let uses = faces.iter().any(|f| {
             f.lp_pb.w5c_std1 != Default::default() || f.activated.iter().any(|a| a.w5c_power_up) || {
                 let s = format!(
-                    "{:?}{:?}{:?}{:?}{:?}",
-                    f.spell, f.kicked_spell, f.modes, f.triggers, f.activated
+                    "{:?}{:?}{:?}{:?}{:?}{:?}",
+                    f.spell, f.kicked_spell, f.modes, f.triggers, f.activated, f.statics
                 );
                 s.contains("LaneW5cStd1") || s.contains("W5cStd1(")
             }

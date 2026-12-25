@@ -12752,6 +12752,9 @@ impl Game {
 
     fn cast_modes(&self, p: PlayerId, c: ObjId, from_graveyard: bool) -> Vec<(Action, CastMode)> {
         let mut v = self.cast_modes_base(p, c, from_graveyard);
+        if self.w5cstd1.on {
+            self.w5cstd1_drop_both_modes(c, &mut v); // teamwork's both modes (game/w5c_std1.rs)
+        }
         // Tannuk's warp, Leyline of Mutation's {W}{U}{B}{R}{G} (game/grow5.rs): an alternative
         // cost for a card in hand without one of its own (CR 118.9).
         if self.lppb.g5.alt_seen

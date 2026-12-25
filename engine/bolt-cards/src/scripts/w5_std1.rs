@@ -49,7 +49,19 @@ fn teamwork(d: &mut CardDef, n: u8, plain: Ability, with: Ability) {
 fn teamwork_modes(d: &mut CardDef, n: u8, a: Ability, b: Ability) {
     d.lp_pb.w5c_std1.teamwork = n;
     let mut targets = a.targets.clone();
-    targets.extend(b.targets.iter().cloned());
+    let mut second = b.targets.clone();
+    // Two "target" words may pick the same object (CR 115.3), but a run of identical filters is
+    // one word to the engine (`Game::same_word_slots`): an equivalent, non-identical filter splits it.
+    if let (Some(last), Some(next)) = (a.targets.last(), second.first_mut()) {
+        if last == next {
+            assert!(
+                next.creature_max_power.is_none() && !next.players,
+                "teamwork_modes: {next:?}"
+            );
+            next.creature_max_power = Some(i32::MAX);
+        }
+    }
+    targets.extend(second);
     let shift = a.targets.len() as u8;
     let mut effects = a.effects.clone();
     effects.extend(b.effects.iter().map(|&e| shift_slots(e, shift)));
