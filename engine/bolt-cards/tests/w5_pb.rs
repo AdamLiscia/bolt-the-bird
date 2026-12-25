@@ -674,3 +674,45 @@ fn imperial_recovery_unit_returns_a_small_creature_or_vehicle_card_as_it_attacks
     });
     assert_eq!(g.obj(copter).zone, Zone::Hand);
 }
+
+#[test]
+fn crawling_sensation_mills_if_asked_and_makes_one_insect_a_turn_for_lands() {
+    supported("Crawling Sensation");
+    let mut g = game2();
+    put(&mut g, 0, "Crawling Sensation");
+    // Seat 0's library tops for its next upkeep: two lands (the last card is the top).
+    g.add_card(0, cid("Forest"), Zone::Library);
+    g.add_card(0, cid("Forest"), Zone::Library);
+    let lib = g.players[0].library.len();
+    // Seat 1's land to its own graveyard: not yours, no Insect.
+    let theirs = put(&mut g, 1, "Forest");
+    g.move_card(theirs, Zone::Graveyard);
+    settle(&mut g);
+    assert!(tokens(&g, 0, "Insect").is_empty(), "their graveyard");
+    turn_of(&mut g, 4, 1);
+    advance(&mut g, |g| {
+        matches!(g.pending, Pending::Decide(0)) || (g.turn, g.step) == (5, Step::Main1)
+    });
+    assert!(
+        g.legal_actions().contains(&Action::Yes),
+        "a may: {:?}",
+        g.decision
+    );
+    // Seat 0 may have discarded a land (a Plains) in an earlier cleanup: count from here.
+    let before = tokens(&g, 0, "Insect").len();
+    act(&mut g, Action::Yes);
+    run(&mut g, first);
+    assert_eq!(
+        g.players[0].library.len(),
+        lib - 2,
+        "milled two (still the upkeep: no draw yet)"
+    );
+    let insects = tokens(&g, 0, "Insect");
+    assert_eq!(insects.len(), before + 1, "two lands at once: one trigger");
+    assert_eq!(g.colors_of(insects[before]), [false, false, false, false, true]);
+    // A second land this turn: not the first time.
+    let mine = put(&mut g, 0, "Forest");
+    g.move_card(mine, Zone::Graveyard);
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Insect").len(), before + 1, "once each turn");
+}

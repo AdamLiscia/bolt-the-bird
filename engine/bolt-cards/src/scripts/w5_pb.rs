@@ -8,7 +8,7 @@ use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
     W3cAWho as W,
 };
-use bolt_core::{LpPaEffect, S13Effect, W3cECards, W3cEOnce, W3cEWay};
+use bolt_core::{LpPaEffect, S13Effect, W3cECards, W3cEOnce, W3cEWay, W4cP910When};
 
 /// Count on resolution, then do it.
 fn run(n: N, what: Do) -> Effect {
@@ -196,6 +196,19 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].crew = 2;
             },
         ),
+        // ---- Park harvest ----
+        // The land trigger is lane p910's (game/w4c_p910.rs), as its park note says.
+        "Crawling Sensation" => s(
+            &[
+                "At the beginning of your upkeep, you may mill two cards.",
+                "Whenever one or more land cards are put into your graveyard from anywhere for the first time each turn, create a 1/1 green Insect creature token.",
+            ],
+            |d, t| {
+                may(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::Mill { who: Who::You, n: 2 }]);
+                let insect = Effect::CreateToken { who: Who::You, def: t.insect_green, n: 1 };
+                on(d, When::W4cP910(W4cP910When::FirstLandsToYourGraveyardEachTurn), vec![], vec![insect]);
+            },
+        ),
         _ => None,
     }
 }
@@ -215,4 +228,5 @@ pub const W5_PB_SCRIPTED: &[&str] = &[
     "Arashi, the Sky Asunder",
     "Gisa and Geralf",
     "Imperial Recovery Unit",
+    "Crawling Sensation",
 ];
