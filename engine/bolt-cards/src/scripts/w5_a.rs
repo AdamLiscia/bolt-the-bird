@@ -3,11 +3,29 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::effect::{W3cBCond, W3cBEffect};
 use bolt_core::W4cMassAct as Act;
 use bolt_core::W4cMassEffect as Mass;
 use bolt_core::W4cMassKind::{Color as OfColor, Creature};
 use bolt_core::W4cMassTest::{NoneOf, OneOf};
 use bolt_core::W4cMassWho::Everyone;
+use bolt_core::{GrowPdEffect, LpCEffect};
+
+/// "If `c`, `then`. Otherwise, `otherwise`." (as lane w3_c_b's `when`).
+fn when(c: W3cBCond, then: Vec<Effect>, otherwise: Vec<Effect>) -> Effect {
+    Effect::LaneW3cB(W3cBEffect::If {
+        cond: Box::leak(Box::new(c)),
+        then: then.leak(),
+        otherwise: otherwise.leak(),
+    })
+}
+
+/// A Class level ability (CR 716), gained as a sorcery.
+fn level(d: &mut CardDef, cost: &str, n: u8) {
+    let i = activated(d, cost, false, vec![], vec![Effect::ClassLevelUp(n)]);
+    d.activated[i].sorcery = true;
+    d.activated[i].level_up_to = n;
+}
 
 const PERMANENT: Filter = Filter {
     players: false,
@@ -85,6 +103,87 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_self = true;
             },
         ),
+        "Reiterate" => s(
+            &["Buyback {3}", "Copy target instant or sorcery spell. You may choose new targets for the copy."],
+            |d, _| {
+                d.kicker = ManaCost::parse("{3}");
+                d.zones.buyback_mana = true;
+                let spell_is = Filter { spell_instant_or_sorcery: true, ..SPELL };
+                spell(d, vec![spell_is], vec![Effect::CopyTargetSpell(0)]);
+            },
+        ),
+        "Hunter's Talent" => s(
+            &[
+                "When this Class enters, target creature you control deals damage equal to its power to target creature you don't control.",
+                "{1}{G}: Level 2",
+                "Whenever you attack, target attacking creature gets +1/+0 and gains trample until end of turn.",
+                "{3}{G}: Level 3",
+                "At the beginning of your end step, if you control a creature with power 4 or greater, draw a card.",
+            ],
+            |d, _| {
+                let theirs = Filter { controller: Controller::Opponent, ..CREATURE };
+                on(d, When::Enters, vec![YOUR_CREATURE, theirs], vec![Effect::Bite { from: 0, to: 1 }]);
+                level(d, "{1}{G}", 2);
+                let attacking = Filter { attacking: true, ..CREATURE };
+                let pump = vec![Effect::Pump { slot: 0, power: 1, toughness: 0 }, Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE }];
+                conditional(d, When::YouAttack, Condition::ClassLevelAtLeast(2), vec![attacking], pump);
+                level(d, "{3}{G}", 3);
+                let both = Condition::Both(Box::new(Condition::ClassLevelAtLeast(3)), Box::new(Condition::ControlPowerAtLeast(4)));
+                conditional(d, When::EndStep { your_turn_only: true }, both, vec![], vec![draw(1)]);
+            },
+        ),
+        "Gravelighter" => s(
+            &["When this creature enters, draw a card if a creature died this turn. Otherwise, each player sacrifices a creature of their choice."],
+            |d, _| {
+                let died = W3cBCond::Holds(Condition::CreatureDiedThisTurn);
+                let edict = Effect::GrowPd(GrowPdEffect::EachPlayerSacrificesCreatureTogether);
+                on(d, When::Enters, vec![], vec![when(died, vec![draw(1)], vec![edict])]);
+            },
+        ),
+        "Dark Tutelage" => s(
+            &["At the beginning of your upkeep, reveal the top card of your library and put that card into your hand. You lose life equal to its mana value."],
+            |d, _| on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::RevealTopToHandLoseManaValue]),
+        ),
+        "Permission Denied" => s(
+            &["Counter target noncreature spell. Your opponents can't cast noncreature spells this turn."],
+            |d, _| {
+                let noncreature = Filter { spell_creature: Some(false), ..SPELL };
+                let lock = Effect::LaneLpC(LpCEffect::OpponentsCantCastNoncreatureThisTurn);
+                spell(d, vec![noncreature], vec![Effect::Counter(0), lock]);
+            },
+        ),
+        "Forerunner of the Legion" => s(
+            &[
+                "When this creature enters, you may search your library for a Vampire card, reveal it, then shuffle and put that card on top.",
+                "Whenever another Vampire you control enters, target creature gets +1/+1 until end of turn.",
+            ],
+            |d, _| {
+                may(d, When::Enters, vec![], vec![search(SearchFor::Subtype("Vampire"), SearchTo::Top)]);
+                let pump = Effect::Pump { slot: 0, power: 1, toughness: 1 };
+                on(d, When::AnotherYouControlEntersWithSubtype("Vampire"), vec![CREATURE], vec![pump]);
+            },
+        ),
+        // As Moon Girl and Devil Dinosaur: already an Elf, so the added subtype changes nothing.
+        "Mirkwood Meditator" => s(
+            &["Landfall — Whenever a land you control enters, you may have this creature's base power and toughness become 4/2 until end of turn."],
+            |d, _| {
+                let big = Effect::BecomeCreatureUntilEot { power: 4, toughness: 2, subtype: "Elf", keywords: Keywords::NONE };
+                may(d, When::LandYouControlEnters, vec![], vec![big]);
+            },
+        ),
+        "Chalice of Life // Chalice of Death" => s(
+            &[
+                "{T}: You gain 1 life. Then if you have at least 10 life more than your starting life total, transform this artifact.",
+                "Back: {T}: Target player loses 5 life.",
+            ],
+            |d, _| {
+                let ten = W3cBCond::Holds(Condition::LifeAtLeastStartingPlus(10));
+                let effects = vec![Effect::GainLife { who: Who::You, n: 1 }, when(ten, vec![Effect::TransformSelf], vec![])];
+                activated(d, "", true, vec![], effects);
+                let b = d.back.as_mut().expect("Chalice of Death");
+                activated(b, "", true, vec![Filter::PLAYER], vec![Effect::LoseLife { who: Who::TargetPlayer(0), n: 5 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -102,4 +201,12 @@ pub const W5_A_SCRIPTED: &[&str] = &[
     "Cadaver Imp",
     "Tomebound Lich",
     "Promising Vein",
+    "Reiterate",
+    "Hunter's Talent",
+    "Gravelighter",
+    "Dark Tutelage",
+    "Permission Denied",
+    "Forerunner of the Legion",
+    "Mirkwood Meditator",
+    "Chalice of Life // Chalice of Death",
 ];

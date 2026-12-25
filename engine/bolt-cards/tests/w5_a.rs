@@ -421,3 +421,156 @@ fn promising_vein_fetches_a_basic_tapped() {
     assert_eq!(g.players[0].library.len(), lib - 1);
     assert_eq!(g.permanents(0).count(), lands);
 }
+
+#[test]
+fn reiterate_copies_a_spell_and_buys_itself_back() {
+    let mut g = game2();
+    let b = bolt_at(&mut g, 1);
+    let r = hand(&mut g, 0, "Reiterate");
+    act(&mut g, Action::CastKicked(r));
+    run(&mut g, pick(vec![Target::Object(b), Target::Player(1)]));
+    assert_eq!(life(&g), vec![40, 34]);
+    assert_eq!(g.obj(r).zone, Zone::Hand, "bought back");
+}
+
+#[test]
+fn hunters_talent_bites_then_levels_up() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let ht = hand(&mut g, 0, "Hunter's Talent");
+    cast_with(
+        &mut g,
+        ht,
+        pick(vec![Target::Object(mine), Target::Object(theirs)]),
+    );
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    act(&mut g, Action::Activate(ht, 0));
+    settle(&mut g);
+    declare(&mut g, &[mine]);
+    run(&mut g, pick(vec![Target::Object(mine)]));
+    assert_eq!(g.power(mine), 3);
+    assert!(g.keywords(mine).has(Keywords::TRAMPLE));
+}
+
+#[test]
+fn hunters_talent_level_three_draws_with_a_big_creature() {
+    let mut g = game2();
+    let ht = put(&mut g, 0, "Hunter's Talent");
+    put(&mut g, 0, "Tidespout Tyrant");
+    act(&mut g, Action::Activate(ht, 0));
+    settle(&mut g);
+    act(&mut g, Action::Activate(ht, 1));
+    settle(&mut g);
+    let before = hand_len(&g, 0);
+    advance(&mut g, |g| g.step == Step::Cleanup || g.turn == 4);
+    assert_eq!(
+        hand_len(&g, 0),
+        before + 1,
+        "Dream Trawler is 3/5: not big enough"
+    );
+}
+
+#[test]
+fn gravelighter_draws_after_a_death_else_everyone_sacrifices() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let gl = hand(&mut g, 0, "Gravelighter");
+    cast_with(&mut g, gl, pick(vec![Target::Object(mine)]));
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    assert_eq!(g.permanents(0).filter(|&x| g.types_of(x).creature).count(), 1);
+
+    let gl2 = hand(&mut g, 0, "Gravelighter");
+    let before = hand_len(&g, 0);
+    cast_with(&mut g, gl2, first);
+    assert_eq!(hand_len(&g, 0), before, "drew a card for the death");
+    assert_eq!(g.obj(gl2).zone, Zone::Battlefield);
+}
+
+#[test]
+fn dark_tutelage_reveals_and_costs_life() {
+    let mut g = game2();
+    put(&mut g, 0, "Dark Tutelage");
+    turn_of(&mut g, 4, 1);
+    let top = on_top(&mut g, 0, "Grizzly Bears");
+    turn_of(&mut g, 5, 0);
+    assert_eq!(g.obj(top).zone, Zone::Hand);
+    assert_eq!(life(&g)[0], 38);
+}
+
+#[test]
+fn permission_denied_counters_and_locks_opponents_out() {
+    let mut g = game2();
+    let b = bolt_at(&mut g, 1);
+    let pd = hand(&mut g, 0, "Permission Denied");
+    cast_with(&mut g, pd, pick(vec![Target::Object(b)]));
+    assert_eq!(life(&g), vec![40, 40]);
+    let theirs = hand(&mut g, 1, "Lightning Bolt");
+    let bears = hand(&mut g, 1, "Grizzly Bears");
+    turn_of(&mut g, 4, 1);
+    assert!(g.legal_actions().contains(&Action::Cast(bears)));
+    assert!(
+        g.legal_actions().contains(&Action::Cast(theirs)),
+        "only this turn"
+    );
+}
+
+#[test]
+fn forerunner_of_the_legion_tops_a_vampire_and_pumps() {
+    let mut g = game2();
+    let f = hand(&mut g, 0, "Forerunner of the Legion");
+    let vamp = on_top(&mut g, 0, "Forerunner of the Legion");
+    on_top(&mut g, 0, "Plains");
+    cast_with(&mut g, f, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Yes) {
+            Action::Yes
+        } else if l.contains(&Action::Pick(vamp)) {
+            Action::Pick(vamp)
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(*g.players[0].library.last().unwrap(), vamp);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let f2 = hand(&mut g, 0, "Forerunner of the Legion");
+    cast_with(&mut g, f2, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::No) {
+            Action::No
+        } else if l.contains(&Action::Target(Target::Object(bears))) {
+            Action::Target(Target::Object(bears))
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.power(bears), 3);
+}
+
+#[test]
+fn mirkwood_meditator_becomes_4_2_on_landfall() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Mirkwood Meditator");
+    let land = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(land));
+    run(&mut g, yes_or_first);
+    assert_eq!((g.power(m), g.toughness(m)), (4, 2));
+    turn_of(&mut g, 4, 1);
+    assert_eq!((g.power(m), g.toughness(m)), (2, 4));
+}
+
+#[test]
+fn chalice_of_life_transforms_at_ten_over_and_drains_a_player() {
+    let mut g = game_n(4);
+    let c = put(&mut g, 0, "Chalice of Life // Chalice of Death");
+    g.players[0].life = 49;
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(life(&g)[0], 50);
+    assert_eq!(g.def_of(c).name, "Chalice of Death");
+    turn_of(&mut g, 7, 0);
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, pick(vec![Target::Player(2)]));
+    assert_eq!(life(&g), vec![50, 40, 35, 40]);
+}
