@@ -310,6 +310,10 @@ fn every_lane_w5_r_card_is_supported() {
     // Azog, Moria's Ruin: [needs:other] "its controller amasses Goblins X": Effect::Amass is always the ability's controller's.
     // Mordor Trebuchet: [needs:other] "attack with one or more Goblins and/or Orcs" (YouAttackWithSubtype is one subtype; two would trigger twice) and sacrificing the created token at end of combat; ballistic_boulder exists.
     // Ultron the Annihilator: [needs:other] "another artifact is put into your graveyard from the battlefield or an artifact card is put into your graveyard from anywhere else" (no such trigger); robot_villain_2_2_artifact exists.
+    // (Age of Ultron, Emperor Mihail II: scripted in part 2 with lane T's tokens.)
+    // Creakwood Liege: [needs:other] "other black/green creatures you control get +1/+1" (no Scope for other creatures of a colour; LpPaYourCreaturesOfColor includes the source); worm_1_1_black_green exists.
+    // On Wings of Gold: [needs:other] "creatures you control that are Zombies and/or tokens" (two statics would double a Zombie token); zombie_1_1_white exists.
+    // Oni-Cult Anvil: [needs:other] "one or more artifacts you control leave the battlefield during your turn", once each turn (no such trigger); construct_1_1_artifact exists.
     // Re-checked, still not coverable by base pieces:
     // Cerebral Download: [needs:count] surveil X by artifacts you control (W3cADo has Scry, not Surveil); the order part is fine.
     // Swallowed by Leviathan: [needs:count] counter unless its controller pays {1} per card in your graveyard (no CounterUnlessPays per graveyard card).
@@ -1475,4 +1479,60 @@ fn goblin_town_flunkies_has_haste_and_amasses_one() {
     cast_with(&mut g, f, first);
     assert!(g.keywords(f).has(Keywords::HASTE));
     assert_eq!(g.obj(goblin_army(&g, 0)).counters, 1);
+}
+
+#[test]
+fn age_of_ultron_destroys_one_per_opponent_makes_robots_and_arms_artifacts() {
+    let mut g = game_n(4);
+    let b1 = put(&mut g, 1, "Grizzly Bears");
+    let b2 = put(&mut g, 2, "Grizzly Bears");
+    let b3 = put(&mut g, 3, "Grizzly Bears");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let s = hand(&mut g, 0, "Age of Ultron");
+    act(&mut g, Action::Cast(s));
+    // One target per opponent: seat 2's Bears, none for seats 1 and 3.
+    let mut offered_mine = false;
+    let mut chose = false;
+    run(&mut g, |g| {
+        let objs = object_targets(g);
+        offered_mine |= objs.contains(&mine);
+        if !chose && objs.contains(&b2) {
+            chose = true;
+            return Action::Target(Target::Object(b2));
+        }
+        no_or_first(g)
+    });
+    assert!(!offered_mine);
+    assert_eq!(zone(&g, b2), Zone::Graveyard);
+    turn_of(&mut g, 7, 0);
+    let robots = tokens(&g, 0, "Robot Villain");
+    assert_eq!(robots.len(), 3, "one per opponent");
+    assert!(g.types_of(robots[0]).artifact && g.types_of(robots[0]).creature);
+    let _ = (b1, b3);
+    advance(&mut g, |g| {
+        g.turn == 11 && g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(0)
+    });
+    for &r in &robots {
+        assert_eq!(g.obj(r).counters, 1);
+        assert!(g.keywords(r).has(Keywords::DEATHTOUCH));
+    }
+    assert_eq!(g.obj(mine).counters, 0);
+    assert!(!g.keywords(mine).has(Keywords::DEATHTOUCH));
+}
+
+#[test]
+fn emperor_mihail_casts_merfolk_from_the_top_and_pays_for_a_merfolk() {
+    let mut g = game2();
+    put(&mut g, 0, "Emperor Mihail II");
+    let top = on_top(&mut g, 0, "Cursecatcher");
+    assert!(g.legal_actions().contains(&Action::Cast(top)));
+    act(&mut g, Action::Cast(top));
+    run(&mut g, yes_or_first);
+    assert_eq!(zone(&g, top), Zone::Battlefield);
+    let folk = tokens(&g, 0, "Merfolk");
+    assert_eq!(folk.len(), 1);
+    assert_eq!(g.def_of(folk[0]).colors, [false, true, false, false, false]);
+    // Not a Merfolk: not from the top, and no token.
+    let bears = on_top(&mut g, 0, "Grizzly Bears");
+    assert!(!g.legal_actions().contains(&Action::Cast(bears)));
 }

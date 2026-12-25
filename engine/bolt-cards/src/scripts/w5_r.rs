@@ -536,6 +536,40 @@ pub fn script(name: &str) -> Option<Script> {
         "Goblin-town Flunkies" => s(&["When this creature enters, amass Goblins 1."], |d, t| {
             on(d, When::Enters, vec![], vec![goblins(t, 1)]);
         }),
+        // ---- Part 2: other cards lane T's tokens unlock ----
+        // Chapter I as In the Darkness Bind Them's IV (lane PD's one slot per opponent); II as Darksteel Splicer's (one per opponent still in the game).
+        "Age of Ultron" => s(
+            &[
+                "I \u{2014} For each opponent, destroy up to one target nonartifact creature that player controls.",
+                "II \u{2014} For each opponent, you create a 2/2 colorless Robot Villain artifact creature token.",
+                "III \u{2014} Artifact creatures you control gain deathtouch until end of turn. Put a +1/+1 counter on each of them.",
+            ],
+            |d, t| {
+                let theirs = Filter { nonartifact: true, ..OPP_CREATURE };
+                let slots = per_player(theirs, bolt_core::LpPdSlot::EachUpTo);
+                chapter(d, 1, up_to(slots, per_slot(theirs, Effect::Destroy)));
+                let robots = Effect::LaneLpPa(LpPaEffect::CreateTokenPerOpponent(t.grown("robot_villain_2_2_artifact")));
+                chapter(d, 2, Ability::new(vec![], vec![robots]));
+                let what = W3cAWhat { artifact_creature: true, ..W3cAWhat::sub(&[]) };
+                let deathtouch = W3cAEffect::Grant(W3cAOn::Each(W3cAWho::You, what), Keywords::DEATHTOUCH).effect();
+                let counters = Effect::LaneLpGu(bolt_core::LpGuEffect::CountersOnEachYourArtifactCreature);
+                chapter(d, 3, Ability::new(vec![], vec![deathtouch, counters]));
+            },
+        ),
+        // Merfolk from the top as Traveling Chocobo's Birds; the token as Ultron, Unlimited's.
+        "Emperor Mihail II" => s(
+            &[
+                "You may look at the top card of your library any time.",
+                "You may cast Merfolk spells from the top of your library.",
+                "Whenever you cast a Merfolk spell, you may pay {1}. If you do, create a 1/1 blue Merfolk creature token.",
+            ],
+            |d, t| {
+                d.top_spells_subtype = Some("Merfolk");
+                let pay = Effect::MayPay(ManaCost::parse("{1}").expect("cost"));
+                let merfolk = Effect::CreateToken { who: Who::You, def: t.grown("merfolk_1_1_blue"), n: 1 };
+                on(d, When::YouCastSubtype("Merfolk"), vec![], vec![pay, merfolk]);
+            },
+        ),
         _ => None,
     }
 }
@@ -595,4 +629,6 @@ pub const W5_R_SCRIPTED: &[&str] = &[
     "Fearsome Goblin Pair",
     "Rage into the Valley",
     "Goblin-town Flunkies",
+    "Age of Ultron",
+    "Emperor Mihail II",
 ];
