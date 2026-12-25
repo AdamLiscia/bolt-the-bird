@@ -49,6 +49,8 @@ pub enum W4cP3What {
     NonlegendaryCreature,
     Nonland,
     Planeswalker,
+    /// Push 5 core, lane meta3: a creature with flying (Pick Your Poison).
+    W5cCreatureWithFlying,
 }
 
 impl W4cP3What {
@@ -68,6 +70,7 @@ impl W4cP3What {
             W4cP3What::NonlegendaryCreature => "nonlegendary creature".into(),
             W4cP3What::Nonland => "nonland".into(),
             W4cP3What::Planeswalker => "planeswalker".into(),
+            W4cP3What::W5cCreatureWithFlying => "creature with flying".into(),
         }
     }
 }
@@ -469,6 +472,14 @@ impl Game {
             W4cP3What::NonlegendaryCreature => t.creature && !t.legendary,
             W4cP3What::Nonland => !t.land,
             W4cP3What::Planeswalker => t.planeswalker,
+            W4cP3What::W5cCreatureWithFlying => {
+                let flying = if self.obj(c).zone == Zone::Battlefield {
+                    self.keywords(c)
+                } else {
+                    self.def_of(c).keywords
+                };
+                t.creature && flying.has(Keywords::FLYING)
+            }
         }
     }
 

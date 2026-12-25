@@ -213,6 +213,8 @@ pub mod w4c_ready5;
 pub mod w4c_trigcond;
 // Push 4 core, lane small: several small mechanics, behind `W4cSmallState::on` (game/w4c_small.rs).
 pub mod w4c_small;
+// Push 5 core, lane meta3: small filters, conditions and replacements (game/w5c_meta3.rs).
+pub mod w5c_meta3;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3755,6 +3757,8 @@ pub struct Game {
     pub w4ctc: w4c_trigcond::W4cTrigcondState,
     /// Push 4 core, lane small's state (game/w4c_small.rs).
     pub w4cs: w4c_small::W4cSmallState,
+    /// Push 5 core, lane meta3's state (game/w5c_meta3.rs).
+    pub w5cm3: w5c_meta3::W5cMeta3State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4283,6 +4287,7 @@ impl Game {
             w4zc2: w4c_zonecast2::W4cZonecast2State::default(),
             w4ctc: w4c_trigcond::W4cTrigcondState::default(),
             w4cs: w4c_small::W4cSmallState::default(),
+            w5cm3: w5c_meta3::W5cMeta3State::default(),
         }
     }
 
@@ -4497,6 +4502,7 @@ impl Game {
         self.w4cp2_note_def(def); // game/w4c_p2.rs
         self.w4ctc_note_def(def); // game/w4c_trigcond.rs
         self.w4cs_note_def(def); // game/w4c_small.rs
+        self.w5cm3_note_def(def); // game/w5c_meta3.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5269,7 +5275,8 @@ impl Game {
                 || self.toxic_land(id)
                 || self.type_changes(id).any(|c| c.lose_abilities)
                 || self.lpc_dressed_down(id)
-                || (self.grpc.on && self.grpc11_tidebound(id))) // Tishana's Tidebinder
+                || (self.grpc.on && self.grpc11_tidebound(id)) // Tishana's Tidebinder
+                || (!self.w5cm3.lose_while.is_empty() && self.w5cm3_loses(id))) // The Wondrous Wasp
     }
 
     /// Whether it lost its abilities only to a resolved effect (Abigale), not to an Aura or Blood
@@ -5277,7 +5284,8 @@ impl Game {
     fn lost_abilities_to_effect_only(&self, id: ObjId) -> bool {
         self.ability_loss(id).is_none()
             && !self.blood_mooned(id)
-            && self.type_changes(id).any(|c| c.lose_abilities)
+            && (self.type_changes(id).any(|c| c.lose_abilities)
+                || (!self.w5cm3.lose_while.is_empty() && self.w5cm3_loses(id))) // game/w5c_meta3.rs
     }
 
     /// Toxicrene: a land on the battlefield while a Toxicrene with its abilities is (game/lp_pd.rs).
@@ -5532,6 +5540,14 @@ impl Game {
                             Scope::LpHModifiedYourCreatures => mine && creature && self.lph_is_modified(id),
                             // Deranged Hermit (lane J, game/lp_j.rs)
                             Scope::LpJSubtypeCreatures(sub) => creature && self.has_base_subtype(id, sub),
+                            // Lord of Atlantis, Illness in the Ranks, Plague Engineer (game/w5c_meta3.rs)
+                            Scope::W5cMeta3OtherSubtypeCreatures(sub) => {
+                                creature && src != id && self.has_base_subtype(id, sub)
+                            }
+                            Scope::W5cMeta3CreatureTokens => creature && self.is_token(id),
+                            Scope::W5cMeta3OpponentsCreaturesOfChosenType => {
+                                !mine && creature && self.w5cm3_of_chosen_type(src, id)
+                            }
                             // Firion, Halvar (lane F, game/lp_f.rs)
                             Scope::LpFYourEquippedCreatures => mine && creature && self.lpf_equipped(id),
                             // Kindred Boon (lane A, game/lp_a.rs)
@@ -7357,6 +7373,7 @@ impl Game {
             || (self.grpc.on && self.obj(id).zone == Zone::Stack && self.grpc_uncounterable(id))
             || (self.grpc.on && self.grpc11_nothing_countered()) // Spider-Punk
             || (self.grpd.on && self.obj(id).zone == Zone::Stack && self.grpd12_uncounterable(id))
+            || (self.w5cm3.on && self.w5cm3_uncounterable(id)) // Sphinx of the Final Word (game/w5c_meta3.rs)
     }
 
     /// Veil of Summer: "Spells you control can't be countered this turn."
@@ -8888,6 +8905,11 @@ impl Game {
                     || (self.def_of(id).lp_pa.exile_if_would_die && !self.lost_abilities(id)))
             {
                 to = Zone::Exile;
+            } else if from == Zone::Battlefield
+                && !self.w5cm3.exile_if_dies.is_empty()
+                && self.w5cm3_exiled_instead(id)
+            {
+                to = Zone::Exile; // Essence Burn (game/w5c_meta3.rs)
             }
         }
         // Leaving: dropped whatever face it shows now (it may have transformed, turned face up or
@@ -10762,6 +10784,10 @@ impl Game {
             self.draw_replacing = false;
             return;
         }
+        // Quantum Riddler: that many plus one (game/w5c_meta3.rs).
+        if self.w5cm3.on && self.w5cm3_draw(p) {
+            return;
+        }
         match self.players[p].library.last().copied() {
             Some(card) => {
                 let krang_from = self.triggered.len();
@@ -11476,6 +11502,9 @@ impl Game {
         }
         if f.w3ce != w3c_e::W3cECards::Any && !self.w3ce_target_ok(f.w3ce, id) {
             return false; // game/w3c_e.rs
+        }
+        if f.w5c_meta3 != w5c_meta3::W5cMeta3Only::Any && !self.w5cm3_target_ok(f.w5c_meta3, id) {
+            return false; // game/w5c_meta3.rs
         }
         if f.loyalty_ability && !self.lpw_loyalty_ability_on_stack(id) {
             return false; // Verdant Command (game/lp_w.rs)
@@ -18098,6 +18127,9 @@ impl Game {
         if self.w3cf.on && self.w3cf_cant_block(blocker, attacker) {
             return false; // Legion Loyalist, Security Bypass (game/w3c_f.rs)
         }
+        if self.w5cm3.on && self.w5cm3_cant_block(blocker, attacker) {
+            return false; // Brazen Borrower (game/w5c_meta3.rs)
+        }
         if self.lps_cant_attack_or_block(blocker) {
             return false; // Heliod's Punishment (game/lp_s.rs)
         }
@@ -21183,6 +21215,7 @@ impl Game {
                 let hit = match w {
                     When::YouCastNoncreatureMvAtLeast(k) => noncreature && spell_mv >= k,
                     When::YouCastColor(k) => colors.get(k).copied().unwrap_or(false),
+                    When::W5cMeta3YouCastColors(mask) => Game::w5cm3_cast_colors_hit(mask, &colors), // game/w5c_meta3.rs
                     When::YouCastColorlessMvAtLeast(k) => !colors.iter().any(|&c| c) && spell_mv >= k,
                     When::YouCastColorlessFromHandMvAtLeast(k) => {
                         !colors.iter().any(|&c| c) && spell_mv >= k && self.obj(card).from_hand
@@ -21217,7 +21250,10 @@ impl Game {
             self.w4zc2_spell_cast(p, card, !noncreature, types, spell_mv); // game/w4c_zonecast2.rs
         }
         self.lppb_spell_cast(p, card, spell_mv); // lane PB: Vial Smasher
-                                                 // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
+        if self.w5cm3.on {
+            self.w5cm3_spell_cast(p, spell_mv); // Eidolon of the Great Revel (game/w5c_meta3.rs)
+        }
+        // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
         let spent = self.obj(card).mana_spent;
         let mut i = before;
         while i < self.triggered.len() {
@@ -22666,6 +22702,11 @@ impl Game {
                 } else {
                     listed.iter().map(|s| s.to_string()).collect() // Dawn-Blessed Pennant
                 };
+                let options = if self.w5cm3.on {
+                    self.w5cm3_more_types(source, options) // Plague Engineer (game/w5c_meta3.rs)
+                } else {
+                    options
+                };
                 if !options.is_empty() {
                     self.ask(
                         r.item.controller,
@@ -22869,6 +22910,7 @@ impl Game {
             Pick::CreatureManaValueAtMost(n) => d.types.creature && d.cost.mana_value() <= n,
             Pick::CreatureOrPlaneswalker => d.types.creature || d.types.planeswalker,
             Pick::NoncreatureNonland => !d.types.creature && !d.types.land,
+            Pick::W5cMeta3Colorless => !self.colors_of(c).iter().any(|&k| k), // Ancient Stirrings
             Pick::NonHumanCreatureManaValueAtMost(n) => {
                 d.types.creature
                     && d.cost.mana_value() <= n
@@ -24519,6 +24561,7 @@ impl Game {
                 .hand
                 .iter()
                 .filter(|&&c| !self.types_of(c).land)
+                .filter(|&&c| self.w5cm3_discard_ok(c)) // Duress (game/w5c_meta3.rs)
                 .map(|&c| Action::Pick(c))
                 .collect(),
             Decision::Search { what, .. } => {
@@ -25970,6 +26013,12 @@ impl Game {
         }
         match (d, a) {
             (Decision::PayWard { cost, against }, Action::Yes) if self.grpc_pay_ward(p, &cost, against) => {} // the Unagi
+            (Decision::PayOrCountered { cost, against }, Action::Yes | Action::No)
+                if self.w5cm3.exile_if_countered == Some(against) =>
+            {
+                self.w5cm3_pay_or_countered(p, &cost, against, a == Action::Yes)
+                // No More Lies (game/w5c_meta3.rs)
+            }
             (Decision::PayWard { cost, .. } | Decision::PayOrCountered { cost, .. }, Action::Yes) => {
                 self.pay_mana(p, &cost, None)
             }
@@ -26436,6 +26485,9 @@ impl Game {
                 }
             }
             (Decision::Discard { .. }, Action::No) => {}
+            (Decision::PickDiscard { .. }, Action::Pick(c)) if self.w5cm3.discard_noncreature => {
+                self.w5cm3_discarded(c) // Duress (game/w5c_meta3.rs)
+            }
             (Decision::PickDiscard { .. }, Action::Pick(c)) => self.move_to(c, Zone::Graveyard),
             (Decision::PickExile { .. }, Action::Pick(c)) => self.move_to(c, Zone::Exile),
             (
@@ -36273,6 +36325,7 @@ impl Game {
             Effect::LaneW4cZonecast2(e) => self.w4zc2_effect(item, legal, e), // game/w4c_zonecast2.rs
             Effect::LaneW4cTrigcond(e) => self.w4ctc_effect(item, legal, e),  // game/w4c_trigcond.rs
             Effect::LaneW4cSmall(e) => self.w4cs_effect(item, legal, e),      // game/w4c_small.rs
+            Effect::LaneW5cMeta3(e) => self.w5cm3_effect(item, legal, e),     // game/w5c_meta3.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -41448,6 +41501,8 @@ impl Game {
                         // "It doesn't untap during its controller's next untap step."
                     } else if self.w3cc.on && self.w3cc_held(id) {
                         // Wall of Stolen Identity (game/w3c_c.rs)
+                    } else if self.w5cm3.on && self.w5cm3_choked(id) {
+                        // Choke (game/w5c_meta3.rs)
                     } else if self.obj(id).stun > 0 && self.obj(id).tapped {
                         self.obj_mut(id).stun -= 1; // CR 122.1d: a stun counter is removed instead
                     } else if !self.def_of(id).doesnt_untap

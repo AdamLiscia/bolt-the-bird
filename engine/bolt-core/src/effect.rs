@@ -316,6 +316,8 @@ pub struct Filter {
     /// Cards push 4, core lane p910: only a card in the graveyard of the player in the first target
     /// slot (Gaea's Blessing), in `Game::slot_ok`.
     pub w4c_p910_first_targets_graveyard: bool,
+    /// Push 5 core, lane meta3: one more restriction (game/w5c_meta3.rs), in `Game::filter_extras_ok`.
+    pub w5c_meta3: crate::game::w5c_meta3::W5cMeta3Only,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -504,6 +506,7 @@ impl Filter {
         w3ch_counter: None,
         lppa_not_commander: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
+        w5c_meta3: crate::game::w5c_meta3::W5cMeta3Only::Any,
         w4c_p910_first_targets_graveyard: false,
     };
 
@@ -4207,6 +4210,8 @@ pub enum Effect {
     LaneW4cTrigcond(crate::game::w4c_trigcond::W4cTrigcondEffect),
     /// Push 4 core, lane small: several small mechanics (game/w4c_small.rs).
     LaneW4cSmall(crate::game::w4c_small::W4cSmallEffect),
+    /// Push 5 core, lane meta3: small effects (game/w5c_meta3.rs).
+    LaneW5cMeta3(crate::game::w5c_meta3::W5cMeta3Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4964,6 +4969,14 @@ pub enum Scope {
     /// Lane J: every creature with this subtype, anyone's, the source too (Deranged Hermit:
     /// "Squirrel creatures get +1/+1."), by printed creature types as `OtherYourSubtype`.
     LpJSubtypeCreatures(&'static str),
+    /// Push 5 core, lane meta3 (game/w5c_meta3.rs): other creatures with this subtype, anyone's
+    /// (Lord of Atlantis), by printed creature types as `LpJSubtypeCreatures`.
+    W5cMeta3OtherSubtypeCreatures(&'static str),
+    /// Push 5 core, lane meta3: creature tokens, anyone's (Illness in the Ranks).
+    W5cMeta3CreatureTokens,
+    /// Push 5 core, lane meta3: creatures of the source's chosen type your opponents control
+    /// (Plague Engineer).
+    W5cMeta3OpponentsCreaturesOfChosenType,
     /// Lane F: equipped creatures you control (Firion, Wild Rose Warrior), `Game::lpf_equipped`.
     LpFYourEquippedCreatures,
     /// Lane F: creatures you control that are enchanted or equipped (Halvar, God of Battle): an Aura
@@ -5282,6 +5295,8 @@ pub enum Pick {
     LpPbHistoric,
     /// pool-grow round 4 (Ureni of the Unwritten): a creature card with this subtype.
     LpPaSubtypeCreature(&'static str),
+    /// Push 5 core, lane meta3: a colorless card (Ancient Stirrings; game/w5c_meta3.rs).
+    W5cMeta3Colorless,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5942,6 +5957,12 @@ pub enum When {
     YouCastLegendary,
     /// "Whenever you cast a [color] spell" (a `Color` index; K'rrik: black).
     YouCastColor(usize),
+    /// Push 5 core, lane meta3: "Whenever you cast a spell that's [any of these colors]", WUBRG bits
+    /// (Questing Druid; game/w5c_meta3.rs).
+    W5cMeta3YouCastColors(u8),
+    /// Push 5 core, lane meta3: "Whenever a player casts a spell with mana value N or less" (any
+    /// player; the trigger is about them; Eidolon of the Great Revel; game/w5c_meta3.rs).
+    W5cMeta3AnyPlayerCastsMvAtMost(u32),
     /// "Whenever a player casts their second spell each turn" (Ledger Shredder).
     PlayerCastsSecondSpell,
     /// Magecraft: "Whenever you cast or copy an instant or sorcery spell" (the spell in `extra`).

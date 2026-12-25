@@ -4401,6 +4401,8 @@ pub struct LpPbExt {
     pub w4c_mass_fresh_kind_counters: bool,
     /// Push 4 core, lane small (game/w4c_small.rs).
     pub w4c_small: crate::game::w4c_small::W4cSmallExt,
+    /// Push 5 core, lane meta3 (game/w5c_meta3.rs).
+    pub w5c_meta3: crate::game::w5c_meta3::W5cMeta3Ext,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
