@@ -1,0 +1,543 @@
+//! Cards push 5, lane PC: Commander precon cards (src/scripts/w5_pc.rs). Helpers from handoff/push4/test_helpers.rs.
+#![allow(
+    dead_code,
+    unused_imports,
+    clippy::needless_range_loop,
+    clippy::nonminimal_bool
+)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::game::MAX_SEATS;
+use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use common::{act, obj, resolve_all};
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+fn supported(name: &str) {
+    assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
+}
+
+/// An `n`-seat Commander game on the CMD pool (99 Plains each), at player 0's first main phase on
+/// turn 3, every player with five of each basic land. Every priority stop is visible.
+fn game_n(n: usize) -> Game {
+    game_with(n, 5)
+}
+
+/// `game_n` with `k` of each basic land per player.
+fn game_with(n: usize, k: usize) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
+    let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
+    let cmd: Vec<Vec<usize>> = (0..n).map(|p| vec![cid(names[p % 2])]).collect();
+    let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    g.auto_pass = false;
+    for p in 0..n {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..k {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    g
+}
+
+fn game2() -> Game {
+    game_n(2)
+}
+
+fn multi(n: usize) -> Game {
+    let mut g = game_n(n);
+    if n > 2 {
+        g.multi_combat = true;
+    }
+    g
+}
+
+/// A permanent for `p`, there since before this turn (no summoning sickness).
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+fn life(g: &Game) -> Vec<i32> {
+    (0..g.n_players()).map(|p| g.players[p].life).collect()
+}
+
+fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p)
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == name)
+        .collect()
+}
+
+fn named(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p).filter(|&x| g.def_of(x).name == name).collect()
+}
+
+/// Resolves everything on the stack, answering targets and decisions with `f`.
+fn run(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(
+            g.pending,
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+        )
+    {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_) => f(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+fn first(g: &Game) -> Action {
+    g.legal_actions()[0]
+}
+
+fn yes_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::Yes) {
+        Action::Yes
+    } else {
+        l[0]
+    }
+}
+
+fn no_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::No) {
+        Action::No
+    } else {
+        l[0]
+    }
+}
+
+fn settle(g: &mut Game) {
+    run(g, first);
+}
+
+/// The objects offered as targets now.
+fn object_targets(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Object(x)) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Passes until `done` (no attacks or blocks; the first legal answer to anything else).
+fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority.
+fn turn_of(g: &mut Game, turn: u32, q: usize) {
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// Casts `card` from hand, answering targets and decisions with `f`, and resolves everything.
+fn cast_with(g: &mut Game, card: ObjId, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Cast(card));
+    run(g, f);
+}
+
+/// Answers the first target offered of `want` (else the first legal action).
+fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .map(|&t| Action::Target(t))
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+// ---- Lane PC helpers ----
+
+/// A card on top of `p`'s library.
+fn library(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Library)
+}
+
+fn zone(g: &Game, c: ObjId) -> Zone {
+    g.obj(c).zone
+}
+
+fn hand_len(g: &Game, p: usize) -> usize {
+    g.players[p].hand.len()
+}
+
+fn can(g: &Game, a: Action) -> bool {
+    g.legal_actions().contains(&a)
+}
+
+/// Answers each target or decision with the next of `list` (each must be legal), then the first
+/// legal action.
+fn answers(list: Vec<Action>) -> impl FnMut(&Game) -> Action {
+    let mut i = 0;
+    move |g: &Game| {
+        let l = g.legal_actions();
+        if i < list.len() {
+            let a = list[i];
+            assert!(l.contains(&a), "{a:?} isn't legal: {l:?}");
+            i += 1;
+            a
+        } else {
+            l[0]
+        }
+    }
+}
+
+/// Passes until `done`, answering targets and decisions with `f` (no blocks).
+fn advance_with(g: &mut Game, done: impl Fn(&Game) -> bool, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_) => f(g),
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// `attackers` attack seat `q`, unblocked, through combat damage to the second main phase; targets
+/// and decisions are answered with `f`.
+fn attack_through(g: &mut Game, attackers: &[ObjId], q: usize, f: impl FnMut(&Game) -> Action) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    for &a in attackers {
+        let at = Action::AttackPlayer(a, q);
+        assert!(can(g, at), "{a:?} can't attack seat {q}");
+        act(g, at);
+    }
+    act(g, Action::FinishAttacks);
+    advance_with(
+        g,
+        |g| {
+            g.step == Step::Main2
+                && g.items.is_empty()
+                && g.triggered.is_empty()
+                && matches!(g.pending, Pending::Priority(_))
+        },
+        f,
+    );
+}
+
+// ---- The cards ----
+
+#[test]
+fn deep_analysis_draws_two_for_a_far_player_then_flashes_back_for_mana_and_3_life() {
+    let mut g = multi(4);
+    let c = hand(&mut g, 0, "Deep Analysis");
+    let before = [hand_len(&g, 1), hand_len(&g, 2), hand_len(&g, 3)];
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Player(2)));
+    settle(&mut g);
+    assert_eq!(
+        [hand_len(&g, 1), hand_len(&g, 2), hand_len(&g, 3)],
+        [before[0], before[1] + 2, before[2]],
+        "only the target player draws"
+    );
+    assert_eq!(zone(&g, c), Zone::Graveyard);
+    let way = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(*a, Action::CastFromGraveyardAs(x, k) if x == c && k >= bolt_core::W3CE_WAY))
+        .expect("flashback from the graveyard");
+    let (life, mine) = (g.players[0].life, hand_len(&g, 0));
+    act(&mut g, way);
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Player(0)));
+    assert_eq!(g.players[0].life, life - 3, "pay 3 life");
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), mine + 2);
+    assert_eq!(zone(&g, c), Zone::Exile, "then exile it");
+}
+
+#[test]
+fn trygon_predator_may_destroy_an_artifact_of_the_player_it_hit() {
+    let mut g = multi(4);
+    let t = put(&mut g, 0, "Trygon Predator");
+    let far = put(&mut g, 2, "Sol Ring");
+    let near = put(&mut g, 1, "Sol Ring");
+    let mut declined = g.clone();
+    attack_through(&mut g, &[t], 2, |g| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            let l = g.legal_actions();
+            assert!(!l.contains(&Action::Target(obj(near))), "only that player's");
+            assert!(l.contains(&Action::Target(obj(far))));
+            return Action::Target(obj(far));
+        }
+        yes_or_first(g)
+    });
+    assert_eq!(g.players[2].life, 38);
+    assert_eq!(
+        (zone(&g, far), zone(&g, near)),
+        (Zone::Graveyard, Zone::Battlefield)
+    );
+    attack_through(&mut declined, &[t], 2, no_or_first);
+    assert_eq!(zone(&declined, far), Zone::Battlefield, "you may");
+}
+
+#[test]
+fn dream_pillager_exiles_that_many_and_they_may_be_cast_this_turn() {
+    let mut g = multi(4);
+    let p = put(&mut g, 0, "Dream Pillager");
+    let deep = library(&mut g, 0, "Opt");
+    let bolt = library(&mut g, 0, "Lightning Bolt");
+    let shock = library(&mut g, 0, "Shock");
+    let bears = library(&mut g, 0, "Grizzly Bears");
+    let forest = library(&mut g, 0, "Forest");
+    attack_through(&mut g, &[p], 2, first);
+    assert_eq!(g.players[2].life, 36);
+    for c in [bolt, shock, bears, forest] {
+        assert_eq!(zone(&g, c), Zone::Exile, "four damage, four cards");
+    }
+    assert_eq!(zone(&g, deep), Zone::Library);
+    assert!(can(&g, Action::Cast(bears)) && can(&g, Action::Cast(shock)));
+    assert!(!can(&g, Action::PlayLand(forest)), "spells only");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(2)));
+    settle(&mut g);
+    assert_eq!(g.players[2].life, 33);
+    advance(&mut g, |g| g.turn == 4 && g.pending == Pending::Priority(0));
+    assert!(!can(&g, Action::Cast(shock)), "until end of turn");
+}
+
+#[test]
+fn thelonite_hermit_turns_up_for_four_saprolings_and_pumps_every_saproling() {
+    let mut g = game2();
+    let sap = g
+        .defs
+        .iter()
+        .position(|d| d.token && d.name == "Saproling")
+        .expect("a Saproling token");
+    let theirs = g.add_card(1, sap, Zone::Battlefield);
+    let h = hand(&mut g, 0, "Thelonite Hermit");
+    act(&mut g, Action::CastAlternative(h));
+    settle(&mut g);
+    assert_eq!(
+        (g.power(h), g.power(theirs)),
+        (2, 1),
+        "face down: a 2/2 with no abilities"
+    );
+    turn_of(&mut g, 5, 0);
+    act(&mut g, Action::Activate(h, 0));
+    settle(&mut g);
+    let mine = tokens(&g, 0, "Saproling");
+    assert_eq!(mine.len(), 4);
+    for x in mine {
+        assert_eq!((g.power(x), g.toughness(x)), (2, 2));
+        assert_eq!(g.def_of(x).colors, [false, false, false, false, true], "green");
+    }
+    assert_eq!((g.power(theirs), g.toughness(theirs)), (2, 2), "all Saprolings");
+    assert_eq!((g.power(h), g.toughness(h)), (1, 1));
+}
+
+#[test]
+fn sublime_epiphany_does_all_five_modes() {
+    let mut g = multi(4);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let ring = put(&mut g, 2, "Sol Ring");
+    // Elvish Visionary's enters trigger is the ability to counter.
+    let elf = hand(&mut g, 0, "Elvish Visionary");
+    act(&mut g, Action::Cast(elf));
+    advance(&mut g, |g| {
+        g.obj(elf).zone == Zone::Battlefield && !g.items.is_empty() && g.pending == Pending::Priority(0)
+    });
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    let e = hand(&mut g, 0, "Sublime Epiphany");
+    act(&mut g, Action::CastModal(e, 30)); // every mode
+    let (h0, h2, h3) = (hand_len(&g, 0), hand_len(&g, 2), hand_len(&g, 3));
+    let picks = vec![
+        Action::Target(obj(bolt)),
+        Action::Target(obj(elf)),
+        Action::Target(obj(ring)),
+        Action::Target(obj(bears)),
+        Action::Target(Target::Player(2)),
+    ];
+    run(&mut g, answers(picks));
+    assert_eq!(g.players[1].life, 40, "the spell was countered");
+    assert_eq!(zone(&g, bolt), Zone::Graveyard);
+    assert_eq!(hand_len(&g, 0), h0, "the trigger was countered");
+    assert_eq!(zone(&g, ring), Zone::Hand);
+    assert_eq!(named(&g, 0, "Grizzly Bears").len(), 2, "a copy of the Bears");
+    assert_eq!(
+        (hand_len(&g, 2), hand_len(&g, 3)),
+        (h2 + 2, h3),
+        "Sol Ring back, and a card drawn"
+    );
+}
+
+#[test]
+fn sublime_epiphany_may_bounce_and_copy_the_same_creature() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let e = hand(&mut g, 0, "Sublime Epiphany");
+    act(&mut g, Action::CastModal(e, 11)); // modes 3 and 4
+    run(
+        &mut g,
+        answers(vec![Action::Target(obj(bears)), Action::Target(obj(bears))]),
+    );
+    assert_eq!(zone(&g, bears), Zone::Hand);
+    let copies = named(&g, 0, "Grizzly Bears");
+    assert_eq!(copies.len(), 1);
+    assert!(g.is_token(copies[0]));
+}
+
+#[test]
+fn primal_empathy_counters_until_you_have_the_biggest_then_draws() {
+    let mut g = game2();
+    put(&mut g, 0, "Primal Empathy");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 1, "Serra Angel");
+    // Seat 0 discards to seven in each cleanup.
+    turn_of(&mut g, 5, 0);
+    assert_eq!(g.power(bears), 3, "a +1/+1 counter on the only creature");
+    assert_eq!(hand_len(&g, 0), 8, "the draw step only");
+    put(&mut g, 0, "Serra Angel"); // tied for the greatest power
+    turn_of(&mut g, 7, 0);
+    assert_eq!(hand_len(&g, 0), 9, "draw step and Primal Empathy");
+    assert_eq!(g.power(bears), 3);
+}
+
+#[test]
+fn sulfurous_blast_deals_three_in_your_main_phase_and_two_otherwise_to_every_player() {
+    let mut g = multi(4);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 2, "Serra Angel");
+    let b = hand(&mut g, 0, "Sulfurous Blast");
+    act(&mut g, Action::Cast(b));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![37, 37, 37, 37]);
+    assert_eq!(zone(&g, bears), Zone::Graveyard);
+    assert_eq!(zone(&g, angel), Zone::Battlefield, "3 damage on a 4/4");
+    advance(&mut g, |g| {
+        g.step == Step::BeginCombat && g.pending == Pending::Priority(0)
+    });
+    let b2 = hand(&mut g, 0, "Sulfurous Blast");
+    act(&mut g, Action::Cast(b2));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![35, 35, 35, 35], "not in a main phase: 2");
+}
+
+#[test]
+fn oros_may_pay_to_hit_each_nonwhite_creature() {
+    let mut g = multi(4);
+    let oros = put(&mut g, 0, "Oros, the Avenger");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let lions = put(&mut g, 3, "Savannah Lions");
+    let mut declined = g.clone();
+    attack_through(&mut g, &[oros], 2, yes_or_first);
+    assert_eq!(g.players[2].life, 34);
+    assert_eq!(
+        (zone(&g, mine), zone(&g, theirs)),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    assert_eq!(
+        (zone(&g, lions), zone(&g, oros)),
+        (Zone::Battlefield, Zone::Battlefield),
+        "white"
+    );
+    attack_through(&mut declined, &[oros], 2, no_or_first);
+    assert_eq!(zone(&declined, mine), Zone::Battlefield, "you may pay");
+}
+
+#[test]
+fn every_lane_w5_pc_card_is_supported() {
+    for name in bolt_cards::scripts::W5_PC_SCRIPTED {
+        supported(name);
+    }
+    // Parked, one line per card:
+    // Mentor of the Meek: [needs:keyword-trigger] "another creature you control with power 2 or less enters" (W3cH's power trigger includes the source).
+    // Arcane Lighthouse: [needs:other] until end of turn, opponents' creatures lose hexproof and shroud and can't have them (Shadowspear's effect is hexproof and indestructible).
+    // Champion's Helm: [needs:other] no static condition "as long as equipped creature is legendary".
+    // Spell Crumple: [needs:other] counter a spell to the bottom of its owner's library; the spell itself to the bottom as it resolves.
+    // Curse of Inertia: [needs:choice] the attacking player chooses the target and tap or untap; once per combat when a player attacks enchanted player.
+    // Mimic Vat: [needs:copy] imprint on any nontoken creature dying, return the others, token copy of a card exiled with it (haste, exile at end step).
+    // Icon of Ancestry: [needs:other] look at the top three and reveal a creature card of the chosen type (no chosen-type Pick).
+    // Scroll of Fate: [needs:other] manifest a card from your hand.
+    // Scythe Specter: [needs:count][needs:multiplayer] each player who discarded the greatest mana value loses that much.
+    // Hooded Horror: [needs:other] can't be blocked while defending player controls the most creatures or is tied.
+    // Warmonger Hellkite: [needs:other] static "all creatures attack each combat if able".
+    // Champion of Stray Souls: [needs:cost][needs:count] sacrifice X other creatures for X targets; graveyard ability putting it on top of the library.
+    // Grip of Phyresis: [needs:other] gain control of target Equipment, then attach it to the Germ just created.
+    // Den Protector: [needs:counters] megamorph (the +1/+1 counter when turned face up for its megamorph cost).
+    // Overgrowth: [needs:other] enchanted land adds two additional {G} (the mana Aura adds one).
+    // Elder Deep-Fiend: [needs:cost] emerge.
+    // Forgotten Creation: [needs:other] skulk.
+    // Metalwork Colossus: [needs:cost] {X} less for the total mana value of noncreature artifacts; sacrifice two artifacts from the graveyard.
+    // Era of Innovation: [needs:keyword-trigger] "an artifact or Artificer you control enters" (one trigger for an artifact Artificer).
+    // Summon: Valefor: [needs:choice] each opponent chooses a creature with the greatest mana value they control to bounce.
+    // Cait Sith, Fortune Teller: [needs:count] reflexive pump by the exiled card's mana value.
+    // Hero's Heirloom: [needs:other] no static condition "as long as equipped creature is legendary".
+    // Furious Rise: [needs:zone-cast] playable until another card is exiled with it.
+    // The Warring Triad: [needs:other] not a creature with fewer than eight cards in your graveyard; target player adds the mana; mill as a cost.
+    // Astrologian's Planisphere: [needs:keyword-trigger] granted "whenever you draw your third card each turn" trigger.
+    // Magma Opus: [needs:other] divided damage among any number of targets alongside two separate tap targets.
+    // Shigeki, Jukai Visionary: [needs:count][needs:cost] return-self cost; channel {X}{X} for X targets.
+    // Whisperwood Elemental: [needs:other] manifest the top card of your library; granted dies-manifest until end of turn.
+    // Telling Time: [needs:other] one to hand, one on top, one on the bottom (no such LookRest).
+    // Szadek, Lord of Secrets: [needs:other] combat damage to a player replaced by counters and mill.
+    // Desecrator Hag: [needs:choice] the creature card with the greatest power in your graveyard, ties chosen.
+    // Spinal Embrace: [needs:other] delayed sacrifice that gains life equal to its toughness if you do.
+    // Djinn of Infinite Deceits: [needs:other] "You can't activate this ability during combat."
+    // Leafdrake Roost: [needs:other][needs:token=2/2 green and blue Drake creature token with flying] enchanted land's granted activated ability.
+    // Volcanic Offering: [needs:choice] targets of an opponent's choice.
+    // Benevolent Offering: [needs:multiplayer] choose an opponent for the Spirits and the life (only Intellectual Offering's effects exist).
+    // Tornado Elemental: [needs:other] this creature may assign combat damage as though unblocked (Zilortha's covers every non-Human).
+}
