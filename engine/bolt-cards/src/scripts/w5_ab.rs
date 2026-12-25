@@ -772,6 +772,77 @@ pub fn script(name: &str) -> Option<Script> {
         "Bottle Golems" => s(&["When this creature dies, you gain life equal to its power."], |d, _| {
             on(d, When::Dies, vec![], vec![run(N::Source(Stat::Power), Do::GainLife(W::You))]);
         }),
+        // As Yawgmoth's discard cost.
+        "Plague Witch" => s(&["{B}, {T}, Discard a card: Target creature gets -1/-1 until end of turn."], |d, _| {
+            let n = activated(d, "{B}", true, vec![CREATURE], vec![Effect::Pump { slot: 0, power: -1, toughness: -1 }]);
+            d.activated[n].discard_cost = true;
+        }),
+        // Renegade Tactics' grant; blitz as Jaxis (trigger 0 is the granted draw).
+        "Plasma Jockey" => s(
+            &[
+                "Whenever this creature attacks, target creature an opponent controls can't block this turn.",
+                "Blitz {2}{R}",
+            ],
+            |d, _| {
+                on(d, When::Never, vec![], vec![draw(1)]);
+                on(d, When::Attacks, vec![OPP_CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::CANT_BLOCK }]);
+                d.alt_cost = Some((ManaCost::parse("{2}{R}").expect("cost"), 0));
+                d.blitz = Some(0);
+            },
+        ),
+        // The Aura's own {T}.
+        "Second Wind" => s(&["Enchant creature", "{T}: Tap enchanted creature.", "{T}: Untap enchanted creature."], |d, _| {
+            enchant_creature(d);
+            activated(d, "", true, vec![], vec![Effect::TapAttached]);
+            activated(d, "", true, vec![], vec![Effect::UntapAttached]);
+        }),
+        // Flayer of Loyalties' base P/T.
+        "Taranika, Akroan Veteran" => s(
+            &["Whenever Taranika attacks, untap another target creature you control. Until end of turn, that creature has base power and toughness 4/4 and gains indestructible."],
+            |d, _| {
+                let other = Filter { other: true, ..YOUR_CREATURE };
+                let effects = vec![
+                    Effect::UntapTarget(0),
+                    Effect::BasePtEot { slot: 0, power: 4, toughness: 4 },
+                    Effect::Grant { slot: 0, keywords: Keywords::INDESTRUCTIBLE },
+                ];
+                on(d, When::Attacks, vec![other], effects);
+            },
+        ),
+        // As Steal Enchantment.
+        "Annex" => s(&["Enchant land", "You control enchanted land."], |d, _| {
+            d.aura = true;
+            d.spell = Some(Ability::new(vec![Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY }], vec![]));
+            d.controls_enchanted = true;
+        }),
+        "Twisted Embrace" => s(
+            &[
+                "Enchant artifact or creature you control",
+                "When this Aura enters, destroy target creature or planeswalker an opponent controls.",
+                "As long as enchanted permanent is a creature, it gets +1/+1.",
+            ],
+            |d, _| {
+                d.aura = true;
+                let yours = Filter { artifacts: true, ..YOUR_CREATURE };
+                d.spell = Some(Ability::new(vec![yours], vec![]));
+                on(d, When::Enters, vec![CREATURE_OR_PLANESWALKER.controlled_by(Controller::Opponent)], vec![Effect::Destroy(0)]);
+                attached(d, false, 1, 1, Keywords::NONE);
+            },
+        ),
+        // Haunted Fengraf's random pick, Oversold Cemetery's intervening condition.
+        "Viconia, Drow Apostate" => s(
+            &["At the beginning of your upkeep, if there are four or more creature cards in your graveyard, return a creature card at random from your graveyard to your hand.", "Choose a Background"],
+            |d, _| {
+                let one = Effect::LaneW3cG(bolt_core::game::w3c_g::W3cGEffect::PickRandom {
+                    pool: bolt_core::game::w3c_g::W3cGPool::YourGraveyard(bolt_core::game::w3c_g::W3cGCard::Creature),
+                    n: 1,
+                    at: 0,
+                });
+                let mut a = Ability::new(vec![], vec![one, Effect::Bounce(0)]);
+                a.condition = Some(Condition::GrPdCreatureCardsInYourGraveyardAtLeast(4));
+                d.triggers.push(Trigger { when: When::Upkeep { your_turn_only: true }, ability: a });
+            },
+        ),
         _ => None,
     }
 }
@@ -869,4 +940,11 @@ pub const W5_AB_SCRIPTED: &[&str] = &[
     "Twinblade Geist // Twinblade Invocation",
     "Ajani's Presence",
     "Bottle Golems",
+    "Plague Witch",
+    "Plasma Jockey",
+    "Second Wind",
+    "Taranika, Akroan Veteran",
+    "Annex",
+    "Twisted Embrace",
+    "Viconia, Drow Apostate",
 ];

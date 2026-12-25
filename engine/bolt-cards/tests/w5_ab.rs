@@ -305,6 +305,137 @@ fn every_lane_w5_ab_card_is_supported() {
         supported(name);
     }
     // Parked:
+    // Ricochet Trap: [needs:cost] alternative {R} cost only if an opponent cast a blue spell this turn; changing a spell's target.
+    // Rebel Salvo: [needs:cost][needs:other] affinity for Equipment; "loses indestructible until end of turn".
+    // Contraband Livestock: [needs:random] d20 table whose tokens go to the exiled creature's controller.
+    // Skalla Wolf: [needs:other] look at five, reveal a green card into hand, rest on the bottom at random.
+    // Skanos Dragonheart: [needs:count] greatest power among other Dragons you control and Dragon cards in your graveyard.
+    // Enlarge: [needs:other] "It must be blocked this turn if able" on a targeted creature.
+    // Axebane Ferox: [needs:cost] Ward—Collect evidence 4.
+    // Scalding Viper // Steam Clean: [needs:other] "Whenever an opponent casts a spell with mana value 3 or less" (no MV-capped opponent-cast trigger); omen half untested.
+    // Bravado: [needs:count] +1/+1 per OTHER creature you control, "other" relative to the enchanted creature.
+    // No More Lies: [needs:other] counter-unless-pays that exiles the countered spell.
+    // Demonmail Hauberk: [needs:cost] Equip—Sacrifice a creature.
+    // Wickerfolk Thresher: [needs:branch] delirium look at the top: land may go onto the battlefield, else to hand.
+    // Myr Custodian: [needs:multiplayer] "each opponent may scry 1".
+    // Restoration Specialist: [needs:other] up to one artifact card and up to one enchantment card: overlapping filter slots (an artifact enchantment).
+    // Ingenious Mastery: [needs:choice] opponent creates Treasures and scries; X-or-alternative-cost branch.
+    // Wizard's Rockets: [needs:other] "{X}, {T}, Sacrifice: Add X mana in any combination of colors".
+    // Protector of the Crown: [needs:other] all damage dealt to you is dealt to this creature instead.
+    // Secrets of the Golden City: [needs:branch] ascend, then draw three instead of two with the city's blessing.
+    // Death-Priest of Myrkul: [needs:other] three-subtype lord plus "if a creature died this turn, you may pay {1}" end-step trigger.
+    // Kraken's Eye: [needs:other] "Whenever a player casts a blue spell" (only YouCastColor exists).
+    // Atraxa's Skitterfang: [needs:counters] remove an oil counter; reflexive keyword of your choice.
+    // Primal Adversary: [needs:count] pay {1}{G} any number of times, then that many counters and lands.
+    // Bind: [needs:other] counter target activated ability.
+    // See Beyond: [needs:other] shuffle a card from your hand into your library.
+    // Fortune Thief: [needs:other] life can't go below 1; morph.
+    // The Belligerent: [needs:zone-cast] play lands and cast spells from the top of your library this turn.
+    // _____ Goblin: [needs:other] name stickers.
+    // Pyxis of Pandemonium: [needs:other] face-down exiled piles per player, later put onto the battlefield.
+    // Nissa's Triumph: [needs:branch] up to two basic Forests, or three lands if you control a Nissa.
+    // Argentum Masticore: [needs:branch] discard-or-sacrifice upkeep with reflexive MV-compared destroy.
+    // Sliversmith: [needs:token=1/1 colorless Sliver artifact creature token named Metallic Sliver]
+    // Blight Herder: [needs:other] cast trigger moving opponents' exiled cards; Scion tokens.
+    // Garruk, Caller of Beasts: [needs:other] reveal five, creatures to hand, rest bottom in any order; emblem.
+    // Treefolk Harbinger: [needs:other] search for a Treefolk or Forest card and put it on top.
+    // Oath of Liliana: [needs:other] end-step condition "if a planeswalker entered under your control this turn".
+    // Heart of Ramos: [needs:other] sacrifice-for-mana ability beside a {T} mana ability (needs no tap).
+    // Wicked Visitor: [needs:other] "Whenever an enchantment you control is put into a graveyard from the battlefield".
+    // Reenact the Crime: [needs:copy] copy a card put into a graveyard this turn and cast the copy.
+    // Anoint with Affliction: [needs:branch] exile if MV 3 or less, or if its controller has three poison counters.
+    // Curse of Shaken Faith: [needs:other] enchant player; casts other than the first each turn or copies.
+    // Guardian of Tazeem: [needs:branch] landfall tap, plus doesn't-untap if that land is an Island.
+    // Predatory Hunger: [needs:other] "Whenever an opponent casts a creature spell" counter on the enchanted creature.
+    // Adéwalé, Breaker of Chains: [needs:other] reveal six for an Assassin, Pirate or Vehicle; Vehicle-damage trigger.
+    // The Rack: [needs:choice] choose an opponent as it enters.
+    // Jadzi, Oracle of Arcavios // Journey to the Oracle: [needs:other] magecraft cast-revealed-for-{1}; MDFC.
+    // Ice-Fang Coatl: [needs:other] deathtouch while you control three other snow permanents.
+    // Undercellar Sweep: [needs:multiplayer] initiative, "a player you're attacking has the initiative".
+    // Goblin Assassin: [needs:random] each player flips a coin.
+    // Nimble Brigand: [needs:other] can't be blocked if you've committed a crime this turn.
+    // Priority Boarding: [needs:random] die-roll-triggered reveal compared to the result.
+    // Spy Network: [needs:other] look at a hand, a top card and face-down creatures; reorder your top four.
+    // Choice of Damnations: [needs:choice] opponent chooses a number.
+    // Tyrant's Choice: [needs:other] will of the council death-or-torture vote.
+    // Dwarven Scorcher: [needs:choice] damage unless the creature's controller takes 2.
+    // Dire Flail // Dire Blunderbuss: [needs:other] craft with artifact.
+    // Umbilicus: [needs:other] each player's upkeep: pay 2 life or return a permanent they control.
+    // Aether Membrane: [needs:other] bounce the blocked creature at end of combat.
+    // Harvestrite Host: [needs:other] "this or another Rabbit you control enters" with a second-resolution draw.
+    // Distorting Lens: [needs:choice] color of your choice.
+    // Ascendant Evincar: [needs:other] all other black creatures +1/+1, all nonblack -1/-1 (color scopes).
+    // That Which Was Taken: [needs:counters] divinity counters granting indestructible.
+    // Ogre Chitterlord: [needs:branch] each Rat +2/+0 if you control five or more Rats.
+    // Brackish Blunder: [needs:branch] Map token if the bounced creature was tapped.
+    // Inferno Hellion: [needs:other] shuffle into library if it attacked or blocked this turn.
+    // Mark of Sakiko: [needs:other] combat damage as {G} that doesn't empty.
+    // Psychic Puppetry: [needs:other] splice onto Arcane.
+    // Hollow Marauder: [needs:cost][needs:multiplayer] cost per creature card in graveyard; any number of target opponents discard.
+    // Horned Sliver: [needs:other] "All Sliver creatures" misses changelings.
+    // Iron Fist, Hero for Hire: [needs:keyword-trigger] power-up; 5 damage divided among up to five targets.
+    // Nissa Revane: [needs:other] search for a card named Nissa's Chosen; gain 2 per Elf.
+    // Aphelia, Viper Whisperer: [needs:other] Gorgon/Snake combat-damage delayed trigger.
+    // Vantress Gargoyle: [needs:other] attack and block restrictions by graveyard and hand sizes.
+    // Kefnet's Last Word: [needs:other] lands don't untap during your next untap step.
+    // Thing in the Ice // Awoken Horror: [needs:counters] ice counters removed per instant/sorcery, then transform.
+    // Goblin Javelineer: [needs:other] "target creature blocking it".
+    // Vitaspore Thallid: [needs:counters] remove three spore counters cost.
+    // Aeve, Progenitor Ooze: [needs:other] storm on a creature; not legendary if a token.
+    // Tolsimir, Midnight's Light: [needs:token=Voja Fenstalker, a legendary 5/5 green and white Wolf creature token with trample]
+    // Three Bowls of Porridge: [needs:other] modes that haven't been chosen.
+    // Chandra's Firemaw: [needs:other] search library and/or graveyard for a named card.
+    // Dimir Machinations: [needs:other] exile any number of the top three and reorder; transmute.
+    // Yavimaya Steelcrusher: [needs:keyword-trigger] enlist.
+    // Smoky Lounge // Misty Salon: [needs:other] Rooms.
+    // Genku, Future Shaper: [needs:other] token modes not chosen this turn.
+    // Skullcrack: [needs:other] players can't gain life and damage can't be prevented this turn.
+    // Alpine Guide: [needs:other] leaves-the-battlefield "sacrifice a Mountain".
+    // Orochi Leafcaller: [needs:other] {G}: Add one mana of any color (filter mana ability).
+    // Emergency Weld: [needs:other] target artifact or creature card in your graveyard.
+    // Vernal Bloom: [needs:other] every Forest adds an additional {G}.
+    // Goblin Goliath: [needs:other] double damage to opponents this turn.
+    // Akki Ronin: [needs:other] a Samurai or Warrior attacks alone.
+    // Dutiful Knowledge Seeker: [needs:other] cards put into a library from anywhere.
+    // Track Down: [needs:branch] reveal the top, draw if creature or land.
+    // Forbidden Friendship: [needs:token=1/1 red Dinosaur creature token with haste]
+    // Match the Odds: [needs:count] counters on the new token per creature your opponents control.
+    // Ahn-Crop Crasher: [needs:keyword-trigger] exert with a reflexive target.
+    // Starseer Mentor: [needs:other] "if you gained or lost life this turn"; sacrifice-or-discard choice.
+    // Behold the Unspeakable // Vision of the Unspeakable: [needs:other] Saga that returns transformed.
+    // Cryptic Coat: [needs:other] cloak.
+    // Chandra's Regulator: [needs:copy] copy a loyalty ability.
+    // Veteran Soldier: [needs:other] Background granting a per-opponent attack trigger.
+    // Jinxed Idol: [needs:other] target opponent gains control of it.
+    // Skybind: [needs:other] nonenchantment permanent filter; flicker until next end step.
+    // Avabruck Caretaker // Hollowhenge Huntmaster: [needs:other] daybound.
+    // Central Elevator // Promising Stairs: [needs:other] Rooms.
+    // Adventure Awaits: [needs:branch] draw if you didn't take a creature.
+    // Gideon's Avenger: [needs:other] opponent-creature-becomes-tapped hook skips attack declarations.
+    // Blades of Velis Vel: [needs:other] gain all creature types.
+    // Feywild Visitor: [needs:other] Background grant.
+    // Sosuke's Summons: [needs:zone-cast] graveyard trigger returning the card to hand.
+    // Edifice of Authority: [needs:counters] brick-counter condition.
+    // Thran Turbine: [needs:other] mana that can't be spent on spells.
+    // Fall of the Impostor: [needs:choice] exile a creature with the greatest power (a tie is a choice).
+    // Grand Master of Flowers: [needs:other] creature while seven loyalty.
+    // Life's Finale: [needs:other] search an opponent's library for creature cards.
+    // Ashnod's Intervention: [needs:other] granted dies-or-exiled return trigger.
+    // Edward Kenway: [needs:other] Treasure per tapped Assassin/Pirate/Vehicle; play from opponent's library.
+    // Recoil: [needs:other] "Then that player discards a card" (the bounced permanent's owner).
+    // Machine Over Matter: [needs:cost] {1} less if you control an artifact creature.
+    // Jolrael, Voice of Zhalfir: [needs:count] land becomes X/X Bird, X cards in hand.
+    // Shared Triumph: [needs:choice] creatures of the chosen type, everyone's.
+    // Mysterious Egg: [needs:other] mutate.
+    // Gamma Grotesque: [needs:keyword-trigger] power-up.
+    // Amazing Alliance: [needs:count] gain life per attacking legendary creature.
+    // Hurkyl's Final Meditation: [needs:other] end the turn.
+    // Akawalli, the Seething Tower: [needs:other] descend.
+    // Vector Asp: [needs:other] self-granted infect.
+    // Vengeful Pharaoh: [needs:other] graveyard trigger putting itself on top.
+    // Disciple of Deceit: [needs:other] search for a card with the discarded card's mana value.
+    // Fight or Flight: [needs:choice] separate into two piles.
+    // Fear of Isolation: [needs:cost] additional cost: return a permanent you control.
     // Rangers of Ithilien: [needs:other] GainControlWhileSource isn't rechecked after the source dies to state-based actions (control returns only at the next continuous-effects pass; Roil Elemental shares it).
     // Nantuko Elder: [needs:other] "{T}: Add {C}{G}" on a creature: the two-mana source (paid_mana) ignores summoning sickness.
 }
@@ -1470,4 +1601,104 @@ fn bottle_golems_gain_its_last_power() {
     g.objects[b.0 as usize].tapped = true;
     cast_with(&mut g, s, pick(vec![Target::Object(b)]));
     assert_eq!(life(&g)[0], 43);
+}
+
+#[test]
+fn plague_witch_discards_to_shrink() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Plague Witch");
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    hand(&mut g, 0, "Grizzly Bears");
+    let n = hand_len(&g, 0);
+    let card = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::ActivateWith(w, 0, card));
+    run(&mut g, pick(vec![Target::Object(elf)]));
+    assert_eq!(g.obj(card).zone, Zone::Graveyard);
+    assert_eq!(hand_len(&g, 0), n);
+    assert_eq!(g.obj(elf).zone, Zone::Graveyard);
+}
+
+#[test]
+fn plasma_jockey_stops_a_blocker_and_blitzes() {
+    let mut g = game2();
+    let j = hand(&mut g, 0, "Plasma Jockey");
+    act(&mut g, Action::CastAlternative(j));
+    settle(&mut g);
+    assert!(g.keywords(j).has(Keywords::HASTE));
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    declare(&mut g, &[j]);
+    run(&mut g, pick(vec![Target::Object(elf)]));
+    assert!(g.keywords(elf).has(Keywords::CANT_BLOCK));
+}
+
+#[test]
+fn second_wind_taps_and_untaps_the_creature() {
+    let mut g = game2();
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let sw = hand(&mut g, 0, "Second Wind");
+    cast_with(&mut g, sw, pick(vec![Target::Object(elf)]));
+    act(&mut g, Action::Activate(sw, 0));
+    settle(&mut g);
+    assert!(g.obj(elf).tapped);
+    assert!(g.obj(sw).tapped);
+}
+
+#[test]
+fn taranika_untaps_and_makes_a_4_4() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Taranika, Akroan Veteran");
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    g.objects[elf.0 as usize].tapped = true;
+    declare(&mut g, &[t]);
+    let targets = object_targets(&g);
+    assert!(!targets.contains(&t));
+    run(&mut g, pick(vec![Target::Object(elf)]));
+    assert!(!g.obj(elf).tapped);
+    assert_eq!((g.power(elf), g.toughness(elf)), (4, 4));
+    assert!(g.keywords(elf).has(Keywords::INDESTRUCTIBLE));
+}
+
+#[test]
+fn annex_steals_a_land() {
+    let mut g = game2();
+    let land = put(&mut g, 1, "Tramway Station");
+    let a = hand(&mut g, 0, "Annex");
+    cast_with(&mut g, a, pick(vec![Target::Object(land)]));
+    assert_eq!(g.obj(a).zone, Zone::Battlefield);
+    assert_eq!(g.obj(a).attached_to.map(|x| x.0), Some(land));
+    assert_eq!(g.obj(land).controller, 0);
+}
+
+#[test]
+fn twisted_embrace_destroys_and_pumps() {
+    let mut g = game_n(4);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let far = put(&mut g, 2, "Serra Angel");
+    let te = hand(&mut g, 0, "Twisted Embrace");
+    act(&mut g, Action::Cast(te));
+    assert!(!object_targets(&g).contains(&far), "enchant yours only");
+    run(&mut g, |g: &Game| match g.pending {
+        Pending::ChooseTarget(_) if object_targets(g).contains(&bears) => {
+            Action::Target(Target::Object(bears))
+        }
+        Pending::ChooseTarget(_) => Action::Target(Target::Object(far)),
+        _ => yes_or_first(g),
+    });
+    assert_eq!(g.obj(far).zone, Zone::Graveyard);
+    assert_eq!(g.power(bears), 3);
+}
+
+#[test]
+fn viconia_returns_a_random_creature_with_four() {
+    let mut g = game2();
+    put(&mut g, 0, "Viconia, Drow Apostate");
+    let mut dead: Vec<ObjId> = (0..3).map(|_| graveyard(&mut g, 0, "Grizzly Bears")).collect();
+    turn_of(&mut g, 5, 0);
+    assert!(
+        dead.iter().all(|&x| g.obj(x).zone == Zone::Graveyard),
+        "three: nothing"
+    );
+    dead.push(graveyard(&mut g, 0, "Llanowar Elves"));
+    turn_of(&mut g, 7, 0);
+    assert_eq!(dead.iter().filter(|&&x| g.obj(x).zone == Zone::Hand).count(), 1);
 }
