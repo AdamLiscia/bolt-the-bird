@@ -8,11 +8,11 @@ use bolt_core::game::w3c_a::{
     W3cAWho as W,
 };
 use bolt_core::game::w3c_g::{Fx, W3cGEffect as G, W3cGPlus};
+use bolt_core::{GrowPcEffect, W3cHCount, W3cHEffect, W3cHKinds};
 use bolt_core::{
     LpClEffect, LpPdEffect, W3cBCond, W3cBEffect, W3cFEffect, W4cMassAct, W4cMassCards, W4cMassEffect,
     W4cMassKind, W4cMassTest, W4cMassWho, W4cP910What as P9What, W4cP910When as P9When,
 };
-use bolt_core::{W3cHCount, W3cHEffect, W3cHKinds};
 
 /// "It": the creature a trigger is about (w4_c_p910's).
 const IT: Filter = Filter {
@@ -156,10 +156,11 @@ pub fn script(name: &str) -> Option<Script> {
                 );
             },
         ),
-        // "You may" as Mind Over Matter's: the target is optional, and it toggles.
+        // The target is mandatory; the "may" asks on resolution (Puppeteer's MayTapOrUntap, round11).
         "Twiddle" => s(&["You may tap or untap target artifact, creature, or land."], |d, _| {
             let f = Filter { artifacts: true, lands: true, ..CREATURE };
-            d.spell = Some(up_to(vec![f], vec![Effect::TapOrUntap(0)]));
+            spell(d, vec![f], vec![Effect::GrowPc(GrowPcEffect::MayTapOrUntap(0))]);
+            d.gr_pc.round11 = true;
         }),
         // "Reveal" isn't modelled.
         "Deadeye Quartermaster" => s(
@@ -624,10 +625,6 @@ pub fn script(name: &str) -> Option<Script> {
             let n = activated(d, "{1}{B}", true, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }, draw(1)]);
             d.activated[n].sacrifice_creature = true;
         }),
-        // The untap as Cloud of Faeries's.
-        "Pore Over the Pages" => s(&["Draw three cards, untap up to two lands, then discard a card."], |d, _| {
-            spell(d, vec![], vec![draw(3), Effect::UntapLands(2), discard(1)]);
-        }),
         // Defender and reach from its oracle keywords.
         "Escarpment Fortress" => s(
             &["Other creatures you control get +1/+0.", "Whenever you attack with two or more creatures, draw a card."],
@@ -935,7 +932,6 @@ pub const W5_W_SCRIPTED: &[&str] = &[
     "Hidden Necropolis",
     "Ruins of Trokair",
     "Witch's Cauldron",
-    "Pore Over the Pages",
     "Escarpment Fortress",
     "Twins of Maurer Estate",
     "Revolutionist",

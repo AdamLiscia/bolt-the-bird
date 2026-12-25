@@ -304,16 +304,65 @@ fn raze_the_effigy_destroys_an_artifact_or_pumps_an_attacker() {
     assert_eq!((g.power(bears), g.toughness(bears)), (4, 4));
 }
 
+/// Answers `answer` to Twiddle's may (else the first legal action).
+fn answering(answer: Action) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        if g.legal_actions().contains(&answer) {
+            answer
+        } else {
+            first(g)
+        }
+    }
+}
+
 #[test]
 fn twiddle_taps_or_untaps() {
     let mut g = game2();
     let bears = put(&mut g, 1, "Grizzly Bears");
     let t = hand(&mut g, 0, "Twiddle");
-    cast_with(&mut g, t, pick(vec![obj(bears)]));
+    act(&mut g, Action::Cast(t));
+    act(&mut g, Action::Target(obj(bears)));
+    run(&mut g, answering(Action::Yes));
     assert!(g.obj(bears).tapped);
     let t = hand(&mut g, 0, "Twiddle");
-    cast_with(&mut g, t, pick(vec![obj(bears)]));
+    act(&mut g, Action::Cast(t));
+    act(&mut g, Action::Target(obj(bears)));
+    run(&mut g, answering(Action::Yes));
     assert!(!g.obj(bears).tapped);
+}
+
+#[test]
+fn twiddle_declined_leaves_the_permanent_unchanged() {
+    for tapped in [false, true] {
+        let mut g = game2();
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        g.objects[bears.0 as usize].tapped = tapped;
+        let t = hand(&mut g, 0, "Twiddle");
+        act(&mut g, Action::Cast(t));
+        act(&mut g, Action::Target(obj(bears)));
+        run(&mut g, answering(Action::No));
+        assert_eq!(zone(&g, t), Zone::Graveyard, "it resolved");
+        assert_eq!(g.obj(bears).tapped, tapped);
+    }
+}
+
+#[test]
+fn twiddle_needs_a_target() {
+    // No artifact, creature or land anywhere: {U} floats in the pool, and Twiddle isn't offered.
+    let mut g = game_with(2, 0);
+    let t = hand(&mut g, 0, "Twiddle");
+    g.players[0].pool.push(ManaSource::of(&[Color::Blue]));
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(t)),
+        "no target: not castable"
+    );
+    // With a target, it's offered and the target must be chosen (no skip).
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    assert!(g.legal_actions().contains(&Action::Cast(t)));
+    act(&mut g, Action::Cast(t));
+    let l = g.legal_actions();
+    assert!(l.iter().all(|a| matches!(a, Action::Target(_))), "{l:?}");
+    assert!(l.contains(&Action::Target(obj(bears))));
 }
 
 #[test]
@@ -1135,16 +1184,6 @@ fn witchs_cauldron_sacrifices_a_creature() {
 }
 
 #[test]
-fn pore_over_the_pages_draws_untaps_discards() {
-    let mut g = game2();
-    let x = hand(&mut g, 0, "Pore Over the Pages");
-    let cards = g.players[0].hand.len();
-    cast_with(&mut g, x, first);
-    assert_eq!(g.players[0].hand.len(), cards - 1 + 3 - 1);
-    assert_eq!(g.players[0].graveyard.len(), 2);
-}
-
-#[test]
 fn escarpment_fortress_pumps_others_and_draws() {
     let mut g = game2();
     let f = put(&mut g, 0, "Escarpment Fortress");
@@ -1598,6 +1637,7 @@ fn every_lane_w5_w_card_is_supported() {
     // Torch the Tower: [needs:branch] no "if this spell was bargained" condition.
     // Sigil of Distinction: [needs:counters] charge counters with X, equip by removing one.
     // Slimefoot and Squee: [needs:zone-cast] activated from the graveyard to return itself plus a target.
+    // Pore Over the Pages: [needs:choice] UntapLands(2) untaps the first two tapped lands, so the engine picks which lands untap.
     // Bloodchief's Thirst: [needs:branch] kicked target filter widens (MV 2 or less unkicked).
     // Molten Birth: [needs:random] coin flip; [needs:token=1/1 red Elemental creature token].
     // Rune of Might: [needs:other] enchant permanent with Equipment-granting text.
