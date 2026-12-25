@@ -202,11 +202,6 @@ pub fn script(name: &str) -> Option<Script> {
             &["Untap target creature and gain control of it until end of turn. That creature gains haste until end of turn."],
             |d, _| threaten(d, CREATURE),
         ),
-        // As Stall Out (w3_s23).
-        "Impede Momentum" => s(&["Tap target creature and put three stun counters on it.", "Scry 1."], |d, _| {
-            let stun = Effect::TapAndStun(0);
-            spell(d, vec![CREATURE], vec![stun, stun, stun, Effect::Scry { n: 1 }]);
-        }),
         "Unlikely Aid" => s(&["Target creature gets +2/+0 and gains indestructible until end of turn."], |d, _| {
             spell(d, vec![CREATURE], vec![pump(0, 2, 0), grant(0, Keywords::INDESTRUCTIBLE)]);
         }),
@@ -563,7 +558,6 @@ pub const W5_Y_SCRIPTED: &[&str] = &[
     "Eyes in the Skies",
     "Wrangle",
     "Threaten",
-    "Impede Momentum",
     "Unlikely Aid",
     "Slavering Branchsnapper",
     "Boomerang, Blade Flinger",

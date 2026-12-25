@@ -425,18 +425,6 @@ fn wrangle_and_threaten_borrow_a_creature() {
 }
 
 #[test]
-fn impede_momentum_taps_and_stuns_three_times() {
-    let mut g = game2();
-    let b = put(&mut g, 1, "Grizzly Bears");
-    let c = hand(&mut g, 0, "Impede Momentum");
-    cast_with(&mut g, c, pick(vec![obj(b)]));
-    assert!(g.obj(b).tapped);
-    assert_eq!(g.obj(b).stun, 3);
-    turn_of(&mut g, 4, 1);
-    assert!(g.obj(b).tapped);
-}
-
-#[test]
 fn unlikely_aid_pumps_and_makes_indestructible() {
     let mut g = game2();
     let b = put(&mut g, 0, "Grizzly Bears");
@@ -1168,6 +1156,7 @@ fn every_lane_w5_y_card_is_supported() {
     // Delif's Cone: [needs:other] delayed unblocked-attack life gain that removes its combat damage.
     // Salvation Swan: [needs:other] exile up to one creature and return it with a flying counter at the next end step.
     // Timebender: [needs:counters] morph; time counters on permanents or suspended cards.
+    // Impede Momentum: [needs:counters] three stun counters must be put as one counter event (three TapAndStun fire three events, so Generous Patron would draw 3).
     // Beloved Princess: [needs:other] can't be blocked by creatures with power 3 or greater (only "power N or less" exists).
     // Blooming Blast: [needs:multiplayer] gift a Treasure: which opponent gets the gift is untested at 4 seats.
     // Konda's Banner: [needs:other] attach only to a legendary creature; share a color / share a creature type lords.
