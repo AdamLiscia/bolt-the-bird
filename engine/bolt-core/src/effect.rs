@@ -316,6 +316,9 @@ pub struct Filter {
     /// Cards push 4, core lane p910: only a card in the graveyard of the player in the first target
     /// slot (Gaea's Blessing), in `Game::slot_ok`.
     pub w4c_p910_first_targets_graveyard: bool,
+    /// Push 5 core, lane cond: one more check on the object, in `Game::filter_extras_ok`
+    /// (game/w5c_cond.rs).
+    pub w5c_cond: crate::game::w5c_cond::W5cCondCheck,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -505,6 +508,7 @@ impl Filter {
         lppa_not_commander: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
         w4c_p910_first_targets_graveyard: false,
+        w5c_cond: crate::game::w5c_cond::W5cCondCheck::None,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4209,6 +4213,8 @@ pub enum Effect {
     LaneW4cSmall(crate::game::w4c_small::W4cSmallEffect),
     /// Push 5 core, lane small: small additive pieces (game/w5c_small.rs).
     LaneW5cSmall(crate::game::w5c_small::W5cSmallEffect),
+    /// Push 5 core, lane cond (game/w5c_cond.rs).
+    LaneW5cCond(crate::game::w5c_cond::W5cCondEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5629,6 +5635,12 @@ pub enum Condition {
     /// Push 5 core, lane small: delirium, greatest toughness, mana value N or greater, power above
     /// base power (game/w5c_small.rs).
     W5cSmall(crate::game::w5c_small::W5cSmallCond),
+    /// Push 5 core, lane cond: monarch, toughness, tokens, life and creature comparisons
+    /// (game/w5c_cond.rs).
+    W5cCond(crate::game::w5c_cond::W5cCondIf),
+    /// Push 5 core, lane cond: the inner condition doesn't hold ("if no creatures died this turn").
+    /// Only for conditions about the game as it is (game/w5c_cond.rs).
+    W5cCondNot(Box<Condition>),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
