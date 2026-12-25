@@ -5,12 +5,21 @@
 use super::*;
 use bolt_core::game::w3c_a::{W3cACount as N, W3cADo as Do, W3cAEffect, W3cAWho as W};
 use bolt_core::W4cMassAct as Act;
+use bolt_core::W4cMassCmp::AtLeast;
 use bolt_core::W4cMassEffect as Mass;
 use bolt_core::W4cMassKind::{Creature, Subtype};
-use bolt_core::W4cMassTest::{NotSource, OneOf};
+use bolt_core::W4cMassNum::N as Num;
+use bolt_core::W4cMassTest::{NotSource, OneOf, Power};
 use bolt_core::W4cMassWho::{Everyone, You};
 use bolt_core::W4cP910When as P9When;
-use bolt_core::{LpBEffect, LpFEffect, W3cHCount, W3cHEffect as Op, W3cHFrom as At, W3cHKinds as Kinds};
+use bolt_core::{
+    LpBEffect, LpFEffect, W3cHCount, W3cHEffect as Op, W3cHFrom as At, W3cHKinds as Kinds, W3cHSet,
+};
+
+const OTHER_YOURS: Filter = Filter {
+    other: true,
+    ..YOUR_CREATURE
+};
 
 /// A lane A count run ("draws X cards", "mills twice X cards").
 fn run(n: N, what: Do) -> Effect {
@@ -223,6 +232,62 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::AttacksFirstTimeEachTurn, vec![], effects);
             },
         ),
+        // ---- Round 3 ----
+        // Level up as Guul Draz Assassin's (level counters are its kind counters); the printed
+        // Flying lines belong to the level bands, so the card's own flying is a level-2 static, and
+        // the Merfolk lord static is level 4's.
+        "Coralhelm Commander" => s(
+            &["Level up {1}", "LEVEL 2-3", "3/3", "LEVEL 4+", "4/4", "Other Merfolk creatures you control get +1/+1."],
+            |d, _| {
+                let n = activated(d, "{1}", false, vec![], vec![Effect::KindCounterSelf(1)]);
+                d.activated[n].sorcery = true; // "Level up only as a sorcery."
+                d.mana_ext.level_pt = [(2, 3, 3), (4, 4, 4)];
+                d.keywords = d.keywords.without(Keywords::FLYING);
+                static_on(d, Scope::This, false, Keywords::FLYING);
+                d.statics.last_mut().expect("just added").condition = Some(StaticCondition::KindCountersAtLeast(2));
+                static_on(d, Scope::OtherYourSubtype("Merfolk"), false, Keywords::NONE);
+                let lord = d.statics.last_mut().expect("just added");
+                (lord.power, lord.toughness) = (1, 1);
+                lord.condition = Some(StaticCondition::KindCountersAtLeast(4));
+            },
+        ),
+        // "Whenever this creature is dealt damage"; Mikaeus's counters on each other creature you
+        // control (core lane H).
+        "Bellowing Aegisaur" => s(
+            &["Enrage \u{2014} Whenever this creature is dealt damage, put a +1/+1 counter on each other creature you control."],
+            |d, _| {
+                d.lp_pb.w3c_h.on = true;
+                let each = Effect::LaneW3cH(Op::PutEach { set: W3cHSet::Filter(&OTHER_YOURS), n: 1, untap: false });
+                on(d, When::DealtDamage, vec![], vec![each]);
+            },
+        ),
+        // A Saga as Three Blind Mice; lane mass's power test.
+        "Vault 75: Middle School" => s(
+            &[
+                "I \u{2014} Exile all creatures with power 4 or greater.",
+                "II, III \u{2014} Put a +1/+1 counter on each creature you control.",
+            ],
+            |d, _| {
+                let big = Effect::LaneW4cMass(Mass::All {
+                    who: Everyone,
+                    tests: &[OneOf(&[Creature]), Power(AtLeast, Num(4))],
+                    acts: &[Act::Exile],
+                });
+                chapter(d, 1, Ability::new(vec![], vec![big]));
+                for n in [2, 3] {
+                    chapter(d, n, Ability::new(vec![], vec![Effect::CountersAll { who: Who::You, n: 1 }]));
+                }
+            },
+        ),
+        // Sarkhan, Soul Aflame's subtype discount; any Dinosaur as the target.
+        "Otepec Huntmaster" => s(
+            &["Dinosaur spells you cast cost {1} less to cast.", "{T}: Target Dinosaur gains haste until end of turn."],
+            |d, _| {
+                d.mana_ext.subtype_spell_discount = Some(("Dinosaur", 1));
+                let dino = Filter { subtype: Some("Dinosaur"), ..CREATURE };
+                activated(d, "", true, vec![dino], vec![Effect::Grant { slot: 0, keywords: Keywords::HASTE }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -242,4 +307,8 @@ pub const W5_PD_SCRIPTED: &[&str] = &[
     "Burning Vengeance",
     "Palace Siege",
     "Godo, Bandit Warlord",
+    "Coralhelm Commander",
+    "Bellowing Aegisaur",
+    "Vault 75: Middle School",
+    "Otepec Huntmaster",
 ];

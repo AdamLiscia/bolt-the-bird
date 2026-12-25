@@ -656,6 +656,92 @@ fn godo_fetches_equipment_and_untaps_samurai_for_another_combat() {
     assert!(g.obj(godo).tapped, "first time each turn only");
 }
 
+// ---- Round 3 ----
+
+#[test]
+fn coralhelm_commander_levels_into_a_flying_merfolk_lord() {
+    supported("Coralhelm Commander");
+    let mut g = game2();
+    let c = put(&mut g, 0, "Coralhelm Commander");
+    let looter = put(&mut g, 0, "Merfolk Looter");
+    let theirs = put(&mut g, 1, "Silvergill Adept");
+    assert_eq!(pt(&g, c), (2, 2));
+    assert!(!kw(&g, c, Keywords::FLYING), "no flying below level 2");
+    for _ in 0..2 {
+        act(&mut g, Action::Activate(c, 0));
+        settle(&mut g);
+    }
+    assert_eq!(g.obj(c).kind_counters, 2);
+    assert_eq!(pt(&g, c), (3, 3));
+    assert!(kw(&g, c, Keywords::FLYING));
+    assert_eq!(pt(&g, looter), (1, 1), "no lord yet");
+    for _ in 0..2 {
+        act(&mut g, Action::Activate(c, 0));
+        settle(&mut g);
+    }
+    assert_eq!(pt(&g, c), (4, 4), "itself isn't pumped");
+    assert!(kw(&g, c, Keywords::FLYING));
+    assert_eq!(pt(&g, looter), (2, 2), "other Merfolk you control");
+    assert_eq!(pt(&g, theirs), (2, 1), "not an opponent's");
+}
+
+#[test]
+fn bellowing_aegisaur_grows_the_others_when_hurt() {
+    supported("Bellowing Aegisaur");
+    let mut g = game2();
+    let a = put(&mut g, 0, "Bellowing Aegisaur");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_at(&mut g, bolt, &[obj(a)]);
+    assert_eq!(g.obj(mine).counters, 1);
+    assert_eq!(g.obj(a).counters, 0, "each other creature");
+    assert_eq!(g.obj(theirs).counters, 0, "you control");
+}
+
+#[test]
+fn vault_75_exiles_the_big_and_grows_the_rest() {
+    supported("Vault 75: Middle School");
+    let mut g = game2();
+    let angel = put(&mut g, 0, "Serra Angel");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let dragon = put(&mut g, 1, "Shivan Dragon");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Vault 75: Middle School");
+    cast_with(&mut g, c, first);
+    assert_eq!(g.obj(angel).zone, Zone::Exile, "power 4");
+    assert_eq!(g.obj(dragon).zone, Zone::Exile, "anyone's");
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    turn_of(&mut g, 5, 0);
+    assert_eq!(g.obj(bears).counters, 1, "chapter II");
+    assert_eq!(g.obj(theirs).counters, 0, "creatures you control");
+    turn_of(&mut g, 7, 0);
+    assert_eq!(g.obj(bears).counters, 2, "chapter III");
+}
+
+#[test]
+fn otepec_huntmaster_discounts_dinosaurs_and_hastes_one() {
+    supported("Otepec Huntmaster");
+    let mut g = game2();
+    let o = put(&mut g, 0, "Otepec Huntmaster");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let before = untapped_lands(&g, 0);
+    let dino = hand(&mut g, 0, "Colossal Dreadmaw");
+    cast_with(&mut g, dino, first);
+    assert_eq!(before - untapped_lands(&g, 0), 5, "{{1}} less than six");
+    act(&mut g, Action::Activate(o, 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&dino));
+    assert!(!offered.contains(&bears), "a Dinosaur");
+    act(&mut g, Action::Target(obj(dino)));
+    settle(&mut g);
+    assert!(kw(&g, dino, Keywords::HASTE));
+    let d2 = hand(&mut g, 0, "Grizzly Bears");
+    let before = untapped_lands(&g, 0);
+    cast_with(&mut g, d2, first);
+    assert_eq!(before - untapped_lands(&g, 0), 2, "not a Dinosaur: full price");
+}
+
 #[test]
 fn every_lane_w5_pd_card_is_supported() {
     // Parked, one line per card (what's missing in bolt-core):
@@ -750,6 +836,62 @@ fn every_lane_w5_pd_card_is_supported() {
     // Mass Diminish: [needs:other][needs:multiplayer] until your next turn base 1/1 for target player's creatures.
     // Heart-Piercer Manticore: [needs:copy] embalm; reflexive damage equal to the sacrificed creature's power.
     // Emmara Tandris: [needs:other] prevent all damage to creature tokens you control.
+    // Coward // Killer: [needs:other] time travel; Killer's "each other creature that shares a creature type with it".
+    // The War Doctor: [needs:other] phase-out / cards-exiled-from-anywhere counter trigger; exile-instead rider.
+    // Clockspinning: [needs:choice] choose a counter kind on a permanent or suspended card, remove or add one.
+    // The Girl in the Fireplace: [needs:token=1/1 white Human Noble creature token with vanishing 3 and "Prevent all damage that would be dealt to this token."][needs:token=2/2 white Horse creature token with "Doctors you control have horsemanship."] time travel.
+    // Idris, Soul of the TARDIS: [needs:other] imprint gaining the exiled artifact's activated and triggered abilities.
+    // Rotating Fireplace: [needs:other] time travel.
+    // Enterprising Scallywag: [needs:other] "if you descended this turn" (no descend record).
+    // Azure Fleet Admiral: [needs:other] "can't be blocked by creatures the monarch controls".
+    // Departed Deckhand: [needs:other] sacrifice when targeted by a spell; "can't be blocked except by Spirits".
+    // Arm-Mounted Anchor: [needs:cost][needs:branch] conditional equip discount; "discard two cards unless you discard a Pirate card".
+    // Malcolm, Keen-Eyed Navigator: [needs:count][needs:multiplayer] a Treasure for each opponent dealt damage by your Pirates.
+    // Merchant Raiders: [needs:other] tap up to one target creature; it doesn't untap while you control this creature.
+    // Oathsworn Vampire: [needs:zone-cast] cast from your graveyard if you gained life this turn.
+    // Voldaren Estate: [needs:cost] Vampire-only mana; Blood token ability costs {1} less per Vampire.
+    // March of the Canonized: [needs:token=1/1 white Vampire creature token with lifelink][needs:token=4/3 white and black Vampire Demon creature token with flying] devotion to white and black.
+    // Sorin, Lord of Innistrad: [needs:token=1/1 black Vampire creature token with lifelink] +1/+0 emblem; -6 return each card put into a graveyard this way.
+    // Master of Dark Rites: [needs:cost] {B}{B}{B} spendable only on Vampire, Cleric and/or Demon spells.
+    // Redemption Choir: [needs:other] coven (three or more different powers) on an enters-or-attacks reanimation.
+    // Deeproot Historian: [needs:zone-cast] Merfolk and Druid cards in your graveyard have retrace.
+    // Xolatoyac, the Smiling Flood: [needs:counters] flood counters making a land an Island; untap each permanent with a counter.
+    // Merfolk Cave-Diver: [needs:other] "Whenever a creature you control explores".
+    // Singer of Swift Rivers: [needs:cost] cast Merfolk spells as though they had flash; shield counter on another target creature.
+    // Temple Altisaur: [needs:other] prevent all but 1 of damage to another Dinosaur you control.
+    // From the Rubble: [needs:other] chosen type; return target creature card with a finality counter (no reanimate-with-finality).
+    // Marauding Raptor: [needs:branch] deals 2 damage to each other creature that enters; +2/+0 if a Dinosaur was dealt damage this way.
+    // Bronzebeak Foragers: [needs:multiplayer][needs:other] one exile target per opponent until it leaves; {X}{W} to graveyard by mana value X.
+    // Deathgorge Scavenger: [needs:branch] exile a graveyard card: life if a creature card, +1/+1 if not.
+    // Savage Stomp: [needs:cost] {2} less if it targets a Dinosaur you control.
+    // Wrathful Raptors: [needs:other] "Whenever a Dinosaur you control is dealt damage, it deals that much damage to any target that isn't a Dinosaur".
+    // Shifting Ceratops: [needs:choice] "your choice of reach, trample, or haste" on an activated ability's resolution.
+    // Duskana, the Rage Mother: [needs:count] creatures with base power and toughness 2/2.
+    // Mastery of the Unseen: [needs:other] "Whenever a permanent you control is turned face up"; manifest as an activated ability.
+    // Boltbender: [needs:other] disguise; choose new targets for any number of other spells and abilities.
+    // Veiled Ascension: [needs:other] cloak; face-down creatures enter with a flying counter.
+    // Experiment Twelve: [needs:other] disguise; "this or another creature you control is turned face up".
+    // Showstopping Surprise: [needs:other] turn target face-down creature face up, then damage equal to its power to each other creature.
+    // Hidden Dragonslayer: [needs:other] megamorph.
+    // Innocuous Researcher: [needs:multiplayer][needs:count] parley; optional land untap with a can't-cast rider.
+    // Follow the Bodies: [needs:copy] gravestorm.
+    // Serene Sleuth: [needs:count] investigate for each goaded creature you control, then ungoad them.
+    // Tezzeret, Betrayer of Flesh: [needs:cost] first artifact ability each turn costs {2} less; discard-unless-artifact; -2 animation.
+    // Tangletrove Kelp: [needs:other] other Clues become 6/6 Plant creatures each combat.
+    // Armed with Proof: [needs:other] Clues you control are Equipment with "+2/+0" and equip {2}.
+    // Case of the Shifting Visage: [needs:copy] solved: copy each nonlegendary creature spell you cast.
+    // Charnel Serenade: [needs:zone-cast] suspend; exile itself with three time counters after resolving.
+    // Watcher of Hours: [needs:zone-cast] suspend; "remove a time counter while it's exiled" trigger.
+    // Ephara's Dispersal: [needs:cost] {2} less if it targets an attacking creature (only IfTargetsTapped).
+    // Sierra, Nuka's Biggest Fan: [needs:multiplayer] "one or more creatures deal combat damage to a player" once per player; Food sacrifice pump by quest counters.
+    // Vault 11: Voter's Dilemma: [needs:choice][needs:multiplayer] secret creature votes.
+    // Mysterious Stranger: [needs:random][needs:copy] one target per graveyard, random copy cast free.
+    // Battle of Hoover Dam: [needs:other] NCR return with a finality counter (no reanimate-with-finality).
+    // V.A.T.S.: [needs:other] any number of target creatures with equal toughness.
+    // Butch DeLoria, Tunnel Snake: [needs:count][needs:counters] +1/+1 per other Rogue and/or Snake; menace counter and Rogue type.
+    // Alpha Deathclaw: [needs:other] fixed "Monstrosity 4" (only MonstrosityX).
+    // Rampaging Yao Guai: [needs:other] any number of artifact/enchantment targets with total mana value X or less.
+    // Watchful Radstag: [needs:copy] "Whenever this creature evolves, create a token that's a copy of it".
     for name in [
         "Fertilid",
         "Wickerbough Elder",
@@ -765,6 +907,10 @@ fn every_lane_w5_pd_card_is_supported() {
         "Burning Vengeance",
         "Palace Siege",
         "Godo, Bandit Warlord",
+        "Coralhelm Commander",
+        "Bellowing Aegisaur",
+        "Vault 75: Middle School",
+        "Otepec Huntmaster",
     ] {
         supported(name);
     }
