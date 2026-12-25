@@ -260,7 +260,9 @@
 {
 "name": "Brass's Bounty",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Brazen Scourge",
@@ -4488,7 +4490,9 @@
 {
 "name": "Prosperous Bandit",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Prosperous Innkeeper",
@@ -5442,7 +5446,9 @@
 {
 "name": "Ancient Copper Dragon",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Ancient Den",
@@ -6284,7 +6290,8 @@
 "source": "script",
 "tags": [
 "removal",
-"wipe"
+"wipe",
+"ramp"
 ]
 },
 {
@@ -6609,7 +6616,9 @@
 {
 "name": "Bucknard's Everfull Purse",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Burgeoning",
@@ -8876,7 +8885,9 @@
 {
 "name": "Evin, Waterdeep Opportunist",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Evolution Sage",
@@ -9523,7 +9534,9 @@
 {
 "name": "Gadrak, the Crown-Scourge",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Gahiji, Honored One",
@@ -9533,7 +9546,9 @@
 {
 "name": "Gala Greeters",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Galadhrim Ambush",
@@ -9999,7 +10014,9 @@
 {
 "name": "Goldvein Hydra",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Golgari Guildgate",
@@ -11311,7 +11328,9 @@
 {
 "name": "Klothys, God of Destiny",
 "source": "script",
-"tags": []
+"tags": [
+"damage"
+]
 },
 {
 "name": "Knowledge Is Power",
@@ -11822,7 +11841,9 @@
 {
 "name": "Mahadi, Emporium Master",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Make Disappear",
@@ -13111,7 +13132,9 @@
 {
 "name": "Old Gnawbone",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Olivia Voldaren",
@@ -14545,7 +14568,9 @@
 {
 "name": "Safana, Calimport Cutthroat",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Saffi Eriksdotter",
@@ -16168,6 +16193,7 @@
 "source": "script",
 "tags": [
 "draw",
+"ramp",
 "targets_opponents"
 ]
 },
@@ -16470,6 +16496,7 @@
 "name": "The Reaver Cleaver",
 "source": "script",
 "tags": [
+"ramp",
 "targets_yours"
 ]
 },
@@ -16825,7 +16852,9 @@
 {
 "name": "Treasure Vault",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Tree of Perdition",
@@ -18366,7 +18395,9 @@
 {
 "name": "Beza, the Bounding Spring",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Blackblade Reforged",
@@ -19645,7 +19676,8 @@
 "name": "Reckless Endeavor",
 "source": "script",
 "tags": [
-"damage"
+"damage",
+"ramp"
 ]
 },
 {
@@ -23176,6 +23208,7 @@
 "source": "script",
 "tags": [
 "draw",
+"ramp",
 "targets_yours"
 ]
 },
@@ -23678,7 +23711,9 @@
 {
 "name": "Smuggler's Share",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Soul Snare",
@@ -23744,7 +23779,9 @@
 {
 "name": "Nuka-Cola Vending Machine",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "The Unbeatable Squirrel Girl",
@@ -25019,7 +25056,9 @@
 {
 "name": "Ruthless Technomancer",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Sarevok, Deathbringer",
@@ -25308,6 +25347,7 @@
 "name": "Orcrist, Goblin-cleaver",
 "source": "script",
 "tags": [
+"ramp",
 "targets_yours"
 ]
 },
@@ -25542,7 +25582,9 @@
 {
 "name": "Gluntch, the Bestower",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Grafted Exoskeleton",
@@ -25626,7 +25668,9 @@
 {
 "name": "Master of Ceremonies",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Mindbreak Trap",
@@ -25732,7 +25776,9 @@
 {
 "name": "Tivit, Seller of Secrets",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Transmute Artifact",
@@ -26334,7 +26380,9 @@
 {
 "name": "Smaug the Impenetrable",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Steely Resolve",
@@ -29108,7 +29156,11 @@
 {
 "name": "Harbinger of the Hunt",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe",
+"damage"
+]
 },
 {
 "name": "Keiga, the Tide Star",
@@ -29825,7 +29877,9 @@
 {
 "name": "Descent into Avernus",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Expedite",
@@ -29837,12 +29891,16 @@
 {
 "name": "Glittering Stockpile",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Mana Geyser",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Mechanized Warfare",
@@ -30553,7 +30611,10 @@
 {
 "name": "Crippling Fear",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Cruelclaw's Heist",
@@ -30862,6 +30923,7 @@
 "name": "Snort",
 "source": "script",
 "tags": [
+"damage",
 "draw"
 ]
 },
@@ -31051,7 +31113,10 @@
 {
 "name": "Fell the Mighty",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Foulmire Knight // Profane Insight",
@@ -31076,7 +31141,8 @@
 "name": "Hakbal of the Surging Soul",
 "source": "script",
 "tags": [
-"draw"
+"draw",
+"ramp"
 ]
 },
 {
@@ -31491,7 +31557,10 @@
 {
 "name": "Damocles Base, Sword of Kang",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"draw"
+]
 },
 {
 "name": "Declaration in Stone",
@@ -31609,7 +31678,7 @@
 "name": "Lady Loki, Agent of Chaos",
 "source": "script",
 "tags": [
-"removal"
+"damage"
 ]
 },
 {
@@ -31984,7 +32053,9 @@
 {
 "name": "Highcliff Felidar",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Immobilizing Ink",
@@ -32097,7 +32168,9 @@
 {
 "name": "Rhet-Tomb Mystic",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Scuttletide",
@@ -32355,7 +32428,10 @@
 {
 "name": "Nightmare Unmaking",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Nightveil Sprite",
@@ -32504,7 +32580,11 @@
 {
 "name": "Too Greedily, Too Deep",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe",
+"damage"
+]
 },
 {
 "name": "Treason of Isengard",
@@ -32521,7 +32601,9 @@
 {
 "name": "Voracious Fell Beast",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Wake the Dragon",
@@ -32565,6 +32647,7 @@
 "name": "Banishment",
 "source": "script",
 "tags": [
+"removal",
 "targets_opponents"
 ]
 },
@@ -32621,6 +32704,8 @@
 "name": "Combustible Gearhulk",
 "source": "script",
 "tags": [
+"damage",
+"draw",
 "targets_opponents"
 ]
 },
@@ -32865,7 +32950,10 @@
 {
 "name": "Ravnica at War",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Rejoin the Fight",
@@ -32984,7 +33072,9 @@
 {
 "name": "Summon: Esper Valigarmanda",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Terra, Herald of Hope",
@@ -33426,7 +33516,9 @@
 {
 "name": "Folk Hero",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Hatut Zeraze Strike Force",
@@ -33624,7 +33716,10 @@
 {
 "name": "Raise the Palisade",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Rescue, Pepper Potts",
@@ -33986,7 +34081,9 @@
 {
 "name": "Rom and Leeta, Unlikely Pair",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Seven of Nine, Tertiary Adjunct",
@@ -34223,6 +34320,8 @@
 "name": "Pest Control",
 "source": "script",
 "tags": [
+"removal",
+"wipe",
 "draw"
 ]
 },
@@ -34838,7 +34937,11 @@
 {
 "name": "Magmaquake",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe",
+"damage"
+]
 },
 {
 "name": "Minion of the Mighty",
@@ -35257,7 +35360,11 @@
 {
 "name": "Wave of Reckoning",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe",
+"damage"
+]
 },
 {
 "name": "Aerial Extortionist",
@@ -35708,7 +35815,10 @@
 {
 "name": "Seize the Spotlight",
 "source": "script",
-"tags": []
+"tags": [
+"draw",
+"ramp"
+]
 },
 {
 "name": "Sizzling Soloist",
@@ -36057,7 +36167,9 @@
 {
 "name": "Snake Umbra",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Songbirds' Blessing",
@@ -36301,7 +36413,11 @@
 {
 "name": "Raging Swordtooth",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe",
+"damage"
+]
 },
 {
 "name": "Rampaging Brontodon",
@@ -36424,7 +36540,10 @@
 {
 "name": "Extinguish All Hope",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Font of Fertility",
@@ -36980,7 +37099,9 @@
 {
 "name": "Anowon, the Ruin Sage",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Bloodhusk Ritualist",
@@ -37083,7 +37204,10 @@
 {
 "name": "Vein Drinker",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"damage"
+]
 },
 {
 "name": "Akoum Hellkite",
@@ -37103,6 +37227,8 @@
 "name": "Demanding Dragon",
 "source": "script",
 "tags": [
+"removal",
+"damage",
 "targets_opponents"
 ]
 },
@@ -37202,7 +37328,11 @@
 {
 "name": "Thundermaw Hellkite",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe",
+"damage"
+]
 },
 {
 "name": "Timber Gorge",
@@ -37298,7 +37428,9 @@
 {
 "name": "Necrotic Sliver",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Nihiloor",
@@ -37512,7 +37644,9 @@
 {
 "name": "Empowered Autogenerator",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Enthusiastic Mechanaut",
@@ -38470,6 +38604,8 @@
 "name": "Famine",
 "source": "script",
 "tags": [
+"removal",
+"wipe",
 "damage"
 ]
 },
@@ -38772,7 +38908,10 @@
 {
 "name": "Wash Out",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Winged Coatl",
@@ -39471,7 +39610,9 @@
 {
 "name": "Clan Crafter",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Death Kiss",
@@ -40589,7 +40730,10 @@
 {
 "name": "Terminus",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Treasure Hunt",
@@ -40649,7 +40793,10 @@
 {
 "name": "Fortunate Few",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Intet, the Dreamer",
@@ -41007,7 +41154,9 @@
 {
 "name": "Sadistic Shell Game",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Shivan Gorge",
@@ -41056,7 +41205,10 @@
 {
 "name": "Calamity of the Titans",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Endbringer",
@@ -41112,7 +41264,10 @@
 {
 "name": "Perilous Vault",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Ruins of Oran-Rief",
@@ -41243,7 +41398,10 @@
 {
 "name": "Slinn Voda, the Rising Deep",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Sporemound",
@@ -41275,7 +41433,10 @@
 {
 "name": "Whelming Wave",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Woodland Stream",
@@ -41731,7 +41892,9 @@
 {
 "name": "Syphon Flesh",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Szadek, Lord of Secrets",
@@ -41887,7 +42050,11 @@
 {
 "name": "Silklash Spider",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe",
+"damage"
+]
 },
 {
 "name": "Thornweald Archer",
@@ -41921,7 +42088,10 @@
 {
 "name": "Whirlwind",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Wolfbriar Elemental",
@@ -41978,7 +42148,10 @@
 {
 "name": "Dread Cacodemon",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Duergar Hedge-Mage",
@@ -42058,7 +42231,10 @@
 {
 "name": "Reiver Demon",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Righteous Cause",
@@ -42294,7 +42470,10 @@
 {
 "name": "Eyeblight Massacre",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Foul Orchard",
@@ -42372,7 +42551,9 @@
 {
 "name": "Ruthless Winnower",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Serpent's Soul-Jar",
@@ -43169,7 +43350,10 @@
 {
 "name": "Citywide Bust",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Collective Blessing",
@@ -43217,7 +43401,8 @@
 "name": "Karametra's Favor",
 "source": "script",
 "tags": [
-"draw"
+"draw",
+"ramp"
 ]
 },
 {
@@ -43509,7 +43694,10 @@
 {
 "name": "Child of Alara",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Esika, God of the Tree // The Prismatic Bridge",
@@ -44258,7 +44446,9 @@
 {
 "name": "Long-Bodied Grey Dog",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Myojin of Towering Might",
@@ -45078,7 +45268,10 @@
 {
 "name": "Zombie Apocalypse",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Diregraf Captain",
@@ -45321,7 +45514,11 @@
 {
 "name": "Whipflare",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe",
+"damage"
+]
 },
 {
 "name": "Crackling Drake",
@@ -46204,7 +46401,9 @@
 {
 "name": "Misfortune Teller",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Moonsilver Spear",
@@ -46679,7 +46878,9 @@
 {
 "name": "Mire in Misery",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Liliana's Devotee",
@@ -47000,7 +47201,10 @@
 {
 "name": "Desynchronization",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Mishra's Bauble",
@@ -48262,7 +48466,9 @@
 {
 "name": "Bellowing Mauler",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Mezzio Mugger",
@@ -48630,7 +48836,10 @@
 {
 "name": "Iridian Maelstrom",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Doc Aurlock, Grizzled Genius",
@@ -49130,7 +49339,9 @@
 {
 "name": "Doomsday Confluence",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Estrid's Invocation",
@@ -49368,7 +49579,10 @@
 {
 "name": "Gemcutter Buccaneer",
 "source": "script",
-"tags": []
+"tags": [
+"ramp",
+"targets_yours"
+]
 },
 {
 "name": "Watcher of Hours",
@@ -50245,7 +50459,11 @@
 {
 "name": "Let the Galaxy Burn",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe",
+"damage"
+]
 },
 {
 "name": "Magus Lucea Kane",
@@ -50332,7 +50550,9 @@
 {
 "name": "Bigger on the Inside",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Teyo, Geometric Tactician",
@@ -50547,9 +50767,7 @@
 {
 "name": "Diffusion Sliver",
 "source": "script",
-"tags": [
-"counterspell"
-]
+"tags": []
 },
 {
 "name": "Curate",
@@ -50901,7 +51119,10 @@
 {
 "name": "Extinction Event",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Aragorn, King of Gondor",
@@ -51076,7 +51297,9 @@
 {
 "name": "Bighorner Rancher",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Lazav, the Multifarious",
@@ -51210,7 +51433,9 @@
 {
 "name": "Taunting Sliver",
 "source": "script",
-"tags": []
+"tags": [
+"targets_opponents"
+]
 },
 {
 "name": "Flourishing Defenses",
@@ -51412,7 +51637,9 @@
 {
 "name": "Battle Hymn",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Vampiric Dragon",
@@ -51637,7 +51864,10 @@
 {
 "name": "Angel of Glory's Rise",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Reality Scramble",
@@ -52051,7 +52281,8 @@
 "name": "Village Pillagers",
 "source": "script",
 "tags": [
-"damage"
+"damage",
+"ramp"
 ]
 },
 {
@@ -52589,6 +52820,8 @@
 "name": "Delete",
 "source": "script",
 "tags": [
+"removal",
+"wipe",
 "damage"
 ]
 },
@@ -53111,7 +53344,8 @@
 "name": "The Day of the Doctor",
 "source": "script",
 "tags": [
-"removal"
+"removal",
+"wipe"
 ]
 },
 {
@@ -53325,7 +53559,9 @@
 {
 "name": "Midnight Crusader Shuttle",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Reincarnation",
@@ -53852,6 +54088,7 @@
 "name": "Spell Swindle",
 "source": "script",
 "tags": [
+"ramp",
 "counterspell"
 ]
 },
@@ -53993,7 +54230,10 @@
 {
 "name": "Crisis of Conscience",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Jenny Flint",
@@ -54169,7 +54409,9 @@
 {
 "name": "Song of Freyalise",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Trynn, Champion of Freedom",
@@ -54656,7 +54898,9 @@
 {
 "name": "RMS Titanic",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Markov Enforcer",
@@ -55639,7 +55883,11 @@
 {
 "name": "Sudden Demise",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe",
+"damage"
+]
 },
 {
 "name": "All of History, All at Once",
@@ -55830,7 +56078,9 @@
 {
 "name": "Arterial Alchemy",
 "source": "script",
-"tags": []
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Urge to Feed",
@@ -56156,9 +56406,7 @@
 {
 "name": "Frost Titan",
 "source": "script",
-"tags": [
-"counterspell"
-]
+"tags": []
 },
 {
 "name": "The Night of the Doctor",
@@ -56354,7 +56602,9 @@
 {
 "name": "Audacious Swap",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Summary Dismissal",
@@ -56497,7 +56747,9 @@
 {
 "name": "The Toymaker's Trap",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Winged Hive Tyrant",
@@ -57826,6 +58078,8 @@
 "name": "Mandate of Abaddon",
 "source": "script",
 "tags": [
+"removal",
+"wipe",
 "targets_yours"
 ]
 },
@@ -63601,7 +63855,8 @@
 "name": "Avengers: Under Siege",
 "source": "script",
 "tags": [
-"damage"
+"damage",
+"ramp"
 ]
 },
 {
@@ -68209,7 +68464,10 @@
 {
 "name": "Day of Black Sun",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "The Fire Nation Drill",
@@ -69856,6 +70114,7 @@
 "name": "Biorganic Carapace",
 "source": "script",
 "tags": [
+"draw",
 "targets_yours"
 ]
 },
@@ -70743,7 +71002,10 @@
 {
 "name": "Beyond the Quiet",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Hardlight Containment",
@@ -70971,7 +71233,10 @@
 {
 "name": "Mutinous Massacre",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Pinnacle Emissary",
@@ -72197,6 +72462,8 @@
 "name": "Summon: Leviathan",
 "source": "script",
 "tags": [
+"removal",
+"wipe",
 "draw"
 ]
 },
@@ -72322,7 +72589,9 @@
 {
 "name": "A Realm Reborn",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Sazh Katzroy",
@@ -75228,6 +75497,7 @@
 "name": "Tribute to Hunger",
 "source": "script",
 "tags": [
+"removal",
 "targets_opponents"
 ]
 },

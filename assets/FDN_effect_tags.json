@@ -260,7 +260,9 @@
 {
 "name": "Brass's Bounty",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Brazen Scourge",

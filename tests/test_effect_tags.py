@@ -66,3 +66,50 @@ def test_rows_by_number_then_name(tmp_path, monkeypatch):
     r = et.rows("X", ["B", "A", "C"])
     assert r[0][et.TAGS.index("ramp")] == 1 and r[1][et.TAGS.index("draw")] == 1 and sum(r[2]) == 0
     assert all(sum(x) == 0 for x in et.rows("NOPE", ["A"]))
+
+
+def test_push4_lane_wrappers():
+    """Push-4 lanes wrap effects the word rules can't read: LaneW4cMass sweeps, LaneW4cP3 edicts and nested
+    Villainous/Offer effects, W4cP2 granted abilities, lane mana and Treasure variants."""
+    sweep = "LaneW4cMass(All {{ who: Everyone, tests: [{}], acts: [{}] }})"
+    assert et.script_tags([sweep.format("OneOf([Creature]), NoneOf([Enchantment])", "Destroy")], [], "", []) == {
+        "removal", "wipe"}  # fmt: skip
+    assert et.script_tags([sweep.format("OneOf([Flier])", "Damage(N(1))")], [], "", []) == {"removal", "wipe", "damage"}
+    assert et.script_tags([sweep.format("OneOf([Artifact])", "Destroy")], [], "", []) == set()
+    assert et.script_tags([sweep.format("NoneOf([Land]), NamedLikeSlot(0)", "Exile")], [], "", []) == {"removal"}
+    assert (
+        et.script_tags(["LaneW4cMass(All { who: You, tests: [OneOf([Creature])], acts: [Tap] })"], [], "", []) == set()
+    )
+    pick = "LaneW4cP3(Pick(W4cP3Pick {{ who: {}, by_you: false, from: Controls({}), may: false, distinct: false, then: {} }}))"
+    assert et.script_tags([pick.format("Opponents", "Creature", "Sacrifice")], [], "", []) == {"removal"}
+    assert et.script_tags([pick.format("ThatPlayer", "Artifact", "Sacrifice")], [], "", []) == set()
+    villainous = f"LaneW4cP3(Villainous {{ a: [{pick.format('ThatPlayer', 'Creature', 'Sacrifice')}], b: [Draw {{ who: You, n: 2 }}] }})"
+    assert et.script_tags([villainous], [], "", []) == {"removal", "draw"}
+    names = ["x", "Treasure"]
+    assert et.script_tags(["CreateTokensTapped { def: 1, n: 1 }"], [], "", names) == {"ramp"}
+    assert et.script_tags(["LaneW3cA(Mana(Source(LoreCounters), Color(3)))"], [], "", []) == {"ramp"}
+    grant = ("CardDef { w4c_p2: W4cP2Ext { grants: [W4cP2Grant { who: W4cP2Who { controller: Any }, gives: Activated("
+             "Activated { ability: Ability { targets: [Filter { any_permanent: true, controller: Any }], effects: "
+             "[Destroy(0)] } }) }], gifts: [(\"Song\", Mana { source: ManaSource { }, amount: 1 })] } }")  # fmt: skip
+    assert et.script_tags([], [], grant, []) == {"removal", "ramp"}
+
+
+# the board wipes push 4 moved onto LaneW4cMass / LaneW4cP3 / LaneW4cZonecast2 scripts (they lost "wipe" at b90939fc)
+PUSH4_WIPES = ["Harbinger of the Hunt", "Fell the Mighty", "Ravnica at War", "Raise the Palisade", "Pest Control",
+               "Magmaquake", "Extinguish All Hope", "Thundermaw Hellkite", "Famine", "Wash Out", "Fortunate Few",
+               "Perilous Vault", "Slinn Voda, the Rising Deep", "Whelming Wave", "Silklash Spider", "Whirlwind",
+               "Dread Cacodemon", "Citywide Bust", "Child of Alara", "The Day of the Doctor", "Sudden Demise",
+               "Beyond the Quiet", "Mandate of Abaddon"]  # fmt: skip
+
+
+def test_push4_wipes_are_tagged_wipe():
+    frozen = et.load("CMD")
+    by_name = {c["name"]: c for c in frozen["cards"]}
+    assert len(PUSH4_WIPES) == 23
+    missing = [n for n in PUSH4_WIPES if n not in by_name or "wipe" not in by_name[n]["tags"]]
+    assert not missing, f"not tagged wipe: {missing}"
+    be = pytest.importorskip("bolt_engine")
+    if not hasattr(be, "card_effects"):
+        pytest.skip("engine without card_effects")
+    now = {c["name"]: c for c in et.derive("CMD")}
+    assert all(now[n]["source"] == "script" and "wipe" in now[n]["tags"] for n in PUSH4_WIPES)
