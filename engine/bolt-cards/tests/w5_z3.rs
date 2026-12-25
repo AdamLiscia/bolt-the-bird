@@ -342,6 +342,7 @@ fn ice_fang_coatl_draws_and_has_deathtouch_with_three_other_snow() {
     run(&mut g, first);
     assert_eq!(g.players[0].hand.len(), before, "cast one, drew one");
     assert!(g.keywords(c).has(Keywords::FLYING));
+    assert!(g.def_of(c).keywords.has(Keywords::FLASH), "flash");
     put(&mut g, 0, "Snow-Covered Swamp");
     put(&mut g, 0, "Snow-Covered Swamp");
     put(&mut g, 1, "Snow-Covered Swamp");
@@ -378,6 +379,72 @@ fn blizzard_brawl_fights_and_snow_adds_the_pump() {
             assert_eq!(g.obj(bears).zone, Zone::Graveyard);
         }
     }
+}
+
+/// Blizzard Brawl with exactly two snow permanents: no pump, no indestructible; the fight happens.
+#[test]
+fn blizzard_brawl_two_snow_permanents_are_not_enough() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Snow-Covered Forest");
+    put(&mut g, 0, "Snow-Covered Forest");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let ogre = gremlin(&mut g, "{2}");
+    let theirs = put_def(&mut g, 2, ogre); // 2/2
+    let c = hand(&mut g, 0, "Blizzard Brawl");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, pick(vec![obj(bears), obj(theirs)]));
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard, "they fought");
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard, "no indestructible with two");
+}
+
+/// Casts Blizzard Brawl at (`mine`, `theirs`) and stops with it on the stack.
+fn brawl_on_stack(g: &mut Game, mine: ObjId, theirs: ObjId) {
+    let c = hand(g, 0, "Blizzard Brawl");
+    act(g, Action::Cast(c));
+    let mut f = pick(vec![obj(mine), obj(theirs)]);
+    let mut guard = 0;
+    while matches!(
+        g.pending,
+        Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+    ) {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        let a = f(g);
+        act(g, a);
+    }
+    assert_eq!(g.obj(c).zone, Zone::Stack);
+}
+
+/// Blizzard Brawl partial fizzle: with their creature gone, yours still gets the snow pump and
+/// indestructible but there is no fight; with yours gone, theirs is untouched.
+#[test]
+fn blizzard_brawl_partly_fizzles_when_one_target_leaves() {
+    let mut g = game_n(4);
+    for _ in 0..3 {
+        put(&mut g, 0, "Snow-Covered Forest");
+    }
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let ogre = gremlin(&mut g, "{2}");
+    let theirs = put_def(&mut g, 2, ogre);
+    brawl_on_stack(&mut g, bears, theirs);
+    g.move_card(theirs, Zone::Graveyard);
+    run(&mut g, first);
+    assert_eq!(g.power(bears), 3, "still pumped");
+    assert!(g.keywords(bears).has(Keywords::INDESTRUCTIBLE));
+    assert_eq!(g.obj(bears).damage, 0, "no fight");
+
+    let mut g = game_n(4);
+    for _ in 0..3 {
+        put(&mut g, 0, "Snow-Covered Forest");
+    }
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let ogre = gremlin(&mut g, "{2}");
+    let theirs = put_def(&mut g, 2, ogre);
+    brawl_on_stack(&mut g, bears, theirs);
+    g.move_card(bears, Zone::Graveyard);
+    run(&mut g, first);
+    assert_eq!(g.obj(theirs).zone, Zone::Battlefield);
+    assert_eq!(g.obj(theirs).damage, 0, "no fight");
 }
 
 // ---- hand picks ----
@@ -805,20 +872,33 @@ fn lavinia_of_the_tenth_detains_each_opponents_cheap_nonland_permanents() {
     let def = gremlin(&mut g, "{1}{G}");
     let big = gremlin(&mut g, "{4}{G}");
     let seat1 = put_def(&mut g, 1, def);
+    let seat2 = put_def(&mut g, 2, def);
+    let rock = put(&mut g, 2, "Mind Stone");
     let seat3 = put_def(&mut g, 3, def);
     let large = put_def(&mut g, 3, big);
     let mine = put_def(&mut g, 0, def);
     let c = hand(&mut g, 0, "Lavinia of the Tenth");
     act(&mut g, Action::Cast(c));
     run(&mut g, first);
+    assert_eq!(
+        g.protection(c),
+        [false, false, false, true, false],
+        "protection from red"
+    );
     assert!(can_activate(&g, mine));
     turn_of(&mut g, 4, 1);
     assert!(!can_activate(&g, seat1));
+    turn_of(&mut g, 5, 2);
+    assert!(!can_activate(&g, seat2), "the non-adjacent opponent's too");
+    assert!(!can_activate(&g, rock), "a detained mana rock (mana value 2)");
     turn_of(&mut g, 6, 3);
     assert!(!can_activate(&g, seat3));
     assert!(can_activate(&g, large), "mana value 5");
     turn_of(&mut g, 8, 1);
     assert!(can_activate(&g, seat1), "over after seat 0's turn 7 began");
+    turn_of(&mut g, 9, 2);
+    assert!(can_activate(&g, seat2));
+    assert!(can_activate(&g, rock));
 }
 
 // ---- Death-Priest of Myrkul ----

@@ -171,6 +171,7 @@ pub fn script(name: &str) -> Option<Script> {
             &["Target player reveals their hand. You choose a nonland card from it with mana value 3 or less. That player discards that card."],
             |d, _| spell(d, vec![Filter::PLAYER], vec![choose_discard(W5cSmallDiscard::NonlandManaValueAtMost(3))]),
         ),
+        // The reveal isn't modelled.
         "Divest" => s(
             &["Target player reveals their hand. You choose an artifact or creature card from it. That player discards that card."],
             |d, _| {
@@ -178,7 +179,7 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![Filter::PLAYER], vec![choose_discard(W5cSmallDiscard::Kinds(kinds))]);
             },
         ),
-        // The creature sacrificed is the player's choice as the cost is paid.
+        // The creature sacrificed is the player's choice as the cost is paid. The reveal isn't modelled.
         "Mind Slash" => s(
             &["{B}, Sacrifice a creature: Target opponent reveals their hand. You choose a card from it. That player discards that card. Activate only as a sorcery."],
             |d, _| {
@@ -187,6 +188,7 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sorcery = true;
             },
         ),
+        // The reveal isn't modelled.
         "Auntie's Sentence" => s(
             &[
                 "Choose one —",
@@ -204,7 +206,7 @@ pub fn script(name: &str) -> Option<Script> {
                 );
             },
         ),
-        // Earthbend as Sandbenders' Storm's.
+        // Earthbend as Sandbenders' Storm's. The reveal isn't modelled.
         "Dai Li Indoctrination" => s(
             &[
                 "Choose one —",
@@ -263,7 +265,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| blocks_flier_pump(d),
         ),
         // Cap: "each other creature you control" is your creatures minus the equipped one (never below
-        // 0); off by one only if you equip a creature and then lose control of it.
+        // 0); off by one whenever the equipped creature's controller isn't the Sigil's controller
+        // (including a stolen Sigil).
         "Sigil of Valor" => s(
             &["Whenever equipped creature attacks alone, it gets +1/+1 until end of turn for each other creature you control.", "Equip {1}"],
             |d, _| {
