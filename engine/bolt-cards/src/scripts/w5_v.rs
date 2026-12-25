@@ -636,6 +636,125 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::W4cP910(blood), vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
             },
         ),
+        // ---- Batch 7 ----
+        "Recover" => s(&["Return target creature card from your graveyard to your hand.", "Draw a card."], |d, _| {
+            spell(d, vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0), draw(1)]);
+        }),
+        // The cost as Eaten Alive's.
+        "Spark Harvest" => s(
+            &["As an additional cost to cast this spell, sacrifice a creature or pay {3}{B}.", "Destroy target creature or planeswalker."],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::SacrificeCreatureOrPay(ManaCost::parse("{3}{B}").expect("cost")));
+                spell(d, vec![CREATURE_OR_PLANESWALKER], vec![Effect::Destroy(0)]);
+            },
+        ),
+        // As Grid Monitor (pg_lp_pd).
+        "Steel Golem" => s(&["You can't cast creature spells."], |d, _| d.lp_pd.cant_cast_creature_spells = true),
+        // The threaten as Involuntary Employment's.
+        "Bloody Betrayal" => s(
+            &["Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. Create a Blood token."],
+            |d, t| {
+                let effects = vec![
+                    Effect::GainControlUntilEot(0),
+                    Effect::UntapTarget(0),
+                    Effect::Grant { slot: 0, keywords: Keywords::HASTE },
+                    Effect::CreateToken { who: Who::You, def: t.blood, n: 1 },
+                ];
+                spell(d, vec![CREATURE], effects);
+            },
+        ),
+        "Traitorous Blood" => s(
+            &["Gain control of target creature until end of turn. Untap it. It gains trample and haste until end of turn."],
+            |d, _| {
+                let effects = vec![
+                    Effect::GainControlUntilEot(0),
+                    Effect::UntapTarget(0),
+                    Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE.with(Keywords::HASTE) },
+                ];
+                spell(d, vec![CREATURE], effects);
+            },
+        ),
+        // The mana as Culber and Stamets's.
+        "Traitorous Greed" => s(
+            &["Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. Add two mana of any one color."],
+            |d, _| {
+                let effects = vec![
+                    Effect::GainControlUntilEot(0),
+                    Effect::UntapTarget(0),
+                    Effect::Grant { slot: 0, keywords: Keywords::HASTE },
+                    Effect::AddManaOneColor(2),
+                ];
+                spell(d, vec![CREATURE], effects);
+            },
+        ),
+        // The payment as Myrsmith's.
+        "Goblinslide" => s(
+            &["Whenever you cast a noncreature spell, you may pay {1}. If you do, create a 1/1 red Goblin creature token with haste."],
+            |d, t| {
+                let pay = Effect::MayPay(ManaCost::parse("{1}").expect("cost"));
+                let goblin = Effect::CreateToken { who: Who::You, def: t.grown("goblin_1_1_red_haste"), n: 1 };
+                on(d, When::YouCastNoncreature, vec![], vec![pay, goblin]);
+            },
+        ),
+        // You first, then each opponent (as Mindwrack Harpy's mill).
+        "Stronghold Rats" => s(
+            &["Whenever this creature deals combat damage to a player, each player discards a card."],
+            |d, _| {
+                let discards = vec![Effect::Discard { who: Who::You, n: 1 }, Effect::Discard { who: Who::EachOpponent, n: 1 }];
+                on(d, When::DealsCombatDamageToPlayer, vec![], discards);
+            },
+        ),
+        "Drowned Secrets" => s(&["Whenever you cast a blue spell, target player mills two cards."], |d, _| {
+            on(d, When::YouCastColor(Color::Blue as usize), vec![Filter::PLAYER], vec![Effect::Mill { who: Who::TargetPlayer(0), n: 2 }]);
+        }),
+        // Bloodrush as Rubblehulk's (w3_c_a).
+        "Wasteland Viper" => s(
+            &["Bloodrush — {G}, Discard this card: Target attacking creature gets +1/+2 and gains deathtouch until end of turn."],
+            |d, _| {
+                let attacker = Filter { attacking: true, ..CREATURE };
+                let effects = vec![Effect::Pump { slot: 0, power: 1, toughness: 2 }, Effect::Grant { slot: 0, keywords: Keywords::DEATHTOUCH }];
+                let n = activated(d, "{G}", false, vec![attacker], effects);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        // Once each turn as Mindful Biomancer's; madness as Call to the Netherworld's.
+        "Blazing Rootwalla" => s(
+            &["{R}: This creature gets +2/+0 until end of turn. Activate only once each turn.", "Madness {0}"],
+            |d, _| {
+                let n = activated(d, "{R}", false, vec![], vec![Effect::PumpSelf { power: 2, toughness: 0 }]);
+                d.activated[n].once_each_turn = true;
+                d.mana_ext.madness = Some(ManaCost::parse("{0}").expect("cost"));
+                on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+            },
+        ),
+        // As Angel of Indemnity (w3_c_f); foretell as w3_l14's.
+        "Shepherd of the Cosmos" => s(
+            &[
+                "When this creature enters, return target permanent card with mana value 2 or less from your graveyard to the battlefield.",
+                "Foretell {3}{W}",
+            ],
+            |d, _| {
+                let card = Filter { permanent_cards: true, max_mana_value: Some(2), ..graveyard_cards(false, Controller::You) };
+                on(d, When::Enters, vec![card], vec![Effect::Reanimate(0)]);
+                d.mana_ext.foretell = ManaCost::parse("{3}{W}");
+                let n = activated(d, "{2}", false, vec![], vec![]);
+                d.activated[n].foretell = true;
+                d.activated[n].your_turn_only = true;
+            },
+        ),
+        "Jace's Erasure" => s(&["Whenever you draw a card, you may have target player mill a card."], |d, _| {
+            may(d, When::YouDraw, vec![Filter::PLAYER], vec![Effect::Mill { who: Who::TargetPlayer(0), n: 1 }]);
+        }),
+        // "That creature": the card it became (as pg_d2's dies-"it" triggers).
+        "Venom, Eddie Brock" => s(
+            &["Whenever another creature dies, put a +1/+1 counter on Venom. If that creature was a Villain, draw a card."],
+            |d, _| {
+                let it = Filter { triggering: true, ..graveyard_cards(true, Controller::Any) };
+                let villain = W3cBCond::SlotHasSubtype { slot: 0, sub: "Villain" };
+                let draw_if = Effect::LaneW3cB(W3cBEffect::If { cond: Box::leak(Box::new(villain)), then: vec![draw(1)].leak(), otherwise: &[] });
+                on(d, When::AnotherCreatureDiesIt, vec![it], vec![Effect::CountersSelf { n: 1 }, draw_if]);
+            },
+        ),
         _ => None,
     }
 }
@@ -712,4 +831,18 @@ pub const W5_V_SCRIPTED: &[&str] = &[
     "Chakra Meditation",
     "Mogg Maniac",
     "Gluttonous Guest",
+    "Recover",
+    "Spark Harvest",
+    "Steel Golem",
+    "Bloody Betrayal",
+    "Traitorous Blood",
+    "Traitorous Greed",
+    "Goblinslide",
+    "Stronghold Rats",
+    "Drowned Secrets",
+    "Wasteland Viper",
+    "Blazing Rootwalla",
+    "Shepherd of the Cosmos",
+    "Jace's Erasure",
+    "Venom, Eddie Brock",
 ];

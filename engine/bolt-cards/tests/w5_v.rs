@@ -1262,3 +1262,200 @@ fn gluttonous_guest_bleeds_for_life() {
     assert_ne!(g.obj(blood[0]).zone, Zone::Battlefield, "sacrificed");
     assert_eq!(g.players[0].life, 41);
 }
+
+// ---- Batch 7 ----
+
+#[test]
+fn recover_regrows_a_creature_and_draws() {
+    let mut g = game2();
+    let b = graveyard(&mut g, 0, "Grizzly Bears");
+    let before = lib(&g, 0);
+    let r = hand(&mut g, 0, "Recover");
+    cast_with(&mut g, r, pick(vec![obj(b)]));
+    assert_eq!(g.obj(b).zone, Zone::Hand);
+    assert_eq!(lib(&g, 0), before - 1);
+}
+
+#[test]
+fn spark_harvest_sacrifices_or_pays_to_destroy() {
+    let mut g = game2();
+    let fodder = put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let s = hand(&mut g, 0, "Spark Harvest");
+    let l = g.legal_actions();
+    let with = Action::CastWith(s, fodder);
+    act(&mut g, if l.contains(&with) { with } else { Action::Cast(s) });
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        for a in [Action::Pick(fodder), Action::Target(obj(angel))] {
+            if l.contains(&a) {
+                return a;
+            }
+        }
+        l[0]
+    });
+    assert_eq!(g.obj(angel).zone, Zone::Graveyard);
+    assert_eq!(g.obj(fodder).zone, Zone::Graveyard, "the sacrifice");
+}
+
+#[test]
+fn steel_golem_stops_your_creature_spells() {
+    let mut g = game2();
+    put(&mut g, 0, "Steel Golem");
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    let d = hand(&mut g, 0, "Divination");
+    let l = g.legal_actions();
+    assert!(!l.contains(&Action::Cast(b)));
+    assert!(l.contains(&Action::Cast(d)));
+}
+
+fn threaten(card: &str) -> (Game, ObjId) {
+    let mut g = game2();
+    let b = put(&mut g, 1, "Grizzly Bears");
+    g.objects[b.0 as usize].tapped = true;
+    let s = hand(&mut g, 0, card);
+    cast_with(&mut g, s, pick(vec![obj(b)]));
+    assert_eq!(g.obj(b).controller, 0, "{card}");
+    assert!(!g.obj(b).tapped, "{card}");
+    assert!(g.keywords(b).has(Keywords::HASTE), "{card}");
+    (g, b)
+}
+
+#[test]
+fn bloody_betrayal_threatens_and_bleeds() {
+    let (g, _) = threaten("Bloody Betrayal");
+    assert_eq!(tokens(&g, 0, "Blood").len(), 1);
+}
+
+#[test]
+fn traitorous_blood_threatens_with_trample() {
+    let (mut g, b) = threaten("Traitorous Blood");
+    assert!(g.keywords(b).has(Keywords::TRAMPLE));
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.obj(b).controller, 1, "until end of turn");
+}
+
+#[test]
+fn traitorous_greed_threatens_and_adds_two_mana() {
+    let (g, _) = threaten("Traitorous Greed");
+    assert_eq!(g.players[0].pool.len(), 2);
+}
+
+#[test]
+fn goblinslide_pays_one_for_a_hasty_goblin() {
+    let mut g = game2();
+    put(&mut g, 0, "Goblinslide");
+    let d = hand(&mut g, 0, "Divination");
+    cast_with(&mut g, d, yes_or_first);
+    let goblins = tokens(&g, 0, "Goblin");
+    assert_eq!(goblins.len(), 1);
+    assert!(g.keywords(goblins[0]).has(Keywords::HASTE));
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, yes_or_first);
+    assert_eq!(tokens(&g, 0, "Goblin").len(), 1, "a creature spell");
+}
+
+#[test]
+fn stronghold_rats_make_every_player_discard_at_four_seats() {
+    let mut g = multi(4);
+    let r = put(&mut g, 0, "Stronghold Rats");
+    let hands: Vec<usize> = (0..4).map(|p| g.players[p].hand.len()).collect();
+    attack_with(&mut g, &[r], 2, first);
+    finish_combat(&mut g);
+    let now: Vec<usize> = (0..4).map(|p| hands[p] - g.players[p].hand.len()).collect();
+    assert_eq!(now, vec![1, 1, 1, 1]);
+    assert_eq!(life(&g), vec![40, 40, 38, 40]);
+}
+
+#[test]
+fn drowned_secrets_mills_on_blue_spells_at_four_seats() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Drowned Secrets");
+    let before: Vec<usize> = (0..4).map(|p| lib(&g, p)).collect();
+    let o = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, o, pick(vec![Target::Player(2)]));
+    assert_eq!(before[2] - lib(&g, 2), 2);
+    assert_eq!(lib(&g, 3), before[3]);
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, pick(vec![Target::Player(2)]));
+    assert_eq!(before[2] - lib(&g, 2), 2, "a green spell");
+}
+
+#[test]
+fn wasteland_viper_bloodrushes() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let v = hand(&mut g, 0, "Wasteland Viper");
+    attack_with(&mut g, &[b], 1, first);
+    act(&mut g, Action::Activate(v, 0));
+    run(&mut g, pick(vec![obj(b)]));
+    assert_eq!(g.obj(v).zone, Zone::Graveyard);
+    assert_eq!((g.power(b), g.toughness(b)), (3, 4));
+    assert!(g.keywords(b).has(Keywords::DEATHTOUCH));
+}
+
+#[test]
+fn blazing_rootwalla_pumps_once_a_turn() {
+    let mut g = game2();
+    let r = put(&mut g, 0, "Blazing Rootwalla");
+    act(&mut g, Action::Activate(r, 0));
+    settle(&mut g);
+    assert_eq!(g.power(r), 3);
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(r, 0)),
+        "once each turn"
+    );
+    assert!(g.def_of(r).mana_ext.madness.is_some());
+}
+
+#[test]
+fn shepherd_of_the_cosmos_returns_a_cheap_permanent() {
+    let mut g = game2();
+    let cheap = graveyard(&mut g, 0, "Grizzly Bears");
+    let big = graveyard(&mut g, 0, "Serra Angel");
+    let s = hand(&mut g, 0, "Shepherd of the Cosmos");
+    act(&mut g, Action::Cast(s));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        assert!(!l.contains(&Action::Target(obj(big))), "mana value 5");
+        if l.contains(&Action::Target(obj(cheap))) {
+            Action::Target(obj(cheap))
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(cheap).zone, Zone::Battlefield);
+}
+
+#[test]
+fn jaces_erasure_mills_a_chosen_player_per_draw_at_four_seats() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Jace's Erasure");
+    let before = lib(&g, 2);
+    let d = hand(&mut g, 0, "Divination");
+    cast_with(&mut g, d, |g: &Game| {
+        let l = g.legal_actions();
+        for a in [Action::Yes, Action::Target(Target::Player(2))] {
+            if l.contains(&a) {
+                return a;
+            }
+        }
+        l[0]
+    });
+    assert_eq!(before - lib(&g, 2), 2);
+}
+
+#[test]
+fn venom_grows_on_each_death_and_draws_for_villains() {
+    let mut g = game2();
+    let v = put(&mut g, 0, "Venom, Eddie Brock");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let before = lib(&g, 0);
+    murder(&mut g, bear, first);
+    assert_eq!(g.obj(v).counters, 1);
+    assert_eq!(lib(&g, 0), before, "not a Villain");
+    let villain = put(&mut g, 1, "Batroc the Leaper");
+    murder(&mut g, villain, first);
+    assert_eq!(g.obj(v).counters, 2);
+    assert_eq!(lib(&g, 0), before - 1, "a Villain");
+}
