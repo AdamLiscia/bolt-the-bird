@@ -4209,6 +4209,8 @@ pub enum Effect {
     LaneW4cSmall(crate::game::w4c_small::W4cSmallEffect),
     /// Push 5 core, lane small: small additive pieces (game/w5c_small.rs).
     LaneW5cSmall(crate::game::w5c_small::W5cSmallEffect),
+    /// Push 5 core, lane scope: monstrosity N (game/w5c_scope.rs).
+    LaneW5cScope(crate::game::w5c_scope::W5cScopeEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5012,6 +5014,8 @@ pub enum Scope {
     /// Push 5 core, lane small3: creatures you control with any of these subtypes, each counted
     /// once ("Skeletons, Vampires, and Zombies you control").
     W5cSmallYourAnyOf(&'static [&'static str]),
+    /// Push 5 core, lane scope: permanents in any of these, each once (game/w5c_scope.rs).
+    W5cScope(&'static [crate::game::w5c_scope::W5cScopeOf]),
 }
 
 /// What a scaled static ability counts.
@@ -5199,6 +5203,8 @@ pub enum StaticCondition {
     /// Push 5 core, lane small3: the count (for the source's controller, `other` meaning not the
     /// source) is at least N ("as long as you control at least three other snow permanents").
     W5cSmallCountAtLeast(&'static crate::game::w3c_a::W3cACount, i32),
+    /// Push 5 core, lane scope: "As long as this creature is monstrous" (game/w5c_scope.rs).
+    W5cScopeMonstrous,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
