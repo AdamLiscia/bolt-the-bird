@@ -6,9 +6,10 @@ use super::*;
 use bolt_core::game::w3c_a::{W3cACount as N, W3cADo as Do, W3cAEffect, W3cAWho as W};
 use bolt_core::W4cMassAct as Act;
 use bolt_core::W4cMassEffect as Mass;
-use bolt_core::W4cMassKind::Creature;
+use bolt_core::W4cMassKind::{Creature, Subtype};
 use bolt_core::W4cMassTest::{NotSource, OneOf};
-use bolt_core::W4cMassWho::Everyone;
+use bolt_core::W4cMassWho::{Everyone, You};
+use bolt_core::W4cP910When as P9When;
 use bolt_core::{LpBEffect, LpFEffect, W3cHCount, W3cHEffect as Op, W3cHFrom as At, W3cHKinds as Kinds};
 
 /// A lane A count run ("draws X cards", "mills twice X cards").
@@ -169,6 +170,59 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Upkeep { your_turn_only: false }, vec![], vec![ask]);
             },
         ),
+        // ---- Round 2 ----
+        // Surly Badgersaur's three discard triggers (lane p910); the 2/2 black Zombie.
+        "Bone Miser" => s(
+            &[
+                "Whenever you discard a creature card, create a 2/2 black Zombie creature token.",
+                "Whenever you discard a land card, add {B}{B}.",
+                "Whenever you discard a noncreature, nonland card, draw a card.",
+            ],
+            |d, t| {
+                let discard = |creature, land| When::W4cP910(P9When::YouDiscard { creature, land });
+                on(d, discard(true, false), vec![], vec![Effect::CreateToken { who: Who::You, def: t.zombie, n: 1 }]);
+                on(d, discard(false, true), vec![], vec![Effect::AddMana { color: Color::Black, n: 2 }]);
+                on(d, discard(false, false), vec![], vec![Effect::Draw { who: Who::You, n: 1 }]);
+            },
+        ),
+        // Secrets of the Dead's trigger (lane E).
+        "Burning Vengeance" => s(
+            &["Whenever you cast a spell from your graveyard, this enchantment deals 2 damage to any target."],
+            |d, _| {
+                let when = When::LaneW3cE(bolt_core::game::w3c_e::W3cEWhen::YouCastFromYourGraveyard);
+                on(d, when, vec![Filter::ANY], vec![damage(2, Recipient::Target(0))]);
+            },
+        ),
+        // The Sieges' chosen mode (Citadel Siege, Frontier Siege).
+        "Palace Siege" => s(
+            &[
+                "As this enchantment enters, choose Khans or Dragons.",
+                "\u{2022} Khans \u{2014} At the beginning of your upkeep, return target creature card from your graveyard to your hand.",
+                "\u{2022} Dragons \u{2014} At the beginning of your upkeep, each opponent loses 2 life and you gain 2 life.",
+            ],
+            |d, _| {
+                d.enter_modes = true;
+                let upkeep = When::Upkeep { your_turn_only: true };
+                let card = graveyard_cards(true, Controller::You);
+                conditional(d, upkeep, Condition::ChosenMode(0), vec![card], vec![Effect::Bounce(0)]);
+                let drain = vec![Effect::LoseLife { who: Who::EachOpponent, n: 2 }, Effect::GainLife { who: Who::You, n: 2 }];
+                conditional(d, upkeep, Condition::ChosenMode(1), vec![], drain);
+            },
+        ),
+        // Honored Knight-Captain's Equipment search, as a "may"; Aurelia's first-attack trigger,
+        // with lane mass untapping the Samurai.
+        "Godo, Bandit Warlord" => s(
+            &[
+                "When Godo enters, you may search your library for an Equipment card, put it onto the battlefield, then shuffle.",
+                "Whenever Godo attacks for the first time each turn, untap it and all Samurai you control. After this phase, there is an additional combat phase.",
+            ],
+            |d, _| {
+                may(d, When::Enters, vec![], vec![search(SearchFor::Subtype("Equipment"), SearchTo::Battlefield { tapped: false })]);
+                let samurai = Effect::LaneW4cMass(Mass::All { who: You, tests: &[OneOf(&[Subtype("Samurai")])], acts: &[Act::Untap] });
+                let effects = vec![Effect::UntapSelf, samurai, Effect::AdditionalCombatAfterThisPhase];
+                on(d, When::AttacksFirstTimeEachTurn, vec![], effects);
+            },
+        ),
         _ => None,
     }
 }
@@ -184,4 +238,8 @@ pub const W5_PD_SCRIPTED: &[&str] = &[
     "Gleaming Overseer",
     "Aethersquall Ancient",
     "Sun Droplet",
+    "Bone Miser",
+    "Burning Vengeance",
+    "Palace Siege",
+    "Godo, Bandit Warlord",
 ];

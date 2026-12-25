@@ -536,6 +536,126 @@ fn sun_droplet_stores_damage_and_pays_it_back_a_life_at_a_time() {
     assert_eq!(life(&g), [38, 40]);
 }
 
+// ---- Round 2 ----
+
+/// Discards (or picks) the first of `want` offered, else the first legal action.
+fn discard_first(want: Vec<ObjId>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .flat_map(|&x| [Action::Discard(x), Action::Pick(x)])
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+#[test]
+fn bone_miser_rewards_each_kind_of_discard() {
+    supported("Bone Miser");
+    let mut g = game_with(2, 4);
+    put(&mut g, 0, "Bone Miser");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    let div = hand(&mut g, 0, "Divination");
+    let loot = hand(&mut g, 0, "Faithless Looting");
+    let library = g.players[0].library.len();
+    cast_with(&mut g, loot, discard_first(vec![bears, div]));
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    assert_eq!(g.obj(div).zone, Zone::Graveyard);
+    let zombies = tokens(&g, 0, "Zombie");
+    assert_eq!(zombies.len(), 1, "a creature card");
+    assert_eq!(pt(&g, zombies[0]), (2, 2));
+    assert_eq!(
+        g.def_of(zombies[0]).colors,
+        [false, false, true, false, false],
+        "black"
+    );
+    assert_eq!(
+        g.players[0].library.len(),
+        library - 3,
+        "two looted, one for the sorcery"
+    );
+    let (a, b) = (hand(&mut g, 0, "Forest"), hand(&mut g, 0, "Swamp"));
+    let loot = hand(&mut g, 0, "Faithless Looting");
+    let pool = g.players[0].pool.len();
+    let library = g.players[0].library.len();
+    cast_with(&mut g, loot, discard_first(vec![a, b]));
+    assert_eq!(g.players[0].pool.len(), pool + 4, "{{B}}{{B}} per land card");
+    assert_eq!(g.players[0].library.len(), library - 2, "no draw for lands");
+    assert_eq!(tokens(&g, 0, "Zombie").len(), 1);
+}
+
+#[test]
+fn burning_vengeance_burns_for_graveyard_casts_only() {
+    supported("Burning Vengeance");
+    let mut g = game_n(4);
+    put(&mut g, 0, "Burning Vengeance");
+    let t = hand(&mut g, 0, "Think Twice");
+    cast_with(&mut g, t, first);
+    assert_eq!(life(&g), [40, 40, 40, 40], "cast from hand");
+    act(&mut g, Action::CastFlashback(t));
+    run(&mut g, pick(vec![Target::Player(2)]));
+    assert_eq!(life(&g), [40, 40, 38, 40], "the non-adjacent seat");
+}
+
+#[test]
+fn palace_siege_khans_regrows_and_dragons_drains_each_opponent() {
+    supported("Palace Siege");
+    let mut g = game_n(4);
+    let c = hand(&mut g, 0, "Palace Siege");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, choose(vec![Action::Mode(1)]));
+    turn_of(&mut g, 4, 1);
+    assert_eq!(life(&g), [40, 40, 40, 40], "your upkeep only");
+    turn_of(&mut g, 7, 0);
+    assert_eq!(life(&g), [42, 38, 38, 38], "each opponent loses 2, you gain 2");
+
+    let mut g = game2();
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Palace Siege");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, choose(vec![Action::Mode(0)]));
+    turn_of(&mut g, 5, 0);
+    assert_eq!(g.obj(bears).zone, Zone::Hand, "Khans: back to hand");
+    assert_eq!(life(&g), [40, 40], "no drain with Khans");
+}
+
+#[test]
+fn godo_fetches_equipment_and_untaps_samurai_for_another_combat() {
+    supported("Godo, Bandit Warlord");
+    let mut g = game_with(2, 2);
+    let gear = g.add_card(0, cid("Bonesplitter"), Zone::Library);
+    let c = hand(&mut g, 0, "Godo, Bandit Warlord");
+    cast_with(&mut g, c, |g: &Game| {
+        let l = g.legal_actions();
+        [Action::Yes, Action::Pick(gear)]
+            .into_iter()
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    });
+    assert_eq!(g.obj(gear).zone, Zone::Battlefield, "searched out");
+
+    let mut g = game2();
+    let godo = put(&mut g, 0, "Godo, Bandit Warlord");
+    let samurai = put(&mut g, 0, "Selfless Samurai");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    for x in [samurai, bears] {
+        g.objects[x.0 as usize].tapped = true;
+    }
+    attack_with(&mut g, &[godo], 1, first);
+    assert!(
+        !g.obj(godo).tapped && !g.obj(samurai).tapped,
+        "it and the Samurai untap"
+    );
+    assert!(g.obj(bears).tapped, "not a Samurai");
+    // The additional combat; a second attack doesn't trigger again.
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::Attack(godo));
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g);
+    assert!(g.obj(godo).tapped, "first time each turn only");
+}
+
 #[test]
 fn every_lane_w5_pd_card_is_supported() {
     // Parked, one line per card (what's missing in bolt-core):
@@ -574,6 +694,62 @@ fn every_lane_w5_pd_card_is_supported() {
     // Rubinia Soulsinger: [needs:other] "you may choose not to untap" and control "for as long as you control Rubinia and Rubinia remains tapped".
     // Bitter Feud: [needs:choice][needs:multiplayer] choose two players as it enters; double damage between them and their permanents.
     // Wren's Run Packmaster: [needs:keyword-trigger] champion an Elf.
+    // Blood Tyrant: [needs:other] "Whenever a player loses the game" trigger; counters for each 1 life lost this way.
+    // Aeon Chronicler: [needs:zone-cast] suspend X (X can't be 0) and "a time counter is removed while it's exiled" trigger.
+    // Gamekeeper: [needs:other] dies: may exile it, then reveal until a creature card, onto the battlefield, the rest to the graveyard.
+    // Read the Runes: [needs:choice] for each card drawn, discard a card unless you sacrifice a permanent.
+    // Curse of Vengeance: [needs:other][needs:multiplayer] enchant player; "enchanted player casts" spite counters; "enchanted player loses the game" trigger.
+    // Brutal Hordechief: [needs:multiplayer][needs:other] per-attacker "defending player loses 1 life"; "you choose how those creatures block".
+    // Divergent Transformations: [needs:cost][needs:other] undaunted on a spell; each exiled creature's controller reveals until a creature card; two creature targets can overlap.
+    // Grab the Reins: [needs:other] "Sacrifice a creature. Deals damage equal to that creature's power to any target" as an effect (with entwine).
+    // Charging Cinderhorn: [needs:counters][needs:multiplayer] each player's end step if no creatures attacked: a fury counter, then damage to that player.
+    // Order // Chaos: [needs:other] Chaos's "Creatures can't block this turn" (only the without-flying version exists).
+    // Prismatic Geoscope: [needs:other] domain: X mana in any combination of colors.
+    // Akroan Horse: [needs:choice][needs:multiplayer] "an opponent gains control of it" (which opponent); then its upkeep tokens for each of its opponents.
+    // Oath of Druids: [needs:other][needs:multiplayer] each upkeep, target opponent with more creatures; reveal until a creature card.
+    // Reverse the Sands: [needs:other] redistribute life totals.
+    // Blazing Archon: [needs:other] "Creatures can't attack you" (only enchanted / named / fliers variants).
+    // Harbinger of the Tides: [needs:cost] cast as though it had flash for {2} more.
+    // Mairsil, the Pretender: [needs:other] cage counters and the activated abilities of caged cards.
+    // Polymorphist's Jest: [needs:other] each creature target player controls loses all abilities and becomes a 1/1 blue Frog until end of turn.
+    // Boneyard Scourge: [needs:other] "Whenever a Dragon you control dies while this card is in your graveyard" (only any-creature version), returning it to the battlefield.
+    // Niv-Mizzet, Dracogenius: [needs:other] "Whenever Niv-Mizzet deals damage to a player" (DealsDamageToOpponent misses you).
+    // Monastery Siege: [needs:cost] Dragons: opponents' spells that target you or your permanents cost {2} more; Khans' draw-step loot.
+    // Orator of Ojutai: [needs:cost] optional Dragon reveal as it's cast, remembered for the enters draw.
+    // Crosis, the Purger: [needs:choice] pay {2}{B}, choose a color, that player discards all cards of that color.
+    // Spellbound Dragon: [needs:count] +X/+0, X the discarded card's mana value, after a loot.
+    // Taj-Nar Swordsmith: [needs:cost] "you may pay {X}" on the enters trigger, then an Equipment with mana value X or less.
+    // Leonin Shikari: [needs:other] equip at instant speed on any turn (only instant_equip_your_turn).
+    // Kheru Mind-Eater: [needs:zone-cast] that player exiles a card face down; you may look at and play cards exiled with it.
+    // Bloodhusk Ritualist: [needs:count] target opponent discards a card for each kick (no discard count from the source's kicks).
+    // Righteous Authority: [needs:other] +1/+1 for each card in enchanted creature's controller's hand; that player's extra draw.
+    // Tuvasa the Sunlit: [needs:other] "your first enchantment spell each turn" trigger.
+    // Myth Unbound: [needs:cost] commander cost reduction per command-zone cast; "commander put into the command zone" trigger.
+    // Kruphix's Insight: [needs:other] reveal six, up to three enchantment cards to hand, the rest to the graveyard.
+    // Borderland Explorer: [needs:choice][needs:multiplayer] each player may discard, then each who did may search for a basic land.
+    // Gyrus, Waker of Corpses: [needs:copy] enters with counters equal to mana spent; attacking exiled-card token copy exiled at end of combat.
+    // Isolated Watchtower: [needs:other] scry 1, reveal top, basic land onto the battlefield; "opponent controls at least two more lands" activation limit.
+    // Yuriko, the Tiger's Shadow: [needs:cost] commander ninjutsu; Ninja hit reveal, each opponent loses the card's mana value.
+    // Lightform: [needs:other] becomes an Aura, manifest the top card and attach to it.
+    // Cloudform: [needs:other] becomes an Aura, manifest the top card and attach to it.
+    // Treasure Hunt: [needs:other] reveal until a nonland card, all revealed cards to hand.
+    // Predict: [needs:other] choose a card name, target player mills one.
+    // Yennett, Cryptic Sovereign: [needs:zone-cast] free cast of the revealed top card if its mana value is odd, else draw.
+    // Dream Cache: [needs:choice] two cards from hand both on top or both on the bottom.
+    // Duskmantle Seer: [needs:other] each player reveals their top card, loses its mana value in life, puts it in hand.
+    // Skull Storm: [needs:other] each opponent who can't sacrifice a creature loses half their life (commander copies exist).
+    // Thousand Winds: [needs:other] return all OTHER TAPPED creatures to hand (no tapped test in lane mass).
+    // Rayami, First of the Fallen: [needs:counters] blood-counter exile replacement and keyword sharing.
+    // Thought Sponge: [needs:count] counters equal to the greatest number of cards one opponent drew this turn.
+    // Vesuvan Shapeshifter: [needs:copy] copy as it enters or is turned face up, with a turn-face-down upkeep trigger.
+    // Silumgar Assassin: [needs:other] megamorph; "creatures with greater power can't block it".
+    // Skyfire Phoenix: [needs:zone-cast] "When you cast your commander" from the graveyard.
+    // Curse of Fool's Wisdom: [needs:other][needs:multiplayer] enchant player; "Whenever enchanted player draws a card"; madness.
+    // Nightshade Assassin: [needs:madness][needs:count] reveal X black cards.
+    // Gorgon Recluse: [needs:madness][needs:other] blocks or becomes blocked by a nonblack creature: destroy at end of combat.
+    // Mass Diminish: [needs:other][needs:multiplayer] until your next turn base 1/1 for target player's creatures.
+    // Heart-Piercer Manticore: [needs:copy] embalm; reflexive damage equal to the sacrificed creature's power.
+    // Emmara Tandris: [needs:other] prevent all damage to creature tokens you control.
     for name in [
         "Fertilid",
         "Wickerbough Elder",
@@ -585,6 +761,10 @@ fn every_lane_w5_pd_card_is_supported() {
         "Gleaming Overseer",
         "Aethersquall Ancient",
         "Sun Droplet",
+        "Bone Miser",
+        "Burning Vengeance",
+        "Palace Siege",
+        "Godo, Bandit Warlord",
     ] {
         supported(name);
     }
