@@ -4,6 +4,8 @@
 
 use super::*;
 use bolt_core::effect::{W3cBCond, W3cBEffect};
+use bolt_core::effect::{W3cObjs, W3cRider, W3cTokens};
+use bolt_core::game::w3c_c::{w3c_also, w3c_set_pt};
 use bolt_core::W4cMassAct as Act;
 use bolt_core::W4cMassEffect as Mass;
 use bolt_core::W4cMassKind::{Color as OfColor, Creature};
@@ -228,6 +230,70 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Never, vec![], vec![Effect::PayOrLoseGame(ManaCost::parse("{2}{B}").expect("a mana cost"))]);
             },
         ),
+        "Primordial Gnawer" => s(&["When this creature dies, discover 3."], |d, _| {
+            on(d, When::Dies, vec![], vec![Effect::Discover(3)]);
+        }),
+        "Ulvenwald Oddity // Ulvenwald Behemoth" => s(
+            &["{5}{G}{G}: Transform this creature.", "Back: Other creatures you control get +1/+1 and have trample and haste."],
+            |d, _| {
+                activated(d, "{5}{G}{G}", false, vec![], vec![Effect::TransformSelf]);
+                let b = d.back.as_mut().expect("Ulvenwald Behemoth");
+                static_on(b, Scope::OtherYourCreatures, false, Keywords::TRAMPLE.with(Keywords::HASTE));
+                let st = b.statics.last_mut().expect("just added");
+                st.power = 1;
+                st.toughness = 1;
+            },
+        ),
+        // The −7 as Venser's "creatures can't be blocked this turn": loyalty abilities are only
+        // activated on your own turn, when only your creatures attack.
+        "Jace, Arcane Strategist" => s(
+            &[
+                "Whenever you draw your second card each turn, put a +1/+1 counter on target creature you control.",
+                "+1: Draw a card.",
+                "\u{2212}7: Creatures you control can't be blocked this turn.",
+            ],
+            |d, _| {
+                on(d, When::YouDrawSecond, vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
+                loyalty(d, 1, Ability::new(vec![], vec![draw(1)]));
+                loyalty(d, -7, Ability::new(vec![], vec![Effect::CreaturesUnblockableThisTurn]));
+            },
+        ),
+        // A copy "except" as Face Yourself's (w3_c_c).
+        "Heat Shimmer" => s(
+            &["Create a token that's a copy of target creature, except it has haste and \"At the beginning of the end step, exile this token.\""],
+            |d, _| {
+                let copy = W3cTokens {
+                    rider: Some(W3cRider(|c| {
+                        c.keywords = c.keywords.with(Keywords::HASTE);
+                        on(c, When::EndStep { your_turn_only: false }, vec![], vec![Effect::LaneLpW(bolt_core::LpWEffect::ExileSource)]);
+                    })),
+                    ..W3cTokens::of(W3cObjs::Slot(0))
+                };
+                spell(d, vec![CREATURE], vec![copy.effect()]);
+            },
+        ),
+        "Urza, Prince of Kroog" => s(
+            &[
+                "Artifact creatures you control get +2/+2.",
+                "{6}: Create a token that's a copy of target artifact you control, except it's a 1/1 Soldier creature in addition to its other types.",
+            ],
+            |d, _| {
+                static_on(d, Scope::YourArtifactCreatures, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                st.power = 2;
+                st.toughness = 2;
+                let copy = W3cTokens {
+                    rider: Some(W3cRider(|c| {
+                        c.types.creature = true;
+                        w3c_also(c, &["Soldier"]);
+                        w3c_set_pt(c, 1, 1);
+                    })),
+                    ..W3cTokens::of(W3cObjs::Slot(0))
+                };
+                let yours = Filter { controller: Controller::You, ..ARTIFACT };
+                activated(d, "{6}", false, vec![yours], vec![copy.effect()]);
+            },
+        ),
         _ => None,
     }
 }
@@ -257,4 +323,9 @@ pub const W5_A_SCRIPTED: &[&str] = &[
     "Dragonlord Silumgar // Dragonlord Silumgar",
     "Aura of Dominion",
     "Slaughter Pact",
+    "Primordial Gnawer",
+    "Ulvenwald Oddity // Ulvenwald Behemoth",
+    "Jace, Arcane Strategist",
+    "Heat Shimmer",
+    "Urza, Prince of Kroog",
 ];

@@ -268,9 +268,81 @@ fn bolt_at(g: &mut Game, q: usize) -> ObjId {
 #[test]
 fn every_lane_w5_a_card_is_supported() {
     // Parked:
+    // Sanctum Lurker: [needs:other] planeswalkers aren't put into the graveyard for 0 loyalty — no such rule; also empower Jace.
+    // The Neutrinos: [needs:other] exile a creature you own and return it tapped and attacking.
+    // Theorist's Sanctum: [needs:choice] behold a Jace — the engine beholds by itself; also empower Jace.
+    // Bag End Banquet: [needs:count] {C} for each Food you control — mana_per_subtype_with_artifacts counts lands only.
+    // Demonic Bargain: [needs:other] exile the top thirteen cards of your library, then tutor.
+    // Dionus, Elvish Archdruid: [needs:other] grant Elves a once-each-turn "becomes tapped during your turn: untap it and put a counter" trigger.
+    // Underrealm Lich: [needs:other] draw replacement — look at three, one to hand, the rest to the graveyard.
+    // Meriadoc Brandybuck: [needs:multiplayer] "one or more Halflings you control attack a player" — YouAttackWithSubtype doesn't tell a player from a planeswalker.
+    // Tombstone Stairwell: [needs:count][needs:token=2/2 B Zombie named Tombspawn with haste] tokens per creature card in each graveyard, cumulative upkeep, destroy the linked tokens.
+    // Sound the Trumpets: [needs:branch] recruit if the countered spell's mana value was 2 or less.
+    // The Wandering Emperor: [needs:other][needs:token=2/2 W Samurai with vigilance] loyalty abilities at instant speed the turn it entered.
+    // Stardew Valley: [needs:multiplayer][needs:choice] "another player of your choice may gain control of that permanent".
+    // Lunarch Veteran // Luminous Phantom: [needs:other] the back's "another creature you control leaves" — CreatureYouControlLeavesBattlefield fires for itself too.
+    // Noble Heritage: [needs:multiplayer][needs:counters] each player may put two counters; protection from each opponent who does.
+    // Gilt-Leaf Archdruid: [needs:cost] tap seven untapped Druids you control; gain control of all lands target player controls.
+    // Courier of Comestibles: [needs:branch] search for a Food card, else create a Food token.
+    // Deadpool, Trading Card: [needs:other] exchange text boxes with another creature.
+    // Hoarding Dragon: [needs:other] search for a card and exile it linked to this permanent — and return it on dying.
+    // Guiding Hydra: [needs:counters][needs:branch] may remove its own +1/+1 counter; if you do, a counter on each other creature you control.
+    // Amalia Benavides Aguirre: [needs:other] explores, then destroy all other creatures if its power is exactly 20.
+    // Invoke Calamity: [needs:zone-cast] cast up to two instants/sorceries with total mana value 6 or less from graveyard and/or hand free, exiled after.
+    // Essence Channeler: [needs:other][needs:counters] keywords as long as you've lost life this turn (no such static condition); put its counters on target creature on dying.
+    // Tainted Treats: [needs:branch] a Food only if the destroyed permanent's mana value was 4 or less.
+    // Marwyn, the Preserver: [needs:other] lands you control have hexproof — no land scope.
+    // World War Hulk: [needs:cost] the next red or green creature spell this turn is free; also double power and toughness.
+    // Fraying Omnipotence: [needs:count] each player loses half their life, discards half their hand, sacrifices half their creatures, rounded up.
+    // Matzalantli, the Great Door // The Core: [needs:count] four or more permanent types among graveyard cards; back: X mana by permanent cards in your graveyard.
+    // Come Back Wrong: [needs:branch] if a creature card is put into a graveyard this way, return it under your control; sacrifice it at your next end step.
+    // Abhorrent Overlord: [needs:count][needs:token=1/1 B Harpy with flying] Harpies equal to your devotion to black.
+    // Court of Embereth: [needs:count][needs:token=3/1 R Knight] X damage to each opponent by creatures you control, if you're the monarch.
+    // Rabble Rousing: [needs:count][needs:zone-cast] hideaway 5; that many 1/1 G/W Citizens per attackers; play the exiled card with ten creatures.
+    // Rakdos, the Muscle: [needs:count][needs:zone-cast] exile cards equal to the sacrificed creature's mana value, playable with any mana until your next end step.
+    // Balthor the Defiled: [needs:other] each player returns cards under their own control — W4cMass Reanimate puts them under yours.
+    // Revival // Revenge: [needs:other] Revenge's "double your life total" — no such effect.
+    // Doppelgang: [needs:copy][needs:count] X token copies of each of X targets.
+    // Jade Orb of Dragonkind: [needs:other] a mana rider on a Dragon spell (an extra counter and hexproof until your next turn).
+    // Anthropological Mission: [needs:branch][needs:counters] discard unless three quest counters.
+    // Overlord of the Balemurk: [needs:other] mill four, then may return a non-Avatar creature or planeswalker card from your graveyard (untargeted).
+    // Acererak the Archlich: [needs:other][needs:multiplayer] venture into the dungeon; Zombie per opponent unless they sacrifice.
+    // Shilgengar, Sire of Famine: [needs:cost][needs:counters] sacrifice six Blood tokens; finality counters and Vampire type; Blood by an Angel's toughness.
+    // The Creation of Avacyn: [needs:other] a face-down exiled card linked across chapters.
+    // Dig Up: [needs:cost] cleave that widens a search (only target widening exists).
+    // Sulfuric Vortex: [needs:other] damage to the active player each upkeep — no Recipient for the active player.
+    // Dreadhound: [needs:keyword-trigger] a creature card put into a graveyard from any library.
+    // Heartless Hidetsugu: [needs:count] damage to each player equal to half their life, rounded down.
+    // Hexhaven Invigorator: [needs:count] search up to that many lands by the damage dealt.
+    // Knight of Grace: [needs:other][needs:count] hexproof from black; +1/+0 while any player controls a black permanent.
+    // Kiora, Master of the Depths: [needs:other][needs:token=8/8 U Octopus] emblem with a fight trigger; −2 creature and/or land from the top four.
+    // Reality Smasher: [needs:branch] counter the targeting spell unless its controller discards — the trigger can't name that spell.
+    // Squall, SeeD Mercenary: [needs:keyword-trigger] a grant to the creature that attacks alone.
+    // Swordsman's Steel: [needs:count] draw and +2/+2 for each Equipment you control.
+    // Ark of Hunger: [needs:zone-cast] mill then may play that card this turn.
+    // Yorvo, Lord of Garenbrig: [needs:branch] another counter if the entering creature's power is greater.
+    // Gilgamesh, Master-at-Arms: [needs:count] look at six, any number of Equipment onto the battlefield, then attach one.
+    // Ugin's Nexus: [needs:other] exile instead of the graveyard and take an extra turn.
+    // Thousand Moons Smithy // Barracks of the Thousand: [needs:cost][needs:token=W Gnome Soldier artifact creature, P/T = artifacts and/or creatures you control] tap five artifacts/creatures to transform.
+    // Ironheart, Clever Champion: [needs:cost] improvise, granted to noncreature spells.
+    // Stoic Rebuttal: [needs:cost] metalcraft cost reduction on a spell.
+    // Koll, the Forgemaster: [needs:branch] return a dead creature if it was enchanted or equipped; anthem for enchanted/equipped tokens.
+    // Treasonous Ogre: [needs:keyword-trigger] dethrone on itself only — only Marchesa's grant to all your creatures exists.
+    // Thunderkin Awakener: [needs:count] Elemental card with toughness less than its own, tapped and attacking.
+    // Mana Echoes: [needs:count] {C} per creature sharing a creature type with the entering one.
+    // Runadi, Behemoth Caller: [needs:counters][needs:count] cast creature enters with mana value minus 4 counters; haste with three counters.
+    // Quest for Pure Flame: [needs:counters] quest counter on damage to an opponent; damage doubling.
+    // The Emperor of Palamecia // The Lord Master of Hell: [needs:branch] four or more mana spent; back's Starfall count.
+    // Lich-Knights' Conquest: [needs:count] sacrifice any number, return that many.
+    // Valkyrie Aerial Unit: [needs:choice] surveil order choice.
+    // Shadow Urchin: [needs:count][needs:zone-cast] exile a card for each counter on the dead creature.
+    // Titanbones, Towering Heart: [needs:other] "when you discard this card" trigger.
+    // Ashiok, Dream Render: [needs:other] opponents can't search their libraries.
     for name in bolt_cards::scripts::W5_A_SCRIPTED {
         supported(name);
     }
+    // Already supported at 31243f33 (keywords only, a new pool row).
+    supported("Young Wolf");
 }
 
 #[test]
@@ -282,21 +354,35 @@ fn contemplation_gains_a_life_per_spell() {
     assert_eq!(life(&g), vec![41, 37]);
 }
 
+/// Passes priority until seat `q` has it, with whatever is on the stack still there.
+fn priority_to(g: &mut Game, q: usize) {
+    let mut guard = 0;
+    while g.pending != Pending::Priority(q) {
+        guard += 1;
+        assert!(guard < 20, "stuck at {:?}", g.pending);
+        act(g, Action::PassPriority);
+    }
+}
+
 #[test]
 fn didnt_say_please_mills_the_countered_spells_controller() {
     let mut g = game_n(4);
-    let b = bolt_at(&mut g, 2);
-    let lib = g.players[0].library.len();
-    let others: Vec<usize> = (1..4).map(|p| g.players[p].library.len()).collect();
+    // Seat 0's Bolt at seat 1 stays below; seat 2 answers with its own Bolt at seat 3.
+    bolt_at(&mut g, 1);
+    priority_to(&mut g, 2);
+    let theirs = hand(&mut g, 2, "Lightning Bolt");
+    act(&mut g, Action::Cast(theirs));
+    act(&mut g, Action::Target(Target::Player(3)));
+    priority_to(&mut g, 0);
+    let libs: Vec<usize> = (0..4).map(|p| g.players[p].library.len()).collect();
     let dsp = hand(&mut g, 0, "Didn't Say Please");
-    cast_with(&mut g, dsp, pick(vec![Target::Object(b)]));
-    assert_eq!(g.obj(b).zone, Zone::Graveyard);
-    assert_eq!(life(&g), vec![40, 40, 40, 40]);
-    assert_eq!(g.players[0].library.len(), lib - 3);
-    assert_eq!(
-        (1..4).map(|p| g.players[p].library.len()).collect::<Vec<_>>(),
-        others
-    );
+    act(&mut g, Action::Cast(dsp));
+    act(&mut g, Action::Target(Target::Object(theirs)));
+    settle(&mut g);
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    assert_eq!(life(&g), vec![40, 37, 40, 40], "only seat 0's Bolt resolved");
+    let now: Vec<usize> = (0..4).map(|p| g.players[p].library.len()).collect();
+    assert_eq!(now, vec![libs[0], libs[1], libs[2] - 3, libs[3]]);
 }
 
 #[test]
@@ -403,11 +489,16 @@ fn promising_vein_fetches_a_basic_tapped() {
     let v = put(&mut g, 0, "Promising Vein");
     let lib = g.players[0].library.len();
     let lands = g.permanents(0).count();
+    let before: Vec<ObjId> = g.permanents(0).collect();
     act(&mut g, Action::Activate(v, 0));
     settle(&mut g);
     assert_eq!(g.obj(v).zone, Zone::Graveyard);
     assert_eq!(g.players[0].library.len(), lib - 1);
     assert_eq!(g.permanents(0).count(), lands);
+    let fetched: Vec<ObjId> = g.permanents(0).filter(|&x| !before.contains(&x)).collect();
+    assert_eq!(fetched.len(), 1);
+    assert!(g.types_of(fetched[0]).land);
+    assert!(g.obj(fetched[0]).tapped, "enters tapped");
 }
 
 #[test]
@@ -489,15 +580,29 @@ fn dark_tutelage_reveals_and_costs_life() {
 
 #[test]
 fn permission_denied_counters_and_locks_opponents_out() {
-    let mut g = game2();
+    let mut g = game_n(4);
     let b = bolt_at(&mut g, 1);
     let pd = hand(&mut g, 0, "Permission Denied");
-    cast_with(&mut g, pd, pick(vec![Target::Object(b)]));
-    assert_eq!(life(&g), vec![40, 40]);
-    let theirs = hand(&mut g, 1, "Lightning Bolt");
-    let bears = hand(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Cast(pd));
+    act(&mut g, Action::Target(Target::Object(b)));
+    settle(&mut g);
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+    assert_eq!(life(&g), vec![40, 40, 40, 40]);
+    let theirs = hand(&mut g, 2, "Lightning Bolt");
+    let coatl = hand(&mut g, 2, "Winged Coatl");
+    let mine = hand(&mut g, 0, "Lightning Bolt");
+    assert!(g.legal_actions().contains(&Action::Cast(mine)), "not you");
+    priority_to(&mut g, 2);
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(theirs)),
+        "no noncreature spells this turn"
+    );
+    assert!(
+        g.legal_actions().contains(&Action::Cast(coatl)),
+        "a creature spell is fine"
+    );
     turn_of(&mut g, 4, 1);
-    assert!(g.legal_actions().contains(&Action::Cast(bears)));
+    priority_to(&mut g, 2);
     assert!(
         g.legal_actions().contains(&Action::Cast(theirs)),
         "only this turn"
@@ -643,4 +748,66 @@ fn slaughter_pact_destroys_then_demands_payment() {
     assert_eq!(g.obj(bears).zone, Zone::Graveyard);
     turn_of(&mut g, 5, 0);
     assert!(!g.players[0].lost, "paid {{2}}{{B}}");
+}
+
+#[test]
+fn primordial_gnawer_discovers_on_dying() {
+    let mut g = game2();
+    let pg = put(&mut g, 0, "Primordial Gnawer");
+    let bears = on_top(&mut g, 0, "Grizzly Bears");
+    let m = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(m));
+    act(&mut g, Action::Target(Target::Object(pg)));
+    settle(&mut g);
+    assert_ne!(g.obj(bears).zone, Zone::Library, "discovered");
+}
+
+#[test]
+fn ulvenwald_oddity_transforms_into_an_anthem() {
+    let mut g = game_with(2, 7);
+    let o = put(&mut g, 0, "Ulvenwald Oddity // Ulvenwald Behemoth");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(o, 0));
+    settle(&mut g);
+    assert_eq!(g.def_of(o).name, "Ulvenwald Behemoth");
+    assert_eq!((g.power(o), g.power(bears)), (8, 3));
+    assert!(g.keywords(bears).has(Keywords::HASTE));
+    assert!(g.keywords(bears).has(Keywords::TRAMPLE));
+}
+
+#[test]
+fn jace_arcane_strategist_counters_on_the_second_draw() {
+    let mut g = game2();
+    let j = put(&mut g, 0, "Jace, Arcane Strategist");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Loyalty(j, 0));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.obj(bears).counters, 1, "the +1 drew the turn's second card");
+}
+
+#[test]
+fn heat_shimmer_copies_with_haste_and_exiles_it() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let h = hand(&mut g, 0, "Heat Shimmer");
+    cast_with(&mut g, h, pick(vec![Target::Object(bears)]));
+    let copy = tokens(&g, 0, "Grizzly Bears");
+    assert_eq!(copy.len(), 1);
+    assert!(g.keywords(copy[0]).has(Keywords::HASTE));
+    turn_of(&mut g, 4, 1);
+    assert!(tokens(&g, 0, "Grizzly Bears").is_empty());
+}
+
+#[test]
+fn urza_prince_of_kroog_pumps_artifact_creatures_and_copies_artifacts() {
+    let mut g = game_with(2, 7);
+    let u = put(&mut g, 0, "Urza, Prince of Kroog");
+    let icy = put(&mut g, 0, "Icy Manipulator");
+    act(&mut g, Action::Activate(u, 0));
+    run(&mut g, pick(vec![Target::Object(icy)]));
+    let copy = tokens(&g, 0, "Icy Manipulator");
+    assert_eq!(copy.len(), 1);
+    assert!(g.types_of(copy[0]).creature);
+    assert!(g.has_subtype(copy[0], "Soldier"));
+    assert_eq!((g.power(copy[0]), g.toughness(copy[0])), (3, 3));
 }
