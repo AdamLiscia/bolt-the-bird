@@ -443,6 +443,235 @@ fn spawn_of_thraxes_deals_damage_equal_to_your_mountains() {
     assert_eq!(life(&g), vec![40, 40, 34, 40], "six Mountains");
 }
 
+fn count_named(g: &Game, p: usize, name: &str) -> usize {
+    g.permanents(p).filter(|&x| g.def_of(x).name == name).count()
+}
+
+#[test]
+fn navigation_orb_fetches_one_tapped_and_one_to_hand() {
+    let mut g = game2();
+    let orb = put(&mut g, 0, "Navigation Orb");
+    let before: Vec<ObjId> = g.permanents(0).collect();
+    let cards = hand_len(&g, 0);
+    act(&mut g, Action::Activate(orb, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(orb).zone, Zone::Graveyard);
+    let new: Vec<ObjId> = g.permanents(0).filter(|x| !before.contains(x)).collect();
+    assert_eq!(new.len(), 1);
+    assert!(g.def_of(new[0]).name == "Plains" && g.obj(new[0]).tapped);
+    assert_eq!(hand_len(&g, 0), cards + 1);
+}
+
+#[test]
+fn journey_of_discovery_entwined_fetches_two_and_allows_three_lands() {
+    let mut g = game2();
+    let j = hand(&mut g, 0, "Journey of Discovery");
+    let cards = hand_len(&g, 0);
+    act(&mut g, Action::CastModal(j, 2));
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), cards - 1 + 2);
+    for _ in 0..3 {
+        let l = hand(&mut g, 0, "Forest");
+        assert!(can(&g, Action::PlayLand(l)));
+        act(&mut g, Action::PlayLand(l));
+    }
+    let l = hand(&mut g, 0, "Forest");
+    assert!(!can(&g, Action::PlayLand(l)), "only two additional");
+}
+
+#[test]
+fn journey_of_discovery_second_mode_only_adds_land_plays() {
+    let mut g = game2();
+    let j = hand(&mut g, 0, "Journey of Discovery");
+    let cards = hand_len(&g, 0);
+    act(&mut g, Action::CastModal(j, 1));
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), cards - 1);
+    for _ in 0..3 {
+        let l = hand(&mut g, 0, "Forest");
+        act(&mut g, Action::PlayLand(l));
+    }
+}
+
+#[test]
+fn avarice_totem_exchanges_itself_for_a_nonland_permanent() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Avarice Totem");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(t, 0));
+    run(&mut g, pick(vec![obj(bears)]));
+    assert_eq!((g.obj(t).controller, g.obj(bears).controller), (1, 0));
+}
+
+#[test]
+fn campaign_of_vengeance_drains_each_attackers_defending_player_seat_2_of_4() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Campaign of Vengeance");
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    attack_with(&mut g, &[a, b], 2, first);
+    assert_eq!(life(&g), vec![42, 40, 38, 40]);
+}
+
+#[test]
+fn cynical_loner_entombs_any_card_if_tapped_in_your_second_main() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Cynical Loner");
+    assert_eq!(g.def_of(c).not_blocked_by, Some("Glimmer"));
+    let angel = g.add_card(0, cid("Serra Angel"), Zone::Library);
+    attack_with(&mut g, &[c], 1, first);
+    advance(&mut g, |g| g.step == Step::Main2);
+    run(&mut g, prefer(vec![Action::Yes, Action::Pick(angel)]));
+    assert_eq!(g.obj(angel).zone, Zone::Graveyard);
+}
+
+#[test]
+fn cynical_loner_untapped_gets_nothing() {
+    let mut g = game2();
+    put(&mut g, 0, "Cynical Loner");
+    advance(&mut g, |g| g.step == Step::Main2);
+    settle(&mut g);
+    assert!(g.players[0].graveyard.is_empty());
+}
+
+#[test]
+fn lieutenant_kirtar_exiles_an_attacker() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Lieutenant Kirtar");
+    turn_of(&mut g, 4, 1);
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(1)));
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.pending == Pending::Priority(0));
+    act(&mut g, Action::Activate(k, 0));
+    run(&mut g, pick(vec![obj(bears)]));
+    assert_eq!(g.obj(bears).zone, Zone::Exile);
+    assert_eq!(g.obj(k).zone, Zone::Graveyard);
+}
+
+#[test]
+fn voltaic_servant_untaps_an_artifact_at_your_end_step() {
+    let mut g = game2();
+    let v = put(&mut g, 0, "Voltaic Servant");
+    let orb = put(&mut g, 0, "Navigation Orb");
+    g.objects[orb.0 as usize].tapped = true;
+    advance(&mut g, |g| {
+        g.step == Step::End && !g.triggered.is_empty() || matches!(g.pending, Pending::ChooseTarget(_))
+    });
+    run(&mut g, pick(vec![obj(orb)]));
+    assert!(!g.obj(orb).tapped);
+    let _ = v;
+}
+
+#[test]
+fn clutch_of_the_undercity_bounces_and_its_controller_loses_3_seat_2_of_4() {
+    let mut g = multi(4);
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Clutch of the Undercity");
+    cast_with(&mut g, c, pick(vec![obj(bears)]));
+    assert_eq!(g.obj(bears).zone, Zone::Hand);
+    assert_eq!(life(&g), vec![40, 40, 37, 40]);
+}
+
+#[test]
+fn clutch_of_the_undercity_transmutes_for_a_four() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Clutch of the Undercity");
+    let four = g.add_card(0, cid("Gravedigger"), Zone::Library);
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, prefer(vec![Action::Pick(four)]));
+    assert_eq!(g.obj(four).zone, Zone::Hand);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}
+
+#[test]
+fn levitation_gives_your_creatures_flying() {
+    let mut g = game2();
+    put(&mut g, 0, "Levitation");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    assert!(g.keywords(mine).has(Keywords::FLYING));
+    assert!(!g.keywords(theirs).has(Keywords::FLYING));
+}
+
+#[test]
+fn vitalizing_wind_pumps_your_creatures() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Vitalizing Wind");
+    cast_with(&mut g, c, first);
+    assert_eq!((g.power(mine), g.toughness(mine)), (9, 9));
+    assert_eq!(g.power(theirs), 2);
+}
+
+#[test]
+fn gold_pan_makes_treasure_and_pumps() {
+    let mut g = game2();
+    let p = hand(&mut g, 0, "Gold Pan");
+    cast_with(&mut g, p, first);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(p, 0));
+    run(&mut g, pick(vec![obj(bears)]));
+    assert_eq!((g.power(bears), g.toughness(bears)), (3, 3));
+}
+
+#[test]
+fn chaplains_blessing_gains_5() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Chaplain's Blessing");
+    cast_with(&mut g, c, first);
+    assert_eq!(g.players[0].life, 45);
+}
+
+#[test]
+fn vryn_wingmare_taxes_noncreature_spells() {
+    let mut g = game_with(2, 0);
+    put(&mut g, 1, "Vryn Wingmare");
+    put(&mut g, 0, "Mountain");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    assert!(!can(&g, Action::Cast(bolt)), "{{R}} plus {{1}}");
+    put(&mut g, 0, "Mountain");
+    assert!(can(&g, Action::Cast(bolt)));
+    let mut g = game_with(2, 0);
+    put(&mut g, 1, "Vryn Wingmare");
+    put(&mut g, 0, "Forest");
+    let elf = hand(&mut g, 0, "Llanowar Elves");
+    assert!(can(&g, Action::Cast(elf)), "creature spells aren't taxed");
+}
+
+#[test]
+fn sheltering_light_grants_indestructible_and_scries() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Sheltering Light");
+    cast_with(&mut g, c, pick(vec![obj(bears)]));
+    assert!(g.keywords(bears).has(Keywords::INDESTRUCTIBLE));
+    let m = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, m, pick(vec![obj(bears)]));
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+}
+
+#[test]
+fn persistent_specimen_returns_tapped_from_the_graveyard() {
+    let mut g = game2();
+    let p = graveyard(&mut g, 0, "Persistent Specimen");
+    act(&mut g, Action::Activate(p, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(p).zone, Zone::Battlefield);
+    assert!(g.obj(p).tapped);
+}
+
+#[test]
+fn blood_tithe_drains_each_opponent_3() {
+    let mut g = multi(4);
+    let c = hand(&mut g, 0, "Blood Tithe");
+    cast_with(&mut g, c, first);
+    assert_eq!(life(&g), vec![49, 37, 37, 37]);
+}
+
 #[test]
 fn every_lane_w5_o_card_is_supported() {
     // Parked, one line per card:
