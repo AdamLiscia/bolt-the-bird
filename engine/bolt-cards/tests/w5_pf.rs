@@ -257,6 +257,63 @@ fn every_lane_w5_pf_card_is_supported() {
     // Druidic Satchel: [needs:branch] reveal the top card: creature -> Saproling, land -> onto the battlefield, else gain 2 life
     // Scrap Mastery: [needs:other][needs:multiplayer] each player exiles artifact cards from graveyard, sacrifices artifacts, returns the exiled ones
     // Stitcher Geralf: [needs:choice][needs:count] each player mills three; exile up to two creature cards milled; X/X Zombie of their total power
+    // Round 2 parks:
+    // Cloudshredder Sliver: [needs:other] a self-inclusive "Sliver creatures you control" scope (kept from lane RB)
+    // Rukarumel, Biologist: [needs:choice][needs:other] chosen type added to Slivers, nontoken creatures, spells and cards everywhere
+    // Risen Reef: [needs:branch] look at the top card: a land may go onto the battlefield tapped, else into your hand
+    // Harper Recruiter: [needs:choice] reveal any of a Cleric, Rogue, Warrior and/or Wizard from the top four; rest to the bottom in a random order
+    // Kirri, Talented Sprout: [needs:other] other Plants and Treefolk lord (two subtypes); a Plant, Treefolk or land card target
+    // Feline Sovereign: [needs:other][needs:keyword-trigger] protection from Dogs; one or more Cats deal combat damage, an artifact/enchantment "that player" controls
+    // Sphinx of the Second Sun: [needs:other] an additional beginning phase after your postcombat main phase
+    // Wandering Fumarole: [needs:other] land becomes a creature with "{0}: switch power and toughness"
+    // Phabine, Boss's Confidant: [needs:count][needs:multiplayer] parley: each player reveals; Citizens per land, pump per nonland
+    // Keeper of Fables: [needs:keyword-trigger] one or more non-Human creatures you control deal combat damage to a player
+    // Twinning Staff: [needs:copy] copy-a-spell replacement (one more copy)
+    // Zaxara, the Exemplary: [needs:count] a 0/0 Hydra with X +1/+1 counters, X the cast spell's X
+    // Garna, the Bloodflame: [needs:other] return all creature cards put into your graveyard this turn; other creatures you control have haste
+    // Titan Hunter: [needs:branch] each end step, if no creatures died this turn (no negated trigger condition), damage to that player
+    // Nahiri, the Harbinger: [needs:other] -8 search: it gains haste and returns to hand at the next end step; "tapped artifact or tapped creature" target
+    // General's Enforcer: [needs:other] legendary Humans you control have indestructible; token only if the exiled card was a creature card
+    // Riders of Gavony: [needs:choice][needs:other] Humans have protection from creatures of a chosen type
+    // Slippery Bogbonder: [needs:counters][needs:choice] hexproof counter; move any number of counters from among your creatures
+    // Ajani Unyielding: [needs:other] +2 reveal three, nonland permanent cards to hand, rest on the bottom in any order; -9 loyalty counters on other planeswalkers
+    // Hostile Desert: [needs:cost] exile a land card from your graveyard as a cost (kept)
+    // Descend upon the Sinful: [needs:branch] delirium checked as the spell resolves (no delirium condition for effects)
+    // Struggle // Survive: [needs:other] Survive: each player shuffles their graveyard into their library
+    // Price of Fame: [needs:cost] costs {2} less if it targets a legendary creature
+    // Oona, Queen of the Fae: [needs:choice][needs:count] choose a colour; tokens per exiled card of that colour
+    // Replicating Ring: [needs:counters][needs:token=Replicated Ring, colorless snow artifact with "{T}: Add one mana of any color."] night counters
+    // Audacious Reshapers: [needs:count] reveal until an artifact; damage equal to cards revealed; rest on the bottom in a random order
+    // Scrap Trawler: [needs:keyword-trigger] another artifact you control to a graveyard; target with lesser mana value
+    // Elementalist's Palette: [needs:other] mana spendable only on costs that contain {X}
+    // Apex of Power: [needs:zone-cast] cast spells from among the exiled cards; ten mana if cast from hand
+    // Sly Instigator: [needs:multiplayer] can't be blocked and goaded until your next turn
+    // Inspiring Refrain: [needs:zone-cast] exile itself with three time counters as it resolves; suspend 3
+    // Surge to Victory: [needs:copy][needs:zone-cast] copy the exiled card on each combat-damage hit, cast free
+    // Fractal Harness: [needs:other] create a Fractal with X counters and attach this Equipment to it; double counters on attack
+    // Guardian Augmenter: [needs:other] commander creatures you control scope; commanders hexproof
+    // Esix, Fractal Bloom: [needs:copy][needs:choice] replace the first token creation each turn with copies of a chosen creature
+    // Deekah, Fractal Theorist: [needs:count] a Fractal with counters equal to the cast or copied spell's mana value
+    // Keen Duelist: [needs:multiplayer][needs:count] you and the target opponent each reveal and lose life by the other's card
+    // Combat Calligrapher: [needs:multiplayer] Inklings can't attack you; tapped attacking Inkling for the attacking player
+    // Nils, Discipline Enforcer: [needs:multiplayer][needs:cost] per-player up-to-one targets; attack tax per counter
+    // Felisa, Fang of Silverquill: [needs:counters] X Inklings, X the counters the dying creature had
+    // Gyome, Master Chef: [needs:count] nontoken creatures that entered under your control this turn (the count piece includes tokens)
+    // Mortality Spear: [needs:cost] costs {2} less if you gained life this turn
+    // Blight Mound: [needs:other] attacking-Pests scope (kept)
+    // Marshland Bloodcaster: [needs:cost] pay life instead of the next spell's mana cost (kept)
+    // Clay Golem: [needs:random] monstrosity X from a d8 roll as a cost
+    // Ebony Fly: [needs:branch] you may have the source become an X/X Insect artifact creature with flying, X the roll (kept)
+    // Sword of Hours: [needs:keyword-trigger] equipped creature deals combat damage (to anything), with the amount (kept)
+    // Verdant Embrace: [needs:other] an Aura-granted triggered ability (kept)
+    // Indomitable Might: [needs:other] assign combat damage as though it weren't blocked, granted by an Aura (kept)
+    // Component Pouch: [needs:random][needs:counters] d20 component counters; two mana of different colours
+    // Skyline Despot: [needs:branch] intervening "if you're the monarch" upkeep trigger (only a resolution check exists)
+    // Extract Brain: [needs:choice][needs:zone-cast] the opponent chooses X cards from hand; cast one free
+    // Spark Reaper: [needs:cost] "Sacrifice a creature or planeswalker" (kept)
+    // Bygone Bishop: [needs:keyword-trigger] you cast a creature spell with mana value 3 or less
+    // Occult Epiphany: [needs:count] Spirits per card type among the cards discarded
+    // Disorder in the Court: [needs:other] exile X targets, return them tapped at the next end step
     let missing: Vec<&&str> = bolt_cards::scripts::W5_PF_SCRIPTED
         .iter()
         .filter(|n| !set("CMD").unwrap().supported[cid(n)])
@@ -484,4 +541,108 @@ fn hunting_triad_makes_three_green_elf_warriors_or_reinforces() {
     run(&mut g, pick(vec![Target::Object(bears)]));
     assert_eq!(zone(&g, h2), Zone::Graveyard);
     assert_eq!((g.power(bears), g.toughness(bears)), (5, 5));
+}
+
+// ---- Round 2 ----
+
+/// Answers each decision with `want` when offered (targets, picks, taps), else the first action.
+fn prefer(want: Vec<ObjId>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        l.iter()
+            .copied()
+            .find(|a| {
+                want.iter()
+                    .any(|&x| format!("{a:?}").contains(&format!("ObjId({})", x.0)))
+            })
+            .unwrap_or(l[0])
+    }
+}
+
+#[test]
+fn nullmage_shepherd_taps_four_creatures_the_player_names() {
+    let mut g = game2();
+    let sh = put(&mut g, 0, "Nullmage Shepherd");
+    let bears: Vec<ObjId> = (0..2).map(|_| put(&mut g, 0, "Grizzly Bears")).collect();
+    let ench = put(&mut g, 1, "Life Insurance");
+    assert!(
+        !g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::ActivateWith(x, 0, _) if *x == sh)),
+        "three creatures"
+    );
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let spare = put(&mut g, 0, "Grizzly Bears");
+    assert!(
+        g.legal_actions().contains(&Action::ActivateWith(sh, 0, sh)),
+        "itself counts"
+    );
+    act(&mut g, Action::ActivateWith(sh, 0, sh));
+    run(&mut g, prefer(vec![bears[0], bears[1], elves, ench]));
+    assert_eq!(zone(&g, ench), Zone::Graveyard);
+    assert!([sh, bears[0], bears[1], elves].iter().all(|&x| g.obj(x).tapped));
+    assert!(!g.obj(spare).tapped, "the player chose which four");
+}
+
+#[test]
+fn gravespawn_sovereign_taps_five_zombies_and_reanimates_from_any_graveyard() {
+    let mut g = game2();
+    let gs = put(&mut g, 0, "Gravespawn Sovereign");
+    let z: Vec<ObjId> = (0..3).map(|_| put(&mut g, 0, "Spark Reaper")).collect();
+    put(&mut g, 0, "Grizzly Bears");
+    let bears = graveyard(&mut g, 1, "Grizzly Bears");
+    assert!(
+        !g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::ActivateWith(x, 0, _) if *x == gs)),
+        "four Zombies"
+    );
+    let z4 = put(&mut g, 0, "Spark Reaper");
+    act(&mut g, Action::ActivateWith(gs, 0, z[0]));
+    run(&mut g, prefer(vec![gs, z[1], z[2], z4, bears]));
+    assert_eq!(zone(&g, bears), Zone::Battlefield);
+    assert_eq!(g.obj(bears).controller, 0);
+    assert!(g.obj(gs).tapped && g.obj(z4).tapped);
+}
+
+#[test]
+fn sapseep_forest_needs_two_green_permanents() {
+    let mut g = game_with(2, 0);
+    let f = put(&mut g, 0, "Sapseep Forest");
+    put(&mut g, 0, "Forest");
+    put(&mut g, 0, "Grizzly Bears");
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(f, 0)),
+        "one green permanent"
+    );
+    put(&mut g, 0, "Llanowar Elves");
+    assert!(g.legal_actions().contains(&Action::Activate(f, 0)));
+    act(&mut g, Action::Activate(f, 0));
+    settle(&mut g);
+    assert_eq!(life(&g)[0], 41);
+    assert!(g.obj(f).tapped);
+}
+
+#[test]
+fn planar_outburst_destroys_nonland_creatures_and_awakens_after() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Planar Outburst");
+    cast_with(&mut g, c, first);
+    assert_eq!((zone(&g, a), zone(&g, b)), (Zone::Graveyard, Zone::Graveyard));
+    let mut g = game2();
+    let b2 = put(&mut g, 1, "Grizzly Bears");
+    let land = put(&mut g, 0, "Wastes");
+    let c2 = hand(&mut g, 0, "Planar Outburst");
+    act(&mut g, Action::CastKicked(c2));
+    run(&mut g, pick(vec![Target::Object(land)]));
+    assert_eq!(zone(&g, b2), Zone::Graveyard);
+    assert_eq!(
+        zone(&g, land),
+        Zone::Battlefield,
+        "awakened after the destruction"
+    );
+    assert!(g.types_of(land).creature);
+    assert_eq!((g.power(land), g.toughness(land)), (4, 4));
 }

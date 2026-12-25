@@ -32,6 +32,14 @@ const OTHER_CREATURES: Filter = Filter {
     ..CREATURE
 };
 
+/// Green permanents you control.
+const YOUR_GREEN_PERMANENTS: Filter = Filter {
+    any_permanent: true,
+    controller: Controller::You,
+    color: Some(4),
+    ..Filter::ANY
+};
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -158,6 +166,66 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[i].from_hand_discard = true;
             },
         ),
+        // Round 2.
+        // The player names each creature (`tap_named_permanent`, `tap_named_count`, as Sigil
+        // Tracer's); the Shepherd itself may be one of them.
+        "Nullmage Shepherd" => s(
+            &["Tap four untapped creatures you control: Destroy target artifact or enchantment."],
+            |d, _| {
+                let i = activated(d, "", false, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
+                d.activated[i].tap_named_permanent = Some(YOUR_CREATURE);
+                d.activated[i].tap_named_count = 4;
+                d.activated[i].tap_named_includes_source = true;
+            },
+        ),
+        // As Nullmage Shepherd's cost (it's a Zombie too); the reanimation as Virtue of Persistence's.
+        "Gravespawn Sovereign" => s(
+            &["Tap five untapped Zombies you control: Put target creature card from a graveyard onto the battlefield under your control."],
+            |d, _| {
+                let i = activated(d, "", false, vec![graveyard_cards(true, Controller::Any)], vec![Effect::Reanimate(0)]);
+                d.activated[i].tap_named_permanent = Some(Filter {
+                    subtype: Some("Zombie"),
+                    ..YOUR_CREATURE
+                });
+                d.activated[i].tap_named_count = 5;
+                d.activated[i].tap_named_includes_source = true;
+            },
+        ),
+        // A Forest: {T}: Add {G} (CR 305.6), as blc_b's typed duals.
+        "Sapseep Forest" => s(
+            &[
+                "This land enters tapped.",
+                "{G}, {T}: You gain 1 life. Activate only if you control two or more green permanents.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Green]));
+                let i = activated(d, "{G}", true, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
+                let two = W3cHCount::Size(W3cHSet::Filter(&YOUR_GREEN_PERMANENTS));
+                d.activated[i].lpa_only_if = Some(Condition::W3cHAtLeast(two, 2));
+            },
+        ),
+        // Awaken cast as a kicker of the difference, as Scatter to the Winds (pg_c): {5}{W}{W}{W}
+        // is {3}{W}{W} plus {2}{W}. The land is awakened after the creatures are destroyed.
+        "Planar Outburst" => s(&["Destroy all nonland creatures.", "Awaken 4\u{2014}{5}{W}{W}{W}"], |d, _| {
+            let nonland = What {
+                creature: true,
+                nonland: true,
+                ..What::ANY
+            };
+            let destroy = W3cAEffect::Destroy(On::Each(W::Everyone, nonland)).effect();
+            spell(d, vec![], vec![destroy]);
+            d.kicker = ManaCost::parse("{2}{W}");
+            let land = Filter {
+                players: false,
+                creatures: false,
+                planeswalkers: false,
+                lands: true,
+                controller: Controller::You,
+                ..Filter::ANY
+            };
+            d.kicked_spell = Some(Ability::new(vec![land], vec![destroy, Effect::Awaken { slot: 0, n: 4 }]));
+        }),
         _ => None,
     }
 }
@@ -171,4 +239,8 @@ pub const W5_PF_SCRIPTED: &[&str] = &[
     "Deadwood Treefolk",
     "Summon: Kujata",
     "Hunting Triad",
+    "Nullmage Shepherd",
+    "Gravespawn Sovereign",
+    "Sapseep Forest",
+    "Planar Outburst",
 ];
