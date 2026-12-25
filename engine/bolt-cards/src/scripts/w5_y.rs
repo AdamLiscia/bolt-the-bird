@@ -411,6 +411,141 @@ pub fn script(name: &str) -> Option<Script> {
             d.mana_ext.improvise = true;
             spell(d, vec![CREATURE], vec![Effect::PumpMinusXMinusX(0), run(N::X, Do::GainLife(W::You))]);
         }),
+        // ---- batch 5 ----
+        // As Syr Armont's static (w3_tok).
+        "A Tale for the Ages" => s(&["Enchanted creatures you control get +2/+2."], |d, _| {
+            static_on(d, Scope::YourEnchantedCreatures, false, Keywords::NONE);
+            let st = d.statics.last_mut().expect("the static");
+            (st.power, st.toughness) = (2, 2);
+        }),
+        // "Creature or Vehicle" as Stall Out's (w3_s23).
+        "Light the Way" => s(
+            &[
+                "Choose one —",
+                "• Put a +1/+1 counter on target creature or Vehicle. Untap it.",
+                "• Return target permanent you control to its owner's hand.",
+            ],
+            |d, _| {
+                let either = Filter { artifacts: true, grpc_creature_or_vehicle: true, ..CREATURE };
+                let yours = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    any_permanent: true,
+                    controller: Controller::You,
+                    ..Filter::ANY
+                };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![either], vec![Effect::Counters { slot: 0, n: 1 }, Effect::UntapTarget(0)]),
+                        Ability::new(vec![yours], vec![Effect::Bounce(0)]),
+                    ],
+                );
+            },
+        ),
+        "Junktroller" => s(&["{T}: Put target card from a graveyard on the bottom of its owner's library."], |d, _| {
+            activated(d, "", true, vec![graveyard_cards(false, Controller::Any)], vec![Effect::ToLibrary(0, false)]);
+        }),
+        // Exalted as Qasali Pridemage's (w3_d13).
+        "Aven Squire" => s(&["Exalted"], |d, _| on(d, When::YouAttack, vec![], vec![Effect::Exalted])),
+        "Frantic Strength" => s(&["Enchant creature", "Enchanted creature gets +2/+2 and has trample."], |d, _| {
+            aura_creature(d, 2, 2, Keywords::TRAMPLE);
+        }),
+        // As Cathodion (w2_l6).
+        "Myr Moonvessel" => s(&["When this creature dies, add {C}."], |d, _| {
+            on(d, When::Dies, vec![], vec![Effect::AddColorless(1)]);
+        }),
+        "Swarm of Bloodflies" => s(
+            &["This creature enters with two +1/+1 counters on it.", "Whenever another creature dies, put a +1/+1 counter on this creature."],
+            |d, _| {
+                d.enters_counters = Some((2, Condition::Always));
+                on(d, When::AnotherCreatureDies, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        "Captain America, Steve Rogers" => s(
+            &["Whenever Captain America attacks, put a +1/+1 counter on another target creature you control. That creature gains indestructible until end of turn."],
+            |d, _| {
+                let other = Filter { other: true, ..YOUR_CREATURE };
+                on(d, When::Attacks, vec![other], vec![Effect::Counters { slot: 0, n: 1 }, grant(0, Keywords::INDESTRUCTIBLE)]);
+            },
+        ),
+        // The activations stop as pg_c's (enchanted_stops_activations).
+        "Viper's Kiss" => s(&["Enchant creature", "Enchanted creature gets -1/-1, and its activated abilities can't be activated."], |d, _| {
+            aura_creature(d, -1, -1, Keywords::NONE);
+            d.enchanted_stops_activations = true;
+        }),
+        "Runed Stalactite" => s(&["Equipped creature gets +1/+1 and is every creature type.", "Equip {2}"], |d, _| {
+            attached(d, false, 1, 1, Keywords::NONE);
+            d.attached_all_creature_types = true;
+            equip(d, "{2}");
+        }),
+        "Tooth of Chiss-Goria" => s(&["Affinity for artifacts", "{T}: Target creature gets +1/+0 until end of turn."], |d, _| {
+            d.reduction = Some(Reduction::PerArtifactYouControl);
+            activated(d, "", true, vec![CREATURE], vec![pump(0, 1, 0)]);
+        }),
+        // X counted on resolution (W3cA): tapped artifacts and/or creatures you control.
+        "Aang and Katara" => s(
+            &["Whenever Aang and Katara enter or attack, create X 1/1 white Ally creature tokens, where X is the number of tapped artifacts and/or creatures you control."],
+            |d, t| {
+                let tapped = What { artifact: true, creature: true, tapped: true, ..What::ANY };
+                let allies = run(N::Permanents(W::You, tapped), Do::Tokens { who: W::You, def: t.grown("ally_1_1_white") });
+                on(d, When::Enters, vec![], vec![allies]);
+                on(d, When::Attacks, vec![], vec![allies]);
+            },
+        ),
+        // As pg_lp_o's dealt-damage trigger (DealtDamage + DamageAmountToAny).
+        "Spitemare" => s(&["Whenever this creature is dealt damage, it deals that much damage to any target."], |d, _| {
+            on(d, When::DealtDamage, vec![Filter::ANY], vec![Effect::DamageAmountToAny(0)]);
+        }),
+        "Robe of Mirrors" => s(&["Enchant creature", "Enchanted creature has shroud."], |d, _| {
+            aura_creature(d, 0, 0, Keywords::SHROUD);
+        }),
+        // The land as Nissa's (pg_c), with no creature type.
+        "Kamahl, Fist of Krosa" => s(
+            &[
+                "{G}: Target land becomes a 1/1 creature until end of turn. It's still a land.",
+                "{2}{G}{G}{G}: Creatures you control get +3/+3 and gain trample until end of turn.",
+            ],
+            |d, _| {
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                let become_ = Effect::SlotBecomesCreatureUntilEot { slot: 0, power: 1, toughness: 1, subtype: "", keywords: Keywords::NONE };
+                activated(d, "{G}", false, vec![land], vec![become_]);
+                let team = vec![
+                    Effect::PumpAll { who: Who::You, power: 3, toughness: 3 },
+                    Effect::GrantAll { who: Who::You, keywords: Keywords::TRAMPLE },
+                ];
+                activated(d, "{2}{G}{G}{G}", false, vec![], team);
+            },
+        ),
+        "Striped Riverwinder" => s(&["Cycling {U}"], |d, _| cycling(d, "{U}")),
+        "Ultimo, Civilization's End" => s(
+            &[
+                "When Ultimo enters, each opponent sacrifices a creature of their choice.",
+                "{2}{B}, Discard this card: Each opponent sacrifices a creature of their choice.",
+            ],
+            |d, _| {
+                let edict = Effect::SacrificeCreatures { who: Who::EachOpponent, n: 1 };
+                on(d, When::Enters, vec![], vec![edict]);
+                let n = activated(d, "{2}{B}", false, vec![], vec![edict]);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        "Runed Servitor" => s(&["When this creature dies, each player draws a card."], |d, _| {
+            on(d, When::Dies, vec![], vec![run(N::Fixed(1), Do::Draw(W::Everyone))]);
+        }),
+        // The toughness is read as the creature last existed (W3cACount::Slot).
+        "Vendetta" => s(
+            &["Destroy target nonblack creature. It can't be regenerated. You lose life equal to that creature's toughness."],
+            |d, _| {
+                let nonblack = Filter { not_color: Some(Color::Black as u8), ..CREATURE };
+                let lose = run(N::Slot(0, Stat::Toughness), Do::LoseLife(W::You));
+                spell(d, vec![nonblack], vec![Effect::DestroyNoRegen(0), lose]);
+            },
+        ),
+        "Inkrise Infiltrator" => s(&["{3}{B}: This creature gets +2/+2 until end of turn."], |d, _| {
+            activated(d, "{3}{B}", false, vec![], vec![Effect::PumpSelf { power: 2, toughness: 2 }]);
+        }),
         _ => None,
     }
 }
@@ -466,4 +601,24 @@ pub const W5_Y_SCRIPTED: &[&str] = &[
     "Not on My Watch",
     "Kor Celebrant",
     "Battle at the Bridge",
+    "A Tale for the Ages",
+    "Light the Way",
+    "Junktroller",
+    "Aven Squire",
+    "Frantic Strength",
+    "Myr Moonvessel",
+    "Swarm of Bloodflies",
+    "Captain America, Steve Rogers",
+    "Viper's Kiss",
+    "Runed Stalactite",
+    "Tooth of Chiss-Goria",
+    "Aang and Katara",
+    "Spitemare",
+    "Robe of Mirrors",
+    "Kamahl, Fist of Krosa",
+    "Striped Riverwinder",
+    "Ultimo, Civilization's End",
+    "Runed Servitor",
+    "Vendetta",
+    "Inkrise Infiltrator",
 ];
