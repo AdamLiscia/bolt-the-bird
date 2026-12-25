@@ -256,11 +256,6 @@ pub fn script(name: &str) -> Option<Script> {
             d.activated[n].from_graveyard = true;
             d.activated[n].sorcery = true;
         }),
-        // Combat damage to a planeswalker isn't seen (as Grateful Apparition's): players only.
-        "Guildpact Informant" => s(
-            &["Whenever this creature deals combat damage to a player or planeswalker, proliferate."],
-            |d, _| on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::Proliferate]),
-        ),
         "Seal from Existence" => s(
             &["Ward {3}", "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield."],
             |d, _| {
@@ -689,6 +684,7 @@ pub fn script(name: &str) -> Option<Script> {
             &["Modular 2", "{T}, Sacrifice an artifact: Search your library for a Construct card, reveal it, put it into your hand, then shuffle."],
             |d, _| {
                 modular(d, 2);
+                // "Reveal it": no search in the engine models revealing the found card.
                 let n = activated(d, "", true, vec![], vec![search(SearchFor::Subtype("Construct"), SearchTo::Hand)]);
                 d.activated[n].sacrifice_artifact = true;
             },
@@ -748,6 +744,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 static_on(d, Scope::This, true, Keywords::FLYING.with(Keywords::FIRST_STRIKE));
                 let n = activated(d, "", false, vec![], vec![damage(1, Recipient::EachOpponent)]);
+                // The player names both: the first with ActivateWith, the second by Decision::TapNamedForCost.
                 d.activated[n].tap_named_permanent = Some(Filter { controller: Controller::You, ..ARTIFACT });
                 d.activated[n].tap_named_count = 2;
             },
@@ -867,7 +864,6 @@ pub const W5_U_SCRIPTED: &[&str] = &[
     "Burrowguard Mentor",
     "Granite Grip",
     "Rotting Rats",
-    "Guildpact Informant",
     "Seal from Existence",
     "Barkform Harvester",
     "Grafted Wargear",

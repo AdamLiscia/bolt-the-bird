@@ -636,29 +636,6 @@ fn rotting_rats_makes_each_player_discard_and_unearths() {
 }
 
 #[test]
-fn guildpact_informant_proliferates_on_combat_damage() {
-    supported("Guildpact Informant");
-    let mut g = game2();
-    let f = put(&mut g, 0, "Guildpact Informant");
-    let bears = put(&mut g, 0, "Grizzly Bears");
-    g.objects[bears.0 as usize].counters = 1;
-    attack_with(&mut g, &[f], 1, first);
-    advance(&mut g, |g| {
-        matches!(g.pending, Pending::Decide(_)) || g.step == Step::Main2
-    });
-    run(&mut g, |g: &Game| {
-        let l = g.legal_actions();
-        if l.contains(&Action::Pick(bears)) {
-            Action::Pick(bears)
-        } else {
-            yes_or_first(g)
-        }
-    });
-    assert_eq!(life(&g), [40, 39]);
-    assert_eq!(g.obj(bears).counters, 2);
-}
-
-#[test]
 fn seal_from_existence_exiles_an_opponents_nonland_permanent() {
     supported("Seal from Existence");
     let mut g = game2();
@@ -1553,9 +1530,19 @@ fn shao_jun_flies_on_your_turn_and_pings_by_tapping_artifacts() {
     let s = put(&mut g, 0, "Shao Jun");
     assert!(g.keywords(s).has(Keywords::FLYING) && g.keywords(s).has(Keywords::FIRST_STRIKE));
     let ring = put(&mut g, 0, "Sol Ring");
-    put(&mut g, 0, "Ornithopter");
+    let bird = put(&mut g, 0, "Ornithopter");
+    let spare = put(&mut g, 0, "Memnite");
     act(&mut g, Action::ActivateWith(s, 0, ring));
+    assert!(
+        matches!(
+            (&g.pending, &g.decision),
+            (Pending::Decide(0), Some(Decision::TapNamedForCost { .. }))
+        ),
+        "you name the second"
+    );
+    act(&mut g, Action::Pick(bird));
     settle(&mut g);
+    assert!(g.obj(ring).tapped && g.obj(bird).tapped && !g.obj(spare).tapped);
     assert_eq!(life(&g), [40, 39, 39, 39]);
     turn_of(&mut g, 4, 1);
     assert!(!g.keywords(s).has(Keywords::FLYING), "not your turn");
@@ -1800,6 +1787,7 @@ fn every_lane_w5_u_card_is_supported() {
     // Abzan Beastmaster: [needs:branch] no "control the creature with the greatest toughness" condition.
     // Echoing Courage: [needs:other] creatures with the same name.
     // Fire Servant: [needs:other] doubling only red instant and sorcery damage.
+    // Guildpact Informant: [needs:keyword-trigger] no "this creature deals combat damage to a player or planeswalker" trigger (players only).
     // Byrke, Long Ear of the Law: [needs:counters] double the +1/+1 counters on an attacking creature you control.
     // Thermopod: [needs:cost] snow mana ({S}) in an activation cost.
     // Ward Sliver: [needs:choice] choose a color as it enters; all Slivers have protection from it.
