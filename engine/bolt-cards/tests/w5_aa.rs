@@ -1111,10 +1111,23 @@ fn paranoid_delusions_mills_a_far_player_and_ciphers() {
 }
 
 #[test]
-fn tiamat_s_fanatics_has_myriad() {
-    let g = game2();
-    assert_eq!(g.defs[cid("Tiamat's Fanatics")].mana_ext.myriad, 1);
-    supported("Tiamat's Fanatics");
+fn tiamat_s_fanatics_myriad_attacks_every_other_opponent() {
+    let mut g = multi(4);
+    let f = put(&mut g, 0, "Tiamat's Fanatics");
+    assert_eq!(g.def_of(f).mana_ext.myriad, 1);
+    attack_with(&mut g, &[f], 2, yes_or_first);
+    advance(&mut g, |g| {
+        g.step == Step::Main2 && g.items.is_empty() && g.triggered.is_empty()
+    });
+    assert_eq!(
+        life(&g),
+        vec![40, 36, 36, 36],
+        "the original at seat 2, a copy at each other opponent"
+    );
+    assert!(
+        tokens(&g, 0, "Tiamat's Fanatics").is_empty(),
+        "the copies are exiled at end of combat"
+    );
 }
 
 #[test]
@@ -1680,18 +1693,34 @@ fn rabbit_response_scries_only_with_a_rabbit() {
 }
 
 #[test]
-fn goblin_morningstar_makes_a_goblin() {
-    let mut g = game2();
-    let c = hand(&mut g, 0, "Goblin Morningstar");
-    cast_with(&mut g, c, first);
-    let gob = tokens(&g, 0, "Goblin");
-    assert_eq!(gob.len(), 1);
-    let on = g.obj(c).attached_to.map(|a| a.0);
-    assert!(on.is_none() || on == Some(gob[0]));
-    if on == Some(gob[0]) {
-        assert_eq!(g.power(gob[0]), 2);
-        assert!(g.keywords(gob[0]).has(Keywords::TRAMPLE));
+fn goblin_morningstar_makes_a_goblin_and_sometimes_equips_it() {
+    let mut g = game_with(2, 8);
+    let (mut attached, mut loose) = (0, 0);
+    for _ in 0..8 {
+        let c = hand(&mut g, 0, "Goblin Morningstar");
+        let before = tokens(&g, 0, "Goblin").len();
+        cast_with(&mut g, c, first);
+        let gob = tokens(&g, 0, "Goblin");
+        assert_eq!(gob.len(), before + 1);
+        let new = *gob
+            .iter()
+            .find(|&&x| g.power(x) >= 1 && g.obj(x).attached_to.is_none())
+            .unwrap_or(&gob[gob.len() - 1]);
+        let _ = new;
+        match g.obj(c).attached_to.map(|a| a.0) {
+            Some(x) => {
+                attached += 1;
+                assert!(gob.contains(&x));
+                assert_eq!(g.power(x), 2);
+                assert!(g.keywords(x).has(Keywords::TRAMPLE));
+            }
+            None => loose += 1,
+        }
     }
+    assert!(
+        attached > 0 && loose > 0,
+        "both rows: {attached} attached, {loose} not"
+    );
 }
 
 // ---- every lane card ----
