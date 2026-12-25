@@ -576,6 +576,199 @@ fn gimli_grows_for_other_legends_and_makes_treasure_hitting_a_non_adjacent_playe
     assert!(tokens(&g, 2, "Treasure").is_empty());
 }
 
+// ---- Park harvest ----
+
+/// Passes to seat 0's beginning of combat with everything there resolved.
+fn to_begin_combat(g: &mut Game) {
+    advance(g, |g| {
+        g.step == Step::BeginCombat
+            && g.items.is_empty()
+            && g.triggered.is_empty()
+            && matches!(g.pending, Pending::Priority(_))
+    });
+}
+
+#[test]
+fn new_horizons_grows_a_creature_and_its_land_makes_two_of_a_color() {
+    let mut g = game2();
+    let land = put(&mut g, 0, "Mountain");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let nh = hand(&mut g, 0, "New Horizons");
+    cast_with(
+        &mut g,
+        nh,
+        pick(vec![Target::Object(land), Target::Object(bears)]),
+    );
+    assert_eq!(g.obj(nh).attached_to.map(|a| a.0), Some(land));
+    assert_eq!(g.obj(bears).counters, 1);
+    g.objects[land.0 as usize].tapped = false;
+    let a = activations(&g, nh);
+    assert_eq!(a.len(), 1, "{a:?}");
+    act(&mut g, a[0]);
+    assert!(g.items.is_empty(), "a mana ability");
+    act(&mut g, Action::Mode(1));
+    assert!(g.obj(land).tapped);
+    let blue = g.players[0]
+        .pool
+        .iter()
+        .filter(|m| m.colors == [false, true, false, false, false]);
+    assert_eq!(blue.count(), 2, "{:?}", g.players[0].pool);
+    assert!(activations(&g, nh).is_empty(), "the land is tapped");
+}
+
+#[test]
+fn sam_kirk_investigates_when_a_non_adjacent_opponent_casts_a_creature_at_four_seats() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Sam Kirk, Xenoanthropologist");
+    let mine = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, mine, first);
+    assert!(
+        tokens(&g, 0, "Clue").is_empty(),
+        "not for its controller's creature"
+    );
+    turn_of(&mut g, 5, 2);
+    let ring = hand(&mut g, 2, "Sol Ring");
+    cast_with(&mut g, ring, first);
+    assert!(tokens(&g, 0, "Clue").is_empty(), "not for a noncreature spell");
+    let bears = hand(&mut g, 2, "Grizzly Bears");
+    cast_with(&mut g, bears, first);
+    assert_eq!(tokens(&g, 0, "Clue").len(), 1);
+    assert!(tokens(&g, 2, "Clue").is_empty());
+}
+
+#[test]
+fn master_of_death_surveils_two_on_entering() {
+    let mut g = game2();
+    let m = hand(&mut g, 0, "Master of Death");
+    let mut asked = false;
+    act(&mut g, Action::Cast(m));
+    run(&mut g, |g: &Game| {
+        asked |=
+            format!("{:?}", g.pending).contains("Surveil") || format!("{:?}", g.decision).contains("Surveil");
+        first(g)
+    });
+    assert!(asked, "a surveil decision");
+    assert_eq!(zone(&g, m), Zone::Battlefield);
+}
+
+#[test]
+fn master_of_death_returns_from_the_graveyard_for_1_life_at_upkeep() {
+    let mut g = game2();
+    let m = graveyard(&mut g, 0, "Master of Death");
+    advance(&mut g, |g| g.turn == 5 && matches!(g.pending, Pending::Decide(_)));
+    assert_eq!(g.step, Step::Upkeep);
+    let before = g.players[0].life;
+    act(&mut g, Action::Yes);
+    settle(&mut g);
+    assert_eq!(zone(&g, m), Zone::Hand);
+    assert_eq!(g.players[0].life, before - 1);
+}
+
+#[test]
+fn master_of_death_stays_if_the_life_isnt_paid() {
+    let mut g = game2();
+    let m = graveyard(&mut g, 0, "Master of Death");
+    advance(&mut g, |g| g.turn == 5 && matches!(g.pending, Pending::Decide(_)));
+    let before = g.players[0].life;
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(zone(&g, m), Zone::Graveyard);
+    assert_eq!(g.players[0].life, before);
+}
+
+#[test]
+fn nesting_dovehawk_grows_for_each_creature_token_and_populates_at_combat() {
+    let mut g = game2();
+    let hawk = put(&mut g, 0, "Nesting Dovehawk");
+    let t = hand(&mut g, 0, "Trostani Discordant");
+    cast_with(&mut g, t, first);
+    assert_eq!(tokens(&g, 0, "Soldier").len(), 2);
+    assert_eq!(g.obj(hawk).counters, 2, "one for each token");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, bears, first);
+    assert_eq!(g.obj(hawk).counters, 2, "not a nontoken creature");
+    to_begin_combat(&mut g);
+    assert_eq!(tokens(&g, 0, "Soldier").len(), 3, "populate");
+    assert_eq!(g.obj(hawk).counters, 3);
+}
+
+#[test]
+fn dina_draws_once_each_turn_and_gains_the_sacrificed_power() {
+    let mut g = game2();
+    let dina = put(&mut g, 0, "Dina, Essence Brewer");
+    let angel = put(&mut g, 0, "Serra Angel");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let seer = put(&mut g, 0, "Viscera Seer");
+    let altar = put(&mut g, 0, "Ashnod's Altar");
+    let with_bears: Vec<Action> = activations(&g, dina)
+        .into_iter()
+        .filter(|a| matches!(a, Action::ActivateWith(_, _, v) if *v == bears))
+        .collect();
+    assert_eq!(with_bears.len(), 1, "{:?}", activations(&g, dina));
+    assert!(
+        !activations(&g, dina)
+            .iter()
+            .any(|a| matches!(a, Action::ActivateWith(_, _, v) if *v == dina)),
+        "another creature"
+    );
+    let (h, life0) = (hand_len(&g, 0), g.players[0].life);
+    act(&mut g, with_bears[0]);
+    run(&mut g, pick(vec![Target::Object(angel)]));
+    assert_eq!(zone(&g, bears), Zone::Graveyard);
+    assert_eq!(g.players[0].life, life0 + 2);
+    assert_eq!(g.obj(angel).counters, 2);
+    assert_eq!(hand_len(&g, 0), h + 1, "the sacrifice draws");
+    // A second sacrifice this turn draws nothing.
+    let alt: Vec<Action> = activations(&g, altar)
+        .into_iter()
+        .filter(|a| matches!(a, Action::ActivateWith(_, _, v) if *v == seer))
+        .collect();
+    assert!(!alt.is_empty(), "{:?}", activations(&g, altar));
+    act(&mut g, alt[0]);
+    settle(&mut g);
+    assert_eq!(zone(&g, seer), Zone::Graveyard);
+    assert_eq!(hand_len(&g, 0), h + 1, "once each turn");
+}
+
+#[test]
+fn alicia_masters_makes_treasure_only_after_a_noncreature_spell() {
+    let mut g = game2();
+    put(&mut g, 0, "Alicia Masters, Skilled Sculptor");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, bears, first);
+    to_begin_combat(&mut g);
+    assert!(
+        tokens(&g, 0, "Treasure").is_empty(),
+        "a creature spell isn't enough"
+    );
+
+    let mut g = game2();
+    put(&mut g, 0, "Alicia Masters, Skilled Sculptor");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    cast_with(&mut g, ring, first);
+    to_begin_combat(&mut g);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+}
+
+#[test]
+fn alicia_masters_returns_creatures_to_their_owners_at_your_end_step() {
+    let mut g = game2();
+    put(&mut g, 0, "Alicia Masters, Skilled Sculptor");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let mine = put(&mut g, 0, "Serra Angel");
+    g.objects[theirs.0 as usize].controller = 0;
+    g.objects[mine.0 as usize].controller = 1;
+    advance(&mut g, |g| {
+        g.step == Step::End
+            && g.items.is_empty()
+            && g.triggered.is_empty()
+            && matches!(g.pending, Pending::Priority(_))
+    });
+    assert_eq!(g.turn, 3);
+    assert_eq!(g.obj(theirs).controller, 1);
+    assert_eq!(g.obj(mine).controller, 0);
+}
+
 #[test]
 fn every_lane_w5_pe_card_is_supported() {
     // Parked, one line per card:

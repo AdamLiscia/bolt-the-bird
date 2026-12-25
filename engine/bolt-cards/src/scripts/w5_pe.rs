@@ -3,7 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::effect::{W3cWhen, W3cWhich};
+use bolt_core::effect::{W3cBAct, W3cBEffect, W3cBWho, W3cIf, W3cWhen, W3cWhich};
 use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAOn, W3cAStat, W3cATo, W3cAWhat, W3cAWho};
 use bolt_core::LpGuCost;
 use bolt_core::W4cMassAct as Act;
@@ -11,6 +11,7 @@ use bolt_core::W4cMassEffect as Mass;
 use bolt_core::W4cMassKind::Creature;
 use bolt_core::W4cMassTest::{NamedLikeSlot, OneOf};
 use bolt_core::W4cMassWho::Everyone;
+use bolt_core::W4cP910When as P9When;
 
 /// "Basic landcycling {2}", as Sylvan Reclamation's (w3_s3). The search's "reveal" isn't modelled.
 fn basic_landcycling(d: &mut CardDef) {
@@ -198,6 +199,86 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::DealsCombatDamageToPlayer, vec![], vec![treasure]);
             },
         ),
+        // ------------------------------------------------------------------ park harvest
+        // Weirding Wood's granted two-mana ability (w3_d8).
+        "New Horizons" => s(
+            &[
+                "Enchant land",
+                "When this Aura enters, put a +1/+1 counter on target creature you control.",
+                "Enchanted land has \"{T}: Add two mana of any one color.\"",
+            ],
+            |d, _| {
+                d.aura = true;
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                d.spell = Some(Ability::new(vec![land], vec![]));
+                on(d, When::Enters, vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
+                let n = activated(d, "", false, vec![], vec![Effect::AddManaOneColor(2)]);
+                d.activated[n].granted_to_attached = true;
+                d.activated[n].tap_attached = true;
+            },
+        ),
+        // Isolation Cell's opponent-casts-a-creature trigger (w4_c_p910).
+        "Sam Kirk, Xenoanthropologist" => s(&["Whenever an opponent casts a creature spell, investigate."], |d, t| {
+            let when = When::W4cP910(P9When::OpponentCastsCreatureSpell);
+            on(d, when, vec![], vec![Effect::Investigate { def: t.clue, n: 1 }]);
+        }),
+        // Surveil 2 orders the kept cards (core lane K); Squee's upkeep-in-graveyard trigger with
+        // lane B's "you may pay 1 life. If you do".
+        "Master of Death" => s(
+            &[
+                "When this creature enters, surveil 2.",
+                "At the beginning of your upkeep, if this card is in your graveyard, you may pay 1 life. If you do, return it to your hand.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Surveil { n: 2 }]);
+                let pay = Effect::LaneW3cB(W3cBEffect::May {
+                    who: W3cBWho::You,
+                    act: W3cBAct::PayLife(1),
+                    then: &[Effect::ReturnSelfToHand],
+                    otherwise: &[],
+                });
+                on(d, When::LpAYourUpkeepInGraveyard, vec![], vec![pay]);
+            },
+        ),
+        // Securitron Squadron's creature-token trigger (w3_c_f); Populate as Trostani's.
+        "Nesting Dovehawk" => s(
+            &[
+                "At the beginning of combat on your turn, populate.",
+                "Whenever a creature token you control enters, put a +1/+1 counter on this creature.",
+            ],
+            |d, _| {
+                on(d, When::BeginCombatYourTurn, vec![], vec![Effect::Populate]);
+                on(d, When::W3cFCreatureTokenYouControlEnters, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        // Lane P910's "whenever you sacrifice" once each turn; Jarad's sacrificed creature's power.
+        "Dina, Essence Brewer" => s(
+            &[
+                "Whenever you sacrifice a creature, draw a card. This ability triggers only once each turn.",
+                "{2}, {T}, Sacrifice another creature: You gain X life and put X +1/+1 counters on target creature you control, where X is the sacrificed creature's power.",
+            ],
+            |d, _| {
+                let when = P9When::YouSacrifice { creature: true, subtypes: &[], once_each_turn: true };
+                on(d, When::W4cP910(when), vec![], vec![draw(1)]);
+                let fx = vec![Effect::GainLifeAmount, Effect::CountersAmount(0)];
+                let n = activated(d, "{2}", true, vec![YOUR_CREATURE], fx);
+                d.activated[n].sacrifice_other_creature = true;
+                d.activated[n].amount_from_victim_power = true;
+            },
+        ),
+        // Gray and Adira's noncreature-spell condition (w3_c_c); Trostani Discordant's end step.
+        "Alicia Masters, Skilled Sculptor" => s(
+            &[
+                "At the beginning of combat on your turn, if you've cast a noncreature spell this turn, create a Treasure token.",
+                "Sense the Good \u{2014} At the beginning of your end step, each player gains control of all creatures they own.",
+            ],
+            |d, t| {
+                let cast = Condition::W3cC(W3cIf::CastNoncreatureThisTurn);
+                let treasure = Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 };
+                conditional(d, When::BeginCombatYourTurn, cast, vec![], vec![treasure]);
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::CreaturesToOwners]);
+            },
+        ),
         _ => None,
     }
 }
@@ -215,4 +296,10 @@ pub const W5_PE_SCRIPTED: &[&str] = &[
     "Vodalian Wave-Knight",
     "Steel-Plume Marshal",
     "Gimli of the Glittering Caves",
+    "New Horizons",
+    "Sam Kirk, Xenoanthropologist",
+    "Master of Death",
+    "Nesting Dovehawk",
+    "Dina, Essence Brewer",
+    "Alicia Masters, Skilled Sculptor",
 ];
