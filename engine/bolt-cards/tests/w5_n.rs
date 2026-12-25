@@ -398,6 +398,70 @@ fn every_lane_w5_n_card_is_supported() {
     // Phyrexian Dragon Engine: [needs:other] "enters from your graveyard" trigger; meld.
     // Kroxa and Kunoros: [needs:choice] may exile five cards from your graveyard to reanimate.
     // Gather the Pack: [needs:branch] spell mastery: up to two creature cards from one look (LookAtTop takes one).
+    // Geyser Drake: [needs:cost] spells you cast cost {1} less during turns other than yours.
+    // Vengevine: [needs:zone-cast] return from the graveyard when you cast your second creature spell each turn.
+    // Extus, Oriq Overlord // Awaken the Blood Avatar: [needs:cost][needs:token=3/6 black and red Avatar creature token with haste and "Whenever this token attacks, it deals 3 damage to each opponent."] the back face's sacrifice-any-number discount.
+    // Twisted Riddlekeeper: [needs:cost] emerge.
+    // Coordinated Clobbering: [needs:other] "target untapped creatures you control" (no untapped-only filter), tapped by the effect.
+    // Thrasta, Tempest's Roar: [needs:cost] {3} less for each other spell cast this turn; trample over planeswalkers.
+    // Hope Tender: [needs:cost] exert as an activation cost.
+    // Bower Passage: [needs:other] "creatures with flying can't block creatures you control".
+    // Horned Loch-Whale // Lagoon Breach: [needs:other] "enters tapped unless it's your turn"; the adventure's owner-chooses top or bottom.
+    // Conflux: [needs:other] search for five cards, one of each colour.
+    // Gleeful Demolition: [needs:branch][needs:token=1/1 red Phyrexian Goblin creature token] "if you controlled that artifact".
+    // Uglúk of the White Hand: [needs:branch] two counters instead if the creature was a Goblin or Orc.
+    // Goblin Assault: [needs:other] "Goblin creatures attack each combat if able" (every player's Goblins).
+    // Slobad, Iron Goblin: [needs:other] {R} equal to the sacrificed artifact's mana value, spendable only on artifact spells and abilities.
+    // Belligerent Yearling: [needs:other] base power becomes another creature's power until end of turn.
+    // Nightveil Specter: [needs:zone-cast] play lands and cast spells exiled with it from the damaged player's library.
+    // Kiora, Sovereign of the Deep: [needs:zone-cast] look at the top X on a Kraken/Leviathan/Octopus/Serpent cast, cast one free with lesser mana value.
+    // O-Naginata: [needs:other] "can be attached only to a creature with power 3 or greater".
+    // Itazura, Lingering Wick: [needs:choice] opponents secretly choose numbers.
+    // Star Compass: [needs:other] one mana of any colour a basic land you control could produce.
+    // Bandit's Talent: [needs:choice] "each opponent discards two cards unless they discard a nonland card"; extra draws per opponent at level 3.
+    // Carnivorous Canopy: [needs:branch] proliferate if the destroyed permanent's mana value was 3 or less.
+    // Toggo, Goblin Weaponsmith: [needs:token=colorless Equipment artifact token named Rock with "Equipped creature has '{1}, {T}, Sacrifice Rock: This creature deals 2 damage to any target'" and equip {1}].
+    // Jolene, Plundering Pugilist: [needs:other] "whenever you attack with one or more creatures with power 4 or greater" trigger.
+    // Huskburster Swarm: [needs:cost] {1} less per creature card you own in exile and in your graveyard (graveyard-only exists).
+    // Dying Wish: [needs:other] "when enchanted creature dies, target player ..." (EnchantedCreatureDies fixes slot 0 to that creature's controller; EquippedDies carries no `extra` for its power).
+    // Transmogrant Altar: [needs:token=3/3 colorless Zombie artifact creature token].
+    // Mercurial Spelldancer: [needs:counters] remove two oil counters for a delayed copy of the next instant or sorcery.
+    // Slitherwisp: [needs:other] "whenever you cast another spell that has flash" trigger.
+    // Drizzt Do'Urden: [needs:count][needs:token=Guenhwyvar, a legendary 4/1 green Cat creature token with trample] counters equal to a dying creature's power difference.
+    // Wheel of Potential: [needs:other] pay any amount of energy; each player may wheel; play the exiled cards with seven or more.
+    // Winds of Qal Sisma: [needs:branch] ferocious: prevent only combat damage dealt by opponents' creatures.
+    // Fork: [needs:copy] the copy is red.
+    // Fang, Roku's Companion: [needs:other] return if he wasn't a Spirit, as a Spirit.
+    // Queen Kayla bin-Kroog: [needs:choice] wheel, then return a 1-, 2- and 3-mana-value artifact or creature discarded.
+    // Smoke: [needs:other] players untap at most one creature during their untap steps.
+    // Sanguine Sacrament: [needs:other] put the resolving spell on the bottom of its owner's library.
+    // Bubble Matrix: [needs:other] prevent all damage that would be dealt to creatures.
+    // Bumi, Eclectic Earthbender: [needs:counters] two +1/+1 counters on each land creature you control (W3cA types are any-of; no counters mass act).
+    // Black Panther, Wakandan King: [needs:counters] move all +1/+1 counters from a land onto a creature, gain that much and draw.
+    // Soltari Guerrillas: [needs:other] redirect the next combat damage to an opponent onto target creature.
+    // Visions of Dominance: [needs:cost] flashback reduced by your greatest commander mana value.
+    // Nessian Wilds Ravager: [needs:choice] tribute (an opponent of your choice may put counters on it).
+    // Black Tom Cassidy: [needs:branch] a mana ability with an "if you control another Mutant, you gain 1 life" rider.
+    // Irreverent Gremlin: [needs:other] "another creature you control with power 2 or less enters" trigger, once each turn.
+    // Capricious Hellraiser: [needs:random][needs:cost] exile three at random and cast a copy; {3} less with nine or more cards in your graveyard.
+    // Primal Command: [needs:other] the "target player shuffles their graveyard into their library" mode.
+    // Great Goblin, Foul-Hearted: [needs:token=0/0 black Goblin Army creature token] amass Goblins.
+    // Surrounded by Orcs: [needs:count] mill X, the amassed Army's power.
+    // Saruman of Many Colors: [needs:copy][needs:cost] ward—discard; exile and cast a copy of an opponent's card.
+    // Thousand-Faced Shadow: [needs:copy] "enters from your hand attacking" trigger making a tapped and attacking copy of another attacker.
+    // Noctis, Heir Apparent: [needs:other] attach on a creature entering during combat; warp-strike returns attacking and unblockable.
+    // Ratonhnhaké꞉ton: [needs:other] hexproof and unblockable until it has dealt damage; reflexive Equipment return attached to the token.
+    // Defiler of Flesh: [needs:cost] pay 2 life for {B} on black permanent spells; a "black permanent spell" cast trigger.
+    // Karona, False God: [needs:other] control passes each upkeep; chosen-type +3/+3.
+    // Ayara, Widow of the Realm // Ayara, Furnace Queen: [needs:other] the transformed face's combat reanimation with haste and exile; Phyrexian-mana transform.
+    // Phyrexian Tribute: [needs:cost] sacrifice two creatures as an additional cost.
+    // Dorothea, Vengeful Victim // Dorothea's Retribution: [needs:other] disturb Aura back face granting an attack token trigger; sacrificed at end of combat after attacking or blocking.
+    // Xanathar, Guild Kingpin: [needs:other] target opponent can't cast spells; play their top card with any mana.
+    // Bond of Insight: [needs:choice] return up to two instant and/or sorcery cards after the mill (not targets).
+    // Tameshi, Reality Architect: [needs:other] "noncreature permanents returned to hand" trigger; return a land as a cost.
+    // Tribute to Horobi // Echo of Death's Wail: [needs:other] Saga that exiles and returns transformed; back face gains control of Rat tokens.
+    // Abundant Harvest: [needs:choice] choose land or nonland, reveal until one.
+    // Hulking Metamorph: [needs:copy] copy that keeps the prototype's P/T and is an artifact.
     for name in bolt_cards::scripts::W5_N_SCRIPTED {
         supported(name);
     }
@@ -2193,4 +2257,143 @@ fn divining_witch_digs_for_a_named_card() {
     settle(&mut g);
     assert_eq!(g.obj(target).zone, Zone::Hand);
     assert_eq!(g.obj(card).zone, Zone::Graveyard);
+}
+
+#[test]
+fn drowner_of_truth_makes_spawn_only_if_colorless_was_spent() {
+    let mut g = game_with(2, 0);
+    for land in ["Forest", "Forest", "Forest", "Island", "Island"] {
+        put(&mut g, 0, land);
+    }
+    put(&mut g, 0, "Sol Ring");
+    let d = hand(&mut g, 0, "Drowner of Truth // Drowned Jungle");
+    cast_with(&mut g, d, first);
+    assert_eq!(g.obj(d).zone, Zone::Battlefield);
+    assert_eq!(tokens(&g, 0, "Eldrazi Spawn").len(), 2);
+    let mut g = game_with(2, 0);
+    for land in [
+        "Forest", "Forest", "Forest", "Forest", "Island", "Island", "Island",
+    ] {
+        put(&mut g, 0, land);
+    }
+    let d = hand(&mut g, 0, "Drowner of Truth // Drowned Jungle");
+    cast_with(&mut g, d, first);
+    assert_eq!(g.obj(d).zone, Zone::Battlefield);
+    assert!(tokens(&g, 0, "Eldrazi Spawn").is_empty(), "no {{C}} spent");
+    let j = hand(&mut g, 0, "Drowner of Truth // Drowned Jungle");
+    act(&mut g, Action::PlayLand(j));
+    settle(&mut g);
+    assert_eq!(g.def_of(j).name, "Drowned Jungle");
+    assert!(g.obj(j).tapped);
+}
+
+#[test]
+fn mr_orfeo_doubles_a_creatures_power_on_attack() {
+    let mut g = game2();
+    put(&mut g, 0, "Mr. Orfeo, the Boulder");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    declare(&mut g, &[bears]);
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.power(bears), 4);
+}
+
+#[test]
+fn time_to_feed_fights_and_gains_when_it_dies() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let owl = put(&mut g, 1, "Augury Owl");
+    let t = hand(&mut g, 0, "Time to Feed");
+    assert!(!targets_for(&g, "Time to Feed").contains(&bears), "theirs first");
+    cast_with(
+        &mut g,
+        t,
+        answer(vec![
+            Action::Target(Target::Object(owl)),
+            Action::Target(Target::Object(bears)),
+        ]),
+    );
+    assert_eq!(g.obj(owl).zone, Zone::Graveyard);
+    assert_eq!(g.obj(bears).damage, 1);
+    assert_eq!(life(&g)[0], 43);
+}
+
+#[test]
+fn archetype_of_finality_gives_yours_deathtouch_and_strips_theirs() {
+    let mut g = game2();
+    put(&mut g, 0, "Archetype of Finality");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    assert!(g.keywords(mine).has(Keywords::DEATHTOUCH));
+    let t = put(&mut g, 0, "Trostani, Three Whispers");
+    act(&mut g, Action::Activate(t, 0));
+    run(&mut g, pick(vec![Target::Object(theirs)]));
+    assert!(!g.keywords(theirs).has(Keywords::DEATHTOUCH));
+}
+
+#[test]
+fn bilbos_burglaring_takes_an_artifact_from_each_opponent() {
+    let mut g = multi(4);
+    let rings: Vec<ObjId> = (1..4).map(|p| put(&mut g, p, "Sol Ring")).collect();
+    let b = hand(&mut g, 0, "Bilbo's Burglaring");
+    let picks = rings.iter().map(|&r| Action::Target(Target::Object(r))).collect();
+    cast_with(&mut g, b, answer(picks));
+    for r in rings {
+        assert_eq!(g.obj(r).controller, 0);
+    }
+}
+
+#[test]
+fn crumb_and_get_it_gifts_a_food_for_indestructible() {
+    let mut g = multi(4);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Crumb and Get It");
+    act(&mut g, Action::CastKicked(c));
+    run(
+        &mut g,
+        answer(vec![
+            Action::Target(Target::Object(bears)),
+            Action::ChoosePlayer(2),
+        ]),
+    );
+    assert_eq!(g.power(bears), 4);
+    assert!(g.keywords(bears).has(Keywords::INDESTRUCTIBLE));
+    assert_eq!(tokens(&g, 2, "Food").len(), 1, "the chosen opponent");
+    assert!(tokens(&g, 1, "Food").is_empty());
+    let c = hand(&mut g, 0, "Crumb and Get It");
+    let other = put(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, c, pick(vec![Target::Object(other)]));
+    assert_eq!(g.power(other), 4);
+    assert!(!g.keywords(other).has(Keywords::INDESTRUCTIBLE), "no gift");
+}
+
+#[test]
+fn assault_on_osgiliath_amasses_and_arms_goblins_and_orcs() {
+    let mut g = game_with(2, 6);
+    let goblin = put(&mut g, 0, "Goblin Lookout");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let a = hand(&mut g, 0, "Assault on Osgiliath");
+    act(&mut g, Action::CastX(a, 2));
+    settle(&mut g);
+    let army = tokens(&g, 0, "Orc Army");
+    assert_eq!(army.len(), 1);
+    assert_eq!(g.power(army[0]), 2);
+    for x in [goblin, army[0]] {
+        assert!(g.keywords(x).has(Keywords::DOUBLE_STRIKE.with(Keywords::HASTE)));
+    }
+    assert!(!g.keywords(bears).has(Keywords::HASTE));
+}
+
+#[test]
+fn demonic_gifts_returns_the_creature_when_it_dies() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let d = hand(&mut g, 0, "Demonic Gifts");
+    cast_with(&mut g, d, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.power(bears), 4);
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, b, pick(vec![Target::Object(bears)]));
+    let back = named(&g, 0, "Grizzly Bears");
+    assert_eq!(back.len(), 1, "returned");
+    assert!(!g.obj(back[0]).tapped);
+    assert_eq!(g.power(back[0]), 2);
 }

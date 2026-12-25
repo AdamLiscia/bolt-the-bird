@@ -970,6 +970,86 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].discard_any_card = true;
             },
         ),
+        // The cast trigger as Writhing Chrysalis's, behind Desecrate Reality's colorless check; the
+        // land back as Glasspool Shore's.
+        "Drowner of Truth // Drowned Jungle" => s(
+            &[
+                "Devoid",
+                "When you cast this spell, if {C} was spent to cast it, create two 0/1 colorless Eldrazi Spawn creature tokens with \"Sacrifice this token: Add {C}.\"",
+                "Back: This land enters tapped.",
+                "Back: {T}: Add {G} or {U}.",
+            ],
+            |d, t| {
+                d.colors = [false; 5]; // Devoid (CR 702.114a)
+                let spawn = Effect::CreateToken { who: Who::You, def: t.eldrazi_spawn, n: 2 };
+                conditional(d, When::CastThisSpell, Condition::ColorlessSpentAtLeast(1), vec![], vec![spawn]);
+                d.modal_back = true;
+                let b = d.back.as_mut().expect("Drowned Jungle");
+                b.enters_tapped = true;
+                b.mana = Some(ManaSource::of(&[Color::Green, Color::Blue]));
+            },
+        ),
+        "Mr. Orfeo, the Boulder" => s(&["Whenever you attack, double target creature's power until end of turn."], |d, _| {
+            on(d, When::YouAttack, vec![CREATURE], vec![Effect::DoublePower(0)]);
+        }),
+        // The delayed trigger as Grim Javelineer's; yours and theirs can't overlap.
+        "Time to Feed" => s(
+            &["Choose target creature an opponent controls. When that creature dies this turn, you gain 3 life. Target creature you control fights that creature."],
+            |d, _| {
+                let effects = vec![Effect::DelayedWhenSlotDiesThisTurn { slot: 0, trigger: 0 }, Effect::FightBetween { a: 1, b: 0 }];
+                spell(d, vec![OPP_CREATURE, YOUR_CREATURE], effects);
+                on(d, When::Never, vec![], vec![Effect::GainLife { who: Who::You, n: 3 }]);
+            },
+        ),
+        // As Archetype of Endurance.
+        "Archetype of Finality" => s(
+            &["Creatures you control have deathtouch.", "Creatures your opponents control lose deathtouch and can't have or gain deathtouch."],
+            |d, _| {
+                static_on(d, Scope::YourCreatures, false, Keywords::DEATHTOUCH);
+                d.lp_pb.g9_opp_lose = Keywords::DEATHTOUCH;
+            },
+        ),
+        // As Blatant Thievery, up to one each.
+        "Bilbo's Burglaring" => s(&["For each opponent, gain control of up to one target artifact that player controls."], |d, _| {
+            let f = Filter { controller: Controller::Opponent, ..ARTIFACT };
+            let mut a = Ability::new(per_player(f, bolt_core::LpPdSlot::EachUpTo), per_slot(f, |k| Effect::GainControlBecomesSubtypes(k, &[])));
+            a.min_targets = Some(0);
+            d.spell = Some(a);
+        }),
+        // The gift as Bilbo's Gambit's (cast kicked for nothing).
+        "Crumb and Get It" => s(
+            &[
+                "Gift a Food",
+                "Target creature you control gets +2/+2 until end of turn. If the gift was promised, that creature also gains indestructible until end of turn.",
+            ],
+            |d, t| {
+                d.kicker = Some(ManaCost::default());
+                let pump = Effect::Pump { slot: 0, power: 2, toughness: 2 };
+                spell(d, vec![YOUR_CREATURE], vec![pump]);
+                let gift = Effect::LaneLpB(LpBEffect::GiftToken(t.food));
+                let indestructible = Effect::Grant { slot: 0, keywords: Keywords::INDESTRUCTIBLE };
+                d.kicked_spell = Some(Ability::new(vec![YOUR_CREATURE], vec![gift, pump, indestructible]));
+            },
+        ),
+        // Amass X as Barad-dur's; the grant as Dinosaur Stampede's, once per type.
+        "Assault on Osgiliath" => s(
+            &["Amass Orcs X, then Goblins and Orcs you control gain double strike and haste until end of turn."],
+            |d, t| {
+                let amass = Effect::LaneLpPd(bolt_core::LpPdEffect::AmassX { subtype: "Orc", def: t.orc_army });
+                let k = Keywords::DOUBLE_STRIKE.with(Keywords::HASTE);
+                let grant = |sub| Effect::LaneLpB(LpBEffect::PumpSubtypeGrant { sub, power: 0, toughness: 0, keywords: k });
+                spell(d, vec![], vec![amass, grant("Goblin"), grant("Orc")]);
+            },
+        ),
+        // The granted trigger as Pain 101's, returning it untapped under its owner's control.
+        "Demonic Gifts" => s(
+            &["Until end of turn, target creature gets +2/+0 and gains \"When this creature dies, return it to the battlefield under its owner's control.\""],
+            |d, _| {
+                let effects = vec![Effect::Pump { slot: 0, power: 2, toughness: 0 }, Effect::GrantDiesTrigger { slot: 0, trigger: 0 }];
+                spell(d, vec![CREATURE], effects);
+                on(d, When::Never, vec![graveyard_cards(true, Controller::Any)], vec![Effect::ReanimateUnderOwner(0)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -1094,4 +1174,12 @@ pub const W5_N_SCRIPTED: &[&str] = &[
     "Skyblade's Boon",
     "Shreds of Sanity",
     "Divining Witch",
+    "Drowner of Truth // Drowned Jungle",
+    "Mr. Orfeo, the Boulder",
+    "Time to Feed",
+    "Archetype of Finality",
+    "Bilbo's Burglaring",
+    "Crumb and Get It",
+    "Assault on Osgiliath",
+    "Demonic Gifts",
 ];
