@@ -770,6 +770,33 @@ fn alicia_masters_returns_creatures_to_their_owners_at_your_end_step() {
 }
 
 #[test]
+fn squall_gives_a_lone_attacker_double_strike_and_returns_a_small_permanent_card() {
+    let mut g = game2();
+    let squall = put(&mut g, 0, "Squall, SeeD Mercenary");
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    let angel = graveyard(&mut g, 0, "Serra Angel");
+    attack_with(&mut g, &[squall], 1, first);
+    assert!(g.keywords(squall).has(Keywords::DOUBLE_STRIKE));
+    let before = g.players[1].life;
+    advance(&mut g, |g| {
+        g.step == Step::Main2 && g.items.is_empty() && g.triggered.is_empty()
+    });
+    assert_eq!(g.players[1].life, before - 6, "3 power, double strike");
+    assert_eq!(zone(&g, ring), Zone::Battlefield);
+    assert_eq!(zone(&g, angel), Zone::Graveyard, "mana value 5");
+}
+
+#[test]
+fn squall_gives_nothing_to_two_attackers() {
+    let mut g = game2();
+    let squall = put(&mut g, 0, "Squall, SeeD Mercenary");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    attack_with(&mut g, &[squall, bears], 1, first);
+    assert!(!g.keywords(squall).has(Keywords::DOUBLE_STRIKE));
+    assert!(!g.keywords(bears).has(Keywords::DOUBLE_STRIKE));
+}
+
+#[test]
 fn every_lane_w5_pe_card_is_supported() {
     // Parked, one line per card:
     // Together Forever: [needs:other] "when that creature dies this turn, return that card to its owner's hand" (the delayed dies trigger carries no card; Saffi's only fires for cards you own).

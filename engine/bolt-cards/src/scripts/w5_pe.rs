@@ -279,6 +279,20 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::CreaturesToOwners]);
             },
         ),
+        // Lane P910's attacks-alone trigger, the attacker in slot 0; Sun Titan's return.
+        "Squall, SeeD Mercenary" => s(
+            &[
+                "Rough Divide \u{2014} Whenever a creature you control attacks alone, it gains double strike until end of turn.",
+                "Whenever Squall deals combat damage to a player, return target permanent card with mana value 3 or less from your graveyard to the battlefield.",
+            ],
+            |d, _| {
+                let alone = When::W4cP910(P9When::AttacksAlone { what: bolt_core::W4cP910What::Any, or_this: false });
+                let that = Filter { triggering: true, ..CREATURE };
+                on(d, alone, vec![that], vec![Effect::Grant { slot: 0, keywords: Keywords::DOUBLE_STRIKE }]);
+                let card = Filter { permanent_cards: true, max_mana_value: Some(3), ..graveyard_cards(false, Controller::You) };
+                on(d, When::DealsCombatDamageToPlayer, vec![card], vec![Effect::Reanimate(0)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -302,4 +316,5 @@ pub const W5_PE_SCRIPTED: &[&str] = &[
     "Nesting Dovehawk",
     "Dina, Essence Brewer",
     "Alicia Masters, Skilled Sculptor",
+    "Squall, SeeD Mercenary",
 ];
