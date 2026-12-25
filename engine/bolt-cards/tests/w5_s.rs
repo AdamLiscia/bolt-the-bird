@@ -632,13 +632,13 @@ fn wizened_cenn_pumps_your_other_kithkin_only() {
 fn predatory_sliver_pumps_itself_and_your_slivers() {
     let mut g = game2();
     let p = put(&mut g, 0, "Predatory Sliver");
-    let m = put(&mut g, 0, "Muscle Sliver");
+    let p2 = put(&mut g, 0, "Predatory Sliver");
     let theirs = put(&mut g, 1, "Predatory Sliver");
     let bear = put(&mut g, 0, "Grizzly Bears");
-    // Predatory: +1/+1 to its controller's Slivers; Muscle: +1/+1 to every Sliver.
+    // Each Predatory gives +1/+1 to its controller's Slivers only.
     assert_eq!(pt(&g, p), (3, 3));
-    assert_eq!(pt(&g, m), (3, 3));
-    assert_eq!(pt(&g, theirs), (3, 3), "its own and Muscle Sliver's");
+    assert_eq!(pt(&g, p2), (3, 3));
+    assert_eq!(pt(&g, theirs), (2, 2), "only its own");
     assert_eq!(pt(&g, bear), (2, 2));
 }
 
@@ -919,16 +919,6 @@ fn cloak_of_mists_makes_it_unblockable() {
     let a = hand(&mut g, 0, "Cloak of Mists");
     cast_with(&mut g, a, pick(vec![obj(bear)]));
     assert!(g.keywords(bear).has(Keywords::UNBLOCKABLE));
-}
-
-#[test]
-fn heart_sliver_hastes_every_sliver() {
-    let mut g = game2();
-    let h = put(&mut g, 0, "Heart Sliver");
-    let theirs = put(&mut g, 1, "Muscle Sliver");
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    assert!(g.keywords(h).has(Keywords::HASTE) && g.keywords(theirs).has(Keywords::HASTE));
-    assert!(!g.keywords(bear).has(Keywords::HASTE));
 }
 
 #[test]
@@ -1524,17 +1514,6 @@ fn cenns_heir_grows_per_other_attacking_kithkin() {
 }
 
 #[test]
-fn sliver_legion_counts_every_other_sliver() {
-    let mut g = game2();
-    let l = put(&mut g, 0, "Sliver Legion");
-    assert_eq!(pt(&g, l), (7, 7));
-    let theirs = put(&mut g, 1, "Heart Sliver");
-    put(&mut g, 0, "Heart Sliver");
-    assert_eq!(pt(&g, l), (9, 9));
-    assert_eq!(pt(&g, theirs), (3, 3));
-}
-
-#[test]
 fn rise_from_the_tides_makes_tapped_zombies() {
     let mut g = game2();
     graveyard(&mut g, 0, "Shock");
@@ -1869,7 +1848,7 @@ fn rotwidow_pack_drains_each_opponent_per_spider() {
 fn sliver_overlord_tutors_and_steals_slivers() {
     let mut g = game2();
     let o = put(&mut g, 0, "Sliver Overlord");
-    let lib = g.add_card(0, cid("Heart Sliver"), Zone::Library);
+    let lib = g.add_card(0, cid("Predatory Sliver"), Zone::Library);
     act(&mut g, Action::Activate(o, 0));
     run(&mut g, |g: &Game| {
         if can(g, Action::Pick(lib)) {
@@ -1879,7 +1858,7 @@ fn sliver_overlord_tutors_and_steals_slivers() {
         }
     });
     assert_eq!(zone(&g, lib), Zone::Hand);
-    let theirs = put(&mut g, 1, "Muscle Sliver");
+    let theirs = put(&mut g, 1, "Predatory Sliver");
     let bear = put(&mut g, 1, "Grizzly Bears");
     act(&mut g, Action::Activate(o, 1));
     assert!(!object_targets(&g).contains(&bear));
@@ -2011,6 +1990,9 @@ fn every_lane_w5_s_card_is_supported() {
     // Gadwick, the Wizened: [needs:other] "draw X cards" on its ETB reads the creature spell's X (only card-specific effects do).
     // Goldmeadow Dodger: [needs:other] can't be blocked by creatures with power 4 or greater (only "power N or less" exists).
     // Chain Assassination: [needs:branch] "if another creature died this turn" (CreatureDiedThisTurn counts the target).
+    // Heart Sliver: [needs:other] "All Sliver creatures" scope (LpJSubtypeCreatures) checks base subtypes only, so changelings miss; core fix pending.
+    // Muscle Sliver: [needs:other] "All Sliver creatures" scope (LpJSubtypeCreatures, via Sinew Sliver) checks base subtypes only, so changelings miss; core fix pending.
+    // Sliver Legion: [needs:other] "All Sliver creatures" scope (LpJSubtypeCreatures) and its Sliver count (w3ca_subtype) check base subtypes only, so changelings miss; core fix pending.
     for name in bolt_cards::scripts::W5_S_SCRIPTED {
         supported(name);
     }

@@ -196,7 +196,6 @@ pub fn script(name: &str) -> Option<Script> {
         // The same text as these cards' scripts.
         "Tempest Angler" => super::w3_s15::script("Boar-q-pine"),
         "Golden Egg" => super::w3_s15::script("Omni-Cheese Pizza"),
-        "Muscle Sliver" => super::w3_d14::script("Sinew Sliver"),
         // Pacifism (w3_s14) and an optional upkeep gain.
         "Recumbent Bliss" => s(
             &["Enchant creature", "Enchanted creature can't attack or block.", "At the beginning of your upkeep, you may gain 1 life."],
@@ -277,10 +276,6 @@ pub fn script(name: &str) -> Option<Script> {
         // As Aqueous Form (w2_l3).
         "Cloak of Mists" => s(&["Enchant creature", "Enchanted creature can't be blocked."], |d, _| {
             aura_creature(d, 0, 0, Keywords::UNBLOCKABLE);
-        }),
-        // As Winged Sliver (w3_d12).
-        "Heart Sliver" => s(&["All Sliver creatures have haste."], |d, _| {
-            static_on(d, Scope::LpJSubtypeCreatures("Sliver"), false, Keywords::HASTE);
         }),
         // As Fugitive Listener (w3_s2).
         "Liliana's Specter" => s(&["When this creature enters, each opponent discards a card."], |d, _| {
@@ -546,15 +541,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Attacks, vec![], vec![W3cAEffect::Run(N::Permanents(W::Everyone, others), pump).effect()]);
             },
         ),
-        // Every Sliver, as Sinew Sliver (w3_d14); each counts every Sliver but itself.
-        "Sliver Legion" => s(&["All Sliver creatures get +1/+1 for each other Sliver on the battlefield."], |d, _| {
-            // Every affected creature is a Sliver, so "each other Sliver" is the same count for
-            // all of them: every Sliver but one, this one being a Sliver.
-            const OTHERS: N = N::Permanents(W::Everyone, What::sub(&["Sliver"]).other());
-            static_on(d, Scope::LpJSubtypeCreatures("Sliver"), false, Keywords::NONE);
-            let s = d.statics.last_mut().expect("just added");
-            (s.power, s.toughness, s.scale) = (1, 1, Some(OTHERS.scale()));
-        }),
         "Rise from the Tides" => s(
             &["Create a tapped 2/2 black Zombie creature token for each instant and sorcery card in your graveyard."],
             |d, t| {
@@ -802,7 +788,6 @@ pub const W5_S_SCRIPTED: &[&str] = &[
     "Ironwright's Cleansing",
     "Tempest Angler",
     "Golden Egg",
-    "Muscle Sliver",
     "Recumbent Bliss",
     "Ballynock Trapper",
     "Spidersilk Net",
@@ -821,7 +806,6 @@ pub const W5_S_SCRIPTED: &[&str] = &[
     "Slagwurm Armor",
     "Chariot of Victory",
     "Cloak of Mists",
-    "Heart Sliver",
     "Liliana's Specter",
     "Novice Inspector",
     "Delirium Skeins",
@@ -861,7 +845,6 @@ pub const W5_S_SCRIPTED: &[&str] = &[
     "Landbind Ritual",
     "Kithkin Rabble",
     "Cenn's Heir",
-    "Sliver Legion",
     "Rise from the Tides",
     "Master's Rebuke",
     "Daring Waverider",
