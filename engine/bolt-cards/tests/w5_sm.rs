@@ -287,6 +287,21 @@ fn get_lost_gives_the_maps_to_the_destroyed_permanents_controller() {
 }
 
 #[test]
+fn get_lost_gives_the_maps_to_the_controller_not_the_owner() {
+    let mut g = multi(4);
+    // Owned by seat 3, controlled by seat 2.
+    let angel = put(&mut g, 3, "Serra Angel");
+    g.objects[angel.0 as usize].controller = 2;
+    let spell = hand(&mut g, 0, "Get Lost");
+    cast_with(&mut g, spell, pick(vec![obj(angel)]));
+    assert_eq!(g.objects[angel.0 as usize].zone, Zone::Graveyard);
+    assert!(g.players[3].graveyard.contains(&angel), "its owner's graveyard");
+    assert_eq!(tokens(&g, 2, "Map").len(), 2, "the controller's Maps");
+    assert!(tokens(&g, 3, "Map").is_empty());
+    assert!(tokens(&g, 0, "Map").is_empty());
+}
+
+#[test]
 fn nurturing_pixie_returns_a_permanent_and_grows() {
     let mut g = game2();
     let bears = put(&mut g, 0, "Grizzly Bears");
@@ -430,6 +445,32 @@ fn case_of_the_uneaten_feast_gains_life_solves_and_lets_creatures_be_cast_from_t
     act(&mut g, cast);
     settle(&mut g);
     assert_eq!(named(&g, 0, "Grizzly Bears").len(), 1);
+}
+
+#[test]
+fn case_of_the_uneaten_feast_skips_creatures_that_die_after_it_resolves() {
+    let mut g = game2();
+    let case = put(&mut g, 0, "Case of the Uneaten Feast");
+    let dead = graveyard(&mut g, 0, "Grizzly Bears");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    for _ in 0..5 {
+        let elf = hand(&mut g, 0, "Elvish Mystic");
+        cast_with(&mut g, elf, first);
+    }
+    turn_of(&mut g, 5, 0);
+    act(&mut g, Action::Activate(case, 0));
+    settle(&mut g);
+    assert!(
+        from_graveyard(&g, dead).is_some(),
+        "in the graveyard as it resolved"
+    );
+    let murder = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, murder, pick(vec![obj(lions)]));
+    assert_eq!(g.objects[lions.0 as usize].zone, Zone::Graveyard);
+    assert!(
+        from_graveyard(&g, lions).is_none(),
+        "died after the solved ability resolved (CR 611.2c)"
+    );
 }
 
 #[test]

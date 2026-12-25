@@ -37,13 +37,16 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].lpa_only_if = Some(Condition::OpponentLostLifeThisTurn);
             },
         ),
-        // The Map tokens go to the destroyed permanent's controller, as Beast Within's Beast (blc_b).
+        // The Map tokens go to the destroyed permanent's last controller (`W3cAWho::Slot` reads the
+        // controller recorded as it moved, not its owner after the move).
         "Get Lost" => s(
             &["Destroy target creature, enchantment, or planeswalker. Its controller creates two Map tokens."],
             |d, t| {
+                use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAOn, W3cAWho};
                 let f = Filter { players: false, enchantments: true, ..Filter::ANY };
-                let maps = Effect::CreateToken { who: Who::ControllerOf(0), def: t.grown("map"), n: 2 };
-                spell(d, vec![f], vec![Effect::Destroy(0), maps]);
+                let kill = W3cAEffect::Destroy(W3cAOn::Slot(0)).effect();
+                let maps = W3cADo::Tokens { who: W3cAWho::Slot(0), def: t.grown("map") };
+                spell(d, vec![f], vec![kill, W3cAEffect::Run(W3cACount::Fixed(2), maps).effect()]);
             },
         ),
         // As w3_l8's "return up to one other target permanent you control ... If you do": the
@@ -105,9 +108,8 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Never, vec![], vec![Effect::ManifestDreadFirstElseTurnFaceUp]);
             },
         ),
-        // The Case as Case of the Ransacked Lab (pg_d2). Cap: the solved ability is lane E's "cast
-        // creature spells from your graveyard this turn" (Liliana, Untouched by Death's), so a creature
-        // card put into your graveyard later that turn is castable too.
+        // The Case as Case of the Ransacked Lab (pg_d2). The solved ability grants the cast to each
+        // creature card in your graveyard as it resolves (CR 611.2c), as w3_c_e's Way grants.
         "Case of the Uneaten Feast" => s(
             &[
                 "Whenever a creature you control enters, you gain 1 life.",
@@ -122,14 +124,15 @@ pub fn script(name: &str) -> Option<Script> {
                     Box::new(Condition::LpALifeGainedThisTurnAtLeast(5)),
                 );
                 conditional(d, When::EndStep { your_turn_only: true }, to_solve, vec![], vec![Effect::SolveCase]);
-                let permit = Effect::LaneW3cE(W3cEEffect::PermitThisTurn { cards: W3cECards::Creature, one: false });
+                let grant = bolt_core::W3cEGrant::Way(bolt_core::W3cEWay::NONE);
+                let permit = Effect::LaneW3cE(W3cEEffect::GrantYourGraveyard { cards: W3cECards::Creature, grant });
                 let n = activated(d, "", false, vec![], vec![permit]);
                 d.activated[n].sacrifice_self = true;
                 d.activated[n].lpa_only_if = Some(Condition::CaseSolved);
             },
         ),
         // The static as Herald of Slaanesh's (Ardyn isn't a Demon, so "other" Demons are all of them;
-        // cap: printed subtype, so changelings miss). Starscourge as Hour of Eternity's exile-then-copy
+        // the scope counts changelings, `w3ck_lord_subtype`). Starscourge as Hour of Eternity's exile-then-copy
         // (w3_c_c), stopping when nothing was exiled.
         "Ardyn, the Usurper" => s(
             &[
