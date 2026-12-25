@@ -1161,10 +1161,186 @@ fn okiba_reckoner_raid_drains_then_becomes_a_rat() {
     assert_eq!(b.statics.len(), 1);
 }
 
+// ---- Batch 4 ----
+
+#[test]
+fn funeral_room_drains_on_deaths_and_awakening_hall_returns_creatures() {
+    let mut g = multi(4);
+    let room = hand(&mut g, 0, "Funeral Room // Awakening Hall");
+    cast_with(&mut g, room, first);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![obj(bears)]));
+    assert_eq!(life(&g), vec![41, 39, 39, 39]);
+    let angel = graveyard(&mut g, 0, "Serra Angel");
+    act(&mut g, Action::Activate(room, bolt_core::ROOM_UNLOCK + 1));
+    settle(&mut g);
+    assert_eq!(zone(&g, angel), Zone::Battlefield);
+    assert_eq!(named(&g, 0, "Grizzly Bears").len(), 1);
+}
+
+#[test]
+fn funeral_room_is_quiet_while_only_the_hall_is_unlocked() {
+    let mut g = game2();
+    let room = hand(&mut g, 0, "Funeral Room // Awakening Hall");
+    act(&mut g, Action::CastOmen(room));
+    settle(&mut g);
+    assert_eq!(zone(&g, room), Zone::Battlefield);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![obj(bears)]));
+    assert_eq!(life(&g), vec![40, 40]);
+}
+
+#[test]
+fn malevolent_rumble_takes_a_permanent_and_makes_a_spawn() {
+    let mut g = game2();
+    let bears = top(&mut g, 0, "Grizzly Bears");
+    let bolt = top(&mut g, 0, "Lightning Bolt");
+    let c = hand(&mut g, 0, "Malevolent Rumble");
+    cast_with(&mut g, c, prefer(vec![Action::Pick(bears)]));
+    assert_eq!(zone(&g, bears), Zone::Hand);
+    assert_eq!(zone(&g, bolt), Zone::Graveyard);
+    assert_eq!(tokens(&g, 0, "Eldrazi Spawn").len(), 1);
+}
+
 #[test]
 fn every_lane_w5_np_card_is_supported() {
     for name in bolt_cards::scripts::W5_NP_SCRIPTED {
         supported(name);
     }
     // Parked (one line per card, tagged):
+    // Jhoira's Familiar: [needs:cost] "Historic spells you cast cost {1} less" (no historic cost reduction).
+    // Gideon, Ally of Zendikar: [needs:token=2/2 W Knight Ally][needs:other] +1 becomes a 5/5 indestructible creature with damage prevention; emblem "Creatures you control get +1/+1" isn't an EmblemKind.
+    // Innkeeper's Talent: [needs:counters] level 3 doubles every counter kind on permanents and players; level 2 ward {1} for permanents with counters.
+    // Tarrian's Soulcleaver: [needs:other] "another artifact or creature is put into a graveyard from the battlefield" (any player's) has no single When; two Whens double-count artifact creatures.
+    // Insidious Roots: [needs:keyword-trigger] "one or more creature cards leave your graveyard" (once per event) with Plant growth; line 1 exists (pg_lp_b).
+    // The Grey Havens: [needs:other] mana of any color among legendary creature cards in your graveyard.
+    // Arid Archway: [needs:branch] surveil only if another Desert was returned.
+    // The Reality Chip: [needs:zone-cast] play lands/cast spells from the top while attached.
+    // Alexios, Deimos of Kosmos: [needs:multiplayer] each player gains control at their upkeep; can't attack its owner; can't be sacrificed.
+    // Silent Hallcreeper: [needs:choice] "choose one that hasn't been chosen" plus becomes-a-copy mode.
+    // Dread Presence: [needs:keyword-trigger] "Whenever a Swamp you control enters" (AnotherYouControlEntersWithSubtype doesn't fire for lands; only Forest/Mountain land Whens exist).
+    // Wavebreak Hippocamp: [needs:keyword-trigger] "first spell during each opponent's turn".
+    // Season of Growth: [needs:keyword-trigger] "cast a spell that targets a creature you control".
+    // Night of the Sweets' Revenge: [needs:other] Foods gain "{T}: Add {G}"; sacrifice pump X = Foods you control.
+    // Valakut Exploration: [needs:zone-cast] landfall exile-to-play plus end-step damage equal to the cards still exiled.
+    // Nicol Bolas, Dragon-God: [needs:other] has all loyalty abilities of other planeswalkers; +1 each opponent exiles a hand card or permanent.
+    // Touch the Spirit Realm: [needs:zone-cast] channel from hand (discard: exile, return at next end step).
+    // Tippy-Toe, Terrific Partner: [needs:token] replacement: tokens plus an additional Food.
+    // Wild Magic Surge: [needs:other] reveal until a permanent card sharing a card type, onto the battlefield.
+    // Blacksmith's Skill: [needs:branch] +2/+2 only if it's an artifact creature (W3cB has SlotIsCreature, not artifact creature).
+    // Teferi's Time Twist: [needs:counters] returns at next end step "with an additional +1/+1 counter if it enters as a creature".
+    // Sylvan Anthem: [needs:other] no "green creatures you control" scope; green creature enters scry.
+    // Kaya, Spirits' Justice: [needs:copy] exile trigger makes a token a copy; -2 per-player exile with "target creature you control" too.
+    // Gossip's Talent: [needs:other] level 3 "may exile it, then return it" on combat damage; level 2 attack target power 3 or less unblockable.
+    // Elrond, Lord of Rivendell: [needs:count] "if this is the second time this ability has resolved this turn" for a trigger, then the Ring tempts you.
+    // Fíli and Kíli, Joyous: [needs:other] mana spendable only on Dwarf, Equipment and Saga spells.
+    // Power Depot: [needs:other] any-color mana spendable only on artifact spells/abilities (only the colorless {C}{C} version exists).
+    // Reyav, Master Smith: [needs:keyword-trigger] "a creature you control that's enchanted or equipped attacks".
+    // Splash Portal: [needs:branch] draw only if the blinked creature is a Bird, Frog, Otter or Rat.
+    // Isshin, Two Heavens as One: [needs:other] attack triggers again (only Windcrag Siege's mode-gated version exists).
+    // Stinkweed Imp: [needs:keyword-trigger] "deals combat damage to a creature, destroy that creature".
+    // Hopeful Initiate: [needs:cost] remove two +1/+1 counters from among creatures you control.
+    // Party Thrasher: [needs:zone-cast] convoke for spells cast from exile; may-discard exile-two choose-one play.
+    // Proft's Eidetic Memory: [needs:branch] intervening "if you've drawn more than one card this turn" on a targeted combat trigger.
+    // One Ring to Rule Them All: [needs:count] each player mills cards equal to your Ring-bearer's power.
+    // Dour Port-Mage: [needs:keyword-trigger] "leave the battlefield without dying".
+    // Hydra's Growth: [needs:counters] double the +1/+1 counters on enchanted creature at upkeep.
+    // Druid Class: [needs:other] level 3 animates a land with P/T equal to lands you control.
+    // Beamtown Beatstick: [needs:keyword-trigger] combat damage "to a player or battle" (players-only trigger isn't enough).
+    // Elvish Mariner: [needs:keyword-trigger] "Whenever you scry, tap up to X target nonland permanents", X cards looked at.
+    // Paladin Class: [needs:other] level 3 attack trigger +1/+1 per other attacker and double strike; level 1 opponents' spells cost {1} more on your turn.
+    // Trail of Crumbs: [needs:keyword-trigger] "Whenever you sacrifice a Food, you may pay {1}" then look two.
+    // Campsite Cuisine: [needs:cost] sacrifice X Foods on attack, then up to X attacking targets.
+    // Case of the Locked Hothouse: [needs:zone-cast] solved: play lands and cast creature/enchantment spells from the top.
+    // Bag of Holding: [needs:other] return all cards exiled with it (linked discard exile).
+    // Vorpal Sword: [needs:other] activated grant of "that player loses the game" combat-damage trigger until end of turn.
+    // Spiteful Banditry: [needs:other] ETB "deals X damage to each creature" with the permanent spell's X; once-per-turn Treasure.
+    // Golgari Grave-Troll: [needs:cost] "{1}, Remove a +1/+1 counter from this creature: Regenerate".
+    // Dragon-Cursed Halls: [needs:other] grant "combat damage to a player: create a Treasure" to target creature until end of turn.
+    // Scheming Symmetry: [needs:choice] each of two target players searches for a card of their choice to put on top.
+    // Varragoth, Bloodsky Sire: [needs:choice] boast: target player searches for a card of their choice to put on top.
+    // Witch-king of Angmar: [needs:multiplayer] each opponent sacrifices a creature that dealt combat damage to you this turn.
+    // The Key to the Vault: [needs:zone-cast] look at that many, exile a nonland card, cast it free.
+    // Manabarbs: [needs:keyword-trigger] "Whenever a player taps a land for mana" deals 1 to that player.
+    // Ulvenwald Tracker: [needs:choice] "fights another target creature": the second slot overlaps the first.
+    // Young Necromancer: [needs:cost] may exile two graveyard cards, "when you do" reflexive reanimate.
+    // Caduceus, Staff of Hermes: [needs:other] granted "Prevent all damage that would be dealt to this creature" at 30+ life.
+    // Defiler of Dreams: [needs:cost] optional 2 life to reduce {U} on blue permanent spells.
+    // Lagomos, Hand of Hatred: [needs:token=2/1 red Elemental, trample, haste] plus tutor gated on five creatures dying this turn.
+    // Bilbo, Fellow Conspirator: [needs:token] Food replacement also makes a Treasure.
+    // Kozilek's Unsealing: [needs:keyword-trigger] cast a creature spell with mana value 4-6 / 7+.
+    // Inga and Esika: [needs:other] granted creature-only mana; "three or more mana from creatures spent".
+    // Coppercoat Vanguard: [needs:other] other Humans have ward {1} (no scoped ward grant).
+    // Infiltration Lens: [needs:keyword-trigger] "becomes blocked by a creature" (once per blocker).
+    // Rakdos Joins Up: [needs:counters] reanimate "with two additional +1/+1 counters"; legendary dies damage equal to its power to target opponent.
+    // Elspeth Conquers Death: [needs:cost] II: opponents' noncreature spells cost {2} more until your next turn; III counter-or-loyalty choice.
+    // Crystal Skull, Isu Spyglass: [needs:zone-cast] play historic lands and cast historic spells from the top.
+    // Breaker of Creation: [needs:other] hexproof from each color; cast trigger gains per colorless permanent.
+    // Library of Leng: [needs:other] discards may go on top of the library instead.
+    // Nyxborn Hydra: [needs:cost] bestow with {X}; Aura +1/+1 per counter on it.
+    // March from the Black Gate: [needs:choice] amass Orcs: which Army gets the counter.
+    // Ori, Plate Stacker: [needs:count] gain 1 life per permanent destroyed this way (mass destroy has no destroyed count).
+    // Koth, Fire of Resistance: [needs:other] −7 emblem "Whenever a Mountain you control enters" (no such emblem trigger).
+    // Esika, God of the Tree // The Prismatic Bridge: [needs:other] other legendary creatures gain "{T}: Add one mana of any color"; back reveals until a creature or planeswalker.
+    // Ishgard, the Holy See // Faith & Grief: [needs:zone-cast] a land with an Adventure (play the land from exile later).
+    // Encroaching Mycosynth: [needs:other] your nonland permanents, spells and cards everywhere are artifacts.
+    // Tori D'Avenant, Fury Rider: [needs:other] attack trigger: other attackers +1/+1, red ones trample, untap other white attackers.
+    // Muxus, Goblin Grandee: [needs:other] reveal six, all Goblin creature cards MV 5 or less onto the battlefield.
+    // Clavileño, First of the Blessed: [needs:token=4/3 white and black Vampire Demon, flying] plus granted dies trigger.
+    // Caesar, Legion's Emperor: [needs:choice] reflexive choose-two after a may-sacrifice; tapped-and-attacking tokens at 3+ seats.
+    // Oviya, Automech Artisan: [needs:other] trample for creatures attacking your opponents; put creature or Vehicle from hand, counters if artifact.
+    // Trespasser's Curse: [needs:keyword-trigger] "Whenever a creature enchanted player controls enters".
+    // Tranquil Frillback: [needs:cost] pay {G} up to three times, then choose up to that many modes.
+    // Eruth, Tormented Prophet: [needs:zone-cast] draw replacement: exile two, may play them this turn.
+    // Gishath, Sun's Avatar: [needs:other] reveal that many, any number of Dinosaur creature cards onto the battlefield.
+    // Yidaro, Wandering Monster: [needs:count] cycled-Yidaro count; shuffle into library on cycle.
+    // Dihada, Binder of Wills: [needs:other] −3 legendary cards to hand, Treasure per card milled; −11 steal all nonland permanents.
+    // Ellivere of the Wild Court: [needs:token] Virtuous Role attached to another target creature (no Virtuous Role token).
+    // Sword Coast Sailor: [needs:multiplayer] commanders get "attacks a player with no opponent above their life" unblockability.
+    // Dwarven Recruiter: [needs:choice] search any number of Dwarf cards, put on top in any order.
+    // Ulalek, Fused Atrocity: [needs:copy] copy all spells and abilities you control.
+    // Faith's Reward: [needs:other] return permanent cards put into your graveyard from the battlefield this turn.
+    // Brokkos, Apex of Forever: [needs:zone-cast] mutate, castable from graveyard with mutate.
+    // Omo, Queen of Vesuva: [needs:counters] everything counters (every land type / every creature type).
+    // Liesa, Shroud of Dusk: [needs:cost] commander tax paid in life; "Whenever a player casts a spell, they lose 2 life".
+    // Kaalia, Zenith Seeker: [needs:choice] look at six, reveal an Angel, a Demon and/or a Dragon.
+    // Otrimi, the Ever-Playful: [needs:other] mutate; return target creature card with mutate.
+    // Kunoros, Hound of Athreos: [needs:other] creature cards in graveyards can't enter; no casting from graveyards.
+    // Bomat Courier: [needs:other] face-down exile on attack; discard hand, return the exiled cards.
+    // Curse of Misfortunes: [needs:other] search a Curse with a different name, attach it to enchanted player.
+    // Shiko and Narset, Unified: [needs:copy] flurry copy if it targets, else draw.
+    // Kudo, King Among Bears: [needs:other] other creatures have base P/T 2/2 and are Bears.
+    // Slicer, Hired Muscle // Slicer, High-Speed Antagonist: [needs:multiplayer] opponent gains control each upkeep, goad; convert; living metal back.
+    // Anowon, the Ruin Thief: [needs:count] Rogues' combat damage: that player mills per damage, draw if a creature card milled.
+    // Kalemne, Disciple of Iroas: [needs:keyword-trigger] cast a creature spell with mana value 5 or greater (experience counter).
+    // Tatyova, Steward of Tides: [needs:other] landfall at seven lands: up to one land becomes a 3/3 Elemental with haste.
+    // Untaidake, the Cloud Keeper: [needs:other] {C}{C} spendable only on legendary spells, pay 2 life.
+    // Kathril, Aspect Warper: [needs:counters] keyword counters per keyword among creature cards in your graveyard.
+    // Narset, Enlightened Exile: [needs:zone-cast] exile a graveyard noncreature card, copy it, cast free; creatures have prowess.
+    // Mirko, Obsessive Theorist: [needs:counters] finality counter reanimation with power less than Mirko's.
+    // Exquisite Archangel: [needs:other] lose-the-game replacement sets life to your starting total (only The Golden Throne's "becomes 1").
+    // Anikthea, Hand of Erebos: [needs:copy] token copy of an enchantment card that's also a 3/3 black Zombie.
+    // Ranar the Ever-Watchful: [needs:cost] foretell cost {0}; exile-from-hand/permanents trigger.
+    // Anhelo, the Painter: [needs:keyword-trigger] casualty 2 for the first instant or sorcery each turn.
+    // Unholy Indenture: [needs:counters] ghostform return "with a +1/+1 counter on it".
+    // Sidequest: Card Collection // Magicked Card: [needs:other] end-step transform at eight graveyard cards; back Vehicle with crew 1.
+    // Obosh, the Preypiercer: [needs:other] odd-mana-value sources deal double damage; companion.
+    // Circle of Confinement: [needs:other] "an opponent casts a Vampire spell with the same name as a card exiled with this".
+    // Worf, Defiant Commander: [needs:zone-cast] battlefront: exile X (opponents attacked), play until end of your next turn.
+    // Kaust, Eyes of the Glade: [needs:other] turn a face-down attacker face up; "turned face up this turn" damage trigger.
+    // Esika, God of the Tree: [needs:other] other legendary creatures gain vigilance and "{T}: Add one mana of any color"; back reveals until a creature or planeswalker.
+    // Perrie, the Pulverizer: [needs:count] X = different kinds of counters among your permanents (shield counter ETB).
+    // Gavi, Nest Warden: [needs:token=2/2 red and white Dinosaur Cat] plus free first cycling each turn.
+    // Kadena, Slinking Sorcerer: [needs:cost] first face-down creature spell costs {3} less; face-down creature enters draw.
+    // Placeholder 140: [needs:other] no oracle text in the pool (placeholder row).
+    // Placeholder 141: [needs:other] no oracle text in the pool (placeholder row).
+    // Placeholder 142: [needs:other] no oracle text in the pool (placeholder row).
+    // Placeholder 143: [needs:other] no oracle text in the pool (placeholder row).
+    // Placeholder 144: [needs:other] no oracle text in the pool (placeholder row).
+    // Placeholder 145: [needs:other] no oracle text in the pool (placeholder row).
+    // Placeholder 146: [needs:other] no oracle text in the pool (placeholder row).
+    // Placeholder 147: [needs:other] no oracle text in the pool (placeholder row).
+    // Pulse of the Grid: [needs:branch] returns to hand only if an opponent has more cards in hand than you.
 }

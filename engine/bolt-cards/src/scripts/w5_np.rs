@@ -667,6 +667,31 @@ pub fn script(name: &str) -> Option<Script> {
                 static_on(b, Scope::OtherYourSubtype("Vehicle"), false, Keywords::MENACE);
             },
         ),
+        // ---- Batch 4 ----
+        // A Room (CR 709.5) as Secret Arcade // Dusty Parlor: the left door's trigger only while unlocked.
+        "Funeral Room // Awakening Hall" => s(
+            &[
+                "Whenever a creature you control dies, each opponent loses 1 life and you gain 1 life.",
+                "Split: When you unlock this door, return all creature cards from your graveyard to the battlefield.",
+            ],
+            |d, _| {
+                d.zones.room = true;
+                omen(d, Ability::new(vec![], vec![]));
+                let mut drain = Ability::new(vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 1 }, gain(1)]);
+                drain.condition = Some(Condition::LpBDoorUnlocked(0));
+                d.triggers.push(Trigger { when: When::CreatureYouControlDies, ability: drain });
+                let back = Effect::ReanimateAll { all_graveyards: false, max_mana_value: None };
+                on(d, When::UnlockThisDoor(1), vec![], vec![back]);
+            },
+        ),
+        // The look as Incubation's (a permanent card, the rest to the graveyard); the Spawn as Growth Spasm's.
+        "Malevolent Rumble" => s(
+            &["Reveal the top four cards of your library. You may put a permanent card from among them into your hand. Put the rest into your graveyard. Create a 0/1 colorless Eldrazi Spawn creature token with \"Sacrifice this token: Add {C}.\""],
+            |d, t| {
+                let look = Effect::LookAtTop { n: 4, pick: Pick::Permanent, chosen_to: LookTo::Hand, rest_to: LookRest::Graveyard };
+                spell(d, vec![], vec![look, Effect::CreateToken { who: Who::You, def: t.eldrazi_spawn, n: 1 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -739,4 +764,6 @@ pub const W5_NP_SCRIPTED: &[&str] = &[
     "Thorin, King of Durin's Folk",
     "Fangs of Kalonia",
     "Okiba Reckoner Raid // Nezumi Road Captain",
+    "Funeral Room // Awakening Hall",
+    "Malevolent Rumble",
 ];
