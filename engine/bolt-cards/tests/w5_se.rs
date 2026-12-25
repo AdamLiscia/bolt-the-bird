@@ -235,8 +235,10 @@ fn murder(g: &mut Game, p: usize, x: ObjId) {
 #[test]
 fn every_lane_w5_se_card_is_supported() {
     // Parked, one line each (newest sets first, as the list).
+    // Dragonfly Swarm: [needs:branch] intervening-if "a Lesson card in your graveyard" (no Condition)
+    // Walltop Sentries: [needs:branch] intervening-if "a Lesson card in your graveyard" (no Condition)
     // Zuko, Conflicted: [needs:other] needs return under an opponent's control — exile and return only goes to the owner
-    // Air Nomad Legacy: [needs:choice] its +1/+1 ignores flying granted by other static abilities
+    // Air Nomad Legacy: [needs:other] its +1/+1 ignores flying granted by other static abilities
     // Azula, On the Hunt: [needs:other] needs firebending — mana that lasts until end of combat
     // Benevolent River Spirit: [needs:cost] needs waterbend — no waterbend spell cost
     // Bitter Work: [needs:other] needs "whenever you attack a player with a creature with power 4 or greater" trigger — no attack trigger filtered by power
@@ -380,7 +382,7 @@ fn every_lane_w5_se_card_is_supported() {
     // Sothera, the Supervoid: [needs:other] needs the death trigger where each opponent chooses a creature to exile, and the return when it's sacrificed — neither exists
     // The Dominion Bracelet: [needs:other][needs:cost] control target opponent during their next turn, for {X} less by the equipped creature's power
     // The Endstone: [needs:count] your life total becomes half your starting life total, rounded up
-    // Uthros, Titanic Godcore: None
+    // Uthros, Titanic Godcore: [needs:other][needs:counters] station (charge counters from tapping another creature, its power in counters) and the ability unlocked at 12+
     // Weftwalking: [needs:cost] needs "the first spell each player casts during each of their turns may be cast free" — no such alternative cost
     // Archenemy's Charm: [needs:other] creature-or-planeswalker card graveyard filter — Filter has none
     // Astelli Reclaimer: [needs:count] mana spent to cast it as a target's mana value cap — no such filter on an enters trigger.
@@ -415,32 +417,6 @@ fn every_lane_w5_se_card_is_supported() {
 }
 
 #[test]
-fn dragonfly_swarm_counts_spells_and_draws_with_a_lesson() {
-    let mut g = game2();
-    let s = put(&mut g, 0, "Dragonfly Swarm");
-    assert!(g.keywords(s).has(Keywords::FLYING));
-    assert_eq!(g.power(s), 0);
-    graveyard(&mut g, 0, "Sol Ring");
-    graveyard(&mut g, 0, "Grizzly Bears");
-    graveyard(&mut g, 0, "Plains");
-    graveyard(&mut g, 1, "Lightning Bolt");
-    assert_eq!(g.power(s), 1, "only your noncreature, nonland cards");
-    let n = g.players[0].hand.len();
-    murder(&mut g, 0, s);
-    assert_eq!(
-        g.players[0].hand.len(),
-        n,
-        "no Lesson: no draw (Murder left the hand)"
-    );
-    let s = put(&mut g, 0, "Dragonfly Swarm");
-    graveyard(&mut g, 0, "Lost Days");
-    assert_eq!(g.power(s), 3, "Sol Ring, Murder, Lost Days");
-    let n = g.players[0].hand.len();
-    murder(&mut g, 0, s);
-    assert_eq!(g.players[0].hand.len(), n + 1, "a Lesson: draw");
-}
-
-#[test]
 fn master_pakku_mills_the_chosen_player_at_four_seats() {
     let mut g = multi(4);
     let p = put(&mut g, 0, "Master Pakku");
@@ -455,9 +431,6 @@ fn master_pakku_mills_the_chosen_player_at_four_seats() {
         vec![libs[0], libs[1], libs[2] - 2, libs[3]],
         "seat 2 mills two"
     );
-    // Prowess.
-    let o = hand(&mut g, 0, "Opt");
-    let _ = o;
 }
 
 #[test]
@@ -481,6 +454,51 @@ fn lost_days_tucks_and_investigates() {
 }
 
 #[test]
+fn lost_days_the_owner_chooses_at_four_seats() {
+    let mut g = multi(4);
+    // Owned by seat 2, controlled by seat 3: seat 2 decides.
+    let b = put(&mut g, 2, "Grizzly Bears");
+    g.objects[b.0 as usize].controller = 3;
+    let l = hand(&mut g, 0, "Lost Days");
+    let mut who = Vec::new();
+    cast_with(&mut g, l, |g: &Game| {
+        if let Pending::Decide(q) = g.pending {
+            who.push(q);
+            if g.legal_actions().contains(&Action::Yes) {
+                return Action::Yes;
+            }
+        }
+        pick(vec![Target::Object(b)])(g)
+    });
+    assert_eq!(who, vec![2], "the owner, not the controller or the caster");
+    assert_eq!(zone(&g, b), Zone::Library);
+    let lib = &g.players[2].library;
+    assert_eq!(
+        lib[lib.len() - 2],
+        b,
+        "second from the top of the owner's library"
+    );
+    assert!(!g.players[3].library.contains(&b));
+    assert_eq!(tokens(&g, 0, "Clue").len(), 1);
+    // An enchantment, put on the bottom.
+    let e = put(&mut g, 2, "Glorious Anthem");
+    let l = hand(&mut g, 0, "Lost Days");
+    let mut who = Vec::new();
+    cast_with(&mut g, l, |g: &Game| {
+        if let Pending::Decide(q) = g.pending {
+            who.push(q);
+            if g.legal_actions().contains(&Action::No) {
+                return Action::No;
+            }
+        }
+        pick(vec![Target::Object(e)])(g)
+    });
+    assert_eq!(who, vec![2]);
+    assert_eq!(g.players[2].library[0], e, "the bottom");
+    assert_eq!(tokens(&g, 0, "Clue").len(), 2);
+}
+
+#[test]
 fn yip_yip_gives_flying_only_to_an_ally() {
     let mut g = game2();
     let w = put(&mut g, 0, "Walltop Sentries");
@@ -497,19 +515,6 @@ fn yip_yip_gives_flying_only_to_an_ally() {
         (g.power(b), g.toughness(b), g.keywords(b).has(Keywords::FLYING)),
         (4, 4, false)
     );
-}
-
-#[test]
-fn walltop_sentries_gains_life_only_with_a_lesson() {
-    let mut g = game2();
-    let w = put(&mut g, 0, "Walltop Sentries");
-    assert!(g.keywords(w).has(Keywords::REACH) && g.keywords(w).has(Keywords::DEATHTOUCH));
-    murder(&mut g, 0, w);
-    assert_eq!(life(&g)[0], 40);
-    graveyard(&mut g, 0, "Lost Days");
-    let w = put(&mut g, 0, "Walltop Sentries");
-    murder(&mut g, 0, w);
-    assert_eq!(life(&g)[0], 42);
 }
 
 #[test]
@@ -596,8 +601,6 @@ fn aunt_may_gains_life_and_grows_spiders() {
     cast_with(&mut g, w, first);
     let w = named(&g, 0, "Web-Warriors")[0];
     assert_eq!((life(&g)[0], g.power(w)), (42, 5));
-    let o = hand(&mut g, 1, "Grizzly Bears");
-    let _ = o;
 }
 
 #[test]
@@ -627,8 +630,6 @@ fn selfless_police_captain_passes_its_counters_on() {
     assert_eq!(g.power(c), 2);
     g.objects[c.0 as usize].counters = 3;
     murder(&mut g, 0, c);
-    let m = hand(&mut g, 0, "Murder");
-    let _ = m;
     assert_eq!((g.power(b), g.obj(b).counters), (5, 3));
 }
 
@@ -686,8 +687,6 @@ fn kravens_last_hunt_mills_then_fights_with_the_biggest_card() {
     turn_of(&mut g, 5, 0);
     settle(&mut g);
     assert_eq!(g.power(mine), 4, "chapter II");
-    let k = named(&g, 0, "Kraven's Last Hunt")[0];
-    let _ = k;
     turn_of(&mut g, 7, 0);
     run(&mut g, first);
     assert!(

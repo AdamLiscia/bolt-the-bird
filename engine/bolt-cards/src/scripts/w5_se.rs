@@ -37,9 +37,6 @@ fn token(def: usize, n: u8) -> Effect {
     }
 }
 
-/// "There's a Lesson card in your graveyard".
-const LESSON: W3cBCond = W3cBCond::GraveyardSubtypeAtLeast { sub: "Lesson", n: 1 };
-
 /// Tapped creatures you control.
 const YOUR_TAPPED_CREATURE: Filter = Filter {
     tapped_only: true,
@@ -52,22 +49,6 @@ const YOUR_CREATURES: N = N::Permanents(W::You, What::CREATURE);
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
-        // The Lesson check is made as the trigger resolves (no intervening-if Condition reads a
-        // graveyard subtype): a Lesson that arrives or leaves in between decides it.
-        "Dragonfly Swarm" => s(
-            &[
-                "Flying, ward {1}",
-                "This creature's power is equal to the number of noncreature, nonland cards in your graveyard.",
-                "When this creature dies, if there's a Lesson card in your graveyard, draw a card.",
-            ],
-            |d, _| {
-                d.keywords = d.keywords.with(Keywords::FLYING);
-                d.ward = ManaCost::parse("{1}");
-                let spells = What { noncreature: true, nonland: true, ..What::ANY };
-                d.subsystems.w3c_a.cda = Some((Some(N::Cards(W::You, spells)), None));
-                on(d, When::Dies, vec![], vec![when(LESSON, vec![draw(1)], vec![])]);
-            },
-        ),
         "Master Pakku" => s(
             &[
                 "Prowess",
@@ -93,13 +74,6 @@ pub fn script(name: &str) -> Option<Script> {
                 let fly = vec![Effect::Grant { slot: 0, keywords: Keywords::FLYING }];
                 let ally = W3cBCond::SlotHasSubtype { slot: 0, sub: "Ally" };
                 spell(d, vec![YOUR_CREATURE], vec![Effect::Pump { slot: 0, power: 2, toughness: 2 }, when(ally, fly, vec![])]);
-            },
-        ),
-        // The Lesson check is made as the trigger resolves, as Dragonfly Swarm's.
-        "Walltop Sentries" => s(
-            &["When this creature dies, if there's a Lesson card in your graveyard, you gain 2 life."],
-            |d, _| {
-                on(d, When::Dies, vec![], vec![when(LESSON, vec![Effect::GainLife { who: Who::You, n: 2 }], vec![])]);
             },
         ),
         "Web-Warriors" => s(
@@ -225,11 +199,9 @@ pub fn script(name: &str) -> Option<Script> {
 }
 
 pub const W5_SE_SCRIPTED: &[&str] = &[
-    "Dragonfly Swarm",
     "Master Pakku",
     "Lost Days",
     "Yip Yip!",
-    "Walltop Sentries",
     "Web-Warriors",
     "Cosmogoyf",
     "Thwip!",
