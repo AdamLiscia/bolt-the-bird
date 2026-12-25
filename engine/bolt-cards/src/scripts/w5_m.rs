@@ -3,11 +3,12 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::card::LpPbSpend;
 use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAMana as Mana, W3cAOn as On, W3cAStat as Stat, W3cATo as To,
     W3cAWhat as What, W3cAWho as W,
 };
-use bolt_core::LpHEffect;
+use bolt_core::{LpHEffect, W3cHCount, W3cHEffect, W3cHSet};
 
 fn pump(slot: u8, power: i32, toughness: i32) -> Effect {
     Effect::Pump {
@@ -79,6 +80,33 @@ const SPELL_IS: Filter = Filter {
     planeswalkers: false,
     spells: true,
     spell_instant_or_sorcery: true,
+    ..Filter::ANY
+};
+
+/// Count on resolution, then do it (lane C_A's counting effects).
+fn run(n: N, what: Do) -> Effect {
+    W3cAEffect::Run(n, what).effect()
+}
+
+/// "[scope] get +power/+toughness for each ...", continuously (as w3_c_a's).
+fn per(d: &mut CardDef, scope: Scope, power: i32, toughness: i32, n: N) {
+    static_on(d, scope, false, Keywords::NONE);
+    let s = d.statics.last_mut().expect("just added");
+    (s.power, s.toughness, s.scale) = (power, toughness, Some(n.scale()));
+}
+
+/// The second of two creature targets: a different creature (`Filter::lp_pd_pair` relation 2).
+const ANOTHER_CREATURE: Filter = Filter {
+    lp_pd_pair: 0x02,
+    ..CREATURE
+};
+
+const YOUR_ARTIFACTS: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    artifacts: true,
+    controller: Controller::You,
     ..Filter::ANY
 };
 
@@ -278,6 +306,305 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, when, vec![], vec![Effect::CreateToken { who: Who::You, def: t.food, n: 1 }]);
             }
         }),
+        "Ajani, Adversary of Tyrants" => s(
+            &[
+                "+1: Put a +1/+1 counter on each of up to two target creatures.",
+                "\u{2212}2: Return target creature card with mana value 2 or less from your graveyard to the battlefield.",
+                "\u{2212}7: You get an emblem with \"At the beginning of your end step, create three 1/1 white Cat creature tokens with lifelink.\"",
+            ],
+            |d, t| {
+                let two = vec![Effect::Counters { slot: 0, n: 1 }, Effect::Counters { slot: 1, n: 1 }];
+                loyalty(d, 1, up_to(vec![CREATURE, ANOTHER_CREATURE], two));
+                let card = Filter { max_mana_value: Some(2), ..graveyard_cards(true, Controller::You) };
+                loyalty(d, -2, Ability::new(vec![card], vec![Effect::Reanimate(0)]));
+                let n = d.triggers.len();
+                let cats = Effect::CreateToken { who: Who::You, def: t.grown("cat_1_1_white_lifelink"), n: 3 };
+                on(d, When::Never, vec![], vec![cats]);
+                let when = When::EndStep { your_turn_only: true };
+                loyalty(d, -7, Ability::new(vec![], vec![Effect::Emblem(EmblemKind::Triggered { when, trigger: n })]));
+            },
+        ),
+        "Doombot Harbinger" => s(
+            &[
+                "When this creature enters, you may mill four cards.",
+                "When this creature dies, you may exile this card. When you do, return target creature card from your graveyard to your hand.",
+            ],
+            |d, _| {
+                may(d, When::Enters, vec![], vec![Effect::Mill { who: Who::You, n: 4 }]);
+                may(d, When::Dies, vec![], vec![Effect::ExileSourceFromGraveyardOrStop, Effect::Reflexive(2)]);
+                on(d, When::Never, vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]);
+            },
+        ),
+        "Vogar, Necropolis Tyrant" => s(
+            &[
+                "Whenever another creature dies during your turn, put a +1/+1 counter on Vogar.",
+                "When Vogar dies, draw a card for each +1/+1 counter on it.",
+            ],
+            |d, _| {
+                conditional(d, When::AnotherCreatureDies, Condition::YourTurn, vec![], vec![Effect::CountersSelf { n: 1 }]);
+                on(d, When::Dies, vec![], vec![run(N::Source(Stat::PlusCounters), Do::Draw(W::You))]);
+            },
+        ),
+        "Twinferno" => s(
+            &[
+                "Choose one \u{2014}",
+                "\u{2022} When you cast your next instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.",
+                "\u{2022} Target creature you control gains double strike until end of turn.",
+            ],
+            |d, _| {
+                on(d, When::Never, vec![], vec![Effect::CopySpellNewTargets]);
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![], vec![Effect::CopyNextInstantOrSorceryThisTurn(0)]),
+                        Ability::new(vec![YOUR_CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::DOUBLE_STRIKE }]),
+                    ],
+                );
+            },
+        ),
+        "Dragon's Desire" => s(&["Add {R} for each artifact your opponents control."], |d, _| {
+            let red = W3cAEffect::Mana(N::Permanents(W::Opponents, What::ARTIFACT), Mana::Color(3)).effect();
+            spell(d, vec![], vec![red]);
+        }),
+        "Lapis Orb of Dragonkind" => s(
+            &["{T}: Add {U}. When you spend this mana to cast a Dragon creature spell, scry 2."],
+            |d, _| {
+                d.mana = Some(ManaSource::of(&[Color::Blue]));
+                d.lp_pb.spend_trigger = Some(LpPbSpend::DragonCreatureSpell);
+                on(d, When::LpPbManaSpent, vec![], vec![Effect::Scry { n: 2 }]);
+            },
+        ),
+        "Valgavoth's Faithful" => s(
+            &["{3}{B}, Sacrifice this creature: Return target creature card from your graveyard to the battlefield. Activate only as a sorcery."],
+            |d, _| {
+                let n = activated(d, "{3}{B}", false, vec![graveyard_cards(true, Controller::You)], vec![Effect::Reanimate(0)]);
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Reclaim" => s(&["Put target card from your graveyard on top of your library."], |d, _| {
+            spell(d, vec![graveyard_cards(false, Controller::You)], vec![Effect::ToLibrary(0, true)]);
+        }),
+        "Honor the Fallen" => s(
+            &["Exile all creature cards from all graveyards. You gain 1 life for each card exiled this way."],
+            |d, _| {
+                let exile = W3cAEffect::ExileCards(W::Everyone, What::CREATURE).effect();
+                spell(d, vec![], vec![exile, run(N::ThisWay(W::Everyone, What::CREATURE), Do::GainLife(W::You))]);
+            },
+        ),
+        "Lightning-Rig Crew" => s(
+            &["{T}: This creature deals 1 damage to each opponent.", "Whenever you cast a Pirate spell, untap this creature."],
+            |d, _| {
+                activated(d, "", true, vec![], vec![damage(1, Recipient::EachOpponent)]);
+                on(d, When::YouCastSubtype("Pirate"), vec![], vec![Effect::UntapSelf]);
+            },
+        ),
+        "Priest of Urabrask" => s(&["When this creature enters, add {R}{R}{R}."], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::AddMana { color: Color::Red, n: 3 }]);
+        }),
+        "Reverent Hoplite" => s(
+            &["When this creature enters, create a number of 1/1 white Human Soldier creature tokens equal to your devotion to white."],
+            |d, t| {
+                let def = t.grown("human_soldier_1_1_white");
+                let n = N::Devotion([true, false, false, false, false]);
+                on(d, When::Enters, vec![], vec![run(n, Do::Tokens { who: W::You, def })]);
+            },
+        ),
+        "Fuel for the Cause" => s(&["Counter target spell, then proliferate."], |d, _| {
+            spell(d, vec![SPELL], vec![Effect::Counter(0), Effect::Proliferate]);
+        }),
+        "Burning Prophet" => s(
+            &["Whenever you cast a noncreature spell, this creature gets +1/+0 until end of turn, then scry 1."],
+            |d, _| {
+                let effects = vec![Effect::PumpSelf { power: 1, toughness: 0 }, Effect::Scry { n: 1 }];
+                on(d, When::YouCastNoncreature, vec![], effects);
+            },
+        ),
+        "Vastwood Fortification // Vastwood Thicket" => s(
+            &[
+                "Put a +1/+1 counter on target creature.",
+                "Back: This land enters tapped.",
+                "Back: {T}: Add {G}.",
+            ],
+            |d, _| {
+                spell(d, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
+                d.modal_back = true;
+                let b = d.back.as_mut().expect("Vastwood Thicket");
+                b.enters_tapped = true;
+                b.mana = Some(ManaSource::of(&[Color::Green]));
+            },
+        ),
+        "Radiant, Archangel" => s(&["Radiant gets +1/+1 for each other creature on the battlefield with flying."], |d, _| {
+            let fliers = What { creature: true, keywords: Some(Keywords::FLYING), other: true, ..What::ANY };
+            per(d, Scope::This, 1, 1, N::Permanents(W::Everyone, fliers));
+        }),
+        "Crawl from the Cellar" => s(
+            &[
+                "Return target creature card from your graveyard to your hand. Put a +1/+1 counter on up to one target Zombie you control.",
+                "Flashback {3}{B}",
+            ],
+            |d, _| {
+                let zombie = Filter { subtype: Some("Zombie"), ..YOUR_CREATURE };
+                let mut a = Ability::new(
+                    vec![graveyard_cards(true, Controller::You), zombie],
+                    vec![Effect::Bounce(0), Effect::Counters { slot: 1, n: 1 }],
+                );
+                a.min_targets = Some(1);
+                d.spell = Some(a);
+                d.flashback = ManaCost::parse("{3}{B}");
+            },
+        ),
+        "Lethal Protection" => s(
+            &["Destroy target creature. Return up to one target creature card from your graveyard to your hand."],
+            |d, _| {
+                let mut a = Ability::new(
+                    vec![CREATURE, graveyard_cards(true, Controller::You)],
+                    vec![Effect::Destroy(0), Effect::Bounce(1)],
+                );
+                a.min_targets = Some(1);
+                d.spell = Some(a);
+            },
+        ),
+        "Essence Capture" => s(
+            &["Counter target creature spell. Put a +1/+1 counter on up to one target creature you control."],
+            |d, _| {
+                let creature_spell = Filter { spell_creature: Some(true), ..SPELL };
+                let mut a = Ability::new(
+                    vec![creature_spell, YOUR_CREATURE],
+                    vec![Effect::Counter(0), Effect::Counters { slot: 1, n: 1 }],
+                );
+                a.min_targets = Some(1);
+                d.spell = Some(a);
+            },
+        ),
+        "Muster the Departed" => s(
+            &[
+                "When this enchantment enters, create a 1/1 white Spirit creature token with flying.",
+                "Morbid \u{2014} At the beginning of your end step, if a creature died this turn, populate.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.spirit, n: 1 }]);
+                let when = When::EndStep { your_turn_only: true };
+                conditional(d, when, Condition::CreatureDiedThisTurn, vec![], vec![Effect::Populate]);
+            },
+        ),
+        "Bramblewood Paragon" => s(
+            &[
+                "Each other Warrior creature you control enters with an additional +1/+1 counter on it.",
+                "Each creature you control with a +1/+1 counter on it has trample.",
+            ],
+            |d, _| {
+                d.subtype_enters_with_counter = Some("Warrior");
+                static_on(d, Scope::YourCreaturesWithCounters, false, Keywords::TRAMPLE);
+            },
+        ),
+        "Oliphaunt" => s(
+            &[
+                "Whenever this creature attacks, another target creature you control gets +2/+0 and gains trample until end of turn.",
+                "Mountaincycling {1}",
+            ],
+            |d, _| {
+                let another = Filter { other: true, ..YOUR_CREATURE };
+                let e = vec![pump(0, 2, 0), Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE }];
+                on(d, When::Attacks, vec![another], e);
+                let n = activated(d, "{1}", false, vec![], vec![search(SearchFor::Subtype("Mountain"), SearchTo::Hand)]);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        "Polyraptor" => s(
+            &["Enrage \u{2014} Whenever this creature is dealt damage, create a token that's a copy of this creature."],
+            |d, _| {
+                let copy = Effect::CopyToken { slot: None, haste_and_sacrifice: false, extra_subtype: None };
+                on(d, When::DealtDamage, vec![], vec![copy]);
+            },
+        ),
+        "Restless Fortress" => s(
+            &[
+                "This land enters tapped.",
+                "{T}: Add {W} or {B}.",
+                "{2}{W}{B}: This land becomes a 1/4 white and black Nightmare creature until end of turn. It's still a land.",
+                "Whenever this land attacks, defending player loses 2 life and you gain 2 life.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::White, Color::Black]));
+                let wb = Some([true, false, true, false, false]);
+                activated(d, "{2}{W}{B}", false, vec![], vec![manland(1, 4, &["Nightmare"], Keywords::NONE, wb)]);
+                let drain = vec![
+                    Effect::LoseLife { who: Who::DefendingPlayer, n: 2 },
+                    Effect::GainLife { who: Who::You, n: 2 },
+                ];
+                on(d, When::Attacks, vec![], drain);
+            },
+        ),
+        "Riddle Gate Gargoyle" => s(
+            &[
+                "When this creature enters, you get {E}{E}{E} .",
+                "Whenever you attack, you may pay {E}{E}. When you do, target creature you control gains lifelink until end of turn.",
+            ],
+            |d, _| {
+                d.lp_pb.w3c_h.on = true;
+                on(d, When::Enters, vec![], vec![Effect::Energy(3)]);
+                let pay = Effect::LaneW3cH(W3cHEffect::MayPayEnergy { n: W3cHCount::Fixed(2), then: &[Effect::Reflexive(2)] });
+                on(d, When::YouAttack, vec![], vec![pay]);
+                let lifelink = Effect::Grant { slot: 0, keywords: Keywords::LIFELINK };
+                on(d, When::Never, vec![YOUR_CREATURE], vec![lifelink]); // trigger 2: "when you do"
+            },
+        ),
+        "Tezzeret, Artifice Master" => s(
+            &[
+                "+1: Create a 1/1 colorless Thopter artifact creature token with flying.",
+                "0: Draw a card. If you control three or more artifacts, draw two cards instead.",
+                "\u{2212}9: You get an emblem with \"At the beginning of your end step, search your library for a permanent card, put it onto the battlefield, then shuffle.\"",
+            ],
+            |d, t| {
+                d.lp_pb.w3c_h.on = true;
+                loyalty(d, 1, Ability::new(vec![], vec![Effect::CreateToken { who: Who::You, def: t.thopter, n: 1 }]));
+                let draw_n = Effect::LaneW3cH(W3cHEffect::If {
+                    count: W3cHCount::Size(W3cHSet::Filter(&YOUR_ARTIFACTS)),
+                    at_least: 3,
+                    then: &[Effect::Draw { who: Who::You, n: 2 }],
+                    otherwise: &[Effect::Draw { who: Who::You, n: 1 }],
+                });
+                loyalty(d, 0, Ability::new(vec![], vec![draw_n]));
+                let n = d.triggers.len();
+                let fetch = search(SearchFor::Permanent, SearchTo::Battlefield { tapped: false });
+                on(d, When::Never, vec![], vec![fetch]);
+                let when = When::EndStep { your_turn_only: true };
+                loyalty(d, -9, Ability::new(vec![], vec![Effect::Emblem(EmblemKind::Triggered { when, trigger: n })]));
+            },
+        ),
+        // As Molten Slagheap's storage land (X capped at 10, as there), for {W} and/or {U}.
+        "Calciform Pools" => s(
+            &[
+                "{T}: Add {C}.",
+                "{1}, {T}: Put a storage counter on this land.",
+                "{1}, Remove X storage counters from this land: Add X mana in any combination of {W} and/or {U}.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                activated(d, "{1}", true, vec![], vec![Effect::KindCounterSelf(1)]);
+                for x in 1..=10usize {
+                    let n = activated(d, "{1}", false, vec![], vec![Effect::AddManaEither(Color::White, Color::Blue); x]);
+                    d.activated[n].remove_kind_counters = x as i32;
+                }
+            },
+        ),
+        "Greta, Sweettooth Scourge" => s(
+            &[
+                "When Greta enters, create a Food token.",
+                "{G}, Sacrifice a Food: Put a +1/+1 counter on target creature. Activate only as a sorcery.",
+                "{1}{B}, Sacrifice a Food: You draw a card and you lose 1 life.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.food, n: 1 }]);
+                let n = activated(d, "{G}", false, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
+                d.activated[n].sacrifice_subtype = Some("Food");
+                d.activated[n].sorcery = true;
+                let n = activated(d, "{1}{B}", false, vec![], vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }]);
+                d.activated[n].sacrifice_subtype = Some("Food");
+            },
+        ),
         _ => None,
     }
 }
@@ -322,4 +649,32 @@ pub const W5_M_SCRIPTED: &[&str] = &[
     "Raise the Alarm",
     "Call of the Conclave",
     "Vinereap Mentor",
+    "Ajani, Adversary of Tyrants",
+    "Doombot Harbinger",
+    "Vogar, Necropolis Tyrant",
+    "Twinferno",
+    "Dragon's Desire",
+    "Lapis Orb of Dragonkind",
+    "Valgavoth's Faithful",
+    "Reclaim",
+    "Honor the Fallen",
+    "Lightning-Rig Crew",
+    "Priest of Urabrask",
+    "Reverent Hoplite",
+    "Fuel for the Cause",
+    "Burning Prophet",
+    "Vastwood Fortification // Vastwood Thicket",
+    "Radiant, Archangel",
+    "Crawl from the Cellar",
+    "Lethal Protection",
+    "Essence Capture",
+    "Muster the Departed",
+    "Bramblewood Paragon",
+    "Oliphaunt",
+    "Polyraptor",
+    "Restless Fortress",
+    "Riddle Gate Gargoyle",
+    "Tezzeret, Artifice Master",
+    "Calciform Pools",
+    "Greta, Sweettooth Scourge",
 ];
