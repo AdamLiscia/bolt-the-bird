@@ -841,6 +841,21 @@ fn basim_draws_once_a_turn_for_historic_spells_and_grows_on_hits() {
 }
 
 #[test]
+fn basim_grows_when_it_hits_a_far_opponent_at_four_seats() {
+    let mut g = multi(4);
+    let b = put(&mut g, 0, "Basim Ibn Ishaq");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    attack(&mut g, &[(b, 2), (bears, 1)], first);
+    assert_eq!(
+        life(&g),
+        vec![40, 38, 38, 40],
+        "Basim hit seat 2, the bears seat 1"
+    );
+    assert_eq!(counters(&g, b), 1, "one counter, on Basim, for its own hit");
+    assert_eq!(counters(&g, bears), 0);
+}
+
+#[test]
 fn buried_treasure_discovers_five_from_the_graveyard() {
     let mut g = game2();
     let bt = graveyard(&mut g, 0, "Buried Treasure");
