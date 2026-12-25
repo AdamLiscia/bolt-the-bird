@@ -16,7 +16,7 @@ try:
     NAMES = be.card_names("CMD")
 except TypeError:
     pytest.skip("this engine has no card sets", allow_module_level=True)
-IDX = {n: i for i, n in enumerate(NAMES)}
+IDX = {n: i for i, n in reversed(list(enumerate(NAMES)))}  # first index wins: a grown token can share a card's name
 if not hasattr(be.Game, "commander_seats"):
     pytest.skip("this engine has no multiplayer seats", allow_module_level=True)
 CK = Path.home() / "bolt-handoff" / "merger" / "mp" / "cmd_play_1_iter_3918.pt"
