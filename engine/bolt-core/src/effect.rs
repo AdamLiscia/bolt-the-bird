@@ -316,6 +316,9 @@ pub struct Filter {
     /// Cards push 4, core lane p910: only a card in the graveyard of the player in the first target
     /// slot (Gaea's Blessing), in `Game::slot_ok`.
     pub w4c_p910_first_targets_graveyard: bool,
+    /// Push 5 core, lane meta5: a mana value restriction against a count, in `Game::slot_ok`
+    /// (game/w5c_meta5.rs).
+    pub w5c_meta5: crate::game::w5c_meta5::W5cMeta5Target,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -505,6 +508,7 @@ impl Filter {
         lppa_not_commander: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
         w4c_p910_first_targets_graveyard: false,
+        w5c_meta5: crate::game::w5c_meta5::W5cMeta5Target::None,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4213,6 +4217,8 @@ pub enum Effect {
     LaneW5cMeta2(crate::game::w5c_meta2::W5cMeta2Effect),
     /// Push 5 core, lane std1: tokens with counters, converge (game/w5c_std1.rs).
     LaneW5cStd1(crate::game::w5c_std1::W5cStd1Effect),
+    /// Push 5 core, lane meta5: branches, look at the top X, reveal until (game/w5c_meta5.rs).
+    LaneW5cMeta5(crate::game::w5c_meta5::W5cMeta5Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5359,6 +5365,12 @@ pub enum LookRest {
     /// pool-grow round 10 (Pieces of the Puzzle): up to two taken (one at a time); the rest into the
     /// graveyard.
     LpPaGraveyardUpToTwo,
+    /// Push 5 core, lane meta5: one must be taken if any can; the rest on the bottom of the library
+    /// in a random order.
+    W5cMeta5BottomRandomTakeOne,
+    /// Push 5 core, lane meta5: two must be taken (one at a time) if they can; the rest on the
+    /// bottom of the library in a random order.
+    W5cMeta5BottomRandomTakeTwo,
 }
 
 /// An intervening "if" clause, checked when the ability triggers and again on resolution
@@ -5636,6 +5648,8 @@ pub enum Condition {
     /// Push 5 core, lane small: delirium, greatest toughness, mana value N or greater, power above
     /// base power (game/w5c_small.rs).
     W5cSmall(crate::game::w5c_small::W5cSmallCond),
+    /// Push 5 core, lane meta5: a count at least N (game/w5c_meta5.rs).
+    W5cMeta5(crate::game::w5c_meta5::W5cMeta5If),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

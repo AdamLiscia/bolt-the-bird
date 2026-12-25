@@ -218,6 +218,8 @@ pub mod w5c_meta2;
 pub mod w5c_small;
 // Push 5 core, lane std1: converge, tokens with counters, power-up, teamwork (game/w5c_std1.rs).
 pub mod w5c_std1;
+// Push 5 core, lane meta5: counts, branches, look at the top X, reveal until (game/w5c_meta5.rs).
+pub mod w5c_meta5;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3768,6 +3770,8 @@ pub struct Game {
     pub w5cm2: w5c_meta2::W5cMeta2State,
     /// Push 5 core, lane std1's state (game/w5c_std1.rs).
     pub w5cstd1: w5c_std1::W5cStd1State,
+    /// Push 5 core, lane meta5's state (game/w5c_meta5.rs).
+    pub w5cm5: w5c_meta5::W5cMeta5State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4299,6 +4303,7 @@ impl Game {
             w5cs: w5c_small::W5cSmallState::default(),
             w5cm2: w5c_meta2::W5cMeta2State::default(),
             w5cstd1: w5c_std1::W5cStd1State::default(),
+            w5cm5: w5c_meta5::W5cMeta5State::default(),
         }
     }
 
@@ -4516,6 +4521,7 @@ impl Game {
         self.w5cs_note_def(def); // game/w5c_small.rs
         self.w5cm2_note_def(def); // game/w5c_meta2.rs
         self.w5cstd1_note_def(def); // game/w5c_std1.rs
+        self.w5cm5_note_def(def); // game/w5c_meta5.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8358,6 +8364,9 @@ impl Game {
         if self.w4cs.on {
             self.w4cs_sacrificed(id, p); // Narci, Fable Singer (game/w4c_small.rs)
         }
+        if self.w5cm5.on {
+            self.w5cm5_sacrificed(p); // permanents sacrificed this turn (game/w5c_meta5.rs)
+        }
         self.fire(p, When::YouSacrifice, None);
         if self.types_of(id).land {
             self.fire(p, When::YouSacrificeLand, None); // Hearthhull
@@ -8960,6 +8969,9 @@ impl Game {
             if self.w4cs.on && to != Zone::Battlefield {
                 self.w4cs_leaving(id); // Narci, Fable Singer (game/w4c_small.rs)
             }
+            if self.w5cm5.on && to != Zone::Battlefield {
+                self.w5cm5_leaving(id); // last-known creature type (game/w5c_meta5.rs)
+            }
         }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
@@ -9419,6 +9431,9 @@ impl Game {
             self.add_lore(id); // CR 714.3a: a Saga enters with a lore counter
         }
         let dies = from == Zone::Battlefield && to == Zone::Graveyard;
+        if self.w5cm5.on {
+            self.w5cm5_moved(id, from, to, last_controller); // history counts (game/w5c_meta5.rs)
+        }
         if self.w3ch.on && from == Zone::Battlefield && to != Zone::Battlefield {
             self.w3ch_left(id, to, last_controller); // game/w3c_h.rs
         }
@@ -9449,6 +9464,9 @@ impl Game {
             let (t, n) = self.discarded_turn[owner];
             self.discarded_turn[owner] = (self.turn, if t == self.turn { n + 1 } else { 1 });
             self.t8_discarded(id); // The Ancient One: "a card discarded this way"
+            if self.w5cm5.on {
+                self.w5cm5_discarded(id, owner); // "discarded this way" (game/w5c_meta5.rs)
+            }
             if self.def_of(id).lp_pb.mayhem.is_some() {
                 let turn = self.turn;
                 self.lppb.mayhem.push((id, now, turn)); // mayhem (game/lp_pb.rs)
@@ -11833,6 +11851,9 @@ impl Game {
         }
         if (f.lppa_not_about || f.lppa_not_commander) && !self.lppa_slot_ok(item, f, t) {
             return false; // The Lord of Pain, Lozhan (game/lp_pa.rs)
+        }
+        if f.w5c_meta5 != w5c_meta5::W5cMeta5Target::None && !self.w5cm5_slot_ok(item, f, t) {
+            return false; // mana value at most a count (game/w5c_meta5.rs)
         }
         if let Target::Player(q) = t {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until) {
@@ -17622,6 +17643,9 @@ impl Game {
                         .collect();
                     return (!colors.is_empty()).then(|| (id, ManaSource::of(&colors)));
                 }
+                if d.lp_pb.w5c_meta5.colors_if_new_or_basic != [false; 5] {
+                    return self.w5cm5_mana(p, id).map(|m| (id, m)); // Gleaming Bastion (game/w5c_meta5.rs)
+                }
                 if d.lp_pa.any_color_if_entered_this_turn && self.obj(id).since_turn == self.turn {
                     // Mirrex: any color too, the turn it entered.
                     return Some((id, ManaSource { colorless: true, ..ManaSource::of(&crate::Color::ALL) }));
@@ -17925,6 +17949,7 @@ impl Game {
                 && !self.vowed_against(id, self.defender())
                 && !(self.grpc.on && self.grpc_cant_attack(id, self.defender())) // Sandwurm Convergence
                 && !self.lpo_cant_attack(id) // Vow of Duty, Rite of the Raging Storm (game/lp_o.rs)
+                && !(self.w5cm5.bridge && self.w5cm5_bridged(id)) // Ensnaring Bridge (game/w5c_meta5.rs)
                 // Sphere of Safety, Ghostly Prison: it can attack only if its controller can pay the tax
                 // (for the player, or for a planeswalker when there is one).
                 && (self.attack_tax_payable(p, false)
@@ -24424,6 +24449,8 @@ impl Game {
                             | LookRest::GraveyardTakeTwo
                             | LookRest::BottomAnyOrderTakeOne
                             | LookRest::LpPaBottomTakeTwo
+                            | LookRest::W5cMeta5BottomRandomTakeOne
+                            | LookRest::W5cMeta5BottomRandomTakeTwo
                     )
                 );
                 if v.is_empty() || !must {
@@ -26471,6 +26498,28 @@ impl Game {
                         return;
                     }
                 }
+                // "Put two of those cards into your hand" (game/w5c_meta5.rs): the second pick.
+                if rest == Some(LookRest::W5cMeta5BottomRandomTakeTwo)
+                    && chosen.is_some()
+                    && !others.is_empty()
+                {
+                    self.ask(
+                        p,
+                        Decision::LookPick {
+                            cards: others,
+                            pick,
+                            to,
+                            rest: Some(LookRest::W5cMeta5BottomRandomTakeOne),
+                        },
+                    );
+                    return;
+                }
+                if rest == Some(LookRest::GraveyardElseCounter) && self.w5cm5.on {
+                    // Every user says "mill three": the card taken was milled too (game/w5c_meta5.rs).
+                    if let Some(c) = chosen {
+                        self.w5cm5_milled_taken(c);
+                    }
+                }
                 if rest == Some(LookRest::GraveyardElseCounter) && chosen.is_none() {
                     // Ainok Wayfarer: "If you don't, put a +1/+1 counter on this creature."
                     if let Some(src) = self.resolving.as_ref().map(|r| r.item.source) {
@@ -26500,7 +26549,11 @@ impl Game {
                             self.ask(p, Decision::Surveil { cards: others });
                         }
                     }
-                    Some(LookRest::BottomRandom) => {
+                    Some(
+                        LookRest::BottomRandom
+                        | LookRest::W5cMeta5BottomRandomTakeOne
+                        | LookRest::W5cMeta5BottomRandomTakeTwo,
+                    ) => {
                         self.rng.shuffle(&mut others);
                         let lib = &mut self.players[p].library;
                         lib.retain(|x| !others.contains(x));
@@ -36391,6 +36444,7 @@ impl Game {
             Effect::LaneW5cSmall(e) => self.w5cs_effect(item, legal, e),      // game/w5c_small.rs
             Effect::LaneW5cMeta2(e) => self.w5cm2_effect(item, legal, e),     // game/w5c_meta2.rs
             Effect::LaneW5cStd1(e) => self.w5cstd1_effect(item, legal, e),    // game/w5c_std1.rs
+            Effect::LaneW5cMeta5(e) => self.w5cm5_effect(item, legal, e),     // game/w5c_meta5.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40333,6 +40387,7 @@ impl Game {
             Some(Condition::W4cZonecast2(c)) => self.w4zc2_condition(*c, source),    // game/w4c_zonecast2.rs
             Some(Condition::W4cTrigcond(c)) => self.w4ctc_condition(*c, controller), // game/w4c_trigcond.rs
             Some(Condition::W5cSmall(c)) => self.w5cs_condition(*c, controller, source, None), // game/w5c_small.rs
+            Some(Condition::W5cMeta5(c)) => self.w5cm5_condition(*c, controller, source), // game/w5c_meta5.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)

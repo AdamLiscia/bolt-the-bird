@@ -431,6 +431,7 @@ fn plain_mana(d: &CardDef) -> bool {
             || d.lp_pa.mana_uncounterable_instant_sorcery
             || d.lp_pa.color_of_your_permanents_mana
             || d.lp_pa.any_color_if_entered_this_turn
+            || d.lp_pb.w5c_meta5.colors_if_new_or_basic != [false; 5]
             || d.lp_pd.mana_greatest_power_entered_this_turn
             || d.lp_pd.mana_two_if_modified
             || d.lp_pb.mana_only_for.is_some()

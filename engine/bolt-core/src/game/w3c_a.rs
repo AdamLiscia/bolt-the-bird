@@ -333,6 +333,8 @@ pub enum W3cACount {
     ThisWayTotal(W3cAStat, W3cAWho),
     /// Push 5 core, lane std1: converge (game/w5c_std1.rs).
     W5cStd1(crate::game::w5c_std1::W5cStd1Count),
+    /// Push 5 core, lane meta5: domain, history counts, 2^X, "for every N" (game/w5c_meta5.rs).
+    W5cMeta5(crate::game::w5c_meta5::W5cMeta5Count),
 }
 
 /// Which objects an effect is about. "Each" groups are fixed as the effect starts (CR 611.2c).
@@ -1092,6 +1094,27 @@ impl Game {
             }
             W3cACount::DamageDealtThisWay => self.w3ca.dealt,
             W3cACount::W5cStd1(k) => self.w5cstd1_count(k, at.source, at.item.map(|(i, _)| i)),
+            W3cACount::W5cMeta5(k) => {
+                use crate::game::w5c_meta5::W5cMeta5Count as K;
+                match k {
+                    K::PowerOfTwo(c) => {
+                        let n = self.w3ca_count(*c, at).max(0);
+                        1i32 << n.min(30)
+                    }
+                    K::PerEvery(n, c) => self.w3ca_count(*c, at).max(0) / n.max(1),
+                    K::Zero(c) => i32::from(self.w3ca_count(*c, at) <= 0),
+                    K::Domain(who)
+                    | K::Sacrificed(who)
+                    | K::CreaturesLeft(who)
+                    | K::Milled(who)
+                    | K::LostLife(who)
+                    | K::DiscardedThisWay { who, .. } => self
+                        .w3ca_players(who, at)
+                        .into_iter()
+                        .map(|q| self.w5cm5_count_for(k, q))
+                        .sum(),
+                }
+            }
             W3cACount::ThisWayTotal(stat, who) => {
                 let players = self.w3ca_players(who, at);
                 self.w3ca
@@ -1477,6 +1500,29 @@ impl Game {
     /// A count for a stack entry, taken now (game/w5c_std1.rs's effects); 0 or more.
     pub(super) fn w3ca_count_item(&self, c: W3cACount, item: &StackItem, legal: &[bool]) -> i32 {
         self.w3ca_count(c, &Game::w3ca_at(item, legal)).max(0)
+    }
+
+    /// A count for a stack entry, taken now (game/w5c_meta5.rs); 0 or more.
+    pub(super) fn w3ca_count_w5cm5(&self, c: W3cACount, item: &StackItem, legal: &[bool]) -> i32 {
+        self.w3ca_count(c, &Game::w3ca_at(item, legal)).max(0)
+    }
+
+    /// A count for an intervening "if" of `source`, controlled by `you` (game/w5c_meta5.rs).
+    pub(super) fn w3ca_count_source(&self, c: W3cACount, you: PlayerId, source: ObjId) -> i32 {
+        let at = At {
+            you,
+            source,
+            item: None,
+            each: None,
+            it: None,
+            continuous: false,
+        };
+        self.w3ca_count(c, &at).max(0)
+    }
+
+    /// The mana value of `id`, a spell's X included (game/w5c_meta5.rs).
+    pub(super) fn w3ca_mv(&self, id: ObjId) -> i32 {
+        self.w3ca_mana_value(id)
     }
 
     /// `Scale::W3cA`: the count for the static ability of `src` as it applies to `it`.
