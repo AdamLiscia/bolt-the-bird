@@ -3,7 +3,8 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAOn, W3cAStat, W3cATo, W3cAWho};
+use bolt_core::effect::{W3cWhen, W3cWhich};
+use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAOn, W3cAStat, W3cATo, W3cAWhat, W3cAWho};
 use bolt_core::LpGuCost;
 use bolt_core::W4cMassAct as Act;
 use bolt_core::W4cMassEffect as Mass;
@@ -153,6 +154,50 @@ pub fn script(name: &str) -> Option<Script> {
                 suspend(d, 5, "{1}{B}");
             },
         ),
+        // ---- Round 2 ----
+        // The Planechase vote as Path of the Animist's (no planar deck: it changes nothing, so it
+        // isn't asked).
+        "Path of the Enigma" => s(
+            &[
+                "Target player draws four cards.",
+                "Will of the Planeswalkers \u{2014} Starting with you, each player votes for planeswalk or chaos. If planeswalk gets more votes, planeswalk. If chaos gets more votes or the vote is tied, chaos ensues.",
+            ],
+            |d, _| {
+                spell(d, vec![Filter::PLAYER], vec![Effect::Draw { who: Who::TargetPlayer(0), n: 4 }]);
+            },
+        ),
+        // Lane A: a counter on each other permanent you control with either subtype.
+        "Vodalian Wave-Knight" => s(
+            &["Whenever you draw a card, put a +1/+1 counter on each other Merfolk and/or Knight you control."],
+            |d, _| {
+                let them = W3cAOn::Each(W3cAWho::You, W3cAWhat { other: true, ..W3cAWhat::sub(&["Merfolk", "Knight"]) });
+                let grow = W3cAEffect::Run(W3cACount::Fixed(1), W3cADo::Counters(them)).effect();
+                on(d, When::YouDraw, vec![], vec![grow]);
+            },
+        ),
+        // Lane A's pump of the other attacking fliers you control, fixed as it resolves.
+        "Steel-Plume Marshal" => s(
+            &["Whenever this creature attacks, other attacking creatures you control with flying get +2/+2 until end of turn."],
+            |d, _| {
+                let fliers = W3cAWhat { other: true, attacking: true, keywords: Some(Keywords::FLYING), ..W3cAWhat::CREATURE };
+                let on_them = W3cAOn::Each(W3cAWho::You, fliers);
+                let pump = W3cAEffect::Run(W3cACount::Fixed(1), W3cADo::Pump { on: on_them, power: 2, toughness: 2 }).effect();
+                on(d, When::Attacks, vec![], vec![pump]);
+            },
+        ),
+        // Lane C's "another legendary creature you control enters"; players-only combat damage.
+        "Gimli of the Glittering Caves" => s(
+            &[
+                "Whenever another legendary creature you control enters, put a +1/+1 counter on Gimli.",
+                "Whenever Gimli deals combat damage to a player, create a Treasure token.",
+            ],
+            |d, t| {
+                let legend = W3cWhich { other: true, legendary: true, yours: Some(true), ..W3cWhich::CREATURE };
+                on(d, When::W3cC(W3cWhen::Enters(legend)), vec![], vec![Effect::CountersSelf { n: 1 }]);
+                let treasure = Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 };
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![treasure]);
+            },
+        ),
         _ => None,
     }
 }
@@ -166,4 +211,8 @@ pub const W5_PE_SCRIPTED: &[&str] = &[
     "Sai, Master Thopterist",
     "Phoenix Down",
     "Phthisis",
+    "Path of the Enigma",
+    "Vodalian Wave-Knight",
+    "Steel-Plume Marshal",
+    "Gimli of the Glittering Caves",
 ];

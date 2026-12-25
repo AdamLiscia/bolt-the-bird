@@ -506,6 +506,76 @@ fn phthisis_can_be_suspended() {
     assert_eq!(g.obj(c).time_counters, 5);
 }
 
+// ---- Round 2 ----
+
+#[test]
+fn path_of_the_enigma_makes_a_non_adjacent_player_draw_four_at_four_seats() {
+    let mut g = multi(4);
+    let c = hand(&mut g, 0, "Path of the Enigma");
+    let before: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+    cast_with(&mut g, c, pick(vec![Target::Player(2)]));
+    let now: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+    assert_eq!(now[2], before[2] + 4);
+    assert_eq!(now[0], before[0] - 1, "only the spell left seat 0's hand");
+    assert_eq!((now[1], now[3]), (before[1], before[3]));
+}
+
+#[test]
+fn vodalian_wave_knight_grows_other_merfolk_and_knights_on_each_draw() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Vodalian Wave-Knight");
+    let merfolk = put(&mut g, 0, "Merfolk Looter");
+    let knight = put(&mut g, 0, "Knight of the White Orchid");
+    let birds = put(&mut g, 0, "Birds of Paradise");
+    let theirs = put(&mut g, 1, "Silvergill Adept");
+    let c = hand(&mut g, 0, "Divination");
+    cast_with(&mut g, c, first);
+    assert_eq!([merfolk, knight].map(|x| g.obj(x).counters), [2, 2], "two draws");
+    assert_eq!([w, birds, theirs].map(|x| g.obj(x).counters), [0, 0, 0]);
+}
+
+#[test]
+fn steel_plume_marshal_pumps_only_its_other_attacking_fliers() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Steel-Plume Marshal");
+    let angel = put(&mut g, 0, "Serra Angel");
+    let birds = put(&mut g, 0, "Birds of Paradise");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    attack_with(&mut g, &[m, angel, bears], 1, first);
+    assert_eq!((g.power(angel), g.toughness(angel)), (6, 6));
+    assert_eq!((g.power(m), g.toughness(m)), (3, 3), "not itself");
+    assert_eq!((g.power(bears), g.toughness(bears)), (2, 2), "no flying");
+    assert_eq!((g.power(birds), g.toughness(birds)), (0, 1), "not attacking");
+}
+
+#[test]
+fn gimli_grows_for_other_legends_and_makes_treasure_hitting_a_non_adjacent_player() {
+    let mut g = multi(4);
+    let gimli = put(&mut g, 0, "Gimli of the Glittering Caves");
+    let legend = hand(&mut g, 0, "Isamaru, Hound of Konda");
+    cast_with(&mut g, legend, first);
+    assert_eq!(g.obj(gimli).counters, 1);
+    let plain = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, plain, first);
+    put(&mut g, 1, "Thalia, Guardian of Thraben");
+    settle(&mut g);
+    assert_eq!(
+        g.obj(gimli).counters,
+        1,
+        "not for a non-legend or an opponent's legend"
+    );
+    let before = life(&g);
+    attack_with(&mut g, &[gimli], 2, first);
+    advance(&mut g, |g| {
+        g.step == Step::Main2 && g.items.is_empty() && g.triggered.is_empty()
+    });
+    let now = life(&g);
+    assert_eq!(now[2], before[2] - 4, "2/2 double strike");
+    assert_eq!((now[1], now[3]), (before[1], before[3]));
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 2, "one per combat damage step");
+    assert!(tokens(&g, 2, "Treasure").is_empty());
+}
+
 #[test]
 fn every_lane_w5_pe_card_is_supported() {
     // Parked, one line per card:
@@ -546,6 +616,63 @@ fn every_lane_w5_pe_card_is_supported() {
     // Goblin Welder: [needs:other] simultaneous artifact swap, both targets in the same player's control and graveyard.
     // Siege Behemoth: [needs:other] while attacking, each creature you control may assign damage as though unblocked (only Zilortha's non-Human version).
     // Grave Sifter: [needs:choice][needs:multiplayer] each player chooses a creature type and returns any number of those cards.
+    // Round 2 parks:
+    // Ashnod the Uncaring: [needs:copy] copy an activated ability that had a sacrifice in its cost.
+    // Machine God's Effigy: [needs:copy] enter as a copy of a creature, except a noncreature artifact with "{T}: Add {U}".
+    // Wreck Hunter: [needs:count] Powerstones per nonland card put into that player's graveyard from the battlefield this turn.
+    // Chrome Courier: [needs:choice][needs:branch] reveal two, one to hand and one to the graveyard, 3 life if an artifact went to hand.
+    // Thopter Shop: [needs:other] "one or more artifact creatures you control die" triggering only once each turn.
+    // Explosion of Riches: [needs:random][needs:multiplayer] each other player may draw; 5 damage to a random opponent per draw.
+    // Akoum Hellkite: [needs:branch] landfall damage 2 instead of 1 if that land (the trigger's land, not a slot) is a Mountain.
+    // Dragonkin Berserker: [needs:cost][needs:keyword-trigger] boast, reduced by Dragons.
+    // Mordant Dragon: [needs:multiplayer] that much damage to target creature "that player" controls.
+    // Provoke the Trolls: [needs:branch] +5/+0 only if a creature was dealt damage this way.
+    // Sarkhan, the Dragonspeaker: [needs:other] becomes a 4/4 Dragon creature until end of turn; draw-step/end-step emblem.
+    // Staggering Insight: [needs:other] the enchanted creature has a granted combat-damage draw trigger.
+    // Enter the God-Eternals: [needs:choice] amass Zombies (which Army); gain life equal to the damage dealt.
+    // Glissa's Retriever: [needs:keyword-trigger][needs:count] toxic, corrupted reflexive return of X cards.
+    // Noxious Assault: [needs:other] whenever a creature blocks this turn, its controller gets a poison counter.
+    // Glimmer Lens: [needs:other] "equipped creature and at least one other creature attack".
+    // Harmonious Archon: [needs:other] no "non-Archon creatures" base-P/T scope.
+    // Path of the Pyromancer: [needs:count] {R} per card discarded, then draw that many plus one.
+    // Constable of the Realm: [needs:keyword-trigger][needs:counters] renown; trigger on +1/+1 counters put on it.
+    // Uncivil Unrest: [needs:other] damage doubling for creatures with a +1/+1 counter.
+    // Knight of the Last Breath: [needs:cost][needs:keyword-trigger] sacrifice another nontoken creature; afterlife 3.
+    // Herald of Hoofbeats: [needs:other] horsemanship is not a keyword.
+    // Elenda and Azor: [needs:count][needs:cost] pay {X}{W}{U}{B} to draw X; tokens per cards drawn this turn.
+    // Sigiled Sword of Valeron: [needs:multiplayer][needs:other] attacking Knight token (who it attacks) and Knight type grant.
+    // Aryel, Knight of Windgrace: [needs:cost] tap X untapped Knights.
+    // Acclaimed Contender: [needs:other] dig for a Knight, Aura, Equipment, or legendary artifact card.
+    // Locthwain Lancer: [needs:other] "a nontoken Knight you control dies" (only this-or-another, tokens included).
+    // Conjurer's Mantle: [needs:other] dig for a card sharing a creature type with the attacker.
+    // Knights of the Black Rose: [needs:other] "an opponent becomes the monarch, if you were the monarch as the turn began".
+    // Chant of Vitu-Ghazi: [needs:other] prevent damage by creatures and gain that much life.
+    // Saint Traft and Rem Karolus: [needs:count] first/second/third resolution this turn; convoke-spell untap.
+    // Path of the Schemer: [needs:choice] put a creature card from a graveyard onto the battlefield as an artifact (not targeted).
+    // Moira and Teshar: [needs:other] historic-cast reanimation with haste, exiled at end and if it would leave.
+    // Yawgmoth's Vile Offering: [needs:other] legendary sorcery and exile itself.
+    // Vulpine Harvester: [needs:count] Phyrexians' total power against the card's mana value.
+    // Everquill Phoenix: [needs:other] mutate.
+    // Rashmi and Ragavan: [needs:zone-cast][needs:multiplayer]
+    // Trap the Trespassers: [needs:multiplayer][needs:counters] secret council votes, stun counters.
+    // Song of Eärendil: [needs:counters][needs:token=2/2 blue Bird with flying] flying counters on creatures without flying.
+    // Learn from the Past: [needs:other] target player shuffles their graveyard into their library.
+    // Mirkwood Trapper: [needs:multiplayer][needs:choice]
+    // Merry, Warden of Isengard: [needs:other] partner with; "one or more artifacts you control enter" once each turn.
+    // Gollum, Obsessed Stalker: [needs:count][needs:multiplayer]
+    // Assemble the Entmoot: [needs:count][needs:counters] X/X by life gained, reach counters.
+    // Field-Tested Frying Pan: [needs:other] granted "whenever you gain life, +X/+X".
+    // Aragorn, King of Gondor: [needs:branch] if you're the monarch, creatures can't block this turn.
+    // Crown of Gondor: [needs:cost][needs:branch] equip reduction if monarch; "if there is no monarch".
+    // Archivist of Gondor: [needs:other][needs:multiplayer] commander damage monarch trigger; the monarch's end step.
+    // Goblin Cratermaker: [needs:other] no colorless-permanent target filter.
+    // Gríma, Saruman's Footman: [needs:zone-cast][needs:multiplayer]
+    // Saruman, the White Hand: [needs:choice][needs:count] amass Orcs X (which Army); ward for Goblins and Orcs.
+    // Sea Gate Wreckage: [needs:other] "Activate only if you have no cards in hand."
+    // Matter Reshaper: [needs:branch] reveal top: permanent MV<=3 to battlefield, else to hand.
+    // Myriad Construct: [needs:count][needs:other] counters per opponents' nonbasic lands; becomes-the-target-of-a-spell trigger.
+    // Transmogrifying Wand: [needs:token=2/4 white Ox] (only ox_2_2_white is grown); otherwise lane A destroy + Tokens for the last-known controller.
+    // Abstruse Archaic: [needs:copy] copy a triggered or activated ability from a colorless source.
     for name in bolt_cards::scripts::W5_PE_SCRIPTED {
         supported(name);
     }
