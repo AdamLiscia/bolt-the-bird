@@ -350,9 +350,9 @@ fn no_other_card_turns_the_hooks_on() {
     let mut g = game2();
     let mut seen = 0;
     for (i, d) in set.defs.iter().enumerate() {
-        // Push 5 card lanes that borrow this lane's pieces: Mabel, Bitter Recluse (w5_b).
+        // Push 5 card lanes that borrow this lane's pieces: Mabel, Bitter Recluse and Crumbling Ashes (w5_b).
         if bolt_cards::scripts::W3_C_H_SCRIPTED.contains(&d.name.as_str())
-            || ["Mabel, Bitter Recluse"].contains(&d.name.as_str())
+            || ["Mabel, Bitter Recluse", "Crumbling Ashes"].contains(&d.name.as_str())
         {
             continue;
         }

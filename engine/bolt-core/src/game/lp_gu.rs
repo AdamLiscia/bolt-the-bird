@@ -227,6 +227,8 @@ impl Game {
     pub(super) fn lpgu_decide(&mut self, p: PlayerId, d: Decision, a: Action) {
         match (d, a) {
             (Decision::LpGuArtifactFromHand, Action::Pick(c)) => self.move_to_under(c, p),
+            // "You may put": No (offered by lpgu_answers) puts nothing. It used to fall to the unreachable! below.
+            (Decision::LpGuArtifactFromHand, Action::No) => {}
             (Decision::LpGuRevealArtifacts { source, mut chosen }, Action::Pick(c)) => {
                 chosen.push(c);
                 self.ask(p, Decision::LpGuRevealArtifacts { source, chosen });

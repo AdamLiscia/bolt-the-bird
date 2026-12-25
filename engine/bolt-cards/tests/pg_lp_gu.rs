@@ -1419,3 +1419,26 @@ fn master_transmuter_returns_the_named_artifact_then_may_put_one_from_hand() {
     assert_eq!(g.objects[mbs.0 as usize].zone, Zone::Battlefield);
     assert_eq!(g.objects[bears.0 as usize].zone, Zone::Battlefield);
 }
+
+/// Declining Master Transmuter's "you may put" is legal and puts nothing (it used to panic, found by
+/// w3_c_f's random games in the push 5 train).
+#[test]
+fn master_transmuter_may_decline_the_artifact_from_hand() {
+    let mut g = table();
+    let mt = put(&mut g, 0, "Master Transmuter");
+    put(&mut g, 0, "Island");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let mbs = hand(&mut g, 0, "Myr Battlesphere");
+    let n = g.legal_actions().iter().find_map(|x| match x {
+        Action::ActivateWith(s, n, _) if *s == mt => Some(*n),
+        _ => None,
+    });
+    act(&mut g, Action::ActivateWith(mt, n.unwrap(), ring));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(matches!(decision(&g), Decision::LpGuArtifactFromHand));
+    act(&mut g, Action::No);
+    assert_eq!(g.objects[mbs.0 as usize].zone, Zone::Hand);
+    assert_eq!(g.objects[ring.0 as usize].zone, Zone::Hand);
+}
