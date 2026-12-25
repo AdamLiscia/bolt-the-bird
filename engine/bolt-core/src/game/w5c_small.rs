@@ -25,6 +25,18 @@
 //!   control); `Scope::W5cSmallYourEither` ("Insects and Spiders you control", "Goblins and/or
 //!   Orcs") and `Scope::W5cSmallYourSubtypeOrToken` ("creatures you control that are Zombies
 //!   and/or tokens"), each counting a creature once however many of its parts it matches.
+//!
+//! Lane small2 (the same rules: each piece is read only by a card that opts in):
+//! - `W5cSmallExt::enters_tapped_unless_life_at_most`: "This land enters tapped unless a player
+//!   has 13 or less life." (the Duskmourn and Murders lands), checked as it enters, any player
+//!   still in the game.
+//! - `W5cSmallExt::unblockable_by_power_at_least`: "This creature can't be blocked by creatures
+//!   with power N or greater." (Goldmeadow Dodger, Beloved Princess); behind the blocking gate.
+//! - Effects: sacrifice the tokens just created at end of combat, or exile them at the beginning
+//!   of the next end step, for any created token (not only lane C's copies); the target loses all
+//!   abilities until end of turn; protection from a fixed color until end of turn; "creatures
+//!   can't block this turn" (every creature, including ones that enter later this turn, CR
+//!   611.2c: it changes no characteristic); and "if this spell was bargained" as a branch.
 
 use super::*;
 
@@ -37,6 +49,10 @@ pub struct W5cSmallExt {
     pub unblockable_except_fly_reach: bool,
     /// "Enchanted / equipped creature can't be blocked except by creatures with flying or reach."
     pub attached_unblockable_except_fly_reach: bool,
+    /// Lane small2: "This land enters tapped unless a player has N or less life."
+    pub enters_tapped_unless_life_at_most: Option<i32>,
+    /// Lane small2: "This creature can't be blocked by creatures with power N or greater."
+    pub unblockable_by_power_at_least: Option<i32>,
 }
 
 impl W5cSmallExt {
@@ -44,6 +60,7 @@ impl W5cSmallExt {
         self.block_only_fliers
             || self.unblockable_except_fly_reach
             || self.attached_unblockable_except_fly_reach
+            || self.unblockable_by_power_at_least.is_some()
     }
 }
 
@@ -74,6 +91,27 @@ pub enum W5cSmallWhen {
 pub enum W5cSmallEffect {
     /// "Untap all tokens you control."
     UntapAllYourTokens,
+    /// Lane small2: "Sacrifice that token at end of combat." (the tokens just created; Kavaron
+    /// Harrier, Mordor Trebuchet).
+    SacrificeCreatedAtEndOfCombat,
+    /// Lane small2: "Exile it at the beginning of the next end step." (the tokens just created;
+    /// Daring Piracy, Valduk).
+    ExileCreatedAtEnd,
+    /// Lane small2: the creature in `slot` loses all abilities until end of turn (Merfolk
+    /// Trickster).
+    LoseAllAbilitiesEot(u8),
+    /// Lane small2: the creature in `slot` (the source, with `None`) gains protection from this
+    /// color (WUBRG index) until end of turn (Keeper of Kookus).
+    ProtectionFromColorEot { slot: Option<u8>, color: u8 },
+    /// Lane small2: "Creatures can't block this turn." (Barrage of Boulders).
+    CreaturesCantBlockThisTurn,
+    /// Lane small2: "If this spell was bargained, `then`; otherwise `otherwise`." The branch runs
+    /// next, before the rest of the spell, with the same targets (Torch the Tower, Rowan's Grim
+    /// Search).
+    IfBargained {
+        then: &'static [Effect],
+        otherwise: &'static [Effect],
+    },
 }
 
 /// The lane's state on [`Game`].
@@ -81,6 +119,8 @@ pub enum W5cSmallEffect {
 pub struct W5cSmallState {
     /// A card with one of the blocking texts or the combat damage trigger is in the game.
     pub on: bool,
+    /// Lane small2: the turn creatures can't block in ("Creatures can't block this turn").
+    pub no_blocks_turn: Option<u32>,
 }
 
 impl Game {
@@ -95,6 +135,15 @@ impl Game {
     /// Whether this lane's texts stop `blocker` from blocking `attacker`.
     pub(super) fn w5cs_cant_block(&self, blocker: ObjId, attacker: ObjId) -> bool {
         let ext = |x: ObjId| &self.def_of(x).lp_pb.w5c_small;
+        if self.w5cs.no_blocks_turn == Some(self.turn) {
+            return true; // Barrage of Boulders
+        }
+        if ext(attacker)
+            .unblockable_by_power_at_least
+            .is_some_and(|n| !self.lost_abilities(attacker) && self.power(blocker) >= n)
+        {
+            return true; // Goldmeadow Dodger
+        }
         if ext(blocker).block_only_fliers
             && !self.lost_abilities(blocker)
             && !self.keywords(attacker).has(Keywords::FLYING)
@@ -142,9 +191,69 @@ impl Game {
         }
     }
 
-    pub(super) fn w5cs_effect(&mut self, item: &StackItem, e: W5cSmallEffect) {
+    /// "This land enters tapped unless a player has N or less life": whether `id` enters tapped.
+    pub(super) fn w5cs_enters_tapped(&self, id: ObjId) -> bool {
+        self.def_of(id)
+            .lp_pb
+            .w5c_small
+            .enters_tapped_unless_life_at_most
+            .is_some_and(|n| !self.seats().any(|q| self.players[q].life <= n))
+    }
+
+    pub(super) fn w5cs_effect(&mut self, item: &StackItem, legal: &[bool], e: W5cSmallEffect) {
         let p = item.controller;
         match e {
+            W5cSmallEffect::SacrificeCreatedAtEndOfCombat => {
+                for id in self.last_created.clone() {
+                    if self.obj(id).zone == Zone::Battlefield {
+                        self.obj_mut(id).sacrifice_end_combat = true;
+                    }
+                }
+            }
+            W5cSmallEffect::ExileCreatedAtEnd => {
+                for id in self.last_created.clone() {
+                    if self.obj(id).zone == Zone::Battlefield {
+                        self.obj_mut(id).exile_at_end = true;
+                    }
+                }
+            }
+            W5cSmallEffect::LoseAllAbilitiesEot(slot) => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    if self.obj(id).zone == Zone::Battlefield {
+                        let change = TypeChange {
+                            turn: self.turn,
+                            lose_abilities: true,
+                            ..TypeChange::default()
+                        };
+                        self.add_type_change(id, change);
+                    }
+                }
+            }
+            W5cSmallEffect::ProtectionFromColorEot { slot, color } => {
+                let target = match slot {
+                    Some(n) => Game::slot_object(item, legal, n),
+                    None => Some(item.source),
+                };
+                if let Some(t) = target.filter(|&t| self.obj(t).zone == Zone::Battlefield) {
+                    let mut colors = [false; 5];
+                    colors[usize::from(color) % 5] = true;
+                    let (zcc, turn) = (self.obj(t).zcc, self.turn);
+                    self.protection_grants.retain(|g| g.3 == turn);
+                    self.protection_grants.push((t, zcc, colors, turn));
+                }
+            }
+            W5cSmallEffect::CreaturesCantBlockThisTurn => {
+                self.w5cs.no_blocks_turn = Some(self.turn);
+                self.w5cs.on = true;
+            }
+            W5cSmallEffect::IfBargained { then, otherwise } => {
+                let branch = if item.extra.is_some() { then } else { otherwise };
+                if let Some(r) = self.resolving.as_mut() {
+                    for &e in branch.iter().rev() {
+                        r.remaining.push_front(e);
+                    }
+                }
+            }
             W5cSmallEffect::UntapAllYourTokens => {
                 let tokens: Vec<ObjId> = self.permanents(p).filter(|&x| self.is_token(x)).collect();
                 for x in tokens {

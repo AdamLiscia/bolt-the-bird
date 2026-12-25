@@ -1,0 +1,6 @@
+# Push 5 core, lane small2: additive only (no live code removed or changed). Every piece is read only by a card that opts in
+# (W5cSmallExt::enters_tapped_unless_life_at_most / unblockable_by_power_at_least, and the new W5cSmallEffect variants:
+# SacrificeCreatedAtEndOfCombat, ExileCreatedAtEnd, LoseAllAbilitiesEot, ProtectionFromColorEot, CreaturesCantBlockThisTurn,
+# IfBargained), and no script uses one yet. Two hook lines in game.rs: the enters-tapped list calls w5cs_enters_tapped (false
+# unless the field is set), and Effect::LaneW5cSmall now passes `legal`.
+# No live card changes, so this file lists none. Names only.
