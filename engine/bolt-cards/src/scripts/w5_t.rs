@@ -661,6 +661,87 @@ pub fn script(name: &str) -> Option<Script> {
                 chapter(d, 3, Ability::new(vec![], vec![Effect::GainLife { who: Who::You, n: 2 }]));
             },
         ),
+        // ---- Token lane T3 (round 3 of the token asks) ----
+        "Ashnod, Flesh Mechanist" => s(
+            &[
+                "Whenever Ashnod attacks, you may sacrifice another creature. If you do, create a tapped Powerstone token.",
+                "{5}, Exile a creature card from your graveyard: Create a tapped 3/3 colorless Zombie artifact creature token.",
+            ],
+            |d, t| {
+                let stone = W3cAEffect::Run(W3cACount::Fixed(1), W3cADo::TokensTapped { def: t.powerstone }).effect();
+                on(d, When::Attacks, vec![], vec![Effect::MaySacrificeAnother, stone]);
+                let zombie = t.grown("zombie_3_3_artifact");
+                let tapped = W3cAEffect::Run(W3cACount::Fixed(1), W3cADo::TokensTapped { def: zombie }).effect();
+                let n = activated(d, "{5}", false, vec![], vec![tapped]);
+                d.activated[n].exile_creature_card = true;
+            },
+        ),
+        "Distract the Guards" => s(
+            &["Freerunning {1}{W}", "Create three 1/1 white Human Rogue creature tokens."],
+            |d, t| {
+                d.mana_ext.freerunning = ManaCost::parse("{1}{W}");
+                let def = t.grown("human_rogue_1_1_white");
+                spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def, n: 3 }]);
+            },
+        ),
+        "Quest for the Gravelord" => s(
+            &[
+                "Whenever a creature dies, you may put a quest counter on this enchantment.",
+                "Remove three quest counters from this enchantment and sacrifice it: Create a 5/5 black Zombie Giant creature token.",
+            ],
+            |d, t| {
+                // Quest counters are the enchantment's own kind (`kind_counters`), as Hoofprints of the
+                // Stag's. A noncreature: "another creature" is every creature (Goblin Sharpshooter's).
+                may(d, When::AnotherCreatureDies, vec![], vec![Effect::KindCounterSelf(1)]);
+                let n = activated(d, "", false, vec![], vec![one(t.grown("zombie_giant_5_5_black"))]);
+                d.activated[n].remove_kind_counters = 3;
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Drider" => s(
+            &[
+                "Whenever this creature deals combat damage to a player, create a 2/1 black Spider creature token with reach and menace.",
+            ],
+            |d, t| {
+                let spider = one(t.grown("spider_2_1_black_reach_menace"));
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![spider]);
+            },
+        ),
+        "Akroan Crusader" => s(
+            &["Heroic \u{2014} Whenever you cast a spell that targets this creature, create a 1/1 red Soldier creature token with haste."],
+            |d, t| {
+                on(d, When::YouCastSpellTargetingThis, vec![], vec![one(t.grown("soldier_1_1_red_haste"))]);
+            },
+        ),
+        "Sliversmith" => s(
+            &["{1}, {T}, Discard a card: Create a 1/1 colorless Sliver artifact creature token named Metallic Sliver."],
+            |d, t| {
+                let n = activated(d, "{1}", true, vec![], vec![one(t.grown("metallic_sliver"))]);
+                d.activated[n].discard_any_card = true;
+            },
+        ),
+        "Forbidden Friendship" => s(
+            &["Create a 1/1 red Dinosaur creature token with haste and a 1/1 white Human Soldier creature token."],
+            |d, t| {
+                let dino = one(t.grown("dinosaur_1_1_red_haste"));
+                spell(d, vec![], vec![dino, one(t.grown("human_soldier_1_1_white"))]);
+            },
+        ),
+        "Hellion Crucible" => s(
+            &[
+                "{T}: Add {C}.",
+                "{1}{R}, {T}: Put a pressure counter on this land.",
+                "{1}{R}, {T}, Remove two pressure counters from this land and sacrifice it: Create a 4/4 red Hellion creature token with haste.",
+            ],
+            |d, t| {
+                // Pressure counters are the land's own kind (`kind_counters`).
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                activated(d, "{1}{R}", true, vec![], vec![Effect::KindCounterSelf(1)]);
+                let n = activated(d, "{1}{R}", true, vec![], vec![one(t.grown("hellion_4_4_red_haste"))]);
+                d.activated[n].remove_kind_counters = 2;
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -721,4 +802,12 @@ pub const W5_T_SCRIPTED: &[&str] = &[
     "The Spear of Leonidas",
     "Lita, Mechanical Engineer",
     "The Birth of Meletis",
+    "Ashnod, Flesh Mechanist",
+    "Distract the Guards",
+    "Quest for the Gravelord",
+    "Drider",
+    "Akroan Crusader",
+    "Sliversmith",
+    "Forbidden Friendship",
+    "Hellion Crucible",
 ];
