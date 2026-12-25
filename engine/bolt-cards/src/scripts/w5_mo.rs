@@ -65,7 +65,9 @@ pub fn script(name: &str) -> Option<Script> {
                 conditional(d, When::YouCastInstantOrSorcery, Condition::ClassLevelAtLeast(3), vec![], vec![otter]);
             },
         ),
-        // "Your choice of" as Inspirit's modal trigger; the offspring copy has the trigger too.
+        // "Your choice of" as Inspirit's modal trigger; the offspring copy has the trigger too. Cap
+        // (as Inspirit): the keyword is chosen as the trigger goes on the stack (a mode, CR 700.2b),
+        // not on resolution, so opponents see it before they respond.
         "Manifold Mouse" => s(
             &[
                 "Offspring {2}",
@@ -104,19 +106,6 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![CREATURE], vec![Effect::Pump { slot: 0, power: 2, toughness: 0 }, role]);
             },
         ),
-        // Machinesmith Automaton's "another artifact" (the triggering slot); Digsite Engineer's Construct.
-        "Simulacrum Synthesizer" => s(
-            &[
-                "When this artifact enters, scry 2.",
-                "Whenever another artifact you control with mana value 3 or greater enters, create a 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\"",
-            ],
-            |d, t| {
-                on(d, When::Enters, vec![], vec![Effect::Scry { n: 2 }]);
-                let big = Filter { triggering: true, other: true, min_mana_value: Some(3), ..ARTIFACT };
-                let construct = Effect::CreateToken { who: Who::You, def: t.saga_construct, n: 1 };
-                on(d, When::ArtifactYouControlEnters, vec![big], vec![construct]);
-            },
-        ),
         // Thousand-Year Elixir's static; Barrowin's untargeted return (up to one: the "may").
         "Tyvar, Jubilant Brawler" => s(
             &[
@@ -132,6 +121,8 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         // The tap cost as The Cabbage Merchant's (the player names the creature; never the source).
+        // Cap (inherited from that recipe): the named creature is filtered through `target_ok`, so
+        // a creature you control with shroud can't be tapped for the cost, though a cost doesn't target.
         "Tyvar, the Pummeler" => s(
             &[
                 "Tap another untapped creature you control: Tyvar gains indestructible until end of turn. Tap it.",
@@ -287,6 +278,24 @@ pub fn script(name: &str) -> Option<Script> {
                 d.kicked_spell = Some(up_to(vec![small; 3], gifted));
             },
         ),
+        // "Choose one" as two {T} abilities with the same cost (as Bloodthorn Flail's two equips).
+        // The cost as Scholar of New Horizons's (w3_c_h): the player names the permanent, then the
+        // kind. Cap (as Inspirit's): a charge counter is the artifact's own `kind_counters`.
+        "Power Conduit" => s(
+            &[
+                "{T}, Remove a counter from a permanent you control: Choose one \u{2014}",
+                "\u{2022} Put a charge counter on target artifact.",
+                "\u{2022} Put a +1/+1 counter on target creature.",
+            ],
+            |d, _| {
+                d.lp_pb.w3c_h.on = true; // w3_c_h's `lane`
+                let charge = Effect::LaneLpPb(bolt_core::LpPbEffect::G9(bolt_core::G9Effect::KindCountersOn(0, 1)));
+                let n = activated(d, "", true, vec![ARTIFACT], vec![charge]);
+                d.activated[n].w3c_h.from_any_permanent = true;
+                let n = activated(d, "", true, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
+                d.activated[n].w3c_h.from_any_permanent = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -300,7 +309,6 @@ pub const W5_MO_SCRIPTED: &[&str] = &[
     "Nettle Sentinel",
     "Royal Treatment",
     "Monstrous Rage",
-    "Simulacrum Synthesizer",
     "Tyvar, Jubilant Brawler",
     "Tyvar, the Pummeler",
     "Flamecache Gecko",
@@ -317,4 +325,5 @@ pub const W5_MO_SCRIPTED: &[&str] = &[
     "Kraul Harpooner",
     "Felidar Guardian",
     "Dewdrop Cure",
+    "Power Conduit",
 ];

@@ -432,24 +432,6 @@ fn monstrous_rage_pumps_and_attaches_a_monster_role() {
 }
 
 #[test]
-fn simulacrum_synthesizer_makes_constructs_for_other_big_artifacts() {
-    supported("Simulacrum Synthesizer");
-    let mut g = game2();
-    let c = hand(&mut g, 0, "Simulacrum Synthesizer");
-    cast_with(&mut g, c, first);
-    assert!(tokens(&g, 0, "Construct").is_empty(), "another artifact");
-    let stone = hand(&mut g, 0, "Mind Stone");
-    cast_with(&mut g, stone, first);
-    assert!(tokens(&g, 0, "Construct").is_empty(), "mana value 2");
-    let relic = hand(&mut g, 0, "Coalition Relic");
-    cast_with(&mut g, relic, first);
-    let built = tokens(&g, 0, "Construct");
-    assert_eq!(built.len(), 1, "mana value 3");
-    // Synthesizer, Mind Stone, Coalition Relic and the token itself.
-    assert_eq!(pt(&g, built[0]), (4, 4));
-}
-
-#[test]
 fn tyvar_jubilant_brawler_haste_untap_and_mill_return() {
     supported("Tyvar, Jubilant Brawler");
     let mut g = game2();
@@ -833,6 +815,63 @@ fn dewdrop_cure_returns_two_or_three_with_the_gift() {
 }
 
 #[test]
+fn power_conduit_removes_the_chosen_kind_for_a_charge_counter() {
+    supported("Power Conduit");
+    let mut g = game2();
+    let pc = put(&mut g, 0, "Power Conduit");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let foe = put(&mut g, 1, "Grizzly Bears");
+    g.objects[foe.0 as usize].counters = 1;
+    let l = g.legal_actions();
+    assert!(
+        !l.iter()
+            .any(|a| matches!(a, Action::ActivateWith(x, _, _) if *x == pc)),
+        "no counter on your permanents"
+    );
+    g.objects[bears.0 as usize].counters = 1;
+    g.objects[bears.0 as usize].stun = 1;
+    let l = g.legal_actions();
+    assert!(l.contains(&Action::ActivateWith(pc, 0, bears)));
+    assert!(
+        !l.contains(&Action::ActivateWith(pc, 0, foe)),
+        "a permanent you control"
+    );
+    act(&mut g, Action::ActivateWith(pc, 0, bears));
+    let mut kinds = Vec::new();
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Mode(2)) {
+            kinds = l.clone();
+            return Action::Mode(2); // stun, not the first kind
+        }
+        pick(vec![obj(ring)])(g)
+    });
+    assert!(kinds.contains(&Action::Mode(0)), "the player names the kind");
+    assert_eq!((g.obj(bears).stun, g.obj(bears).counters), (0, 1));
+    assert_eq!(g.obj(ring).kind_counters, 1, "a charge counter");
+    assert!(g.obj(pc).tapped);
+}
+
+#[test]
+fn power_conduit_moves_a_charge_counter_into_a_plus_one_counter() {
+    let mut g = game2();
+    let pc = put(&mut g, 0, "Power Conduit");
+    let ring = put(&mut g, 0, "Sol Ring");
+    g.objects[ring.0 as usize].kind_counters = 1;
+    let foe = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(pc, 1, ring));
+    run(&mut g, pick(vec![obj(foe)]));
+    assert_eq!(
+        g.obj(ring).kind_counters,
+        0,
+        "removed from a noncreature permanent"
+    );
+    assert_eq!(g.obj(foe).counters, 1, "any target creature");
+    assert!(g.obj(pc).tapped);
+}
+
+#[test]
 fn every_lane_w5_mo_card_is_supported() {
     // Parked, one line per card (what's missing in bolt-core):
     // Hurkyl's Recall: [needs:other] return all artifacts target player OWNS (the bounce-all effects read "controls").
@@ -873,7 +912,7 @@ fn every_lane_w5_mo_card_is_supported() {
     // Asmoranomardicadaistinaculdacar: [needs:cost] {B/R} if you discarded a card this turn; sacrifice two Foods; "deals 6 damage to itself".
     // Ovalchase Daredevil: [needs:zone-cast] graveyard trigger on an artifact you control entering (graveyard_triggers cover lands and creatures).
     // Zabaz, the Glimmerwasp: [needs:counters] modular and its +1 replacement.
-    // Power Conduit: [needs:counters][needs:choice] remove a counter of the player's chosen kind (remove_counters_from_others picks the kind).
+    // Simulacrum Synthesizer: [needs:other] "another artifact you control with mana value 3 or greater enters" checked as it triggers (a triggering slot is re-checked on resolution and fizzles if that artifact left)
     // Specter's Shriek: [needs:branch] may choose a nonland card; exile a card from your hand if it was nonblack.
     // Brazen Borrower // Petty Theft: [needs:other] "can block only creatures with flying".
     // Sunfire Torch: [needs:other] granted attack trigger: may sacrifice the Equipment, reflexive 2 damage.
