@@ -660,7 +660,7 @@ fn rise_of_the_deathbringer_gives_all_creatures_minus_three() {
     assert_eq!(life(&g), vec![40; 4]);
 }
 
-// ---- Signal Pest, Canopy Cover ----
+// ---- Signal Pest ----
 
 /// Passes until blockers are asked for; the blocks offered then.
 fn blocks_offered(g: &mut Game) -> Vec<(ObjId, ObjId)> {
@@ -691,24 +691,6 @@ fn signal_pest_is_blocked_only_by_flying_or_reach_and_has_battle_cry() {
     assert!(offered.contains(&(ground, bear)));
     assert_eq!(g.power(bear), 3, "battle cry");
     assert_eq!(g.power(pest), 0, "each other attacking creature");
-}
-
-#[test]
-fn canopy_cover_makes_its_creature_hard_to_block_and_hexproof_from_opponents() {
-    let mut g = game2();
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    let aura = hand(&mut g, 0, "Canopy Cover");
-    cast_with(&mut g, aura, pick(vec![obj(bear)]));
-    assert_eq!(g.obj(aura).zone, Zone::Battlefield);
-    assert!(g.keywords(bear).has(Keywords::HEXPROOF));
-    let ground = put(&mut g, 1, "Wall of Roots");
-    let angel = put(&mut g, 1, "Serra Angel");
-    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
-    act(&mut g, Action::Attack(bear));
-    act(&mut g, Action::FinishAttacks);
-    let offered = blocks_offered(&mut g);
-    assert!(!offered.contains(&(ground, bear)), "{offered:?}");
-    assert!(offered.contains(&(angel, bear)));
 }
 
 // ---- lane Z2: shared helpers ----
@@ -769,6 +751,27 @@ fn the_13_or_less_lands_enter_tapped_unless_a_player_has_13_or_less_life() {
             assert_eq!((mana.colors, mana.colorless), (colors, false), "{name}");
         }
     }
+}
+
+#[test]
+fn a_13_or_less_land_ignores_an_eliminated_player() {
+    // Four seats: seat 2 (not next to seat 0) goes to 0 or less and leaves the game; everyone
+    // still in has more than 13, so the land enters tapped.
+    let mut g = game_n(4);
+    g.players[2].life = 2;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![Target::Player(2)]));
+    assert!(g.has_left(2), "eliminated");
+    assert!(g.players[2].life <= 0);
+    assert_eq!(
+        (g.players[0].life, g.players[1].life, g.players[3].life),
+        (40, 40, 40)
+    );
+    let land = hand(&mut g, 0, "Raucous Carnival");
+    assert!(g.legal_actions().contains(&Action::PlayLand(land)));
+    act(&mut g, Action::PlayLand(land));
+    assert_eq!(o(&g, land).zone, Zone::Battlefield);
+    assert!(o(&g, land).tapped);
 }
 
 // ---- Goldmeadow Dodger, Beloved Princess ----
@@ -1003,6 +1006,7 @@ fn barrage_of_boulders_pings_every_opponents_creature_and_with_ferocious_stops_b
 #[test]
 fn every_lane_w5_z_card_is_supported() {
     // Parked, one line per card:
+    // Canopy Cover: [needs:other] "can't be the target of spells or abilities your opponents control" is measured from the Aura's controller; HEXPROOF on the enchanted creature is measured from the creature's controller, which is backwards on another player's creature, and no grant tied to the Aura controller's opponents exists. Its flying/reach half is tested in core-small.
     // Daring Piracy: [needs:token=1/1 red Pirate creature token with menace and haste] W5cSmallEffect::ExileCreatedAtEnd now exists; only the token is missing (pirate_2_2_black_menace differs).
     // Valduk, Keeper of the Flame: [needs:token=3/1 red Elemental creature token with trample and haste] the count exists (Lane F: Auras and Equipment attached to the source) and ExileCreatedAtEnd exists, but elemental_3_1_red_trample_haste is grown on lane T2, not in this base.
     // Torch the Tower: [needs:other] "If a permanent dealt damage by Torch the Tower would die this turn, exile it instead": ExileIfDiesThisTurn (exile_if_dies in move_to) applies to creatures only, so a planeswalker target would still go to the graveyard.

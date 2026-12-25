@@ -193,21 +193,6 @@ pub fn script(name: &str) -> Option<Script> {
                 d.lp_pb.w5c_small.unblockable_except_fly_reach = true;
             },
         ),
-        // The Aura as Brilliant Wings'; "can't be the target of spells or abilities your opponents
-        // control" is hexproof (CR 702.11b).
-        "Canopy Cover" => s(
-            &[
-                "Enchant creature",
-                "Enchanted creature can't be blocked except by creatures with flying or reach.",
-                "Enchanted creature can't be the target of spells or abilities your opponents control.",
-            ],
-            |d, _| {
-                d.aura = true;
-                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
-                attached(d, false, 0, 0, Keywords::HEXPROOF);
-                d.lp_pb.w5c_small.attached_unblockable_except_fly_reach = true;
-            },
-        ),
         "Abandoned Campground" => s(&[THIRTEEN, "{T}: Add {W} or {U}."], |d, _| {
             thirteen_land(d, Color::White, Color::Blue)
         }),
@@ -299,7 +284,6 @@ pub const W5_Z_SCRIPTED: &[&str] = &[
     "Harried Dronesmith",
     "Rise of the Deathbringer",
     "Signal Pest",
-    "Canopy Cover",
     "Abandoned Campground",
     "Bleeding Woods",
     "Etched Cornfield",
