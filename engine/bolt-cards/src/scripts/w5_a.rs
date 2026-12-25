@@ -88,13 +88,6 @@ pub fn script(name: &str) -> Option<Script> {
             &["When this creature enters, you may return target creature card from your graveyard to your hand."],
             |d, _| may(d, When::Enters, vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]),
         ),
-        "Tomebound Lich" => s(
-            &["Whenever this creature enters or deals combat damage to a player, draw a card, then discard a card."],
-            |d, _| {
-                on(d, When::Enters, vec![], vec![draw(1), discard(1)]);
-                on(d, When::DealsCombatDamageToPlayer, vec![], vec![draw(1), discard(1)]);
-            },
-        ),
         "Promising Vein" => s(
             &["{T}: Add {C}.", "{1}, {T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."],
             |d, _| {
@@ -184,6 +177,57 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(b, "", true, vec![Filter::PLAYER], vec![Effect::LoseLife { who: Who::TargetPlayer(0), n: 5 }]);
             },
         ),
+        "Song of Creation" => s(
+            &[
+                "You may play an additional land on each of your turns.",
+                "Whenever you cast a spell, draw two cards.",
+                "At the beginning of your end step, discard your hand.",
+            ],
+            |d, _| {
+                d.extra_land_drops = 1;
+                on(d, When::YouCast, vec![], vec![draw(2)]);
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::YouDiscardHand]);
+            },
+        ),
+        "Burn Down the House" => s(
+            &[
+                "Choose one \u{2014}",
+                "\u{2022} Burn Down the House deals 5 damage to each creature and each planeswalker.",
+                "\u{2022} Create three 1/1 red Devil creature tokens with \"When this token dies, it deals 1 damage to any target.\" They gain haste until end of turn.",
+            ],
+            |d, t| {
+                let devils = Effect::LaneLpPa(bolt_core::LpPaEffect::TokensWithHasteEot { def: t.grown("devil_1_1_red_dies_damage"), n: 3 });
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![], vec![damage(5, Recipient::EachCreatureAndPlaneswalker)]),
+                        Ability::new(vec![], vec![devils]),
+                    ],
+                );
+            },
+        ),
+        // As Roil Elemental.
+        "Dragonlord Silumgar // Dragonlord Silumgar" => s(
+            &["When Dragonlord Silumgar enters, gain control of target creature or planeswalker for as long as you control Dragonlord Silumgar."],
+            |d, _| on(d, When::Enters, vec![CREATURE_OR_PLANESWALKER], vec![Effect::GainControlWhileSource(0)]),
+        ),
+        // The tap cost as Glare of Subdual's (the player picks the creature).
+        "Aura of Dominion" => s(&["Enchant creature", "{1}, Tap an untapped creature you control: Untap enchanted creature."], |d, _| {
+            d.aura = true;
+            d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+            let n = activated(d, "{1}", false, vec![], vec![Effect::UntapAttached]);
+            d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+        }),
+        // As Pact of Negation.
+        "Slaughter Pact" => s(
+            &["Destroy target nonblack creature.", "At the beginning of your next upkeep, pay {2}{B}. If you don't, you lose the game."],
+            |d, _| {
+                let trigger = d.triggers.len();
+                let nonblack = Filter { not_color: Some(2), ..CREATURE };
+                spell(d, vec![nonblack], vec![Effect::Destroy(0), Effect::DelayedAtYourNextUpkeep { trigger }]);
+                on(d, When::Never, vec![], vec![Effect::PayOrLoseGame(ManaCost::parse("{2}{B}").expect("a mana cost"))]);
+            },
+        ),
         _ => None,
     }
 }
@@ -199,7 +243,6 @@ pub const W5_A_SCRIPTED: &[&str] = &[
     "Dream Trawler",
     "Moment's Peace",
     "Cadaver Imp",
-    "Tomebound Lich",
     "Promising Vein",
     "Reiterate",
     "Hunter's Talent",
@@ -209,4 +252,9 @@ pub const W5_A_SCRIPTED: &[&str] = &[
     "Forerunner of the Legion",
     "Mirkwood Meditator",
     "Chalice of Life // Chalice of Death",
+    "Song of Creation",
+    "Burn Down the House",
+    "Dragonlord Silumgar // Dragonlord Silumgar",
+    "Aura of Dominion",
+    "Slaughter Pact",
 ];

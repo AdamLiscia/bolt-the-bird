@@ -398,18 +398,6 @@ fn cadaver_imp_returns_a_creature_card() {
 }
 
 #[test]
-fn tomebound_lich_loots_on_entering_and_on_combat_damage() {
-    let mut g = game2();
-    let lich = hand(&mut g, 0, "Tomebound Lich");
-    cast_with(&mut g, lich, first);
-    assert_eq!(g.players[0].graveyard.len(), 1);
-    let old = put(&mut g, 0, "Tomebound Lich");
-    attack(&mut g, &[old]);
-    assert_eq!(life(&g), vec![41, 39]);
-    assert_eq!(g.players[0].graveyard.len(), 2);
-}
-
-#[test]
 fn promising_vein_fetches_a_basic_tapped() {
     let mut g = game2();
     let v = put(&mut g, 0, "Promising Vein");
@@ -573,4 +561,86 @@ fn chalice_of_life_transforms_at_ten_over_and_drains_a_player() {
     act(&mut g, Action::Activate(c, 0));
     run(&mut g, pick(vec![Target::Player(2)]));
     assert_eq!(life(&g), vec![50, 40, 35, 40]);
+}
+
+#[test]
+fn song_of_creation_draws_two_per_spell_and_discards_at_end_step() {
+    let mut g = game2();
+    put(&mut g, 0, "Song of Creation");
+    let before = hand_len(&g, 0);
+    bolt_at(&mut g, 1);
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), before + 2);
+    let l1 = hand(&mut g, 0, "Forest");
+    let l2 = hand(&mut g, 0, "Island");
+    act(&mut g, Action::PlayLand(l1));
+    assert!(
+        g.legal_actions().contains(&Action::PlayLand(l2)),
+        "an additional land"
+    );
+    advance(&mut g, |g| g.turn == 4);
+    assert_eq!(hand_len(&g, 0), 0);
+}
+
+#[test]
+fn burn_down_the_house_sweeps_or_makes_hasty_devils() {
+    let mut g = game2();
+    let big = put(&mut g, 1, "Tidespout Tyrant");
+    let small = put(&mut g, 0, "Grizzly Bears");
+    let b = hand(&mut g, 0, "Burn Down the House");
+    act(&mut g, Action::CastModal(b, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(big).zone, Zone::Graveyard);
+    assert_eq!(g.obj(small).zone, Zone::Graveyard);
+    let b = hand(&mut g, 0, "Burn Down the House");
+    act(&mut g, Action::CastModal(b, 1));
+    settle(&mut g);
+    let devils = tokens(&g, 0, "Devil");
+    assert_eq!(devils.len(), 3);
+    assert_eq!(g.colors_of(devils[0]), [false, false, false, true, false]);
+    assert!(g.keywords(devils[0]).has(Keywords::HASTE));
+}
+
+#[test]
+fn dragonlord_silumgar_steals_while_you_control_it() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let s = hand(&mut g, 0, "Dragonlord Silumgar // Dragonlord Silumgar");
+    cast_with(&mut g, s, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.obj(bears).controller, 0);
+    let m = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(m));
+    act(&mut g, Action::Target(Target::Object(s)));
+    settle(&mut g);
+    assert_eq!(g.obj(bears).controller, 1);
+}
+
+#[test]
+fn aura_of_dominion_untaps_by_tapping_a_creature() {
+    let mut g = game2();
+    let enchanted = put(&mut g, 0, "Grizzly Bears");
+    let other = put(&mut g, 0, "Grizzly Bears");
+    let a = hand(&mut g, 0, "Aura of Dominion");
+    cast_with(&mut g, a, pick(vec![Target::Object(enchanted)]));
+    g.objects[enchanted.0 as usize].tapped = true;
+    let n = g
+        .legal_actions()
+        .into_iter()
+        .find(|x| matches!(x, Action::Activate(id, 0) | Action::ActivateWith(id, 0, _) if *id == a))
+        .expect("the untap ability");
+    act(&mut g, n);
+    run(&mut g, pick(vec![Target::Object(other)]));
+    assert!(!g.obj(enchanted).tapped);
+    assert!(g.obj(other).tapped);
+}
+
+#[test]
+fn slaughter_pact_destroys_then_demands_payment() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let p = hand(&mut g, 0, "Slaughter Pact");
+    cast_with(&mut g, p, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    turn_of(&mut g, 5, 0);
+    assert!(!g.players[0].lost, "paid {{2}}{{B}}");
 }
