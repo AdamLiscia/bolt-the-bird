@@ -3,6 +3,41 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::game::w3c_a::{
+    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
+    W3cAWho as W,
+};
+use bolt_core::W4cMassAct as Act;
+use bolt_core::W4cMassKind::{Creature, Subtype};
+use bolt_core::W4cMassTest::{NoneOf, OneOf};
+use bolt_core::W4cMassWho::Everyone;
+use bolt_core::{LpPaEffect, W3cEWay, W3cFEffect, W4cMassEffect, W4cP910Condition};
+
+/// Count on resolution, then do it (lane C_A's counts).
+fn run(n: N, what: Do) -> Effect {
+    W3cAEffect::Run(n, what).effect()
+}
+
+/// "[scope] get +power/+toughness" as a static ability.
+fn anthem(d: &mut CardDef, scope: Scope, power: i32, toughness: i32) {
+    static_on(d, scope, false, Keywords::NONE);
+    let s = d.statics.last_mut().expect("just added");
+    (s.power, s.toughness) = (power, toughness);
+}
+
+/// "Unearth {cost}", as Perennial Behemoth's.
+fn unearth(d: &mut CardDef, cost: &str) {
+    let n = activated(d, cost, false, vec![], vec![Effect::Unearth]);
+    d.activated[n].from_graveyard = true;
+    d.activated[n].sorcery = true;
+}
+
+/// "Ninjutsu {cost}", as w4_c_zonecast2's.
+fn ninjutsu(d: &mut CardDef, cost: &str) {
+    let ninja = Effect::LaneLpCl(bolt_core::LpClEffect::Ninjutsu);
+    let n = activated(d, cost, false, vec![], vec![ninja]);
+    d.activated[n].lpcl_ninjutsu = true;
+}
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -100,6 +135,221 @@ pub fn script(name: &str) -> Option<Script> {
             d.spell = Some(Ability::new(vec![CREATURE], vec![]));
             attached(d, false, 7, 7, Keywords::TRAMPLE);
         }),
+        // ---- Batch 2 ----
+        "Birthing Boughs" => s(&["{4}, {T}: Create a 2/2 colorless Shapeshifter creature token with changeling."], |d, t| {
+            let token = Effect::CreateToken { who: Who::You, def: t.shapeshifter_changeling_2, n: 1 };
+            activated(d, "{4}", true, vec![], vec![token]);
+        }),
+        // Channel as Elvish Aberration's landcycling; "reveal it" isn't modelled.
+        "Sunblade Samurai" => s(
+            &["Channel — {2}, Discard this card: Search your library for a basic Plains card, reveal it, put it into your hand, then shuffle. You gain 2 life."],
+            |d, _| {
+                let plains = SearchFor::LandTypes { types: land_types(&["Plains"]), basic: true };
+                let e = vec![search(plains, SearchTo::Hand), Effect::GainLife { who: Who::You, n: 2 }];
+                let n = activated(d, "{2}", false, vec![], e);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        // Magecraft as Storm-Kiln Artist's; the doubling as Voracious Hydra's.
+        "Dragonsguard Elite" => s(
+            &[
+                "Magecraft — Whenever you cast or copy an instant or sorcery spell, put a +1/+1 counter on this creature.",
+                "{4}{G}{G}: Double the number of +1/+1 counters on this creature.",
+            ],
+            |d, _| {
+                on(d, When::YouCastOrCopyInstantOrSorcery, vec![], vec![Effect::CountersSelf { n: 1 }]);
+                activated(d, "{4}{G}{G}", false, vec![], vec![Effect::DoubleCountersSelf]);
+            },
+        ),
+        // The sacrifice is the player's pick, as Bontu the Glorified's.
+        "Vermin Gorger" => s(&["{T}, Sacrifice another creature: Each opponent loses 2 life and you gain 2 life."], |d, _| {
+            let e = vec![Effect::LoseLife { who: Who::EachOpponent, n: 2 }, Effect::GainLife { who: Who::You, n: 2 }];
+            let n = activated(d, "", true, vec![], e);
+            d.activated[n].sacrifice_other_creature = true;
+        }),
+        "Squelching Leeches" => s(
+            &["Squelching Leeches's power and toughness are each equal to the number of Swamps you control."],
+            |d, _| {
+                const SWAMPS: N = N::Permanents(W::You, What { land: true, ..What::sub(&["Swamp"]) });
+                d.subsystems.w3c_a.cda = Some((Some(SWAMPS), Some(SWAMPS)));
+            },
+        ),
+        // "Reveal it" isn't modelled.
+        "Citanul Flute" => s(
+            &["{X}, {T}: Search your library for a creature card with mana value X or less, reveal it, put it into your hand, then shuffle."],
+            |d, _| {
+                activated(d, "{X}", true, vec![], vec![search(SearchFor::CreatureMvAtMostX, SearchTo::Hand)]);
+            },
+        ),
+        // The total-power condition as Ruthless Instincts' (W4cP910), checked as it triggers and resolves.
+        "Owlbear Shepherd" => s(
+            &["At the beginning of your end step, if creatures you control have total power 8 or greater, draw a card."],
+            |d, _| {
+                let mut a = Ability::new(vec![], vec![draw(1)]);
+                a.condition = Some(Condition::W4cP910(W4cP910Condition::YourTotalPowerAtLeast(8)));
+                d.triggers.push(Trigger { when: When::EndStep { your_turn_only: true }, ability: a });
+            },
+        ),
+        "Twisted Spider-Clone" => s(
+            &["When this creature enters, put a +1/+1 counter on each creature you control with a +1/+1 counter on it."],
+            |d, _| {
+                let grown = What { plus_counter: true, ..What::CREATURE };
+                on(d, When::Enters, vec![], vec![run(N::Fixed(1), Do::Counters(On::Each(W::You, grown)))]);
+            },
+        ),
+        "Maximize Altitude" => s(&["Target creature gets +1/+1 and gains flying until end of turn.", "Jump-start"], |d, _| {
+            let e = vec![Effect::Pump { slot: 0, power: 1, toughness: 1 }, Effect::Grant { slot: 0, keywords: Keywords::FLYING }];
+            spell(d, vec![CREATURE], e);
+            d.zones.w3c_e.ways = vec![W3cEWay::JUMP_START];
+        }),
+        // Two separate "up to one target"s as Dissection Practice's: one mode per choice of which to use.
+        // An artifact creature may be both targets (CR 115.3).
+        "Explosive Entry" => s(
+            &["Destroy up to one target artifact. Put a +1/+1 counter on up to one target creature."],
+            |d, _| {
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![], vec![]),
+                        Ability::new(vec![ARTIFACT], vec![Effect::Destroy(0)]),
+                        Ability::new(vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]),
+                        Ability::new(vec![ARTIFACT, CREATURE], vec![Effect::Destroy(0), Effect::Counters { slot: 1, n: 1 }]),
+                    ],
+                );
+            },
+        ),
+        "Scrapwork Mutt" => s(
+            &["When this creature enters, you may discard a card. If you do, draw a card.", "Unearth {1}{R}"],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::MayDiscardToDraw]);
+                unearth(d, "{1}{R}");
+            },
+        ),
+        "Simian Simulacrum" => s(
+            &["When this creature enters, put two +1/+1 counters on target creature you control.", "Unearth {2}{G}{G}"],
+            |d, _| {
+                on(d, When::Enters, vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 2 }]);
+                unearth(d, "{2}{G}{G}");
+            },
+        ),
+        // t.spirit is the white 1/1 flier (Kykar's).
+        "Drogskol Cavalry" => s(
+            &[
+                "Whenever another Spirit you control enters, you gain 2 life.",
+                "{3}{W}: Create a 1/1 white Spirit creature token with flying.",
+            ],
+            |d, t| {
+                on(d, When::AnotherYouControlEntersWithSubtype("Spirit"), vec![], vec![Effect::GainLife { who: Who::You, n: 2 }]);
+                activated(d, "{3}{W}", false, vec![], vec![Effect::CreateToken { who: Who::You, def: t.spirit, n: 1 }]);
+            },
+        ),
+        // "Other creatures": the others you control and every creature your opponents control.
+        "Kaervek, the Spiteful" => s(&["Other creatures get -1/-1."], |d, _| {
+            anthem(d, Scope::OtherYourCreatures, -1, -1);
+            anthem(d, Scope::OpponentsCreatures, -1, -1);
+        }),
+        "Beyeen Veil // Beyeen Coast" => s(
+            &[
+                "Creatures your opponents control get -2/-0 until end of turn.",
+                "Back: This land enters tapped.",
+                "Back: {T}: Add {U}.",
+            ],
+            |d, _| {
+                spell(d, vec![], vec![Effect::PumpAll { who: Who::EachOpponent, power: -2, toughness: 0 }]);
+                d.modal_back = true;
+                let b = d.back.as_mut().expect("Beyeen Coast");
+                b.enters_tapped = true;
+                b.mana = Some(ManaSource::of(&[Color::Blue]));
+            },
+        ),
+        "Coalhauler Swine" => s(&["Whenever this creature is dealt damage, it deals that much damage to each player."], |d, _| {
+            on(d, When::DealtDamage, vec![], vec![run(N::Amount, Do::Damage(To::Players(W::Everyone)))]);
+        }),
+        "Needletooth Raptor" => s(
+            &["Enrage — Whenever this creature is dealt damage, it deals 5 damage to target creature an opponent controls."],
+            |d, _| on(d, When::DealtDamage, vec![OPP_CREATURE], vec![damage(5, Recipient::Target(0))]),
+        ),
+        "Justice Strike" => s(&["Target creature deals damage to itself equal to its power."], |d, _| {
+            spell(d, vec![CREATURE], vec![run(N::Slot(0, Stat::Power), Do::DamageBy(On::Slot(0), To::Slot(0)))]);
+        }),
+        "Taigam's Scheming" => s(&["Surveil 5."], |d, _| spell(d, vec![], vec![Effect::Surveil { n: 5 }])),
+        // As One with the Multiverse's (revealing the top card is information only).
+        "Magus of the Future" => s(
+            &["Play with the top card of your library revealed.", "You may play lands and cast spells from the top of your library."],
+            |d, _| {
+                d.lands_from_top = true;
+                d.top_spells_min_mana_value = Some(0);
+            },
+        ),
+        "Dokuchi Shadow-Walker" => s(&["Ninjutsu {3}{B}"], |d, _| ninjutsu(d, "{3}{B}")),
+        // Disturb as Katilda's.
+        "Lantern Bearer // Lanterns' Lift" => s(
+            &[
+                "Disturb {2}{U}",
+                "Back: Enchant creature",
+                "Back: Enchanted creature gets +1/+1 and has flying.",
+                "Back: If Lanterns' Lift would be put into a graveyard from anywhere, exile it instead.",
+            ],
+            |d, _| {
+                d.lp_dk.disturb = ManaCost::parse("{2}{U}");
+                let b = d.back.as_mut().expect("Lanterns' Lift");
+                b.aura = true;
+                b.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(b, false, 1, 1, Keywords::FLYING);
+                b.lp_dk.exile_instead_of_graveyard = true;
+            },
+        ),
+        // The division as Verdurous Gearhulk's, with the "may".
+        "Jugan, the Rising Star" => s(
+            &["When Jugan dies, you may distribute five +1/+1 counters among any number of target creatures."],
+            |d, _| {
+                let mut five = up_to(vec![CREATURE; 5], vec![Effect::DividedCounters]).optional();
+                five.divide = 5;
+                d.triggers.push(Trigger { when: When::Dies, ability: five });
+            },
+        ),
+        "Insufferable Balladeer" => s(
+            &["Vicious Mockery — When this creature enters, target creature an opponent controls can't block this turn. Goad it."],
+            |d, _| {
+                let e = vec![Effect::Grant { slot: 0, keywords: Keywords::CANT_BLOCK }, Effect::Goad(0)];
+                on(d, When::Enters, vec![OPP_CREATURE], e);
+            },
+        ),
+        "Agent of the Fates" => s(
+            &["Heroic — Whenever you cast a spell that targets this creature, each opponent sacrifices a creature of their choice."],
+            |d, _| {
+                on(d, When::YouCastSpellTargetingThis, vec![], vec![Effect::SacrificeCreatures { who: Who::EachOpponent, n: 1 }]);
+            },
+        ),
+        // Presence of Gond's granted ability, Minion's Return's return.
+        "Shade's Form" => s(
+            &[
+                "Enchant creature",
+                "Enchanted creature has \"{B}: This creature gets +1/+1 until end of turn.\"",
+                "When enchanted creature dies, return that card to the battlefield under your control.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                let n = activated(d, "{B}", false, vec![], vec![Effect::PumpAttached { power: 1, toughness: 1 }]);
+                d.activated[n].granted_to_attached = true;
+                d.lp_pa.ghostform_trigger = Some(d.triggers.len());
+                d.lp_pa.ghostform_dies_only = true;
+                on(d, When::Never, vec![], vec![Effect::LaneLpPa(LpPaEffect::ReturnExtraUnderYourControl)]);
+            },
+        ),
+        "Elvish Dreadlord" => s(
+            &["When this creature dies, non-Elf creatures get -3/-3 until end of turn.", "Encore {5}{B}{B}"],
+            |d, _| {
+                let shrink = W4cMassEffect::All {
+                    who: Everyone,
+                    tests: &[OneOf(&[Creature]), NoneOf(&[Subtype("Elf")])],
+                    acts: &[Act::Pump(-3, -3)],
+                };
+                on(d, When::Dies, vec![], vec![Effect::LaneW4cMass(shrink)]);
+                renew(d, "{5}{B}{B}", vec![], vec![Effect::LaneW3cF(W3cFEffect::Encore)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -128,4 +378,31 @@ pub const W5_AC_SCRIPTED: &[&str] = &[
     "Forsake the Worldly",
     "Frenzied Rage",
     "Prodigious Growth",
+    "Birthing Boughs",
+    "Sunblade Samurai",
+    "Dragonsguard Elite",
+    "Vermin Gorger",
+    "Squelching Leeches",
+    "Citanul Flute",
+    "Owlbear Shepherd",
+    "Twisted Spider-Clone",
+    "Maximize Altitude",
+    "Explosive Entry",
+    "Scrapwork Mutt",
+    "Simian Simulacrum",
+    "Drogskol Cavalry",
+    "Kaervek, the Spiteful",
+    "Beyeen Veil // Beyeen Coast",
+    "Coalhauler Swine",
+    "Needletooth Raptor",
+    "Justice Strike",
+    "Taigam's Scheming",
+    "Magus of the Future",
+    "Dokuchi Shadow-Walker",
+    "Lantern Bearer // Lanterns' Lift",
+    "Jugan, the Rising Star",
+    "Insufferable Balladeer",
+    "Agent of the Fates",
+    "Shade's Form",
+    "Elvish Dreadlord",
 ];

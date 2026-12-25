@@ -529,6 +529,473 @@ fn frenzied_rage_and_prodigious_growth_pump_the_enchanted_creature() {
     }
 }
 
+// ---- Batch 2 ----
+
+fn activations(g: &Game, c: ObjId) -> Vec<Action> {
+    g.legal_actions()
+        .into_iter()
+        .filter(|a| matches!(*a, Action::Activate(x, _) | Action::ActivateWith(x, _, _) | Action::ActivateX { id: x, .. } if x == c))
+        .collect()
+}
+
+#[test]
+fn birthing_boughs_makes_a_changeling_shapeshifter() {
+    supported("Birthing Boughs");
+    let mut g = game2();
+    let b = put(&mut g, 0, "Birthing Boughs");
+    act(&mut g, Action::Activate(b, 0));
+    settle(&mut g);
+    let made = tokens(&g, 0, "Shapeshifter");
+    assert_eq!(made.len(), 1);
+    assert_eq!(pt(&g, made[0]), (2, 2));
+    assert!(
+        g.has_subtype(made[0], "Elf") && g.has_subtype(made[0], "Goblin"),
+        "changeling"
+    );
+    assert!(g.obj(b).tapped);
+}
+
+#[test]
+fn sunblade_samurai_channels_for_a_plains_and_two_life() {
+    supported("Sunblade Samurai");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Sunblade Samurai");
+    let n = hand_len(&g, 0);
+    let life = g.players[0].life;
+    act(&mut g, Action::Activate(c, 0));
+    assert_eq!(zone(&g, c), Zone::Graveyard, "discarded as the cost");
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), n);
+    assert_eq!(g.def_of(*g.players[0].hand.last().unwrap()).name, "Plains");
+    assert_eq!(g.players[0].life, life + 2);
+}
+
+#[test]
+fn dragonsguard_elite_grows_on_instants_and_doubles() {
+    supported("Dragonsguard Elite");
+    let mut g = game2();
+    let e = put(&mut g, 0, "Dragonsguard Elite");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, want(vec![face(1)]));
+    assert_eq!(g.obj(e).counters, 1);
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, bears, first);
+    assert_eq!(g.obj(e).counters, 1, "not a creature spell");
+    act(&mut g, Action::Activate(e, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(e).counters, 2);
+}
+
+#[test]
+fn vermin_gorger_sacrifices_another_to_drain_each_opponent() {
+    supported("Vermin Gorger");
+    let mut g = multi(4);
+    let v = put(&mut g, 0, "Vermin Gorger");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let l = activations(&g, v);
+    assert!(l.contains(&Action::ActivateWith(v, 0, bear)));
+    assert!(!l.contains(&Action::ActivateWith(v, 0, v)), "another creature");
+    let before = life(&g);
+    act(&mut g, Action::ActivateWith(v, 0, bear));
+    settle(&mut g);
+    assert_eq!(zone(&g, bear), Zone::Graveyard);
+    let after = life(&g);
+    assert_eq!(after[0], before[0] + 2);
+    for q in 1..4 {
+        assert_eq!(after[q], before[q] - 2, "seat {q}");
+    }
+}
+
+#[test]
+fn squelching_leeches_counts_your_swamps() {
+    supported("Squelching Leeches");
+    let mut g = game2();
+    let l = put(&mut g, 0, "Squelching Leeches");
+    assert_eq!(pt(&g, l), (5, 5));
+    put(&mut g, 1, "Swamp");
+    put(&mut g, 0, "Swamp");
+    assert_eq!(pt(&g, l), (6, 6));
+}
+
+#[test]
+fn citanul_flute_finds_a_creature_with_mana_value_at_most_x() {
+    supported("Citanul Flute");
+    let mut g = game2();
+    let f = put(&mut g, 0, "Citanul Flute");
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    let big = g.add_card(0, cid("Colossal Dreadmaw"), Zone::Library);
+    act(
+        &mut g,
+        Action::ActivateX {
+            id: f,
+            n: 0,
+            victim: None,
+            x: 2,
+        },
+    );
+    let mut offered = vec![];
+    run(&mut g, |g| {
+        if matches!(g.decision, Some(Decision::Search { .. })) {
+            offered = g.legal_actions();
+            Action::Pick(bears)
+        } else {
+            first(g)
+        }
+    });
+    assert!(offered.contains(&Action::Pick(bears)) && !offered.contains(&Action::Pick(big)));
+    assert_eq!(zone(&g, bears), Zone::Hand);
+}
+
+#[test]
+fn owlbear_shepherd_draws_with_total_power_eight() {
+    supported("Owlbear Shepherd");
+    for big in [false, true] {
+        let mut g = game2();
+        put(&mut g, 0, "Owlbear Shepherd");
+        put(&mut g, 0, "Grizzly Bears");
+        if big {
+            put(&mut g, 0, "Colossal Dreadmaw");
+        }
+        let n = hand_len(&g, 0);
+        advance(&mut g, |g| g.step == Step::Cleanup || g.turn == 4);
+        assert_eq!(hand_len(&g, 0), n + big as usize, "1 + 2 (+ 6)");
+    }
+}
+
+#[test]
+fn twisted_spider_clone_grows_only_your_creatures_with_counters() {
+    supported("Twisted Spider-Clone");
+    let mut g = game2();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    g.objects[a.0 as usize].counters = 1;
+    g.objects[theirs.0 as usize].counters = 1;
+    let c = hand(&mut g, 0, "Twisted Spider-Clone");
+    cast_with(&mut g, c, first);
+    assert_eq!(
+        (
+            g.obj(a).counters,
+            g.obj(b).counters,
+            g.obj(theirs).counters,
+            g.obj(c).counters
+        ),
+        (2, 0, 1, 0)
+    );
+}
+
+#[test]
+fn maximize_altitude_pumps_and_grants_flying() {
+    supported("Maximize Altitude");
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Maximize Altitude");
+    cast_with(&mut g, c, want(vec![at(bear)]));
+    assert_eq!(pt(&g, bear), (3, 3));
+    assert!(g.keywords(bear).has(Keywords::FLYING));
+    assert_eq!(zone(&g, c), Zone::Graveyard);
+    hand(&mut g, 0, "Plains");
+    assert!(
+        g.legal_actions()
+            .iter()
+            .any(|a| matches!(*a, Action::CastFromGraveyardAs(x, k) if x == c && k >= bolt_core::W3CE_WAY)),
+        "jump-start from the graveyard"
+    );
+}
+
+#[test]
+fn explosive_entry_may_use_either_target_or_both() {
+    supported("Explosive Entry");
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Explosive Entry");
+    act(&mut g, Action::CastModal(c, 3));
+    run(&mut g, want(vec![at(ring), at(bear)]));
+    assert_eq!(zone(&g, ring), Zone::Graveyard);
+    assert_eq!(g.obj(bear).counters, 1);
+    let c = hand(&mut g, 0, "Explosive Entry");
+    act(&mut g, Action::CastModal(c, 2));
+    run(&mut g, want(vec![at(bear)]));
+    assert_eq!(g.obj(bear).counters, 2, "the counter alone");
+}
+
+#[test]
+fn scrapwork_mutt_loots_and_unearths() {
+    supported("Scrapwork Mutt");
+    let mut g = game2();
+    hand(&mut g, 0, "Plains");
+    let c = hand(&mut g, 0, "Scrapwork Mutt");
+    let n = hand_len(&g, 0);
+    cast_with(&mut g, c, yes_or_first);
+    assert_eq!(hand_len(&g, 0), n - 1);
+    assert_eq!(g.players[0].graveyard.len(), 1, "one card discarded");
+    g.move_card(c, Zone::Graveyard);
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(zone(&g, c), Zone::Battlefield);
+    assert!(g.keywords(c).has(Keywords::HASTE));
+}
+
+#[test]
+fn simian_simulacrum_puts_two_counters_on_your_creature() {
+    supported("Simian Simulacrum");
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Simian Simulacrum");
+    cast_with(&mut g, c, want(vec![at(bear)]));
+    assert_eq!(g.obj(bear).counters, 2);
+    g.move_card(c, Zone::Graveyard);
+    assert!(activations(&g, c).contains(&Action::Activate(c, 0)), "unearth");
+}
+
+#[test]
+fn drogskol_cavalry_gains_for_spirits_and_makes_them() {
+    supported("Drogskol Cavalry");
+    let mut g = game2();
+    let d = put(&mut g, 0, "Drogskol Cavalry");
+    let life = g.players[0].life;
+    act(&mut g, Action::Activate(d, 0));
+    settle(&mut g);
+    let spirits = tokens(&g, 0, "Spirit");
+    assert_eq!(spirits.len(), 1);
+    assert_eq!(pt(&g, spirits[0]), (1, 1));
+    assert!(g.keywords(spirits[0]).has(Keywords::FLYING));
+    assert_eq!(g.def_of(spirits[0]).colors, [true, false, false, false, false]);
+    assert_eq!(g.players[0].life, life + 2);
+    put(&mut g, 1, "Harbinger of Spring");
+    settle(&mut g);
+    assert_eq!(g.players[0].life, life + 2, "only Spirits you control");
+}
+
+#[test]
+fn kaervek_shrinks_every_other_creature() {
+    supported("Kaervek, the Spiteful");
+    let mut g = game2();
+    let k = put(&mut g, 0, "Kaervek, the Spiteful");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    assert_eq!(
+        (pt(&g, k), pt(&g, mine), pt(&g, theirs)),
+        ((3, 2), (1, 1), (1, 1))
+    );
+}
+
+#[test]
+fn beyeen_veil_weakens_only_opponents_creatures() {
+    supported("Beyeen Veil // Beyeen Coast");
+    let mut g = multi(4);
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let far = put(&mut g, 2, "Grizzly Bears");
+    let near = put(&mut g, 3, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Beyeen Veil // Beyeen Coast");
+    cast_with(&mut g, c, first);
+    assert_eq!(
+        (pt(&g, mine), pt(&g, far), pt(&g, near)),
+        ((2, 2), (0, 2), (0, 2))
+    );
+}
+
+#[test]
+fn coalhauler_swine_deals_damage_taken_to_each_player() {
+    supported("Coalhauler Swine");
+    let mut g = multi(4);
+    let s = put(&mut g, 0, "Coalhauler Swine");
+    let before = life(&g);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, want(vec![at(s)]));
+    let after = life(&g);
+    for q in 0..4 {
+        assert_eq!(after[q], before[q] - 3, "seat {q}");
+    }
+}
+
+#[test]
+fn needletooth_raptor_hits_an_opponents_creature_when_damaged() {
+    supported("Needletooth Raptor");
+    let mut g = game2();
+    let r = put(&mut g, 0, "Needletooth Raptor");
+    let mine = put(&mut g, 0, "Glacial Wall");
+    let wall = put(&mut g, 1, "Glacial Wall");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, at(r));
+    let mut offered = vec![];
+    run(&mut g, |g| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            offered = object_targets(g);
+        }
+        want(vec![at(wall)])(g)
+    });
+    assert!(offered.contains(&wall) && !offered.contains(&mine));
+    assert_eq!(g.obj(wall).damage, 5);
+}
+
+#[test]
+fn justice_strike_makes_a_creature_hit_itself() {
+    supported("Justice Strike");
+    let mut g = game2();
+    let wurm = put(&mut g, 1, "Colossal Dreadmaw");
+    let c = hand(&mut g, 0, "Justice Strike");
+    cast_with(&mut g, c, want(vec![at(wurm)]));
+    assert_eq!(zone(&g, wurm), Zone::Graveyard, "6 damage to a 6/6");
+}
+
+#[test]
+fn taigams_scheming_surveils_five() {
+    supported("Taigam's Scheming");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Taigam's Scheming");
+    act(&mut g, Action::Cast(c));
+    let mut asked = 0;
+    run(&mut g, |g| {
+        if matches!(g.decision, Some(Decision::Surveil { .. })) {
+            asked += 1;
+        }
+        first(g)
+    });
+    assert!(asked >= 1, "a surveil decision");
+}
+
+#[test]
+fn magus_of_the_future_casts_from_the_top() {
+    supported("Magus of the Future");
+    let mut g = game2();
+    put(&mut g, 0, "Magus of the Future");
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    let top = *g.players[0].library.last().unwrap();
+    assert_eq!(top, bears);
+    assert!(g.legal_actions().contains(&Action::Cast(bears)));
+}
+
+#[test]
+fn dokuchi_has_ninjutsu() {
+    supported("Dokuchi Shadow-Walker");
+    let g = game2();
+    let d = &set("CMD").unwrap().defs[cid("Dokuchi Shadow-Walker")];
+    assert!(d.activated[0].lpcl_ninjutsu);
+    assert_eq!(g.n_players(), 2);
+}
+
+#[test]
+fn lantern_bearer_disturbs_into_a_flying_aura() {
+    supported("Lantern Bearer // Lanterns' Lift");
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let c = graveyard(&mut g, 0, "Lantern Bearer // Lanterns' Lift");
+    act(
+        &mut g,
+        Action::CastFromGraveyardAs(c, bolt_core::game::DISTURB_CAST),
+    );
+    run(&mut g, want(vec![at(bear)]));
+    assert!(g.obj(c).transformed);
+    assert_eq!(g.obj(c).attached_to.map(|a| a.0), Some(bear));
+    assert_eq!(pt(&g, bear), (3, 3));
+    assert!(g.keywords(bear).has(Keywords::FLYING));
+    murder(&mut g, bear, first);
+    assert_eq!(zone(&g, c), Zone::Exile, "exiled instead of the graveyard");
+}
+
+#[test]
+fn jugan_may_distribute_five_counters() {
+    supported("Jugan, the Rising Star");
+    let mut g = game2();
+    let j = put(&mut g, 0, "Jugan, the Rising Star");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    murder(&mut g, j, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Yes) {
+            Action::Yes
+        } else if l.contains(&at(bear)) {
+            at(bear)
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(bear).counters, 5);
+}
+
+#[test]
+fn insufferable_balladeer_stops_a_block_and_goads() {
+    supported("Insufferable Balladeer");
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Insufferable Balladeer");
+    cast_with(&mut g, c, want(vec![at(bear)]));
+    assert!(g.keywords(bear).has(Keywords::CANT_BLOCK));
+    assert!(g.is_goaded(bear));
+}
+
+#[test]
+fn agent_of_the_fates_makes_each_opponent_sacrifice() {
+    supported("Agent of the Fates");
+    let mut g = multi(4);
+    let a = put(&mut g, 0, "Agent of the Fates");
+    let theirs: Vec<ObjId> = (1..4).map(|q| put(&mut g, q, "Grizzly Bears")).collect();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Homestead Courage");
+    cast_with(&mut g, c, want(vec![at(a)]));
+    for (i, &x) in theirs.iter().enumerate() {
+        assert_eq!(zone(&g, x), Zone::Graveyard, "seat {}", i + 1);
+    }
+    assert_eq!(zone(&g, mine), Zone::Battlefield);
+    let c = hand(&mut g, 0, "Homestead Courage");
+    let bear = put(&mut g, 2, "Grizzly Bears");
+    cast_with(&mut g, c, want(vec![at(mine)]));
+    assert_eq!(
+        zone(&g, bear),
+        Zone::Battlefield,
+        "only spells that target the Agent"
+    );
+}
+
+#[test]
+fn shades_form_grants_a_pump_and_brings_the_creature_back() {
+    supported("Shade's Form");
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Shade's Form");
+    cast_with(&mut g, c, want(vec![at(bear)]));
+    murder(&mut g, bear, first);
+    assert_eq!(zone(&g, bear), Zone::Battlefield);
+    assert_eq!(g.obj(bear).controller, 0, "under your control");
+}
+
+#[test]
+fn shades_form_pump_is_activated_by_the_enchanted_creatures_controller() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Shade's Form");
+    cast_with(&mut g, c, want(vec![at(bear)]));
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(pt(&g, bear), (3, 3));
+}
+
+#[test]
+fn elvish_dreadlord_shrinks_non_elves_when_it_dies() {
+    supported("Elvish Dreadlord");
+    let mut g = game2();
+    let d = put(&mut g, 0, "Elvish Dreadlord");
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let wall = put(&mut g, 1, "Glacial Wall");
+    murder(&mut g, d, first);
+    assert_eq!(zone(&g, elf), Zone::Battlefield);
+    assert_eq!(pt(&g, wall), (-3, 4));
+}
+
+#[test]
+fn elvish_dreadlord_encores_one_token_per_opponent() {
+    let mut g = multi(4);
+    let c = graveyard(&mut g, 0, "Elvish Dreadlord");
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(zone(&g, c), Zone::Exile);
+    let made = tokens(&g, 0, "Elvish Dreadlord");
+    assert_eq!(made.len(), 3);
+    assert!(made.iter().all(|&x| g.keywords(x).has(Keywords::HASTE)));
+}
+
 #[test]
 fn every_lane_w5_ac_card_is_supported() {
     // Already supported (keyword-only or vanilla): Prickly Boggart, Hovermyr, Bounding Wolf, Hitchclaw Recluse, Glacial Wall.
