@@ -207,6 +207,8 @@ const U: [bool; 5] = [false, true, false, false, false];
 const B: [bool; 5] = [false, false, true, false, false];
 const R: [bool; 5] = [false, false, false, true, false];
 const BG: [bool; 5] = [false, false, true, false, true];
+const G: [bool; 5] = [false, false, false, false, true];
+const UB: [bool; 5] = [false, true, true, false, false];
 
 /// The card number of a grown token in the CMD pool, which lists every one in `GROWN_TOKENS` order.
 fn grown(key: &str) -> usize {
@@ -405,6 +407,106 @@ fn prints() -> Vec<Print> {
             (2, 1),
             fly,
             true,
+        ),
+        p(
+            "knight_3_1_red",
+            ("Court of Embereth", "create a 3/1 red Knight creature token."),
+            "Knight",
+            &["Knight"],
+            R,
+            (3, 1),
+            no,
+            false,
+        ),
+        p(
+            "dinosaur_soldier_2_2_white",
+            ("Triceraton Commander", "create X 2/2 white Dinosaur Soldier creature tokens."),
+            "Dinosaur Soldier",
+            &["Dinosaur", "Soldier"],
+            W,
+            (2, 2),
+            no,
+            false,
+        ),
+        p(
+            "wurm_5_5_green_trample",
+            ("Advent of the Wurm", "Create a 5/5 green Wurm creature token with trample."),
+            "Wurm",
+            &["Wurm"],
+            G,
+            (5, 5),
+            Keywords::TRAMPLE,
+            false,
+        ),
+        p(
+            "zombie_wizard_1_1_blue_black",
+            ("Lich Lord of Unx", "Create a 1/1 blue and black Zombie Wizard creature token."),
+            "Zombie Wizard",
+            &["Zombie", "Wizard"],
+            UB,
+            (1, 1),
+            no,
+            false,
+        ),
+        p(
+            "pest_0_1_artifact",
+            ("Nuisance Engine", "Create a 0/1 colorless Pest artifact creature token."),
+            "Pest",
+            &["Pest"],
+            C,
+            (0, 1),
+            no,
+            true,
+        ),
+        p(
+            "phyrexian_wurm_1_2_black_artifact_deathtouch",
+            ("Wurmcoil Larva", "create a 1/2 black Phyrexian Wurm artifact creature token with deathtouch"),
+            "Phyrexian Wurm",
+            &["Phyrexian", "Wurm"],
+            B,
+            (1, 2),
+            Keywords::DEATHTOUCH,
+            true,
+        ),
+        p(
+            "phyrexian_wurm_2_1_black_artifact_lifelink",
+            ("Wurmcoil Larva", "a 2/1 black Phyrexian Wurm artifact creature token with lifelink."),
+            "Phyrexian Wurm",
+            &["Phyrexian", "Wurm"],
+            B,
+            (2, 1),
+            Keywords::LIFELINK,
+            true,
+        ),
+        p(
+            "construct_1_1_artifact",
+            ("Nimblewright Schematic", "create a 1/1 colorless Construct artifact creature token."),
+            "Construct",
+            &["Construct"],
+            C,
+            (1, 1),
+            no,
+            true,
+        ),
+        p(
+            "robot_hero_2_1_artifact_flying",
+            ("Iron Man, Tony Stark", "create a 2/1 colorless Robot Hero artifact creature token with flying."),
+            "Robot Hero",
+            &["Robot", "Hero"],
+            C,
+            (2, 1),
+            fly,
+            true,
+        ),
+        p(
+            "goblin_army",
+            ("Down, Down to Goblin-town", "create a 0/0 black Goblin Army creature token first."),
+            "Goblin Army",
+            &["Goblin", "Army"],
+            B,
+            (0, 0),
+            no,
+            false,
         ),
     ]
 }
@@ -1184,6 +1286,308 @@ fn fire_navy_trebuchet_lobs_a_boulder_at_the_player_you_choose() {
         "sacrificed at the end step"
     );
     assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+}
+
+#[test]
+fn the_rat_token_cant_block() {
+    let set = set("CMD").unwrap();
+    let rat = &set.defs[grown("rat_1_1_black_cant_block")];
+    assert_eq!(
+        (rat.name.as_str(), rat.power, rat.toughness, rat.colors),
+        ("Rat", 1, 1, B)
+    );
+    assert!(rat.token && rat.types.creature && rat.cant_block && rat.triggers.is_empty());
+}
+
+#[test]
+fn court_of_embereth_hits_each_opponent_while_you_are_the_monarch() {
+    supported("Court of Embereth");
+    let mut g = multi(4);
+    put(&mut g, 0, "Grizzly Bears");
+    let court = hand(&mut g, 0, "Court of Embereth");
+    cast_with(&mut g, court, first);
+    assert_eq!(g.monarch.map(|m| m.0), Some(0));
+    turn_of(&mut g, 7, 0);
+    let knights = tokens(&g, 0, "Knight");
+    assert_eq!(knights.len(), 1);
+    assert_eq!(g.obj(knights[0]).def, grown("knight_3_1_red"));
+    // The Bears and the new Knight: 2 to each opponent, the far one included.
+    assert_eq!(&life(&g)[1..], [38, 38, 38]);
+    g.monarch = None;
+    turn_of(&mut g, 11, 0);
+    assert_eq!(tokens(&g, 0, "Knight").len(), 2);
+    assert_eq!(&life(&g)[1..], [38, 38, 38], "not the monarch");
+}
+
+#[test]
+fn triceraton_commander_makes_x_dinosaurs_and_lifts_the_others() {
+    supported("Triceraton Commander");
+    let mut g = game_with(2, 8);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Colossal Dreadmaw");
+    let c = hand(&mut g, 0, "Triceraton Commander");
+    act(&mut g, Action::CastX(c, 2));
+    settle(&mut g);
+    let dinos = tokens(&g, 0, "Dinosaur Soldier");
+    assert_eq!(dinos.len(), 2, "X = 2");
+    assert!(dinos.iter().all(|&x| g.colors_of(x) == W && g.power(x) == 2));
+    g.objects[c.0 as usize].since_turn = 0;
+    attack_with(&mut g, &[c], 1, first);
+    for &x in &dinos {
+        assert_eq!((g.power(x), g.toughness(x)), (3, 3));
+        assert!(g.keywords(x).has(Keywords::FLYING));
+    }
+    assert_eq!(g.power(c), 2, "other than this creature");
+    assert_eq!(g.power(bears), 2, "not a Dinosaur");
+    assert_eq!(g.power(theirs), 6, "not yours");
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.power(dinos[0]), 2, "until end of turn");
+    assert!(!g.keywords(dinos[0]).has(Keywords::FLYING));
+}
+
+#[test]
+fn advent_of_the_wurm_makes_a_green_trampler() {
+    supported("Advent of the Wurm");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Advent of the Wurm");
+    cast_with(&mut g, c, first);
+    let w = tokens(&g, 0, "Wurm");
+    assert_eq!(w.len(), 1);
+    assert_eq!(g.obj(w[0]).def, grown("wurm_5_5_green_trample"));
+    assert!(g.keywords(w[0]).has(Keywords::TRAMPLE) && g.colors_of(w[0]) == G);
+}
+
+#[test]
+fn lich_lord_of_unx_makes_zombies_and_drains_by_them() {
+    supported("Lich Lord of Unx");
+    let mut g = multi(4);
+    let lord = put(&mut g, 0, "Lich Lord of Unx");
+    act(&mut g, Action::Activate(lord, 0));
+    settle(&mut g);
+    let z = tokens(&g, 0, "Zombie Wizard");
+    assert_eq!(z.len(), 1);
+    assert_eq!(g.colors_of(z[0]), UB);
+    assert!(g.obj(lord).tapped);
+    put(&mut g, 1, "Gravecrawler"); // a Zombie, not yours
+    let lib = g.players[2].library.len();
+    act(&mut g, Action::Activate(lord, 1));
+    run(&mut g, pick(vec![Target::Player(2)]));
+    // The Lord and the token.
+    assert_eq!(life(&g), [40, 40, 38, 40]);
+    assert_eq!(g.players[2].library.len(), lib - 2);
+}
+
+#[test]
+fn nuisance_engine_makes_a_colorless_pest() {
+    supported("Nuisance Engine");
+    let mut g = game2();
+    let e = put(&mut g, 0, "Nuisance Engine");
+    act(&mut g, Action::Activate(e, 0));
+    settle(&mut g);
+    let p = tokens(&g, 0, "Pest");
+    assert_eq!(p.len(), 1);
+    assert_eq!(g.obj(p[0]).def, grown("pest_0_1_artifact"));
+    assert!(g.obj(e).tapped);
+}
+
+#[test]
+fn wurmcoil_larva_splits_in_two() {
+    supported("Wurmcoil Larva");
+    let mut g = game2();
+    let larva = put(&mut g, 0, "Wurmcoil Larva");
+    murder(&mut g, larva, first);
+    let w = tokens(&g, 0, "Phyrexian Wurm");
+    assert_eq!(w.len(), 2);
+    let mut kinds: Vec<usize> = w.iter().map(|&x| g.obj(x).def).collect();
+    kinds.sort();
+    let mut want = vec![
+        grown("phyrexian_wurm_1_2_black_artifact_deathtouch"),
+        grown("phyrexian_wurm_2_1_black_artifact_lifelink"),
+    ];
+    want.sort();
+    assert_eq!(kinds, want);
+}
+
+#[test]
+fn nimblewright_schematic_makes_a_construct_coming_and_going() {
+    supported("Nimblewright Schematic");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Nimblewright Schematic");
+    cast_with(&mut g, c, first);
+    assert_eq!(tokens(&g, 0, "Construct").len(), 1);
+    let dis = hand(&mut g, 0, "Disenchant");
+    act(&mut g, Action::Cast(dis));
+    run(&mut g, pick(vec![obj(c)]));
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    let made = tokens(&g, 0, "Construct");
+    assert_eq!(made.len(), 2);
+    assert!(made
+        .iter()
+        .all(|&x| g.obj(x).def == grown("construct_1_1_artifact")));
+}
+
+#[test]
+fn totentanz_makes_rats_for_nontoken_deaths_and_arms_an_attacking_rat() {
+    supported("Totentanz, Swarm Piper");
+    let mut g = game_with(2, 12);
+    let tot = put(&mut g, 0, "Totentanz, Swarm Piper");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    murder(&mut g, bears, first);
+    let rats = tokens(&g, 0, "Rat");
+    assert_eq!(rats.len(), 1);
+    murder(&mut g, theirs, first);
+    murder(&mut g, rats[0], first);
+    assert!(tokens(&g, 0, "Rat").is_empty(), "an opponent's creature; a token");
+    murder(&mut g, tot, first);
+    let rats = tokens(&g, 0, "Rat");
+    assert_eq!(rats.len(), 1, "Totentanz itself");
+    assert_eq!(g.obj(rats[0]).def, grown("rat_1_1_black_cant_block"));
+    // A Rat attacks; a second Totentanz arms it.
+    let tot2 = put(&mut g, 0, "Totentanz, Swarm Piper");
+    g.objects[rats[0].0 as usize].since_turn = 0;
+    attack_with(&mut g, &[rats[0]], 1, first);
+    act(&mut g, Action::Activate(tot2, 0));
+    run(&mut g, pick(vec![obj(rats[0])]));
+    assert!(g.keywords(rats[0]).has(Keywords::DEATHTOUCH));
+}
+
+#[test]
+fn voracious_vermin_brings_a_rat_and_grows_on_deaths() {
+    supported("Voracious Vermin");
+    let mut g = game2();
+    let v = hand(&mut g, 0, "Voracious Vermin");
+    cast_with(&mut g, v, first);
+    let rats = tokens(&g, 0, "Rat");
+    assert_eq!(rats.len(), 1);
+    assert!(g.def_of(rats[0]).cant_block);
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    murder(&mut g, theirs, first);
+    assert_eq!(g.power(v), 2, "not yours");
+    murder(&mut g, rats[0], first);
+    assert_eq!((g.power(v), g.toughness(v)), (3, 2));
+}
+
+#[test]
+fn iron_man_pumps_attackers_and_answers_red_spells() {
+    supported("Iron Man, Tony Stark");
+    let mut g = game2();
+    put(&mut g, 0, "Iron Man, Tony Stark");
+    let shock = hand(&mut g, 0, "Shock");
+    cast_with(&mut g, shock, pick(vec![Target::Player(1)]));
+    let div = hand(&mut g, 0, "Divination");
+    cast_with(&mut g, div, first);
+    let made = tokens(&g, 0, "Robot Hero");
+    assert_eq!(made.len(), 1, "the red spell only");
+    assert_eq!(g.obj(made[0]).def, grown("robot_hero_2_1_artifact_flying"));
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let home = put(&mut g, 0, "Savannah Lions");
+    attack_with(&mut g, &[bears], 1, first);
+    assert_eq!(g.power(bears), 3);
+    assert_eq!(g.power(home), 2, "attacking only");
+}
+
+#[test]
+fn down_down_to_goblin_town_tells_its_four_chapters() {
+    supported("Down, Down to Goblin-town");
+    let mut g = multi(4);
+    let bears = hand(&mut g, 2, "Grizzly Bears");
+    let saga = hand(&mut g, 0, "Down, Down to Goblin-town");
+    act(&mut g, Action::Cast(saga));
+    run(&mut g, pick(vec![Target::Player(2), obj(bears)]));
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard, "seat 2's only nonland card");
+    turn_of(&mut g, 7, 0);
+    let army = tokens(&g, 0, "Goblin Army");
+    assert_eq!(army.len(), 1);
+    assert_eq!(g.obj(army[0]).def, grown("goblin_army"));
+    assert_eq!((g.power(army[0]), g.toughness(army[0])), (1, 1));
+    advance(&mut g, |g| {
+        g.turn == 11 && matches!(g.pending, Pending::ChooseTarget(_))
+    });
+    run(&mut g, pick(vec![Target::Player(2)]));
+    assert_eq!(life(&g), [41, 40, 39, 40]);
+    advance(&mut g, |g| {
+        g.turn == 15 && matches!(g.pending, Pending::ChooseTarget(_))
+    });
+    run(&mut g, pick(vec![Target::Player(3)]));
+    assert_eq!(life(&g), [42, 40, 39, 39]);
+    turn_of(&mut g, 16, 1);
+    assert_eq!(g.obj(saga).zone, Zone::Graveyard, "after IV");
+}
+
+#[test]
+fn along_the_crooked_way_returns_a_creature_and_amasses() {
+    supported("Along the Crooked Way");
+    let mut g = game2();
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Along the Crooked Way");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, pick(vec![obj(bears)]));
+    assert_eq!(g.obj(bears).zone, Zone::Hand);
+    let army = tokens(&g, 0, "Goblin Army");
+    assert_eq!(army.len(), 1, "the Bears left your graveyard");
+    assert_eq!(g.power(army[0]), 1);
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert!(g.keywords(army[0]).has(Keywords::MENACE));
+}
+
+#[test]
+fn stern_lesson_loots_and_leaves_a_tapped_powerstone() {
+    supported("Stern Lesson");
+    let mut g = game2();
+    let n = g.players[0].hand.len();
+    let c = hand(&mut g, 0, "Stern Lesson");
+    cast_with(&mut g, c, first);
+    assert_eq!(g.players[0].hand.len(), n + 1, "two drawn, one discarded");
+    let stone = tokens(&g, 0, "Powerstone");
+    assert_eq!(stone.len(), 1);
+    assert!(g.obj(stone[0]).tapped);
+}
+
+#[test]
+fn blot_out_the_sky_makes_x_inklings_and_wipes_at_six() {
+    supported("Blot Out the Sky");
+    for x in [2u8, 6] {
+        let mut g = game_with(2, 8);
+        let ring = put(&mut g, 1, "Sol Ring");
+        let anthem = put(&mut g, 0, "Glorious Anthem");
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        let c = hand(&mut g, 0, "Blot Out the Sky");
+        act(&mut g, Action::CastX(c, x));
+        settle(&mut g);
+        let ink = tokens(&g, 0, "Inkling");
+        assert_eq!(ink.len(), x as usize);
+        assert!(ink
+            .iter()
+            .all(|&i| g.obj(i).tapped && g.keywords(i).has(Keywords::FLYING)));
+        let gone = x >= 6;
+        for p in [ring, anthem] {
+            assert_eq!(g.obj(p).zone == Zone::Graveyard, gone, "X = {x}");
+        }
+        assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+        assert_eq!(named(&g, 1, "Plains").len(), 8, "lands stay");
+    }
+}
+
+#[test]
+fn return_of_the_mole_man_mills_and_digs_up_moloids() {
+    supported("Return of the Mole Man");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Return of the Mole Man");
+    cast_with(&mut g, c, first);
+    graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 0, "Divination"); // not a permanent card
+    let forest = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(forest));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.players[0].graveyard.len(), 4, "two milled Plains");
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    // Two Plains, the Bears and the enchantment itself.
+    let moloids = tokens(&g, 0, "Moloid");
+    assert_eq!(moloids.len(), 4);
+    assert!(moloids.iter().all(|&m| g.obj(m).def == grown("moloid")));
 }
 
 #[test]

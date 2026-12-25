@@ -4,10 +4,10 @@
 
 use super::*;
 use bolt_core::game::w3c_a::W3cACount;
-use bolt_core::game::w3c_a::{W3cADo, W3cAEffect, W3cAOn, W3cAWhat, W3cAWho};
+use bolt_core::game::w3c_a::{W3cADo, W3cAEffect, W3cAOn, W3cATo, W3cAWhat, W3cAWho};
 use bolt_core::{
-    LpPbEffect, MpPaEffect, W3cFEffect, W4cP910Effect, W4cP910When as P9When, W4cTrigcondEffect,
-    W4cTrigcondWhen,
+    LpBEffect, LpPbEffect, MpPaEffect, W3cBCond, W3cBEffect, W3cFEffect, W4cP910Effect,
+    W4cP910When as P9When, W4cTrigcondEffect, W4cTrigcondWhen,
 };
 
 /// You create one `def` token.
@@ -29,6 +29,38 @@ fn squad(d: &mut CardDef, cost: &str) {
         vec![],
         vec![Effect::LaneW3cF(W3cFEffect::SquadCopies)],
     );
+}
+
+const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
+
+/// "If `cond`, `then`", checked as it resolves (w3_c_b's `when`).
+fn when(cond: W3cBCond, then: Vec<Effect>) -> Effect {
+    Effect::LaneW3cB(W3cBEffect::If {
+        cond: Box::leak(Box::new(cond)),
+        then: then.leak(),
+        otherwise: &[],
+    })
+}
+
+/// "Amass Goblins `n`" (CR 701.47a).
+fn amass_goblins(t: &Tokens, n: u8) -> Effect {
+    Effect::Amass {
+        subtype: "Goblin",
+        n,
+        def: t.grown("goblin_army"),
+    }
+}
+
+/// Your creatures with this subtype, other than the source.
+const fn others_of(subtypes: &'static [&'static str]) -> W3cAOn {
+    W3cAOn::Each(
+        W3cAWho::You,
+        W3cAWhat {
+            creature: true,
+            other: true,
+            ..W3cAWhat::sub(subtypes)
+        },
+    )
 }
 
 pub fn script(name: &str) -> Option<Script> {
@@ -265,6 +297,174 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouAttack, vec![], vec![Effect::LaneW4cP910(boulder), Effect::SacrificeCreatedAtEnd]);
             },
         ),
+        "Court of Embereth" => s(
+            &[
+                "When this enchantment enters, you become the monarch.",
+                "At the beginning of your upkeep, create a 3/1 red Knight creature token. Then if you're the monarch, this enchantment deals X damage to each opponent, where X is the number of creatures you control.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::BecomeMonarch]);
+                let creatures = W3cACount::Permanents(W3cAWho::You, W3cAWhat::CREATURE);
+                let hit = W3cAEffect::Run(creatures, W3cADo::Damage(W3cATo::Players(W3cAWho::Opponents))).effect();
+                let effects = vec![one(t.grown("knight_3_1_red")), when(W3cBCond::YouAreMonarch, vec![hit])];
+                on(d, When::Upkeep { your_turn_only: true }, vec![], effects);
+            },
+        ),
+        // X tokens as Farmer Cotton's.
+        "Triceraton Commander" => s(
+            &[
+                "When this creature enters, create X 2/2 white Dinosaur Soldier creature tokens.",
+                "Whenever this creature attacks, Dinosaurs you control other than this creature get +1/+1 and gain flying until end of turn.",
+            ],
+            |d, t| {
+                let dinos = Effect::LaneLpB(LpBEffect::CreateTokensSourceX(t.grown("dinosaur_soldier_2_2_white")));
+                on(d, When::Enters, vec![], vec![dinos]);
+                let pump = W3cADo::Pump { on: others_of(&["Dinosaur"]), power: 1, toughness: 1 };
+                let fly = W3cAEffect::Grant(others_of(&["Dinosaur"]), Keywords::FLYING).effect();
+                on(d, When::Attacks, vec![], vec![W3cAEffect::Run(W3cACount::Fixed(1), pump).effect(), fly]);
+            },
+        ),
+        "Advent of the Wurm" => s(&["Create a 5/5 green Wurm creature token with trample."], |d, t| {
+            spell(d, vec![], vec![one(t.grown("wurm_5_5_green_trample"))]);
+        }),
+        "Lich Lord of Unx" => s(
+            &[
+                "{U}{B}, {T}: Create a 1/1 blue and black Zombie Wizard creature token.",
+                "{U}{U}{B}{B}: Target player loses X life and mills X cards, where X is the number of Zombies you control.",
+            ],
+            |d, t| {
+                activated(d, "{U}{B}", true, vec![], vec![one(t.grown("zombie_wizard_1_1_blue_black"))]);
+                let zombies = W3cACount::Permanents(W3cAWho::You, W3cAWhat { creature: true, ..W3cAWhat::sub(&["Zombie"]) });
+                let lose = W3cAEffect::Run(zombies, W3cADo::LoseLife(W3cAWho::Slot(0))).effect();
+                let mill = W3cAEffect::Run(zombies, W3cADo::Mill(W3cAWho::Slot(0))).effect();
+                activated(d, "{U}{U}{B}{B}", false, vec![Filter::PLAYER], vec![lose, mill]);
+            },
+        ),
+        "Nuisance Engine" => s(&["{2}, {T}: Create a 0/1 colorless Pest artifact creature token."], |d, t| {
+            activated(d, "{2}", true, vec![], vec![one(t.grown("pest_0_1_artifact"))]);
+        }),
+        "Wurmcoil Larva" => s(
+            &["When this creature dies, create a 1/2 black Phyrexian Wurm artifact creature token with deathtouch and a 2/1 black Phyrexian Wurm artifact creature token with lifelink."],
+            |d, t| {
+                let a = one(t.grown("phyrexian_wurm_1_2_black_artifact_deathtouch"));
+                let b = one(t.grown("phyrexian_wurm_2_1_black_artifact_lifelink"));
+                on(d, When::Dies, vec![], vec![a, b]);
+            },
+        ),
+        // As Servo Schematic.
+        "Nimblewright Schematic" => s(
+            &["When this artifact enters or is put into a graveyard from the battlefield, create a 1/1 colorless Construct artifact creature token."],
+            |d, t| {
+                let construct = one(t.grown("construct_1_1_artifact"));
+                on(d, When::Enters, vec![], vec![construct]);
+                on(d, When::ThisPutIntoGraveyardFromBattlefield, vec![], vec![construct]);
+            },
+        ),
+        "Totentanz, Swarm Piper" => s(
+            &[
+                "Whenever Totentanz or another nontoken creature you control dies, create a 1/1 black Rat creature token with \"This token can't block.\"",
+                "{1}{B}: Target attacking Rat you control gains deathtouch until end of turn.",
+            ],
+            |d, t| {
+                let rat = one(t.grown("rat_1_1_black_cant_block"));
+                on(d, When::Dies, vec![], vec![rat]);
+                on(d, When::AnotherNontokenCreatureYouControlDies, vec![], vec![rat]);
+                let attacking_rat = Filter { attacking: true, subtype: Some("Rat"), ..YOUR_CREATURE };
+                let touch = Effect::Grant { slot: 0, keywords: Keywords::DEATHTOUCH };
+                activated(d, "{1}{B}", false, vec![attacking_rat], vec![touch]);
+            },
+        ),
+        "Voracious Vermin" => s(
+            &[
+                "When this creature enters, create a 1/1 black Rat creature token with \"This token can't block.\"",
+                "Whenever another creature you control dies, put a +1/+1 counter on this creature.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![one(t.grown("rat_1_1_black_cant_block"))]);
+                on(d, When::AnotherCreatureYouControlDies, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        // The anthem as Goblin Oriflamme's; red spells as Runaway Steam-Kin's.
+        "Iron Man, Tony Stark" => s(
+            &[
+                "Attacking creatures you control get +1/+0.",
+                "Whenever you cast a red spell, create a 2/1 colorless Robot Hero artifact creature token with flying.",
+            ],
+            |d, t| {
+                static_on(d, Scope::YourAttackingCreatures, false, Keywords::NONE);
+                d.statics.last_mut().expect("just added").power = 1;
+                on(d, When::YouCastColor(3), vec![], vec![one(t.grown("robot_hero_2_1_artifact_flying"))]);
+            },
+        ),
+        // Chapter I as Render Speechless's; four chapters as Summon: G.F. Ifrit.
+        "Down, Down to Goblin-town" => s(
+            &[
+                "I — Target opponent reveals their hand. You choose a nonland card from it. That player discards that card.",
+                "II — Amass Goblins 1.",
+                "III, IV — Target opponent loses 1 life and you gain 1 life.",
+            ],
+            |d, t| {
+                chapter(d, 1, Ability::new(vec![OPPONENT], vec![Effect::ChooseDiscard { slot: 0 }]));
+                chapter(d, 2, Ability::new(vec![], vec![amass_goblins(t, 1)]));
+                for n in [3, 4] {
+                    let drain = vec![Effect::LoseLife { who: Who::TargetPlayer(0), n: 1 }, Effect::GainLife { who: Who::You, n: 1 }];
+                    chapter(d, n, Ability::new(vec![OPPONENT], drain));
+                }
+            },
+        ),
+        "Along the Crooked Way" => s(
+            &[
+                "When this enchantment enters, return target creature card from your graveyard to your hand.",
+                "Whenever a creature card leaves your graveyard, amass Goblins 1.",
+                "{1}{B}: Goblins and Orcs you control gain menace until end of turn.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]);
+                on(d, When::CreatureCardLeavesYourGraveyard, vec![], vec![amass_goblins(t, 1)]);
+                let menace = ["Goblin", "Orc"].map(|sub| Effect::GrantSubtypeYouControlEot { sub, keywords: Keywords::MENACE });
+                activated(d, "{1}{B}", false, vec![], menace.to_vec());
+            },
+        ),
+        // ---- No new token ----
+        "Stern Lesson" => s(
+            &["Draw two cards, then discard a card. Create a tapped Powerstone token."],
+            |d, t| {
+                let stone = W3cAEffect::Run(W3cACount::Fixed(1), W3cADo::TokensTapped { def: t.powerstone }).effect();
+                spell(d, vec![], vec![draw(2), discard(1), stone]);
+            },
+        ),
+        "Blot Out the Sky" => s(
+            &["Create X tapped 2/1 white and black Inkling creature tokens with flying. If X is 6 or more, destroy all noncreature, nonland permanents."],
+            |d, t| {
+                let inklings = W3cAEffect::Run(W3cACount::X, W3cADo::TokensTapped { def: t.inkling }).effect();
+                let rest = W3cAWhat { noncreature: true, nonland: true, ..W3cAWhat::ANY };
+                let wipe = W3cAEffect::Destroy(W3cAOn::Each(W3cAWho::Everyone, rest)).effect();
+                spell(d, vec![], vec![inklings, when(W3cBCond::Holds(Condition::XAtLeast(6)), vec![wipe])]);
+            },
+        ),
+        "Return of the Mole Man" => s(
+            &[
+                "Landfall — Whenever a land you control enters, you may mill two cards.",
+                "{5}{G}, Sacrifice this enchantment: Create X 1/1 green Minion creature tokens named Moloid, where X is the number of permanent cards in your graveyard. The tokens have \"Whenever this token attacks, you may mill a card.\" Activate only as a sorcery.",
+            ],
+            |d, t| {
+                may(d, When::LandYouControlEnters, vec![], vec![Effect::Mill { who: Who::You, n: 2 }]);
+                let permanent = W3cAWhat {
+                    land: true,
+                    creature: true,
+                    artifact: true,
+                    enchantment: true,
+                    planeswalker: true,
+                    battle: true,
+                    ..W3cAWhat::ANY
+                };
+                let count = W3cACount::Cards(W3cAWho::You, permanent);
+                let moloids = W3cAEffect::Run(count, W3cADo::Tokens { who: W3cAWho::You, def: t.grown("moloid") }).effect();
+                let n = activated(d, "{5}{G}", false, vec![], vec![moloids]);
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -291,4 +491,19 @@ pub const W5_T_SCRIPTED: &[&str] = &[
     "Vernal Sovereign",
     "The Prydwen, Steel Flagship",
     "Fire Navy Trebuchet",
+    "Court of Embereth",
+    "Triceraton Commander",
+    "Advent of the Wurm",
+    "Lich Lord of Unx",
+    "Nuisance Engine",
+    "Wurmcoil Larva",
+    "Nimblewright Schematic",
+    "Totentanz, Swarm Piper",
+    "Voracious Vermin",
+    "Iron Man, Tony Stark",
+    "Down, Down to Goblin-town",
+    "Along the Crooked Way",
+    "Stern Lesson",
+    "Blot Out the Sky",
+    "Return of the Mole Man",
 ];

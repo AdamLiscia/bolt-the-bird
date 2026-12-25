@@ -220151,5 +220151,38 @@
  },
  {
   "token": "ballistic_boulder"
+ },
+ {
+  "token": "knight_3_1_red"
+ },
+ {
+  "token": "dinosaur_soldier_2_2_white"
+ },
+ {
+  "token": "wurm_5_5_green_trample"
+ },
+ {
+  "token": "zombie_wizard_1_1_blue_black"
+ },
+ {
+  "token": "pest_0_1_artifact"
+ },
+ {
+  "token": "phyrexian_wurm_1_2_black_artifact_deathtouch"
+ },
+ {
+  "token": "phyrexian_wurm_2_1_black_artifact_lifelink"
+ },
+ {
+  "token": "construct_1_1_artifact"
+ },
+ {
+  "token": "rat_1_1_black_cant_block"
+ },
+ {
+  "token": "robot_hero_2_1_artifact_flying"
+ },
+ {
+  "token": "goblin_army"
  }
 ]

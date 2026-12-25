@@ -2019,19 +2019,30 @@ pub const GROWN_TOKENS: &[&str] = &[
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
     // Cards push 5, token lane T (keys and texts as on core-w4-tokens where it has them).
-    "worm_1_1_black_green",                    // Wriggling Grub
-    "serf_0_1_black",                          // Sengir Autocrat
-    "robot_1_1_artifact_flying",               // Robotics Mastery
-    "dinosaur_dragon_4_4_red_flying",          // Draconautics Engineer
-    "zombie_1_1_white",                        // Wizened Mentor
-    "merfolk_1_1_blue",                        // Namor, Atlantean King
-    "monk_1_1_red_prowess",                    // Crescent Island Temple
-    "salamander_warrior_4_3_blue",             // Amphin Mutineer
-    "harpy_1_1_black_flying",                  // Abhorrent Overlord
-    "robot_villain_2_2_artifact",              // Ultron, Unlimited
-    "elemental_green_white_your_creatures",    // Voice of Resurgence, Vernal Sovereign
-    "human_knight_2_2_white_artifact_entered", // The Prydwen, Steel Flagship
-    "ballistic_boulder",                       // Fire Navy Trebuchet
+    "worm_1_1_black_green",                         // Wriggling Grub
+    "serf_0_1_black",                               // Sengir Autocrat
+    "robot_1_1_artifact_flying",                    // Robotics Mastery
+    "dinosaur_dragon_4_4_red_flying",               // Draconautics Engineer
+    "zombie_1_1_white",                             // Wizened Mentor
+    "merfolk_1_1_blue",                             // Namor, Atlantean King
+    "monk_1_1_red_prowess",                         // Crescent Island Temple
+    "salamander_warrior_4_3_blue",                  // Amphin Mutineer
+    "harpy_1_1_black_flying",                       // Abhorrent Overlord
+    "robot_villain_2_2_artifact",                   // Ultron, Unlimited
+    "elemental_green_white_your_creatures",         // Voice of Resurgence, Vernal Sovereign
+    "human_knight_2_2_white_artifact_entered",      // The Prydwen, Steel Flagship
+    "ballistic_boulder",                            // Fire Navy Trebuchet
+    "knight_3_1_red",                               // Court of Embereth
+    "dinosaur_soldier_2_2_white",                   // Triceraton Commander
+    "wurm_5_5_green_trample",                       // Advent of the Wurm
+    "zombie_wizard_1_1_blue_black",                 // Lich Lord of Unx
+    "pest_0_1_artifact",                            // Nuisance Engine
+    "phyrexian_wurm_1_2_black_artifact_deathtouch", // Wurmcoil Larva
+    "phyrexian_wurm_2_1_black_artifact_lifelink",   // Wurmcoil Larva
+    "construct_1_1_artifact",                       // Nimblewright Schematic
+    "rat_1_1_black_cant_block",                     // Totentanz, Voracious Vermin
+    "robot_hero_2_1_artifact_flying",               // Iron Man, Tony Stark
+    "goblin_army",                                  // Down, Down to Goblin-town, Along the Crooked Way
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -4017,6 +4028,108 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             t.types.artifact = true;
             Some(t)
         }
+        // Court of Embereth: "a 3/1 red Knight creature token".
+        "knight_3_1_red" => Some(token(
+            "Knight",
+            "Knight",
+            3,
+            1,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        // Triceraton Commander: "X 2/2 white Dinosaur Soldier creature tokens".
+        "dinosaur_soldier_2_2_white" => Some(token(
+            "Dinosaur Soldier",
+            "Dinosaur Soldier",
+            2,
+            2,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Advent of the Wurm: "a 5/5 green Wurm creature token with trample".
+        "wurm_5_5_green_trample" => Some(token(
+            "Wurm",
+            "Wurm",
+            5,
+            5,
+            Keywords::TRAMPLE,
+            [false, false, false, false, true],
+        )),
+        // Lich Lord of Unx: "a 1/1 blue and black Zombie Wizard creature token".
+        "zombie_wizard_1_1_blue_black" => Some(token(
+            "Zombie Wizard",
+            "Zombie Wizard",
+            1,
+            1,
+            Keywords::NONE,
+            [false, true, true, false, false],
+        )),
+        // Nuisance Engine: "a 0/1 colorless Pest artifact creature token".
+        "pest_0_1_artifact" => {
+            let mut t = token("Pest", "Pest", 0, 1, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Wurmcoil Larva: "a 1/2 black Phyrexian Wurm artifact creature token with deathtouch".
+        "phyrexian_wurm_1_2_black_artifact_deathtouch" => {
+            let mut t = token(
+                "Phyrexian Wurm",
+                "Phyrexian Wurm",
+                1,
+                2,
+                Keywords::DEATHTOUCH,
+                [false, false, true, false, false],
+            );
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Wurmcoil Larva: "a 2/1 black Phyrexian Wurm artifact creature token with lifelink".
+        "phyrexian_wurm_2_1_black_artifact_lifelink" => {
+            let mut t = token(
+                "Phyrexian Wurm",
+                "Phyrexian Wurm",
+                2,
+                1,
+                Keywords::LIFELINK,
+                [false, false, true, false, false],
+            );
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Nimblewright Schematic: "a 1/1 colorless Construct artifact creature token".
+        "construct_1_1_artifact" => {
+            let mut t = token("Construct", "Construct", 1, 1, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Totentanz, Voracious Vermin: 'a 1/1 black Rat creature token with "This token can't block."'
+        "rat_1_1_black_cant_block" => {
+            let mut t = token(
+                "Rat",
+                "Rat",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, true, false, false],
+            );
+            t.cant_block = true;
+            Some(t)
+        }
+        // Iron Man, Tony Stark: "a 2/1 colorless Robot Hero artifact creature token with flying".
+        "robot_hero_2_1_artifact_flying" => {
+            let mut t = token("Robot Hero", "Robot Hero", 2, 1, Keywords::FLYING, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Amass Goblins (CR 701.47a): "a 0/0 black Goblin Army creature token".
+        "goblin_army" => Some(token(
+            "Goblin Army",
+            "Goblin Army",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
         _ => None,
     }
 }
