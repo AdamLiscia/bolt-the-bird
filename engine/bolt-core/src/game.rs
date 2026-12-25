@@ -215,6 +215,8 @@ pub mod w4c_trigcond;
 pub mod w4c_small;
 // Push 5 core, lane small: small additive pieces (game/w5c_small.rs).
 pub mod w5c_small;
+// Push 5 core, lane attack: combat and graveyard pieces, opt-in only (game/w5c_attack.rs).
+pub mod w5c_attack;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3759,6 +3761,8 @@ pub struct Game {
     pub w4cs: w4c_small::W4cSmallState,
     /// Push 5 core, lane small's state (game/w5c_small.rs).
     pub w5cs: w5c_small::W5cSmallState,
+    /// Push 5 core, lane attack's state (game/w5c_attack.rs).
+    pub w5ca: w5c_attack::W5cAttackState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4288,6 +4292,7 @@ impl Game {
             w4ctc: w4c_trigcond::W4cTrigcondState::default(),
             w4cs: w4c_small::W4cSmallState::default(),
             w5cs: w5c_small::W5cSmallState::default(),
+            w5ca: w5c_attack::W5cAttackState::default(),
         }
     }
 
@@ -4503,6 +4508,7 @@ impl Game {
         self.w4ctc_note_def(def); // game/w4c_trigcond.rs
         self.w4cs_note_def(def); // game/w4c_small.rs
         self.w5cs_note_def(def); // game/w5c_small.rs
+        self.w5ca_note_def(def); // game/w5c_attack.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -11351,6 +11357,8 @@ impl Game {
                     && !(self.lppc.chaos_game && self.lpl_player_protected(p, controller))
                     // Absolute Virtue: protection from each opponent (game/gr_pd.rs).
                     && !(self.grpd.on && self.grpd_player_protected(p, controller))
+                    // Needle Drop: "that was dealt damage this turn" (game/w5c_attack.rs).
+                    && (f.w5c_attack == w5c_attack::W5cAttackOnly::Any || self.w5ca_player_ok(f.w5c_attack, p))
             }
             // A source with several abilities on the stack: any of them (game/w3c_p.rs).
             Target::Object(id) if f.abilities && self.w3cp_several_abilities(id) => {
@@ -11504,6 +11512,9 @@ impl Game {
         }
         if f.w3ce != w3c_e::W3cECards::Any && !self.w3ce_target_ok(f.w3ce, id) {
             return false; // game/w3c_e.rs
+        }
+        if f.w5c_attack != w5c_attack::W5cAttackOnly::Any && !self.w5ca_object_ok(f.w5c_attack, id) {
+            return false; // game/w5c_attack.rs
         }
         if f.loyalty_ability && !self.lpw_loyalty_ability_on_stack(id) {
             return false; // Verdant Command (game/lp_w.rs)
@@ -22928,6 +22939,7 @@ impl Game {
             Pick::LpPaSubtypeCreature(sub) => d.types.creature && d.subtypes.iter().any(|s| s == sub), // Ureni
             Pick::W5cSmallCreature => d.types.creature, // game/w5c_small.rs
             Pick::W5cSmallAnyOf(k) => k.matches(d),     // game/w5c_small.rs
+            Pick::W5cAttackMust(inner) => self.picks(c, *inner), // game/w5c_attack.rs
         }
     }
 
@@ -24376,7 +24388,7 @@ impl Game {
                             | LookRest::BottomAnyOrderTakeOne
                             | LookRest::LpPaBottomTakeTwo
                     )
-                );
+                ) || matches!(pick, Pick::W5cAttackMust(_)); // game/w5c_attack.rs
                 if v.is_empty() || !must {
                     v.push(Action::No);
                 }
@@ -36320,6 +36332,7 @@ impl Game {
             Effect::LaneW4cTrigcond(e) => self.w4ctc_effect(item, legal, e),  // game/w4c_trigcond.rs
             Effect::LaneW4cSmall(e) => self.w4cs_effect(item, legal, e),      // game/w4c_small.rs
             Effect::LaneW5cSmall(e) => self.w5cs_effect(item, legal, e),      // game/w5c_small.rs
+            Effect::LaneW5cAttack(e) => self.w5ca_effect(item, legal, e),     // game/w5c_attack.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -42383,6 +42396,9 @@ impl Game {
         self.lpcl_combat_damage(events_before);
         // Sosuke, Son of Seshiro (game/lp_pb.rs).
         self.lppb_combat_damage(events_before);
+        if self.w5ca.on {
+            self.w5ca_combat_damage(events_before); // Ohran Viper (game/w5c_attack.rs)
+        }
         if !self.lppa.combat_damage_draws.is_empty() {
             self.lppa_combat_damage_draws(events_before); // Tamiyo, Field Researcher (game/lp_pa.rs)
         }
@@ -43400,6 +43416,9 @@ impl Game {
             self.lppa_damage_dealt(source, target); // Elesh Norn (game/lp_pa.rs)
         }
         self.lppb_note_damage(source, amount); // Temple of Power (game/lp_pb.rs)
+        if self.w5ca.watch && amount > 0 {
+            self.w5ca_note_damage(target); // Needle Drop (game/w5c_attack.rs)
+        }
         self.events.push(Event::Damage {
             source,
             target,

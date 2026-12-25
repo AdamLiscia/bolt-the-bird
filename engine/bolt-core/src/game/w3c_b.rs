@@ -205,6 +205,7 @@ impl Game {
             )),
             W3cBAct::PayGenericSlotManaValue(s) => Game::slot_object(item, legal, s)
                 .map(|id| generic(self.def_of(id).cost.mana_value().min(255) as i32)),
+            W3cBAct::W5cAttack(a) => self.w5ca_act_mana(a), // game/w5c_attack.rs
             _ => None,
         }
     }
@@ -233,6 +234,7 @@ impl Game {
             W3cBAct::SacrificeSlot(s) => Game::slot_object(item, legal, s).is_some_and(sacrificeable),
             W3cBAct::SacrificeCreature(sub) => !self.w3cb_sacrificeable_creatures(p, sub).is_empty(),
             W3cBAct::Discard(n) => self.players[p].hand.len() >= n as usize,
+            W3cBAct::W5cAttack(a) => self.w5ca_act_can(item, p, a), // game/w5c_attack.rs
         }
     }
 
@@ -270,6 +272,7 @@ impl Game {
                     },
                 );
             }
+            W3cBAct::W5cAttack(a) => self.w5ca_act_do(item, p, a), // game/w5c_attack.rs
         }
     }
 }

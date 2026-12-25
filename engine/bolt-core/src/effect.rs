@@ -316,6 +316,9 @@ pub struct Filter {
     /// Cards push 4, core lane p910: only a card in the graveyard of the player in the first target
     /// slot (Gaea's Blessing), in `Game::slot_ok`.
     pub w4c_p910_first_targets_graveyard: bool,
+    /// Push 5 core, lane attack: a further restriction (graveyard card kinds, basic land cards, dealt
+    /// damage this turn), in `Game::target_ok` (game/w5c_attack.rs).
+    pub w5c_attack: crate::game::w5c_attack::W5cAttackOnly,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -505,6 +508,7 @@ impl Filter {
         lppa_not_commander: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
         w4c_p910_first_targets_graveyard: false,
+        w5c_attack: crate::game::w5c_attack::W5cAttackOnly::Any,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4209,6 +4213,8 @@ pub enum Effect {
     LaneW4cSmall(crate::game::w4c_small::W4cSmallEffect),
     /// Push 5 core, lane small: small additive pieces (game/w5c_small.rs).
     LaneW5cSmall(crate::game::w5c_small::W5cSmallEffect),
+    /// Push 5 core, lane attack: combat and graveyard pieces (game/w5c_attack.rs).
+    LaneW5cAttack(crate::game::w5c_attack::W5cAttackEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5302,6 +5308,9 @@ pub enum Pick {
     W5cSmallCreature,
     /// Push 5 core, lane small3: a card of any of these kinds ("an enchantment or land card").
     W5cSmallAnyOf(crate::game::w5c_small::W5cSmallKinds),
+    /// Push 5 core, lane attack: this pick, and taking one isn't optional when one can be taken
+    /// ("return a creature card from your graveyard"; game/w5c_attack.rs).
+    W5cAttackMust(&'static Pick),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -6706,6 +6715,8 @@ pub enum When {
     LaneW4cSmall(crate::game::w4c_small::W4cSmallWhen),
     /// Push 5 core, lane small's triggers (game/w5c_small.rs).
     LaneW5cSmall(crate::game::w5c_small::W5cSmallWhen),
+    /// Push 5 core, lane attack's triggers (game/w5c_attack.rs).
+    LaneW5cAttack(crate::game::w5c_attack::W5cAttackWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -9213,6 +9224,8 @@ pub enum W3cBAct {
     SacrificeCreature(Option<&'static str>),
     /// Discard this many cards of their choice (`Decision::Discard`).
     Discard(u8),
+    /// Push 5 core, lane attack's payments (game/w5c_attack.rs).
+    W5cAttack(crate::game::w5c_attack::W5cAttackAct),
 }
 
 /// What a copy is "except" (CR 707.9b): changes the copied card's definition into the copy's. The
