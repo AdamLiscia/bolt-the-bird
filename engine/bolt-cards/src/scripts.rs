@@ -5272,6 +5272,12 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w5_mm::script(name))
         .or_else(|| w5_mn::script(name))
         .or_else(|| w5_mo::script(name))
+        .or_else(|| w5_pa::script(name))
+        .or_else(|| w5_pb::script(name))
+        .or_else(|| w5_pc::script(name))
+        .or_else(|| w5_pd::script(name))
+        .or_else(|| w5_pe::script(name))
+        .or_else(|| w5_pf::script(name))
         .or_else(|| w4_c_p2::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
@@ -5824,6 +5830,18 @@ mod w5_mn;
 pub use w5_mn::W5_MN_SCRIPTED;
 mod w5_mo;
 pub use w5_mo::W5_MO_SCRIPTED;
+mod w5_pa;
+pub use w5_pa::W5_PA_SCRIPTED;
+mod w5_pb;
+pub use w5_pb::W5_PB_SCRIPTED;
+mod w5_pc;
+pub use w5_pc::W5_PC_SCRIPTED;
+mod w5_pd;
+pub use w5_pd::W5_PD_SCRIPTED;
+mod w5_pe;
+pub use w5_pe::W5_PE_SCRIPTED;
+mod w5_pf;
+pub use w5_pf::W5_PF_SCRIPTED;
 mod w4_c_p2;
 pub use w4_c_p2::W4_C_P2_SCRIPTED;
 mod w3_tok;
@@ -9786,6 +9804,12 @@ mod one_script_per_card {
             ("w5_mm", W5_MM_SCRIPTED),
             ("w5_mn", W5_MN_SCRIPTED),
             ("w5_mo", W5_MO_SCRIPTED),
+            ("w5_pa", W5_PA_SCRIPTED),
+            ("w5_pb", W5_PB_SCRIPTED),
+            ("w5_pc", W5_PC_SCRIPTED),
+            ("w5_pd", W5_PD_SCRIPTED),
+            ("w5_pe", W5_PE_SCRIPTED),
+            ("w5_pf", W5_PF_SCRIPTED),
             ("w4_c_p2", W4_C_P2_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
