@@ -50,6 +50,13 @@ def main():
     if any(t in tokens_have for t in a.token):
         raise SystemExit(f"token already grown: {[t for t in a.token if t in tokens_have]}")
     cards = fetch_named(a.names) if a.names else {}
+    # Never Alchemy or other Arena-only cards (Adam 12-08): the A- prefix misses Alchemy Horizons cards such as
+    # Lae'zel, Blessed Warrior (set_type "alchemy", games ["arena"]). Non-games rows (theme cards, art series) too.
+    digital = [n for n in a.names if (lambda c: n.startswith("A-") or c.get("set_type") == "alchemy"
+               or c.get("games") == ["arena"] or c.get("layout") in ("front_card", "art_series", "token",
+               "double_faced_token", "emblem"))(cards.get(n) or cards[n.split(" // ")[0]])]  # fmt: skip
+    if digital:
+        raise SystemExit(f"Arena-only / Alchemy / non-game rows refused: {digital}")
     info = _load("CMD_card_info_ext.json", [])
     images, backs = _load("CMD_card_images.json", {}), _load("CMD_back_images.json", {})
     for n in a.names:

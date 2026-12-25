@@ -531,6 +531,197 @@ fn prints() -> Vec<Print> {
             no,
             false,
         ),
+        // Token lane T2.
+        p(
+            "elemental_1_0_blue",
+            ("Master of Waves", "1/0 blue Elemental creature tokens"),
+            "Elemental",
+            &["Elemental"],
+            U,
+            (1, 0),
+            no,
+            false,
+        ),
+        p(
+            "ooze_x_x_green",
+            ("Gelatinous Genesis", "Create X X/X green Ooze creature tokens."),
+            "Ooze",
+            &["Ooze"],
+            G,
+            (0, 0),
+            no,
+            false,
+        ),
+        p(
+            "elemental_3_1_red_haste",
+            ("Rakka Mar", "Create a 3/1 red Elemental creature token with haste."),
+            "Elemental",
+            &["Elemental"],
+            R,
+            (3, 1),
+            Keywords::HASTE,
+            false,
+        ),
+        p(
+            "warrior_1_1_white_vigilance",
+            ("Oketra the True", "Create a 1/1 white Warrior creature token with vigilance."),
+            "Warrior",
+            &["Warrior"],
+            W,
+            (1, 1),
+            Keywords::VIGILANCE,
+            false,
+        ),
+        p(
+            "phyrexian_2_2_black",
+            ("The Phasing of Zhalfir", "creates a 2/2 black Phyrexian creature token."),
+            "Phyrexian",
+            &["Phyrexian"],
+            B,
+            (2, 2),
+            no,
+            false,
+        ),
+        p(
+            "giant_7_7_green",
+            ("Giant Opportunity", "create a 7/7 green Giant creature token."),
+            "Giant",
+            &["Giant"],
+            G,
+            (7, 7),
+            no,
+            false,
+        ),
+        p(
+            "elf_knight_2_2_green_white_vigilance",
+            ("Sprouting Renewal", "Create a 2/2 green and white Elf Knight creature token with vigilance."),
+            "Elf Knight",
+            &["Elf", "Knight"],
+            GW,
+            (2, 2),
+            Keywords::VIGILANCE,
+            false,
+        ),
+        p(
+            "dwarf_berserker_2_1_red",
+            ("Dwarven Hammer", "create a 2/1 red Dwarf Berserker creature token"),
+            "Dwarf Berserker",
+            &["Dwarf", "Berserker"],
+            R,
+            (2, 1),
+            no,
+            false,
+        ),
+        p(
+            "elemental_3_1_red_trample_haste",
+            ("Valduk, Keeper of the Flame", "create a 3/1 red Elemental creature token with trample and haste."),
+            "Elemental",
+            &["Elemental"],
+            R,
+            (3, 1),
+            Keywords::TRAMPLE.with(Keywords::HASTE),
+            false,
+        ),
+        p(
+            "soldier_2_2_red",
+            ("Zuko, Avatar Hunter", "create a 2/2 red Soldier creature token."),
+            "Soldier",
+            &["Soldier"],
+            R,
+            (2, 2),
+            no,
+            false,
+        ),
+        p(
+            "treefolk_x_x_green",
+            ("Arboreal Alliance", "create an X/X green Treefolk creature token."),
+            "Treefolk",
+            &["Treefolk"],
+            G,
+            (0, 0),
+            no,
+            false,
+        ),
+        p(
+            "wall_0_3_white_defender",
+            ("Rammas Echor, Ancient Shield", "create a 0/3 white Wall creature token with defender."),
+            "Wall",
+            &["Wall"],
+            W,
+            (0, 3),
+            Keywords::DEFENDER,
+            false,
+        ),
+        p(
+            "samurai_2_2_white_vigilance",
+            ("Banishing Slash", "create a 2/2 white Samurai creature token with vigilance."),
+            "Samurai",
+            &["Samurai"],
+            W,
+            (2, 2),
+            Keywords::VIGILANCE,
+            false,
+        ),
+        p(
+            "gremlin_1_1_red",
+            ("Gremlin Tamer", "create a 1/1 red Gremlin creature token."),
+            "Gremlin",
+            &["Gremlin"],
+            R,
+            (1, 1),
+            no,
+            false,
+        ),
+        p(
+            "merfolk_wizard_1_1_blue",
+            ("Stonybrook Schoolmaster", "create a 1/1 blue Merfolk Wizard creature token."),
+            "Merfolk Wizard",
+            &["Merfolk", "Wizard"],
+            U,
+            (1, 1),
+            no,
+            false,
+        ),
+        p(
+            "insect_1_1_black_green_flying",
+            ("Broodspinner", "1/1 black and green Insect creature tokens with flying"),
+            "Insect",
+            &["Insect"],
+            BG,
+            (1, 1),
+            fly,
+            false,
+        ),
+        p(
+            "wall_0_4_white_defender",
+            ("Builder's Talent", "create a 0/4 white Wall creature token with defender."),
+            "Wall",
+            &["Wall"],
+            W,
+            (0, 4),
+            Keywords::DEFENDER,
+            false,
+        ),
+        p(
+            "wall_0_4_artifact_defender",
+            ("The Birth of Meletis", "Create a 0/4 colorless Wall artifact creature token with defender."),
+            "Wall",
+            &["Wall"],
+            C,
+            (0, 4),
+            Keywords::DEFENDER,
+            true,
+        ),
+        p(
+            "kraken_8_8_blue_hexproof",
+            ("Kiora Bests the Sea God", "Create an 8/8 blue Kraken creature token with hexproof."),
+            "Kraken",
+            &["Kraken"],
+            U,
+            (8, 8),
+            Keywords::HEXPROOF,
+            false,
+        ),
     ]
 }
 
@@ -1607,6 +1798,38 @@ fn every_lane_w5_t_card_is_supported() {
     // Bonny Pall, Clearcutter: [needs:other] put a land from hand or graveyard onto the battlefield.
     // Sorin the Mirthless: [needs:branch] +1 may reveal, lose life by mana value.
     // Andúril, Flame of the West: [needs:branch] tapped and attacking if the equipped creature is legendary.
+    // Token lane T2 (round 2): tokens grown, cards still parked (each in its own lane's file).
+    // Mordenkainen: [needs:count][needs:other] Dog Illusion P/T twice the cards in hand (no such token CDA), exchange hand and library; token not grown.
+    // Oketra the True: [needs:other] can't attack or block unless you control three other creatures (warrior_1_1_white_vigilance grown).
+    // The Phasing of Zhalfir: [needs:other] phased out for as long as you control the Saga (phyrexian_2_2_black grown).
+    // Giant Opportunity: [needs:branch] sacrifice two Foods or else three Foods (giant_7_7_green grown).
+    // Twisted Sewer-Witch: [needs:count] a Wicked Role attached to each Rat you control (Role effects attach to one target only).
+    // Tolsimir Wolfblood: [needs:other] "other green / other white creatures you control" lords (voja_2_2 grown).
+    // Molten Birth: [needs:random] coin flip (the base 1/1 red Elemental token already fits).
+    // Born to Drive: [needs:count] creatures and/or Vehicles; Pilot token that only crews as though power +2 (the base Pilot also saddles); not grown.
+    // Valduk, Keeper of the Flame: [needs:other] exile the tokens at the next end step (elemental_3_1_red_trample_haste grown).
+    // Arboreal Alliance: [needs:other] an X/X token from the permanent's own X in its enters trigger (treefolk_x_x_green grown).
+    // Rammas Echor, Ancient Shield: [needs:keyword-trigger] granting exalted until end of turn (wall_0_3_white_defender grown).
+    // The Mycotyrant: [needs:count] times you descended this turn; P/T by Fungi and/or Saprolings (fungus_1_1_black_cant_block grown).
+    // Banishing Slash: [needs:other] no "artifact, enchantment, or tapped creature" target filter (samurai_2_2_white_vigilance grown).
+    // Indoctrination Attendant: [needs:branch] may return another permanent you control (no target), if you do (the base Phyrexian Mite fits).
+    // Inscription of Insight: [needs:other] target player creates an X/X (X/X tokens go only to you); the base blue Illusion fits.
+    // Fearless Liberator: [needs:other] boast (dwarf_berserker_2_1_red grown).
+    // Marit Lage's Slumber: [needs:count] ten or more snow permanents (marit_lage grown).
+    // Selvala, Eager Trailblazer: [needs:count] mana per different power (mercenary_1_1_red_pump grown).
+    // Builder's Talent: [needs:other] Class levels (wall_0_4_white_defender grown).
+    // Tolsimir, Friend to Wolves: [needs:other] with its one fight target gone the trigger should not resolve (CR 608.2b: "that creature" isn't a target), but the engine counts the triggering slot and still gains the 3 life (voja_friend_to_elves grown).
+    // Jiang Yanggu, Never Alone: mowu grown for a later lane (f3); not scripted here.
+    // Drone (1/1 colorless artifact, flying, can block only fliers): not grown, needs core-w5-small's block_only_fliers.
+    // Kiora Bests the Sea God: [needs:other] chapter II taps all nonland permanents of target opponent and skips their untap (kraken_8_8_blue_hexproof grown).
+    // Token lane T3 (round 3): grown for an ask whose card is still parked, or not grown.
+    // Rite of Belzenlok: [needs:other] the Demon's upkeep "sacrifice another creature. If you can't, this token deals 6 damage to you" has no effect (sacrifice another creature, else damage from the source); 0/1 black Cleric and the 6/6 black Demon not grown.
+    // Origin of the Hidden Ones: [needs:multiplayer][needs:token=1/1 black Assassin with menace] not grown (not the only gap).
+    // Tolsimir, Midnight's Light: [needs:other] no "Whenever a Wolf you control attacks, if this attacked this combat" trigger with the attacker for the block requirement; Voja Fenstalker (legendary 5/5 green and white Wolf, trample) not grown.
+    // Psemilla, Meletian Poet: [needs:keyword-trigger][needs:token=2/2 white Nymph enchantment creature] not grown (not the only gap).
+    // Chancellor of the Forge: [needs:other][needs:token=1/1 red Phyrexian Goblin with haste] not grown (not the only gap).
+    // Daring Piracy: [needs:other] exile the created token at the next end step (core-small2's ExileCreatedAtEnd, not in this base); pirate_1_1_red_menace_haste grown (f3's ask).
+    // Valduk, Keeper of the Flame: elemental_3_1_red_trample_haste already grown (T2); waits for core-small2; nothing grown.
     for name in bolt_cards::scripts::W5_T_SCRIPTED {
         supported(name);
     }
@@ -1797,4 +2020,837 @@ fn kura_dies_into_lands_or_a_spirit_as_big_as_your_lands() {
     assert!(tokens(&g, 0, "Spirit").is_empty());
     assert_eq!(g.players[0].hand.len(), cards + 3, "three Plains");
     assert_eq!(g.players[0].library.len(), library - 3);
+}
+
+// ---- Token lane T2 (round 2 of the token asks) ----
+
+/// T2's grown tokens with a name, a supertype, an ability or no creature type, against their print.
+#[test]
+fn t2_tokens_with_more_than_keywords_match_their_print() {
+    let set = set("CMD").unwrap();
+    let def = |k: &str| &set.defs[grown(k)];
+    for (k, name, pt) in [
+        ("voja_friend_to_elves", "Voja, Friend to Elves", (3, 3)),
+        ("voja_2_2", "Voja", (2, 2)),
+    ] {
+        let d = def(k);
+        assert_eq!(
+            (d.name.as_str(), d.subtypes.join(" "), d.colors),
+            (name, "Wolf".to_string(), GW)
+        );
+        assert_eq!((d.power, d.toughness), pt);
+        assert!(d.token && d.types.creature && d.types.legendary && d.keywords == Keywords::NONE);
+    }
+    let mowu = def("mowu");
+    assert_eq!(
+        (mowu.name.as_str(), mowu.subtypes.join(" "), mowu.colors),
+        ("Mowu", "Dog".to_string(), G)
+    );
+    assert_eq!((mowu.power, mowu.toughness), (3, 3));
+    assert!(mowu.token && mowu.types.creature && mowu.types.legendary && mowu.keywords == Keywords::NONE);
+    let lage = def("marit_lage");
+    assert_eq!(
+        (lage.name.as_str(), lage.subtypes.join(" "), lage.colors),
+        ("Marit Lage", "Avatar".to_string(), B)
+    );
+    assert_eq!((lage.power, lage.toughness), (20, 20));
+    assert!(lage.types.legendary && lage.keywords == Keywords::FLYING.with(Keywords::INDESTRUCTIBLE));
+    let phobos = def("phobos");
+    assert_eq!(
+        (phobos.name.as_str(), phobos.subtypes.join(" "), phobos.colors),
+        ("Phobos", "Horse".to_string(), R)
+    );
+    assert_eq!((phobos.power, phobos.toughness), (3, 2));
+    assert!(phobos.types.legendary && phobos.keywords == Keywords::NONE);
+    let fungus = def("fungus_1_1_black_cant_block");
+    assert_eq!(
+        (
+            fungus.name.as_str(),
+            fungus.colors,
+            fungus.power,
+            fungus.toughness
+        ),
+        ("Fungus", B, 1, 1)
+    );
+    assert!(fungus.cant_block && !fungus.types.legendary && fungus.activated.is_empty());
+    let merc = def("mercenary_1_1_red_pump");
+    assert_eq!(
+        (merc.name.as_str(), merc.colors, merc.power, merc.toughness),
+        ("Mercenary", R, 1, 1)
+    );
+    assert_eq!(merc.activated.len(), 1);
+    let a = &merc.activated[0];
+    assert!(a.tap && a.sorcery && a.mana == bolt_core::ManaCost::default());
+    let zep = def("zeppelin");
+    assert_eq!(
+        (zep.name.as_str(), zep.subtypes.join(" "), zep.colors),
+        ("Zeppelin", "Vehicle".to_string(), C)
+    );
+    assert_eq!((zep.power, zep.toughness, zep.keywords), (5, 5, Keywords::FLYING));
+    assert!(zep.token && zep.types.artifact && !zep.types.creature);
+    assert_eq!(zep.activated.iter().map(|a| a.crew).collect::<Vec<_>>(), [3]);
+}
+
+#[test]
+fn master_of_waves_makes_elementals_by_devotion_that_live_on_its_lord() {
+    supported("Master of Waves");
+    let mut g = game2();
+    let first_master = put(&mut g, 0, "Master of Waves");
+    let c = hand(&mut g, 0, "Master of Waves");
+    cast_with(&mut g, c, first);
+    // Devotion to blue: {U} on each Master.
+    let els = tokens(&g, 0, "Elemental");
+    assert_eq!(els.len(), 2);
+    for &e in &els {
+        assert_eq!(g.obj(e).def, grown("elemental_1_0_blue"));
+        assert_eq!(g.colors_of(e), U);
+        assert_eq!((g.power(e), g.toughness(e)), (3, 2), "1/0 and two lords");
+    }
+    assert_eq!((g.power(c), g.toughness(c)), (2, 1), "not an Elemental");
+    // Protection from red: no Lightning Bolt at a Master.
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    let offered = object_targets(&g);
+    assert!(!offered.contains(&c) && !offered.contains(&first_master));
+    assert!(offered.contains(&els[0]));
+    act(&mut g, Action::Target(obj(els[0])));
+    settle(&mut g);
+    murder(&mut g, first_master, first);
+    let left = tokens(&g, 0, "Elemental");
+    assert_eq!(left.len(), 1);
+    assert_eq!((g.power(left[0]), g.toughness(left[0])), (2, 1));
+    murder(&mut g, c, first);
+    assert!(tokens(&g, 0, "Elemental").is_empty(), "1/0s without a lord");
+}
+
+#[test]
+fn gelatinous_genesis_makes_x_oozes_of_size_x() {
+    supported("Gelatinous Genesis");
+    for x in [1u8, 3] {
+        let mut g = game_with(2, 8);
+        let c = hand(&mut g, 0, "Gelatinous Genesis");
+        act(&mut g, Action::CastX(c, x));
+        settle(&mut g);
+        let oozes = tokens(&g, 0, "Ooze");
+        assert_eq!(oozes.len(), x as usize);
+        for o in oozes {
+            assert_eq!(g.obj(o).def, grown("ooze_x_x_green"));
+            assert_eq!((g.power(o), g.toughness(o)), (x as i32, x as i32));
+            assert_eq!(g.colors_of(o), G);
+        }
+    }
+}
+
+#[test]
+fn rakka_mar_makes_hasty_elementals() {
+    supported("Rakka Mar");
+    let mut g = game2();
+    let rakka = put(&mut g, 0, "Rakka Mar");
+    act(&mut g, Action::Activate(rakka, 0));
+    settle(&mut g);
+    assert!(g.obj(rakka).tapped);
+    let made = tokens(&g, 0, "Elemental");
+    assert_eq!(made.len(), 1);
+    assert_eq!(g.obj(made[0]).def, grown("elemental_3_1_red_haste"));
+    assert!(g.keywords(made[0]).has(Keywords::HASTE));
+}
+
+#[test]
+fn hellspur_posse_boss_hastes_other_outlaws_and_its_mercenaries_pump() {
+    supported("Hellspur Posse Boss");
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = token(&mut g, 1, "mercenary_1_1_red_pump");
+    let c = hand(&mut g, 0, "Hellspur Posse Boss");
+    cast_with(&mut g, c, first);
+    let mercs = tokens(&g, 0, "Mercenary");
+    assert_eq!(mercs.len(), 2);
+    assert!(mercs
+        .iter()
+        .all(|&m| g.keywords(m).has(Keywords::HASTE) && g.colors_of(m) == R));
+    assert!(!g.keywords(c).has(Keywords::HASTE), "other outlaws: it's a Rogue");
+    assert!(!g.keywords(bears).has(Keywords::HASTE) && !g.keywords(theirs).has(Keywords::HASTE));
+    // Hasty, so a fresh Mercenary can tap: +1/+0 to a creature you control.
+    act(&mut g, Action::Activate(mercs[0], 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&bears) && !offered.contains(&theirs));
+    act(&mut g, Action::Target(obj(bears)));
+    settle(&mut g);
+    assert_eq!((g.power(bears), g.toughness(bears)), (3, 2));
+    assert!(g.obj(mercs[0]).tapped);
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.power(bears), 2, "until end of turn");
+}
+
+#[test]
+fn sprouting_renewal_makes_an_elf_knight_or_destroys_an_artifact() {
+    supported("Sprouting Renewal");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Sprouting Renewal");
+    assert!(g.def_of(c).mana_ext.convoke);
+    act(&mut g, Action::CastModal(c, 0));
+    settle(&mut g);
+    let knight = tokens(&g, 0, "Elf Knight");
+    assert_eq!(knight.len(), 1);
+    assert_eq!(
+        g.obj(knight[0]).def,
+        grown("elf_knight_2_2_green_white_vigilance")
+    );
+    let ring = put(&mut g, 1, "Sol Ring");
+    let c = hand(&mut g, 0, "Sprouting Renewal");
+    act(&mut g, Action::CastModal(c, 1));
+    run(&mut g, pick(vec![obj(ring)]));
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    assert_eq!(tokens(&g, 0, "Elf Knight").len(), 1);
+}
+
+#[test]
+fn dwarven_hammer_may_pay_for_an_armed_dwarf() {
+    supported("Dwarven Hammer");
+    for pay in [true, false] {
+        let mut g = game2();
+        let c = hand(&mut g, 0, "Dwarven Hammer");
+        cast_with(&mut g, c, if pay { yes_or_first } else { no_or_first });
+        let dwarf = tokens(&g, 0, "Dwarf Berserker");
+        assert_eq!(dwarf.len(), pay as usize);
+        if pay {
+            let d = dwarf[0];
+            assert_eq!(g.obj(d).def, grown("dwarf_berserker_2_1_red"));
+            assert_eq!(g.obj(c).attached_to.map(|a| a.0), Some(d));
+            assert_eq!((g.power(d), g.toughness(d)), (5, 1));
+            assert!(g.keywords(d).has(Keywords::TRAMPLE));
+        } else {
+            assert!(g.obj(c).attached_to.is_none());
+        }
+    }
+}
+
+#[test]
+fn citizens_crowbar_arms_a_citizen_that_can_cash_it_in() {
+    supported("Citizen's Crowbar");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Citizen's Crowbar");
+    cast_with(&mut g, c, first);
+    let citizen = tokens(&g, 0, "Citizen");
+    assert_eq!(citizen.len(), 1);
+    let citizen = citizen[0];
+    assert_eq!(g.colors_of(citizen), GW);
+    assert_eq!(g.obj(c).attached_to.map(|a| a.0), Some(citizen));
+    assert_eq!((g.power(citizen), g.toughness(citizen)), (2, 2));
+    let anthem = put(&mut g, 1, "Glorious Anthem");
+    turn_of(&mut g, 5, 0);
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, pick(vec![obj(anthem)]));
+    assert_eq!(g.obj(anthem).zone, Zone::Graveyard);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard, "sacrificed");
+    assert!(g.obj(citizen).tapped);
+    assert_eq!((g.power(citizen), g.toughness(citizen)), (1, 1));
+}
+
+#[test]
+fn nezumi_linkbreaker_and_prickly_pair_leave_a_mercenary() {
+    supported("Nezumi Linkbreaker");
+    supported("Prickly Pair");
+    let mut g = game2();
+    let rat = put(&mut g, 0, "Nezumi Linkbreaker");
+    murder(&mut g, rat, first);
+    assert_eq!(tokens(&g, 0, "Mercenary").len(), 1);
+    let pair = hand(&mut g, 0, "Prickly Pair");
+    cast_with(&mut g, pair, first);
+    let mercs = tokens(&g, 0, "Mercenary");
+    assert_eq!(mercs.len(), 2);
+    assert!(mercs
+        .iter()
+        .all(|&m| g.obj(m).def == grown("mercenary_1_1_red_pump")));
+    assert!(tokens(&g, 1, "Mercenary").is_empty());
+}
+
+#[test]
+fn zuko_makes_a_red_soldier_for_red_spells_only() {
+    supported("Zuko, Avatar Hunter");
+    let mut g = game2();
+    put(&mut g, 0, "Zuko, Avatar Hunter");
+    let div = hand(&mut g, 0, "Divination");
+    cast_with(&mut g, div, first);
+    assert!(tokens(&g, 0, "Soldier").is_empty());
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    settle(&mut g);
+    let made = tokens(&g, 0, "Soldier");
+    assert_eq!(made.len(), 1);
+    assert_eq!(g.obj(made[0]).def, grown("soldier_2_2_red"));
+    assert_eq!(g.colors_of(made[0]), R);
+}
+
+#[test]
+fn flaxen_intruder_hits_seat_two_and_trades_itself_for_an_artifact() {
+    supported("Flaxen Intruder // Welcome Home");
+    let mut g = multi(4);
+    let f = put(&mut g, 0, "Flaxen Intruder // Welcome Home");
+    let rings: Vec<ObjId> = (1..4).map(|q| put(&mut g, q, "Sol Ring")).collect();
+    attack_with(&mut g, &[f], 2, first);
+    advance(&mut g, |g| matches!(g.pending, Pending::Decide(_)));
+    act(&mut g, Action::Yes);
+    run(&mut g, pick(vec![obj(rings[1])]));
+    assert_eq!(life(&g), [40, 40, 39, 40]);
+    assert_eq!(g.obj(f).zone, Zone::Graveyard, "sacrificed");
+    assert_eq!(g.obj(rings[1]).zone, Zone::Graveyard);
+    assert!([0, 2].iter().all(|&i| g.obj(rings[i]).zone == Zone::Battlefield));
+    // Declined: it stays, nothing is destroyed.
+    let mut g = game2();
+    let f = put(&mut g, 0, "Flaxen Intruder // Welcome Home");
+    let ring = put(&mut g, 1, "Sol Ring");
+    attack_with(&mut g, &[f], 1, first);
+    advance(&mut g, |g| matches!(g.pending, Pending::Decide(_)));
+    act(&mut g, Action::No);
+    finish_combat(&mut g);
+    assert_eq!(g.obj(f).zone, Zone::Battlefield);
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield);
+    // Welcome Home: three green Bears, then the Intruder from exile.
+    let mut g = game_with(2, 8);
+    let c = hand(&mut g, 0, "Flaxen Intruder // Welcome Home");
+    act(&mut g, Action::CastOmen(c));
+    settle(&mut g);
+    let bears = tokens(&g, 0, "Bear");
+    assert_eq!(bears.len(), 3);
+    assert!(bears.iter().all(|&b| g.colors_of(b) == G && g.power(b) == 2));
+    assert_eq!(g.obj(c).zone, Zone::Exile);
+    act(&mut g, Action::Cast(c));
+    settle(&mut g);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+}
+
+#[test]
+fn gremlin_tamer_answers_your_enchantments() {
+    supported("Gremlin Tamer");
+    let mut g = game2();
+    put(&mut g, 0, "Gremlin Tamer");
+    let anthem = hand(&mut g, 0, "Glorious Anthem");
+    cast_with(&mut g, anthem, first);
+    let made = tokens(&g, 0, "Gremlin");
+    assert_eq!(made.len(), 1);
+    assert_eq!(g.obj(made[0]).def, grown("gremlin_1_1_red"));
+    turn_of(&mut g, 4, 1);
+    let theirs = hand(&mut g, 1, "Glorious Anthem");
+    cast_with(&mut g, theirs, first);
+    assert_eq!(tokens(&g, 0, "Gremlin").len(), 1, "an opponent's enchantment");
+}
+
+#[test]
+fn stonybrook_schoolmaster_may_make_a_wizard_when_tapped() {
+    supported("Stonybrook Schoolmaster");
+    for yes in [true, false] {
+        let mut g = game2();
+        let s = put(&mut g, 0, "Stonybrook Schoolmaster");
+        attack_with(&mut g, &[s], 1, if yes { yes_or_first } else { no_or_first });
+        let made = tokens(&g, 0, "Merfolk Wizard");
+        assert_eq!(made.len(), yes as usize);
+        if yes {
+            assert_eq!(g.obj(made[0]).def, grown("merfolk_wizard_1_1_blue"));
+        }
+    }
+}
+
+#[test]
+fn broodspinner_counts_card_types_with_itself_in_the_graveyard() {
+    supported("Broodspinner");
+    let mut g = game_with(2, 8);
+    let spider = put(&mut g, 0, "Broodspinner");
+    for name in ["Plains", "Divination", "Glorious Anthem"] {
+        graveyard(&mut g, 0, name);
+    }
+    graveyard(&mut g, 1, "Sol Ring"); // not your graveyard
+    act(&mut g, Action::Activate(spider, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(spider).zone, Zone::Graveyard);
+    // Land, sorcery, enchantment and the creature just sacrificed.
+    let insects = tokens(&g, 0, "Insect");
+    assert_eq!(insects.len(), 4);
+    for i in insects {
+        assert_eq!(g.obj(i).def, grown("insect_1_1_black_green_flying"));
+        assert_eq!(g.colors_of(i), BG);
+        assert!(g.keywords(i).has(Keywords::FLYING));
+    }
+    // Its enters trigger surveils two.
+    let c = hand(&mut g, 0, "Broodspinner");
+    let (library, yard) = (g.players[0].library.len(), g.players[0].graveyard.len());
+    let mut asked = false;
+    cast_with(&mut g, c, |g| {
+        asked |= matches!(g.pending, Pending::Decide(_));
+        first(g)
+    });
+    assert!(asked, "the surveil choice is the player's");
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    let after = g.players[0].library.len() + g.players[0].graveyard.len();
+    assert_eq!(after, library + yard, "looked at, not drawn");
+}
+
+#[test]
+fn the_spear_of_leonidas_offers_double_strike_phobos_or_a_rummage() {
+    supported("The Spear of Leonidas");
+    let setup = || {
+        let mut g = game2();
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let spear = put(&mut g, 0, "The Spear of Leonidas");
+        act(&mut g, Action::Activate(spear, 0));
+        run(&mut g, pick(vec![obj(bears)]));
+        assert_eq!(g.obj(spear).attached_to.map(|a| a.0), Some(bears));
+        (g, bears)
+    };
+    let (mut g, bears) = setup();
+    attack_with(&mut g, &[bears], 1, mode(0));
+    assert!(g.keywords(bears).has(Keywords::DOUBLE_STRIKE));
+    finish_combat(&mut g);
+    assert_eq!(life(&g), [40, 36], "2 twice");
+    let (mut g, bears) = setup();
+    attack_with(&mut g, &[bears], 1, mode(1));
+    let phobos = tokens(&g, 0, "Phobos");
+    assert_eq!(phobos.len(), 1);
+    assert_eq!(g.obj(phobos[0]).def, grown("phobos"));
+    assert!(g.types_of(phobos[0]).legendary && g.colors_of(phobos[0]) == R);
+    let (mut g, bears) = setup();
+    for _ in 0..2 {
+        hand(&mut g, 0, "Divination");
+    }
+    let (cards, yard) = (g.players[0].hand.len(), g.players[0].graveyard.len());
+    attack_with(&mut g, &[bears], 1, mode(2));
+    assert_eq!(g.players[0].hand.len(), cards, "two discarded, two drawn");
+    assert_eq!(g.players[0].graveyard.len(), yard + 2);
+}
+
+#[test]
+fn lita_untaps_your_other_artifact_creatures_and_builds_a_zeppelin() {
+    supported("Lita, Mechanical Engineer");
+    let mut g = game_with(2, 8);
+    let lita = put(&mut g, 0, "Lita, Mechanical Engineer");
+    let thopter = put(&mut g, 0, "Ornithopter");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let theirs = put(&mut g, 1, "Ornithopter");
+    for x in [thopter, bears, ring, theirs] {
+        g.objects[x.0 as usize].tapped = true;
+    }
+    act(&mut g, Action::Activate(lita, 0));
+    settle(&mut g);
+    assert!(g.obj(lita).tapped);
+    let zep = tokens(&g, 0, "Zeppelin");
+    assert_eq!(zep.len(), 1);
+    let zep = zep[0];
+    assert_eq!(g.obj(zep).def, grown("zeppelin"));
+    assert!(g.types_of(zep).artifact && !g.types_of(zep).creature);
+    advance(&mut g, |g| g.step == Step::Cleanup || g.active == 1);
+    assert!(!g.obj(thopter).tapped, "another artifact creature");
+    assert!(g.obj(lita).tapped, "other");
+    assert!(g.obj(bears).tapped && g.obj(ring).tapped && g.obj(theirs).tapped);
+    // Crew 3.
+    turn_of(&mut g, 5, 0);
+    let angel = put(&mut g, 0, "Serra Angel");
+    act(&mut g, Action::ActivateWith(zep, 0, angel));
+    settle(&mut g);
+    assert!(g.obj(angel).tapped);
+    assert!(g.types_of(zep).creature && g.keywords(zep).has(Keywords::FLYING));
+    assert_eq!((g.power(zep), g.toughness(zep)), (5, 5));
+}
+
+#[test]
+fn the_birth_of_meletis_finds_a_plains_builds_a_wall_and_gains_two() {
+    supported("The Birth of Meletis");
+    let mut g = game2();
+    let saga = hand(&mut g, 0, "The Birth of Meletis");
+    let (cards, library) = (g.players[0].hand.len(), g.players[0].library.len());
+    cast_with(&mut g, saga, first);
+    assert_eq!(g.players[0].hand.len(), cards, "the saga out, a Plains in");
+    assert_eq!(g.players[0].library.len(), library - 1);
+    turn_of(&mut g, 5, 0);
+    let wall = tokens(&g, 0, "Wall");
+    assert_eq!(wall.len(), 1);
+    assert_eq!(g.obj(wall[0]).def, grown("wall_0_4_artifact_defender"));
+    assert!(g.types_of(wall[0]).artifact && g.keywords(wall[0]).has(Keywords::DEFENDER));
+    assert_eq!(life(&g), [40, 40]);
+    turn_of(&mut g, 7, 0);
+    assert_eq!(life(&g), [42, 40]);
+    assert_eq!(g.obj(saga).zone, Zone::Graveyard);
+}
+
+// ---- Token lane T3 (round 3) ----
+
+/// Lane T3's plain grown tokens, from their makers' text.
+fn t3_prints() -> Vec<Print> {
+    let p = |key, maker, name, subtypes, colors, pt, keywords, artifact| Print {
+        key,
+        maker,
+        name,
+        subtypes,
+        colors,
+        pt,
+        keywords,
+        artifact,
+    };
+    let (no, haste) = (Keywords::NONE, Keywords::HASTE);
+    vec![
+        p(
+            "zombie_3_3_artifact",
+            (
+                "Ashnod, Flesh Mechanist",
+                "Create a tapped 3/3 colorless Zombie artifact creature token.",
+            ),
+            "Zombie",
+            &["Zombie"],
+            C,
+            (3, 3),
+            no,
+            true,
+        ),
+        p(
+            "human_rogue_1_1_white",
+            (
+                "Distract the Guards",
+                "Create three 1/1 white Human Rogue creature tokens.",
+            ),
+            "Human Rogue",
+            &["Human", "Rogue"],
+            W,
+            (1, 1),
+            no,
+            false,
+        ),
+        p(
+            "zombie_giant_5_5_black",
+            (
+                "Quest for the Gravelord",
+                "Create a 5/5 black Zombie Giant creature token.",
+            ),
+            "Zombie Giant",
+            &["Zombie", "Giant"],
+            B,
+            (5, 5),
+            no,
+            false,
+        ),
+        p(
+            "spider_2_1_black_reach_menace",
+            (
+                "Drider",
+                "create a 2/1 black Spider creature token with reach and menace.",
+            ),
+            "Spider",
+            &["Spider"],
+            B,
+            (2, 1),
+            Keywords::REACH.with(Keywords::MENACE),
+            false,
+        ),
+        p(
+            "soldier_1_1_red_haste",
+            (
+                "Akroan Crusader",
+                "create a 1/1 red Soldier creature token with haste.",
+            ),
+            "Soldier",
+            &["Soldier"],
+            R,
+            (1, 1),
+            haste,
+            false,
+        ),
+        p(
+            "metallic_sliver",
+            (
+                "Sliversmith",
+                "Create a 1/1 colorless Sliver artifact creature token named Metallic Sliver.",
+            ),
+            "Metallic Sliver",
+            &["Sliver"],
+            C,
+            (1, 1),
+            no,
+            true,
+        ),
+        p(
+            "dinosaur_1_1_red_haste",
+            (
+                "Forbidden Friendship",
+                "Create a 1/1 red Dinosaur creature token with haste",
+            ),
+            "Dinosaur",
+            &["Dinosaur"],
+            R,
+            (1, 1),
+            haste,
+            false,
+        ),
+        p(
+            "hellion_4_4_red_haste",
+            (
+                "Hellion Crucible",
+                "Create a 4/4 red Hellion creature token with haste.",
+            ),
+            "Hellion",
+            &["Hellion"],
+            R,
+            (4, 4),
+            haste,
+            false,
+        ),
+        p(
+            "pirate_1_1_red_menace_haste",
+            (
+                "Daring Piracy",
+                "create a 1/1 red Pirate creature token with menace and haste.",
+            ),
+            "Pirate",
+            &["Pirate"],
+            R,
+            (1, 1),
+            Keywords::MENACE.with(Keywords::HASTE),
+            false,
+        ),
+    ]
+}
+
+/// Lane T3's grown tokens are exactly as printed, each with its pool row.
+#[test]
+fn t3_grown_tokens_match_their_print() {
+    let set = set("CMD").unwrap();
+    let ext = include_str!("../../../assets/CMD_oracle_ext.json");
+    let rows: Vec<serde_json::Value> = serde_json::from_str(ext).unwrap();
+    for p in t3_prints() {
+        let k = p.key;
+        let (maker, words) = p.maker;
+        let card = rows.iter().find(|r| r["name"] == maker);
+        let text = card.unwrap_or_else(|| panic!("{maker}"))["oracle_text"].as_str();
+        assert!(text.unwrap().contains(words), "{maker}: {words}");
+        assert!(rows.iter().any(|r| r["token"] == k), "{k} has its row");
+        let d = &set.defs[grown(k)];
+        assert!(d.token, "{k}");
+        assert_eq!(
+            (d.name.as_str(), d.subtypes.join(" ")),
+            (p.name, p.subtypes.join(" ")),
+            "{k}"
+        );
+        assert_eq!(d.colors, p.colors, "{k}");
+        assert_eq!((d.power, d.toughness), p.pt, "{k}");
+        assert_eq!(d.keywords, p.keywords, "{k}");
+        let t = d.types;
+        assert!(t.creature && !t.legendary && t.artifact == p.artifact, "{k}");
+        assert!(!t.enchantment && !t.land && !t.planeswalker, "{k}");
+        assert!(d.triggers.is_empty() && d.activated.is_empty(), "{k}");
+        assert!(d.statics.is_empty() && d.spell.is_none() && !d.cant_block, "{k}");
+    }
+    let keys = bolt_cards::scripts::GROWN_TOKENS;
+    assert!(keys.len() <= bolt_cards::scripts::MAX_GROWN_TOKENS);
+}
+
+#[test]
+fn ashnod_sacrifices_for_a_tapped_powerstone_and_exiles_a_card_for_a_tapped_zombie() {
+    supported("Ashnod, Flesh Mechanist");
+    let mut g = game2();
+    let ashnod = put(&mut g, 0, "Ashnod, Flesh Mechanist");
+    assert!(g.keywords(ashnod).has(Keywords::DEATHTOUCH));
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let mut offered = vec![];
+    attack_with(&mut g, &[ashnod], 1, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::No) {
+            offered = l.clone();
+            Action::Pick(bear)
+        } else {
+            l[0]
+        }
+    });
+    assert!(offered.contains(&Action::No), "may");
+    assert!(!offered.contains(&Action::Pick(ashnod)), "another creature");
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    let stones = tokens(&g, 0, "Powerstone");
+    assert_eq!(stones.len(), 1);
+    assert!(g.obj(stones[0]).tapped, "tapped");
+    finish_combat(&mut g);
+    // Declining makes nothing.
+    turn_of(&mut g, 5, 0);
+    let bear2 = put(&mut g, 0, "Grizzly Bears");
+    attack_with(&mut g, &[ashnod], 1, no_or_first);
+    assert_eq!(g.obj(bear2).zone, Zone::Battlefield);
+    assert_eq!(tokens(&g, 0, "Powerstone").len(), 1, "no second Powerstone");
+    finish_combat(&mut g);
+    // {5}, exile a creature card from your graveyard (not a noncreature card).
+    let div = graveyard(&mut g, 0, "Divination");
+    let l = g.legal_actions();
+    assert!(
+        !l.contains(&Action::ActivateWith(ashnod, 0, div)),
+        "a creature card"
+    );
+    assert!(l.contains(&Action::ActivateWith(ashnod, 0, bear)));
+    act(&mut g, Action::ActivateWith(ashnod, 0, bear));
+    settle(&mut g);
+    assert_eq!(g.obj(bear).zone, Zone::Exile);
+    let z = tokens(&g, 0, "Zombie");
+    assert_eq!(z.len(), 1);
+    assert_eq!(g.obj(z[0]).def, grown("zombie_3_3_artifact"));
+    assert!(g.obj(z[0]).tapped, "tapped");
+    assert!(g.types_of(z[0]).artifact && g.types_of(z[0]).creature);
+    assert_eq!(g.colors_of(z[0]), C);
+}
+
+#[test]
+fn distract_the_guards_makes_three_white_human_rogues() {
+    supported("Distract the Guards");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Distract the Guards");
+    assert!(
+        !g.legal_actions().contains(&Action::CastAlternative(c)),
+        "no freerunning without combat damage"
+    );
+    cast_with(&mut g, c, first);
+    let r = tokens(&g, 0, "Human Rogue");
+    assert_eq!(r.len(), 3);
+    for x in r {
+        assert_eq!(g.obj(x).def, grown("human_rogue_1_1_white"));
+        assert_eq!(g.colors_of(x), W);
+        assert!(g.has_subtype(x, "Human") && g.has_subtype(x, "Rogue"));
+    }
+    assert!(tokens(&g, 1, "Human Rogue").is_empty());
+}
+
+#[test]
+fn distract_the_guards_freerunning_after_a_commander_hits() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Distract the Guards");
+    let cmdr = g.commanders[0].expect("a commander");
+    let (zcc, turn) = (g.obj(cmdr).zcc, g.turn);
+    g.combat_damaged_player.push((cmdr, zcc, turn));
+    assert!(g.legal_actions().contains(&Action::CastAlternative(c)));
+    act(&mut g, Action::CastAlternative(c));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Human Rogue").len(), 3);
+}
+
+#[test]
+fn quest_for_the_gravelord_counts_deaths_into_a_zombie_giant() {
+    supported("Quest for the Gravelord");
+    let mut g = game_with(2, 12);
+    let q = put(&mut g, 0, "Quest for the Gravelord");
+    let bears: Vec<ObjId> = [1, 0, 1, 1]
+        .into_iter()
+        .map(|p| put(&mut g, p, "Grizzly Bears"))
+        .collect();
+    murder(&mut g, bears[0], yes_or_first); // an opponent's creature counts
+    assert_eq!(g.obj(q).kind_counters, 1);
+    murder(&mut g, bears[1], no_or_first); // may
+    assert_eq!(g.obj(q).kind_counters, 1);
+    murder(&mut g, bears[2], yes_or_first);
+    assert_eq!(g.obj(q).kind_counters, 2);
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(q, 0)),
+        "two of three"
+    );
+    murder(&mut g, bears[3], yes_or_first);
+    assert_eq!(g.obj(q).kind_counters, 3);
+    act(&mut g, Action::Activate(q, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(q).zone, Zone::Graveyard, "sacrificed");
+    let z = tokens(&g, 0, "Zombie Giant");
+    assert_eq!(z.len(), 1);
+    assert_eq!(g.obj(z[0]).def, grown("zombie_giant_5_5_black"));
+    assert_eq!((g.power(z[0]), g.toughness(z[0])), (5, 5));
+    assert_eq!(g.colors_of(z[0]), B);
+}
+
+#[test]
+fn drider_hitting_a_far_opponent_makes_a_spider_four_seats() {
+    supported("Drider");
+    let mut g = multi(4);
+    let d = put(&mut g, 0, "Drider");
+    assert!(g.keywords(d).has(Keywords::REACH));
+    attack_with(&mut g, &[d], 2, first);
+    finish_combat(&mut g);
+    assert_eq!(life(&g), vec![40, 40, 36, 40]);
+    let s = tokens(&g, 0, "Spider");
+    assert_eq!(s.len(), 1);
+    assert_eq!(g.obj(s[0]).def, grown("spider_2_1_black_reach_menace"));
+    assert!(g.keywords(s[0]).has(Keywords::REACH) && g.keywords(s[0]).has(Keywords::MENACE));
+    assert_eq!(g.colors_of(s[0]), B);
+    for q in 1..4 {
+        assert!(tokens(&g, q, "Spider").is_empty(), "seat {q}");
+    }
+}
+
+#[test]
+fn akroan_crusader_heroic_makes_a_hasty_red_soldier() {
+    supported("Akroan Crusader");
+    let mut g = game2();
+    let a = put(&mut g, 0, "Akroan Crusader");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let gg = hand(&mut g, 0, "Giant Growth");
+    cast_with(&mut g, gg, pick(vec![obj(bear)]));
+    assert!(tokens(&g, 0, "Soldier").is_empty(), "another target");
+    let gg = hand(&mut g, 0, "Giant Growth");
+    cast_with(&mut g, gg, pick(vec![obj(a)]));
+    let s = tokens(&g, 0, "Soldier");
+    assert_eq!(s.len(), 1);
+    assert_eq!(g.obj(s[0]).def, grown("soldier_1_1_red_haste"));
+    assert!(g.keywords(s[0]).has(Keywords::HASTE));
+    assert_eq!(g.colors_of(s[0]), R);
+}
+
+#[test]
+fn sliversmith_discards_for_a_metallic_sliver() {
+    supported("Sliversmith");
+    let mut g = game2();
+    let sm = put(&mut g, 0, "Sliversmith");
+    let card = hand(&mut g, 0, "Divination");
+    act(&mut g, Action::ActivateWith(sm, 0, card));
+    settle(&mut g);
+    assert_eq!(g.obj(card).zone, Zone::Graveyard, "discarded");
+    assert!(g.obj(sm).tapped);
+    let m = tokens(&g, 0, "Metallic Sliver");
+    assert_eq!(m.len(), 1);
+    assert_eq!(g.obj(m[0]).def, grown("metallic_sliver"));
+    assert!(g.has_subtype(m[0], "Sliver") && g.types_of(m[0]).artifact);
+    assert_eq!(g.colors_of(m[0]), C);
+}
+
+#[test]
+fn forbidden_friendship_makes_a_dinosaur_and_a_human_soldier() {
+    supported("Forbidden Friendship");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Forbidden Friendship");
+    cast_with(&mut g, c, first);
+    let d = tokens(&g, 0, "Dinosaur");
+    assert_eq!(d.len(), 1);
+    assert_eq!(g.obj(d[0]).def, grown("dinosaur_1_1_red_haste"));
+    assert!(g.keywords(d[0]).has(Keywords::HASTE));
+    assert_eq!(g.colors_of(d[0]), R);
+    let h = tokens(&g, 0, "Human Soldier");
+    assert_eq!(h.len(), 1);
+    assert_eq!(g.obj(h[0]).def, grown("human_soldier_1_1_white"));
+    assert_eq!(g.colors_of(h[0]), W);
+    assert_eq!((g.power(h[0]), g.toughness(h[0])), (1, 1));
+    assert!(!g.keywords(h[0]).has(Keywords::HASTE));
+}
+
+#[test]
+fn hellion_crucible_builds_pressure_into_a_hasty_hellion() {
+    supported("Hellion Crucible");
+    let mut g = game2();
+    let c = put(&mut g, 0, "Hellion Crucible");
+    for n in 1..=2 {
+        assert!(
+            !g.legal_actions().contains(&Action::Activate(c, 1)),
+            "{n}: two counters first"
+        );
+        act(&mut g, Action::Activate(c, 0));
+        settle(&mut g);
+        assert_eq!(g.obj(c).kind_counters, n);
+        assert!(g.obj(c).tapped);
+        g.objects[c.0 as usize].tapped = false;
+    }
+    act(&mut g, Action::Activate(c, 1));
+    settle(&mut g);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard, "sacrificed");
+    let h = tokens(&g, 0, "Hellion");
+    assert_eq!(h.len(), 1);
+    assert_eq!(g.obj(h[0]).def, grown("hellion_4_4_red_haste"));
+    assert!(g.keywords(h[0]).has(Keywords::HASTE));
+    assert_eq!(g.colors_of(h[0]), R);
 }
