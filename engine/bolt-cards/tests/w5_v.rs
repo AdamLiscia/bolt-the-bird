@@ -451,7 +451,116 @@ fn every_lane_w5_v_card_is_supported() {
     for name in bolt_cards::scripts::W5_V_SCRIPTED {
         supported(name);
     }
+    // Keyword-only cards on the list: supported with no script.
+    for name in ["Battlefield Raptor", "Fencing Ace", "Kobolds of Kher Keep"] {
+        supported(name);
+    }
     // Parks (one line per card: what core is missing):
+    // Master of Waves: [needs:count][needs:token=1/0 blue Elemental creature token] tokens equal to devotion to blue
+    // Ghostfire Slice: [needs:cost] costs {2} less if an opponent controls a multicolored permanent
+    // Mordenkainen: [needs:other][needs:token=blue Dog Illusion creature token with "power and toughness each equal to twice the number of cards in your hand"] exchange hand and library
+    // Candlekeep Inspiration: [needs:count] artifacts get +X/+X per instant, sorcery and artifact card you own in exile and graveyard
+    // Portent of Calamity: [needs:zone-cast][needs:other] reveal X card types, free cast if four or more
+    // Nephalia Academy: [needs:other] discard replacement (put the discarded card on top instead)
+    // Dwarven Grunt: [needs:other] mountainwalk
+    // Gelatinous Genesis: [needs:token=X/X green Ooze creature token] X tokens of size X
+    // Thran Temporal Gateway: [needs:other] put a historic permanent card from hand onto the battlefield
+    // Increasing Savagery: [needs:branch] ten counters instead of five if cast from a graveyard
+    // The Cauldron of Eternity: [needs:cost] costs {2} less per creature card in your graveyard
+    // Seraphic Steed: [needs:other] "attacks while saddled" trigger
+    // Incinerate: [needs:other] a creature dealt damage this way can't be regenerated this turn
+    // Tolsimir, Friend to Wolves: [needs:token=Voja, Friend to Elves, legendary 3/3 green and white Wolf creature token]
+    // Black Widow, Deadly Hunter: [needs:other] combat damage trigger for creatures with deathtouch
+    // Aveline de Grandpré: [needs:other] combat damage trigger for creatures with deathtouch
+    // Cartouche of Strength: [needs:other] the enchanted creature fights on entry (aura ETB fight with "you may")
+    // Rakka Mar: [needs:token=3/1 red Elemental creature token with haste]
+    // Pharika's Libation: [needs:other] target opponent sacrifices an enchantment of their choice
+    // Illness in the Ranks: [needs:other] creature tokens get -1/-1 (all players')
+    // Cloak of Invisibility: [needs:other] phasing granted by an aura; can't be blocked except by Walls
+    // Bound by Moonsilver: [needs:other] can't transform; sacrifice-another-permanent reattach once each turn
+    // Symmetry Matrix: [needs:other] creature with power equal to toughness enters trigger, pay {1}
+    // Second Sunrise: [needs:other] each player returns permanents put into graveyards from the battlefield this turn
+    // Loyal Inventor: [needs:branch] artifact to hand if you control an Assassin, otherwise on top
+    // Painter's Studio // Defaced Gallery: [needs:zone-cast] exile top two, may play them until your next end step
+    // Bill the Pony: [needs:other] assigns combat damage equal to toughness (targeted, until end of turn)
+    // Embermaw Hellion: [needs:other] red sources you control deal +1 damage
+    // Rooftop Bypass: [needs:other] nontoken combat damage trigger plus Room/vehicle-free line
+    // Oketra the True: [needs:other] can't attack or block unless you control three other creatures; [needs:token=1/1 white Warrior creature token with vigilance]
+    // Rattleback Apothecary: [needs:keyword-trigger][needs:choice] commit a crime; choice of menace or lifelink
+    // Sentinel Tower: [needs:count] damage equal to the number of instants and sorceries cast before it this turn
+    // Hylda of the Icy Crown: [needs:other] "whenever you tap an untapped creature an opponent controls" trigger
+    // The Mirari Conjecture: [needs:copy] chapter III copies every instant and sorcery this turn
+    // Victor, Valgavoth's Seneschal: [needs:other] "fully unlock a Room" trigger; surveil count by resolution
+    // The Phasing of Zhalfir: [needs:other] phases out for as long as you control the Saga; [needs:token=2/2 black Phyrexian creature token]
+    // Captain America, Liberator: [needs:count] Soldier tokens per attached Equipment
+    // Streambed Aquitects: [needs:other] islandwalk grant; target land becomes an Island
+    // Skeleton Key: [needs:other] skulk
+    // Corrupted Shapeshifter: [needs:choice] enters as your choice of three creature shapes
+    // Merrow Commerce: [needs:other] untap all Merfolk you control
+    // Sigurd, Jarl of Ravensthorpe: [needs:counters] boast lore counter put or remove; lore-counter trigger
+    // You Cannot Pass!: [needs:other] creature that blocked or was blocked by a legendary creature this turn
+    // Scrounging Bandar: [needs:counters] move any number of +1/+1 counters onto another target creature
+    // Engulfing Slagwurm: [needs:other] destroy the creature it blocks or is blocked by; life equal to its toughness
+    // Play with Fire: [needs:branch] scry 1 if a player is dealt damage this way
+    // Red Sun's Twilight: [needs:copy][needs:branch] X of 5 or more copies the destroyed artifacts
+    // Frantic Scapegoat: [needs:other] suspect
+    // Gwaihir the Windlord: [needs:cost] {2} less if you've drawn two or more cards this turn
+    // Tale of Momo: [needs:cost][needs:other] search library and/or graveyard for an Ally
+    // Hellspur Posse Boss: [needs:token=1/1 red Mercenary creature token with "{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery."]
+    // Blinding Light: [needs:other] tap all nonwhite creatures
+    // Argent Dais: [needs:counters] oil counters
+    // Hand of Vecna: [needs:cost][needs:count] equip paying life per card in hand; pump per card in hand
+    // Callaphe, Beloved of the Sea: [needs:other] granted targeting tax to creatures and enchantments you control
+    // Gideon, Martial Paragon: [needs:other] becomes a creature that's still a planeswalker, with damage prevention
+    // Life and Limb: [needs:other] Forests and Saprolings are both creatures and Forest lands
+    // Market Gnome: [needs:other] trigger when exiled while you activate a craft ability
+    // Cryptic Spires: [needs:choice] circle two colors as you build the deck
+    // Kumano Faces Kakkazan // Etching of Kumano: [needs:counters] next creature enters with an extra counter; dies-exile replacement on the back
+    // Lodestone Bauble: [needs:other] up to four basic land cards from a player's graveyard on top; delayed draw
+    // Optimistic Scavenger: [needs:other] "fully unlock a Room" trigger
+    // Torment of Scarabs: [needs:other] enchanted player's upkeep trigger
+    // Quest for the Nihil Stone: [needs:counters][needs:multiplayer] quest counters per opponent discard; upkeep drain
+    // Adrestia: [needs:other] crewed by an Assassin check
+    // Phyrexian Unlife: [needs:other] don't lose at 0 life; damage as infect
+    // Transplant Theorist: [needs:other] target card from your graveyard on the bottom of your library
+    // Take Out the Trash: [needs:branch] Raccoon rider
+    // Bound in Gold: [needs:other] can't crew, activated abilities can't be activated unless mana abilities
+    // Setessan Tactics: [needs:cost] strive with any number of targets
+    // Phantom Blade: [needs:other] two "up to one" target slots where only the second may be chosen
+    // Rasaad yn Bashir: [needs:other] combat damage by toughness; initiative
+    // Fangorn, Tree Shepherd: [needs:count] add twice that much {G} per attacking Treefolk
+    // Evolved Sleeper: [needs:other] level-up style becomes with base P/T and type checks
+    // Mana Clash: [needs:random] coin flips
+    // Giant Opportunity: [needs:branch][needs:token=7/7 green Giant creature token] sacrifice two Foods or make three Foods
+    // Kargan Intimidator: [needs:other] Coward type change; modes not chosen this turn
+    // Runechanter's Pike: [needs:count] +X/+0 per instant and sorcery in your graveyard on an Equipment
+    // Severed Strands: [needs:count] spell gains life equal to the sacrificed creature's toughness
+    // Titanic Brawl: [needs:cost] {1} less if it targets a creature you control with a +1/+1 counter
+    // Twisted Sewer-Witch: [needs:token=Wicked Role token] Roles attached to each Rat
+    // Sprouting Renewal: [needs:token=2/2 green and white Elf Knight creature token with vigilance]
+    // The Deck of Many Things: [needs:random] d20 roll table
+    // Bleeding Effect: [needs:count] keyword grants by creature cards in graveyard
+    // The Weatherseed Treaty: [needs:count] domain pump on chapter III
+    // Eater of Days: [needs:other] skip your next two turns
+    // Creepy Doll: [needs:random] coin flip; enters-tapped-lie
+    // Gustha's Scepter: [needs:other] face-down exile with linked return
+    // Curious Inquiry: [needs:other] aura grants "deals combat damage to a player, investigate" to the creature
+    // Myojin of Grim Betrayal: [needs:other] all creature cards put into graveyards from anywhere this turn
+    // Feast of the Victorious Dead: [needs:count] life and divided counters per creature that died this turn
+    // Inquisition of Kozilek: [needs:other] choose-discard capped at mana value 3
+    // Dirge Bat: [needs:other] mutate
+    // Curse of Stalked Prey: [needs:other] combat damage to the enchanted player trigger
+    // Harness by Force: [needs:cost] strive gain-control any number of targets
+    // Sharae of Numbing Depths: [needs:other] "whenever you tap one or more untapped creatures your opponents control" trigger
+    // Essence Sliver: [needs:other] Sliver damage lifegain to its controller
+    // Figure of Destiny: [needs:other] becomes with base P/T and type checks
+    // Horobi, Death's Wail: [needs:other] whenever a creature becomes the target of a spell or ability
+    // Silver Scrutiny: [needs:other] flash if X is 3 or less
+    // Luxior, Giada's Gift: [needs:count][needs:other] equip planeswalker
+    // Curse of Bloodletting: [needs:other] double damage to the enchanted player
+    // Jace's Mindseeker: [needs:zone-cast] cast an instant or sorcery milled this way free
+    // Dauntless Bodyguard: [needs:choice] choose another creature as it enters
+    // Fire Prophecy: [needs:other] put a card from hand on the bottom, if you do draw
 }
 
 // ---- Batch 2 ----
@@ -1458,4 +1567,159 @@ fn venom_grows_on_each_death_and_draws_for_villains() {
     murder(&mut g, villain, first);
     assert_eq!(g.obj(v).counters, 2);
     assert_eq!(lib(&g, 0), before - 1, "a Villain");
+}
+
+// ---- Batch 8 ----
+
+#[test]
+fn tui_and_la_draw_when_tapped_and_grow_when_untapped() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Tui and La, Moon and Ocean");
+    let before = lib(&g, 0);
+    attack_with(&mut g, &[t], 1, first);
+    finish_combat(&mut g);
+    assert_eq!(lib(&g, 0), before - 1, "tapped to attack");
+    assert_eq!(g.obj(t).counters, 0);
+    turn_of(&mut g, 5, 0);
+    assert_eq!(g.obj(t).counters, 1, "untapped in the untap step");
+}
+
+#[test]
+fn infested_fleshcutter_makes_a_mite_per_attack() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let e = put(&mut g, 0, "Infested Fleshcutter");
+    act(&mut g, Action::Activate(e, 0));
+    run(&mut g, pick(vec![obj(b)]));
+    assert_eq!(g.power(b), 4);
+    attack_with(&mut g, &[b], 1, first);
+    let mites = tokens(&g, 0, "Phyrexian Mite");
+    assert_eq!(mites.len(), 1);
+    assert_eq!(g.def_of(mites[0]).toxic, 1);
+}
+
+#[test]
+fn succumb_to_the_cold_stuns_one_or_two_distinct_creatures() {
+    let mut g = game2();
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Serra Angel");
+    let s = hand(&mut g, 0, "Succumb to the Cold");
+    act(&mut g, Action::Cast(s));
+    act(&mut g, Action::Target(obj(a)));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(obj(a))),
+        "one target word: distinct"
+    );
+    run(&mut g, pick(vec![obj(b)]));
+    assert!(g.obj(a).tapped && g.obj(b).tapped);
+    turn_of(&mut g, 4, 1);
+    assert!(
+        g.obj(a).tapped && g.obj(b).tapped,
+        "the stun counters keep them tapped"
+    );
+    let mut g = game2();
+    let a = put(&mut g, 1, "Grizzly Bears");
+    put(&mut g, 1, "Serra Angel");
+    let s = hand(&mut g, 0, "Succumb to the Cold");
+    act(&mut g, Action::Cast(s));
+    act(&mut g, Action::Target(obj(a)));
+    assert!(g.legal_actions().contains(&Action::No), "one target is enough");
+}
+
+#[test]
+fn oji_gains_scries_and_blinks_on_the_second_spell() {
+    let mut g = game2();
+    let o = hand(&mut g, 0, "Oji, the Exquisite Blade");
+    cast_with(&mut g, o, first);
+    assert_eq!(g.players[0].life, 42);
+    let mut g = game2();
+    put(&mut g, 0, "Oji, the Exquisite Blade");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    g.objects[b.0 as usize].tapped = true;
+    let x = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, x, first);
+    assert!(g.obj(b).tapped, "the first spell");
+    let y = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, y, pick(vec![obj(b)]));
+    let back = named(&g, 0, "Grizzly Bears");
+    assert_eq!(back.len(), 1);
+    assert!(!g.obj(back[0]).tapped, "a new object");
+}
+
+#[test]
+fn hypnotic_siren_bestowed_steals_and_lifts_a_creature() {
+    let mut g = game2();
+    let angel = put(&mut g, 1, "Grizzly Bears");
+    let h = hand(&mut g, 0, "Hypnotic Siren");
+    assert!(g.legal_actions().contains(&Action::CastAlternative(h)));
+    act(&mut g, Action::CastAlternative(h));
+    run(&mut g, pick(vec![obj(angel)]));
+    assert_eq!(g.obj(h).attached_to.map(|a| a.0), Some(angel));
+    assert_eq!(g.obj(angel).controller, 0);
+    assert_eq!((g.power(angel), g.toughness(angel)), (3, 3));
+    assert!(g.keywords(angel).has(Keywords::FLYING));
+}
+
+#[test]
+fn nemata_makes_saprolings_and_sacrifices_one_to_pump_them() {
+    let mut g = game2();
+    let n = put(&mut g, 0, "Nemata, Grove Guardian");
+    act(&mut g, Action::Activate(n, 0));
+    settle(&mut g);
+    act(&mut g, Action::Activate(n, 0));
+    settle(&mut g);
+    let saps = tokens(&g, 0, "Saproling");
+    assert_eq!(saps.len(), 2);
+    let def = g.obj(saps[0]).def;
+    let theirs = g.add_card(1, def, Zone::Battlefield);
+    let l = g.legal_actions();
+    let with = Action::ActivateWith(n, 1, saps[0]);
+    act(
+        &mut g,
+        if l.contains(&with) {
+            with
+        } else {
+            Action::Activate(n, 1)
+        },
+    );
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(saps[0])) {
+            Action::Pick(saps[0])
+        } else {
+            l[0]
+        }
+    });
+    assert_ne!(g.obj(saps[0]).zone, Zone::Battlefield, "sacrificed");
+    assert_eq!((g.power(saps[1]), g.toughness(saps[1])), (2, 2));
+    assert_eq!(g.power(theirs), 2, "every Saproling");
+}
+
+#[test]
+fn jace_ingenious_mind_mage_draws_untaps_and_steals_three() {
+    let mut g = game2();
+    let j = put(&mut g, 0, "Jace, Ingenious Mind-Mage");
+    let before = lib(&g, 0);
+    act(&mut g, Action::Loyalty(j, 0));
+    settle(&mut g);
+    assert_eq!(lib(&g, 0), before - 1);
+    let mut g = game2();
+    let j = put(&mut g, 0, "Jace, Ingenious Mind-Mage");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    g.objects[b.0 as usize].tapped = true;
+    act(&mut g, Action::Loyalty(j, 1));
+    settle(&mut g);
+    assert!(!g.obj(b).tapped);
+    let mut g = game2();
+    let j = put(&mut g, 0, "Jace, Ingenious Mind-Mage");
+    g.objects[j.0 as usize].loyalty = 9;
+    let theirs: Vec<ObjId> = (0..3).map(|_| put(&mut g, 1, "Grizzly Bears")).collect();
+    act(&mut g, Action::Loyalty(j, 2));
+    run(&mut g, pick(theirs.iter().map(|&x| obj(x)).collect()));
+    assert!(theirs.iter().all(|&x| g.obj(x).controller == 0));
+    turn_of(&mut g, 4, 1);
+    assert!(
+        theirs.iter().all(|&x| g.obj(x).controller == 0),
+        "for as long as the game lasts"
+    );
 }

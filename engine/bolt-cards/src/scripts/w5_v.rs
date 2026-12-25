@@ -755,6 +755,79 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::AnotherCreatureDiesIt, vec![it], vec![Effect::CountersSelf { n: 1 }, draw_if]);
             },
         ),
+        // ---- Batch 8 ----
+        // As Fallowsage's tap trigger (w3_d10), and Ghostly Pilferer's untap trigger.
+        "Tui and La, Moon and Ocean" => s(
+            &["Whenever Tui and La become tapped, draw a card.", "Whenever Tui and La become untapped, put a +1/+1 counter on them."],
+            |d, _| {
+                on(d, When::BecomesTapped, vec![], vec![draw(1)]);
+                on(d, When::BecomesUntapped, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        // As Moonsilver Spear (w2_l3), with Basilica Shepherd's Mite.
+        "Infested Fleshcutter" => s(
+            &[
+                "Equipped creature gets +2/+0.",
+                "Whenever equipped creature attacks, create a 1/1 colorless Phyrexian Mite artifact creature token with toxic 1 and \"This token can't block.\"",
+                "Equip {2}{W}",
+            ],
+            |d, t| {
+                attached(d, false, 2, 0, Keywords::NONE);
+                on(d, When::EquippedAttacks, vec![], vec![Effect::CreateToken { who: Who::You, def: t.phyrexian_mite, n: 1 }]);
+                equip(d, "{2}{W}");
+            },
+        ),
+        // "One or two target creatures" as Predictive Preparations (w3_s6); the stun as Constrictor Sage's.
+        "Succumb to the Cold" => s(
+            &["Tap one or two target creatures an opponent controls. Put a stun counter on each of them."],
+            |d, _| {
+                let mut a = Ability::new(vec![OPP_CREATURE; 2], vec![Effect::TapAndStun(0), Effect::TapAndStun(1)]);
+                a.min_targets = Some(1);
+                d.spell = Some(a);
+            },
+        ),
+        // The blink as Airbender Ascension's (pg_p3_misc).
+        "Oji, the Exquisite Blade" => s(
+            &[
+                "When Oji enters, you gain 2 life and scry 2.",
+                "Whenever you cast your second spell each turn, exile up to one target creature you control, then return it to the battlefield under its owner's control.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::GainLife { who: Who::You, n: 2 }, Effect::Scry { n: 2 }]);
+                d.triggers.push(Trigger { when: When::YouCastSecondSpell, ability: up_to(vec![YOUR_CREATURE], vec![Effect::BlinkSlotToOwner(0)]) });
+            },
+        ),
+        // Bestow as Springheart Nantuko's (pg_b); the control as Control Magic's.
+        "Hypnotic Siren" => s(
+            &["Bestow {5}{U}{U}", "You control enchanted creature.", "Enchanted creature gets +1/+1 and has flying."],
+            |d, _| {
+                d.alt_cost = Some((ManaCost::parse("{5}{U}{U}").expect("cost"), 0));
+                d.overload_spell = Some(Ability::new(vec![Filter::CREATURE], vec![]));
+                d.mana_ext.bestow = true;
+                attached(d, false, 1, 1, Keywords::FLYING);
+                d.controls_enchanted = true;
+            },
+        ),
+        // The pump as Bladewing the Risen's (pg_lp_u); the sacrifice as a subtype cost.
+        "Nemata, Grove Guardian" => s(
+            &["{2}{G}: Create a 1/1 green Saproling creature token.", "Sacrifice a Saproling: Saproling creatures get +1/+1 until end of turn."],
+            |d, t| {
+                activated(d, "{2}{G}", false, vec![], vec![Effect::CreateToken { who: Who::You, def: t.saproling, n: 1 }]);
+                let pump = LpUEffect::PumpAllSubtypeEot { sub: "Saproling", power: 1, toughness: 1 };
+                let n = activated(d, "", false, vec![], vec![Effect::LaneLpU(pump)]);
+                d.activated[n].sacrifice_subtype = Some("Saproling");
+            },
+        ),
+        // "Up to three target creatures": one target word, so three distinct creatures (CR 115.3).
+        "Jace, Ingenious Mind-Mage" => s(
+            &["+1: Draw a card.", "+1: Untap all creatures you control.", "\u{2212}9: Gain control of up to three target creatures."],
+            |d, _| {
+                loyalty(d, 1, Ability::new(vec![], vec![draw(1)]));
+                loyalty(d, 1, Ability::new(vec![], vec![Effect::UntapCreaturesYouControl]));
+                let take = (0..3).map(|k| Effect::LaneLpPa(LpPaEffect::GainControl(k))).collect();
+                loyalty(d, -9, up_to(vec![CREATURE; 3], take));
+            },
+        ),
         _ => None,
     }
 }
@@ -845,4 +918,11 @@ pub const W5_V_SCRIPTED: &[&str] = &[
     "Shepherd of the Cosmos",
     "Jace's Erasure",
     "Venom, Eddie Brock",
+    "Tui and La, Moon and Ocean",
+    "Infested Fleshcutter",
+    "Succumb to the Cold",
+    "Oji, the Exquisite Blade",
+    "Hypnotic Siren",
+    "Nemata, Grove Guardian",
+    "Jace, Ingenious Mind-Mage",
 ];
