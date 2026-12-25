@@ -340,6 +340,247 @@ Ferocification	w5_ac
 Case of the Crimson Pulse	w5_ac
 Contact Other Plane	w5_ac
 Bosk Banneret	w5_ac
+Benthic Infiltrator	w5_ad
+Feeling of Dread	w5_ad
+Grand Entryway // Elegant Rotunda	w5_ad
+Omenspeaker	w5_ad
+Fade into Antiquity	w5_ad
+Uktabi Orangutan	w5_ad
+Juvenile Gloomwidow	w5_ad
+Indatha Crystal	w5_ad
+Orochi Sustainer	w5_ad
+Faithful Watchdog	w5_ad
+Vulshok Sorcerer	w5_ad
+Explosive Shot	w5_ad
+Shatter	w5_ad
+Alchemax Slayer-Bots	w5_ad
+Grey Havens Navigator	w5_ad
+Inkfathom Infiltrator	w5_ad
+Stickytongue Sentinel	w5_ad
+Dragonborn Looter	w5_ad
+Fire Nation's Conquest	w5_ad
+Guardians of Akrasa	w5_ad
+Syndicate Enforcer	w5_ad
+Chosen by Heliod	w5_ad
+Blightsoil Druid	w5_ad
+Unlucky Drop	w5_ad
+Shattered Perception	w5_ad
+Rob the Archives	w5_ad
+Furnace Hellkite	w5_ad
+Howl from Beyond	w5_ad
+Vivien's Grizzly	w5_ad
+Fates' Reversal	w5_ad
+Falkenrath Celebrants	w5_ad
+Planar Portal	w5_ad
+Fire of Orthanc	w5_ad
+Soratami Savant	w5_ad
+Spiketail Hatchling	w5_ad
+Snarling Wolf	w5_ad
+Goblin Tomb Raider	w5_ad
+Geology Enthusiast	w5_ad
+Sentinel of the Nameless City	w5_ad
+Krosan Wayfarer	w5_ad
+Teetering Peaks	w5_ad
+History of Benalia	w5_ad
+Kami of the Waning Moon	w5_ad
+Serene Steward	w5_ad
+Soul Channeling	w5_ad
+Dark Privilege	w5_ad
+Solidarity	w5_ad
+Cenote Scout	w5_ad
+Leshrac's Rite	w5_ad
+Mark of the Vampire	w5_ad
+Contraband Kingpin	w5_ad
+Wretched Anurid	w5_ad
+Now for Wrath, Now for Ruin!	w5_ad
+Hexgold Hoverwings	w5_ad
+Knighted Myr	w5_ad
+Imperial Oath	w5_ad
+Kitesail	w5_ad
+Drainpipe Vermin	w5_ad
+Selesnya Keyrune	w5_ad
+Fire Nation Archers	w5_ad
+Colossal Dreadmask	w5_ad
+Hornswoggle	w5_ad
+Selesnya Cluestone	w5_ad
+Doom's Servo-Guards	w5_ad
+Rescue	w5_ad
+Sandstone Bridge	w5_ad
+Arrester's Zeal	w5_ad
+Aether Tradewinds	w5_ad
+Spiteful Prankster	w5_ad
+Teyo, the Shieldmage	w5_ad
+Fae Offering	w5_ad
+Dimir Cutpurse	w5_ad
+Swarm of Rats	w5_ad
+Ichthyomorphosis	w5_ad
+Novice Dissector	w5_ad
+Forbidding Watchtower	w5_ad
+Webweaver Changeling	w5_ad
+Oasis	w5_ad
+Concealed Weapon	w5_ad
+Sporeback Troll	w5_ad
+Rift Bolt	w5_ad
+Blighted Burgeoning	w5_ad
+Enslaved Dwarf	w5_ad
+Spirit Bonds	w5_ad
+Team Pennant	w5_ad
+Dauthi Slayer	w5_ae
+Abiding Grace	w5_ae
+Branchblight Stalker	w5_ae
+Desecration Elemental	w5_ae
+Syr Faren, the Hengehammer	w5_ae
+Jhessian Thief	w5_ae
+Writhing Necromass	w5_ae
+Orcish Cannonade	w5_ae
+Stealth Mission	w5_ae
+Fortifying Draught	w5_ae
+Jade Avenger	w5_ae
+Qarsi Sadist	w5_ae
+Cobbled Wings	w5_ae
+Sluggishness	w5_ae
+Torch Fiend	w5_ae
+Leyline of Vitality	w5_ae
+Young Red Dragon // Bathe in Gold	w5_ae
+Spire Owl	w5_ae
+Searing Spear	w5_ae
+Demonic Vigor	w5_ae
+Wild-Field Scarecrow	w5_ae
+Workhorse	w5_ae
+Form a Posse	w5_ae
+Dross Golem	w5_ae
+Birchlore Rangers	w5_ae
+Dynacharge	w5_ae
+Ritual of Restoration	w5_ae
+Revive	w5_ae
+Dire Fleet Hoarder	w5_ae
+Trumpet Blast	w5_ae
+Rigging Runner	w5_ae
+Reduce to Memory	w5_ae
+Bellowing Crier	w5_ae
+Puppet Strings	w5_ae
+You Find a Cursed Idol	w5_ae
+Senseless Rage	w5_ae
+Living Phone	w5_ae
+Join the Dead	w5_ae
+Ardent Electromancer	w5_ae
+Beast of Burden	w5_ae
+Avaricious Dragon	w5_ae
+Bushmeat Poacher	w5_ae
+Brotherhood Ambushers	w5_ae
+Arcbound Mouser	w5_ae
+Persistent Petitioners	w5_ae
+Caustic Wasps	w5_ae
+Hall	w5_ae
+Stone-Seeder Hierophant	w5_ae
+Skyclave Shadowcat	w5_ae
+Eiganjo Exemplar	w5_ae
+Call to Glory	w5_ae
+Thrashing Wumpus	w5_ae
+Elvish Lyrist	w5_ae
+Reito Sentinel	w5_ae
+Sedraxis Specter	w5_ae
+Immolating Souleater	w5_ae
+Winter Soldier, Bucky Barnes	w5_ae
+Unbender Tine	w5_ae
+Crown of Flames	w5_ae
+Goblin Tunneler	w5_ae
+Hunt the Weak	w5_ae
+Toils of Night and Day	w5_ae
+Brimstone Roundup	w5_ae
+Sphinx of Lost Truths	w5_ae
+Genasi Enforcers	w5_ae
+Become Immense	w5_ae
+Unexpected Fangs	w5_ae
+Courier Bat	w5_ae
+Liberated Dwarf	w5_ae
+Poison the Blade	w5_af
+Mark of Fury	w5_af
+Rohirrim Lancer	w5_af
+Carrier Thrall	w5_af
+Mineshaft Spider	w5_af
+Walker of Secret Ways	w5_af
+Hookblade Veteran	w5_af
+Bhaal's Invoker	w5_af
+Aspect of Gorgon	w5_af
+Amaranthine Wall	w5_af
+Kargan Warleader	w5_af
+Chief of the Edge	w5_af
+Sunhome Stalwart	w5_af
+Myojin of Seeing Winds	w5_af
+Reckless Scholar	w5_af
+Capture Sphere	w5_af
+Retreat to Valakut	w5_af
+Daring Apprentice	w5_af
+Ley Weaver	w5_af
+Voidmage Prodigy	w5_af
+Banewhip Punisher	w5_af
+Hit-Monkey	w5_af
+Dismissive Denial	w5_af
+Nurturing Bristleback	w5_af
+Knightly Valor	w5_af
+Leo's Guidance	w5_af
+Orchard Warden	w5_af
+Magmatic Chasm	w5_af
+Dross Skullbomb	w5_af
+Aradara Express	w5_af
+Volatile Wanderglyph	w5_af
+Oreskos Sun Guide	w5_af
+Smash	w5_af
+Nest Invader	w5_af
+Inspiring Cleric	w5_af
+Bile Urchin	w5_af
+Deadeye Duelist	w5_af
+Shimmer of Possibility	w5_af
+Fireslinger	w5_af
+Brittle Effigy	w5_af
+Shamble Back	w5_af
+Pilfering Imp	w5_af
+Priest of the Blood Rite	w5_af
+Phyrexian Vatmother	w5_af
+Bad Deal	w5_af
+Woodland Liege	w5_af
+Goblin Arsonist	w5_af
+Threads of Disloyalty	w5_af
+Sage of Lat-Nam	w5_af
+Ecologist's Terrarium	w5_af
+High Stride	w5_af
+Far // Away	w5_af
+Galestrike	w5_af
+Index	w5_af
+Kaya's Onslaught	w5_af
+Vengeful Reaper	w5_af
+Goblin Champion	w5_af
+Deputy of Acquittals	w5_af
+Skyswimmer Koi	w5_af
+Atarka Pummeler	w5_af
+Horses of the Bruinen	w5_af
+Druid of the Anima	w5_af
+Triumphant Chomp	w5_af
+Basri's Acolyte	w5_af
+Sanctuary Smasher	w5_af
+Riftburst Hellion	w5_af
+Complicate	w5_af
+Zhentarim Bandit	w5_af
+Sentinel of the Eternal Watch	w5_af
+Haru-Onna	w5_af
+Ardent Plea	w5_af
+Vanguard of Brimaz	w5_af
+Trapjaw Tyrant	w5_af
+Lone Rider // It That Rides as One	w5_af
+Invasion of Moag // Bloomwielder Dryads	w5_af
+Thallid	w5_af
+Cerulean Drake	w5_af
+Vulturous Aven	w5_af
+Crop Sigil	w5_af
+Stolen Vitality	w5_af
+Befriending the Moths // Imperial Moth	w5_af
+Sickening Dreams	w5_af
+Grave Strength	w5_af
+Renegade Rallier	w5_af
+Roku's Mastery	w5_af
+Squash	w5_af
+Picnic Ruiner // Stolen Goodies	w5_af
 Sidisi, Brood Tyrant	w5_b
 Caustic Caterpillar	w5_b
 Tormod, the Desecrator	w5_b
@@ -823,6 +1064,34 @@ Explore the Underdark	w5_m
 Tolarian Kraken	w5_m
 Terror of Towashi	w5_m
 Unseal the Necropolis	w5_m
+Fight Rigging	w5_mm
+Galvanic Discharge	w5_mm
+Hooting Mandrills	w5_mm
+Archmage's Charm	w5_mm
+Violent Outburst	w5_mm
+Shrapnel Blast	w5_mm
+Pyretic Ritual	w5_mm
+Fatal Push	w5_mm
+Waker of Waves	w5_mm
+Living End	w5_mm
+Inevitable Betrayal	w5_mm
+Mishra's Bauble	w5_mm
+Experimental Synthesizer	w5_mm
+Legion Extruder	w5_mm
+Primeval Titan	w5_mm
+Eldrazi Linebreaker	w5_mm
+Leyline Binding	w5_mm
+Wild Nacatl	w5_mn
+Mutagenic Growth	w5_mn
+Marrow Shards	w5_mn
+Ruin Crab	w5_mn
+Faerie Macabre	w5_mn
+Force of Despair	w5_mn
+Hydroelectric Specimen // Hydroelectric Laboratory	w5_mn
+Abstergo Entertainment	w5_mn
+Bloodchief's Thirst	w5_mn
+Glistening Deluge	w5_mn
+Cling to Dust	w5_mn
 Llanowar Scout	w5_n
 Ironpaw Aspirant	w5_n
 Rendclaw Trow	w5_n
@@ -1402,6 +1671,99 @@ The First Iroan Games	w5_s
 Rotwidow Pack	w5_s
 Sliver Overlord	w5_s
 Lutri, the Spellchaser	w5_s
+Excalbian Gamemaster	w5_sa
+MACO Strike Team	w5_sa
+Hologram Janeway	w5_sa
+Kirk, Commanding Officer	w5_sa
+La'An Noonien-Singh, Security	w5_sa
+Una Chin-Riley, Number One	w5_sa
+Picard, Leading by Example	w5_sa
+Dominion Supervisor	w5_sa
+Anthropological Mission	w5_sa
+Support Mission	w5_sa
+Vengeance Mission	w5_sa
+Planetary Bombardment	w5_sa
+Shields Up!	w5_sa
+Khaaaaaaaaaaaannn!	w5_sa
+In the Pale Moonlight	w5_sa
+Deanna Troi, Psychic Counsel	w5_sa
+Captain Pike, Fullness of Time	w5_sa
+The Destruction of Praxis	w5_sa
+Cantankerous Captain	w5_sa
+Sarcophagus, Ship of the Dead	w5_sa
+Worf, Honor-Bound Warrior	w5_sa
+Guiding Hydra	w5_sa
+Marooned	w5_sa
+Paradox Shaper // Omit Variables	w5_sb
+Woodwork Prodigy // Soul Tether	w5_sb
+Theorix Metamage // Omit Variables	w5_sb
+Vigorbloom Vanguard // Seed Suture	w5_sb
+Loot, the Nexus	w5_sb
+Fateshaper Aspirant	w5_sb
+The Astonishing Ant-Man	w5_sb
+Agent 13, Sharon Carter	w5_sb
+Black Widow, Double Agent	w5_sc
+Luke Cage, Power Man	w5_sc
+Hero in Training	w5_sc
+Thunderdrum Soloist	w5_sc
+Tackle Artist	w5_sc
+Spectacular Skywhale	w5_sc
+Deluge Virtuoso	w5_sc
+Expressive Firedancer	w5_sc
+Molten-Core Maestro	w5_sc
+Muse Seeker	w5_sc
+Exhibition Tidecaller	w5_sc
+Informed Inkwright	w5_sc
+Landscape Painter // Vibrant Idea	w5_sc
+Campus Composer // Aqueous Aria	w5_sc
+Aberrant Manawurm	w5_sc
+Old-Growth Educator	w5_sc
+Poisoner's Apprentice	w5_sc
+Grave Researcher // Reanimate	w5_sc
+Blech, Loafing Pest	w5_sc
+Ant-Man's Army	w5_sc
+Matterbending Mage	w5_sc
+Whiplash, Vengeful Engineer	w5_sc
+Growth Curve	w5_sc
+Lorehold Charm	w5_sc
+Sapling Nursery	w5_sd
+The Ooze	w5_sd
+Ashling's Command	w5_sd
+Donatello's Technique	w5_sd
+Jennika's Technique	w5_sd
+Insectoid Exterminator	w5_sd
+Michelangelo, Game Master	w5_sd
+Lord Dregg, Insect Invader	w5_sd
+Foot Mystic	w5_sd
+Burning Curiosity	w5_sd
+Shredder's Technique	w5_sd
+Go Ninja Go	w5_sd
+Renet, Temporal Apprentice	w5_sd
+Thoughtweft Imbuer	w5_sd
+Temporal Cleansing	w5_sd
+Master Pakku	w5_se
+Lost Days	w5_se
+Yip Yip!	w5_se
+Web-Warriors	w5_se
+Cosmogoyf	w5_se
+Thwip!	w5_se
+Team Avatar	w5_se
+Aunt May	w5_se
+Shocker, Unshakable	w5_se
+Selfless Police Captain	w5_se
+Sunstar Chaplain	w5_se
+Kraven's Last Hunt	w5_se
+Invasion Tactics	w5_se
+Hired Claw	w5_sm
+Get Lost	w5_sm
+Nurturing Pixie	w5_sm
+Shore Up	w5_sm
+Sleight of Hand	w5_sm
+Harvester of Misery	w5_sm
+Turn Inside Out	w5_sm
+Case of the Uneaten Feast	w5_sm
+Ardyn, the Usurper	w5_sm
+Enduring Curiosity	w5_sm
 Rinoa Heartilly	w5_t
 Eager Glyphmage	w5_t
 Mutant Chain Reaction	w5_t
@@ -1936,3 +2298,27 @@ Mordor Trebuchet	w5_z
 Merfolk Trickster	w5_z
 Keeper of Kookus	w5_z
 Barrage of Boulders	w5_z
+Dead of Winter	w5_z3
+Priest of the Haunted Edge	w5_z3
+Spirit of the Aldergard	w5_z3
+Ice-Fang Coatl	w5_z3
+Blizzard Brawl	w5_z3
+Inquisition of Kozilek	w5_z3
+Divest	w5_z3
+Mind Slash	w5_z3
+Auntie's Sentence	w5_z3
+Dai Li Indoctrination	w5_z3
+Commune with Spirits	w5_z3
+Commune with Beavers	w5_z3
+Cowabunga!	w5_z3
+Ignite the Beacon	w5_z3
+Netcaster Spider	w5_z3
+Snarespinner	w5_z3
+Sigil of Valor	w5_z3
+Azorius Arrester	w5_z3
+Lavinia of the Tenth	w5_z3
+Death-Priest of Myrkul	w5_z3
+Akki Ronin	w5_z3
+Imperial Subduer	w5_z3
+Tempered in Solitude	w5_z3
+Grunn, the Lonely King	w5_z3
