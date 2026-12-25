@@ -45063,7 +45063,7 @@
 },
 {
 "name": "Monica Rambeau // Photon, Living Light",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -61424,8 +61424,10 @@
 },
 {
 "name": "Rise of the Deathbringer",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Sanctum Lurker",
@@ -63033,9 +63035,8 @@
 },
 {
 "name": "Bilbo, Luckwearer // Burglar's Plot",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "draw"
 ]
 },
@@ -77814,7 +77815,7 @@
 },
 {
 "name": "Bone Splinters",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -77867,7 +77868,7 @@
 },
 {
 "name": "Breathe Your Last",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -77951,7 +77952,7 @@
 },
 {
 "name": "Cephalopod Sentry",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -77983,7 +77984,7 @@
 },
 {
 "name": "Circle of the Land Druid",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -78147,12 +78148,12 @@
 },
 {
 "name": "Data, Professor of Humanities",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Dauthi Embrace",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -78590,7 +78591,7 @@
 },
 {
 "name": "Goblin Offensive",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -78639,7 +78640,7 @@
 },
 {
 "name": "Greater Auramancy",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -78680,9 +78681,10 @@
 },
 {
 "name": "Grimgrin, Corpse-Born // Grimgrin, Corpse-Born",
-"source": "text",
+"source": "script",
 "tags": [
-"removal"
+"removal",
+"targets_opponents"
 ]
 },
 {
@@ -78724,7 +78726,7 @@
 },
 {
 "name": "Heat Shimmer",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -78746,10 +78748,8 @@
 },
 {
 "name": "Hissing Quagmire",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Hive of the Eye Tyrant",
@@ -78760,7 +78760,7 @@
 },
 {
 "name": "Hop to It",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -78879,7 +78879,7 @@
 },
 {
 "name": "Jace, Arcane Strategist",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "targets_yours"
@@ -79058,7 +79058,7 @@
 },
 {
 "name": "Kozilek's Channeler",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -79114,7 +79114,7 @@
 },
 {
 "name": "Liliana Vess // Liliana Vess",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -79286,7 +79286,7 @@
 },
 {
 "name": "Minion Reflector",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -79463,7 +79463,7 @@
 },
 {
 "name": "Oboro Breezecaller",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -79600,10 +79600,8 @@
 },
 {
 "name": "Phyrexian Crusader",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Pick Your Poison",
@@ -79681,7 +79679,7 @@
 },
 {
 "name": "Primordial Gnawer",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -79812,7 +79810,7 @@
 },
 {
 "name": "Recruitment Drive",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -79973,7 +79971,7 @@
 },
 {
 "name": "Saheeli, the Sun's Brilliance",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -80028,7 +80026,7 @@
 },
 {
 "name": "Seal of Removal",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -80062,7 +80060,7 @@
 },
 {
 "name": "Seedguide Ash",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -80121,9 +80119,8 @@
 },
 {
 "name": "Shoreline Looter",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "draw"
 ]
 },
@@ -80359,10 +80356,9 @@
 },
 {
 "name": "Sunscorched Desert",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
-"ramp"
+"damage"
 ]
 },
 {
@@ -80643,9 +80639,8 @@
 },
 {
 "name": "Tomebound Lich",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "draw"
 ]
 },
@@ -80741,7 +80736,7 @@
 },
 {
 "name": "Ulvenwald Oddity // Ulvenwald Behemoth",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -80792,7 +80787,7 @@
 },
 {
 "name": "Urza, Prince of Kroog",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -80820,7 +80815,7 @@
 },
 {
 "name": "Vesperlark",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {

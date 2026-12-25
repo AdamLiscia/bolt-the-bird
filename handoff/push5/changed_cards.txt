@@ -23,6 +23,11 @@ Burn Down the House	w5_a
 Dragonlord Silumgar // Dragonlord Silumgar	w5_a
 Aura of Dominion	w5_a
 Slaughter Pact	w5_a
+Primordial Gnawer	w5_a
+Ulvenwald Oddity // Ulvenwald Behemoth	w5_a
+Jace, Arcane Strategist	w5_a
+Heat Shimmer	w5_a
+Urza, Prince of Kroog	w5_a
 Sidisi, Brood Tyrant	w5_b
 Caustic Caterpillar	w5_b
 Tormod, the Desecrator	w5_b
@@ -71,7 +76,6 @@ Mabel, Bitter Recluse	w5_b
 Long-Lost Lances	w5_b
 Perilous Forays	w5_b
 Carnivorous Cultivator // Enroot	w5_c
-Rise of the Deathbringer	w5_c
 Krang, Master Mind	w5_c
 Metallic Rebuke	w5_c
 Jace, Memory Adept	w5_c
@@ -91,6 +95,7 @@ Keen Sense	w5_c
 Insidious Fungus	w5_c
 Phylath, World Sculptor	w5_c
 Steel Seraph	w5_c
+Monica Rambeau // Photon, Living Light	w5_c
 Pious Evangel // Wayward Disciple	w5_d
 Knight of the Ebon Legion	w5_d
 Seraph of the Scales	w5_d
@@ -123,3 +128,28 @@ Ipnu Rivulet	w5_d
 Seeker of Skybreak	w5_d
 Sowing Mycospawn	w5_d
 Roiling Canopy	w5_d
+Kozilek's Channeler	w5_g
+Seal of Removal	w5_g
+Bone Splinters	w5_g
+Tomebound Lich	w5_g
+Data, Professor of Humanities	w5_g
+Hop to It	w5_g
+Goblin Offensive	w5_g
+Sunscorched Desert	w5_g
+Phyrexian Crusader	w5_g
+Dauthi Embrace	w5_g
+Hissing Quagmire	w5_g
+Cephalopod Sentry	w5_g
+Seedguide Ash	w5_g
+Circle of the Land Druid	w5_g
+Greater Auramancy	w5_g
+Shoreline Looter	w5_g
+Grimgrin, Corpse-Born // Grimgrin, Corpse-Born	w5_g
+Oboro Breezecaller	w5_g
+Vesperlark	w5_g
+Liliana Vess // Liliana Vess	w5_g
+Bilbo, Luckwearer // Burglar's Plot	w5_g
+Recruitment Drive	w5_g
+Breathe Your Last	w5_g
+Saheeli, the Sun's Brilliance	w5_g
+Minion Reflector	w5_g
