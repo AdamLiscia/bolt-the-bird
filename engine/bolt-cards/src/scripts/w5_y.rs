@@ -146,10 +146,6 @@ pub fn script(name: &str) -> Option<Script> {
                 crew(d, 2);
             },
         ),
-        // As Winged Sliver (w3_d12).
-        "Spinneret Sliver" => s(&["All Sliver creatures have reach."], |d, _| {
-            static_on(d, Scope::LpJSubtypeCreatures("Sliver"), false, Keywords::REACH);
-        }),
         // The damage goes to the artifact's controller as it last existed (W3cAWho::Slot).
         "Smash to Smithereens" => s(
             &["Destroy target artifact. Smash to Smithereens deals 3 damage to that artifact's controller."],
@@ -550,7 +546,6 @@ pub const W5_Y_SCRIPTED: &[&str] = &[
     "Barrier Breach",
     "Bone to Ash",
     "Mobile Garrison",
-    "Spinneret Sliver",
     "Smash to Smithereens",
     "Raise Dead",
     "Terror",

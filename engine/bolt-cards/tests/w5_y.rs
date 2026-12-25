@@ -337,16 +337,6 @@ fn mobile_garrison_untaps_its_crew_when_it_attacks() {
 }
 
 #[test]
-fn spinneret_sliver_gives_every_sliver_reach() {
-    let mut g = game2();
-    let c = put(&mut g, 0, "Spinneret Sliver");
-    let theirs = put(&mut g, 1, "Predatory Sliver");
-    let bears = put(&mut g, 0, "Grizzly Bears");
-    assert!(g.keywords(c).has(Keywords::REACH) && g.keywords(theirs).has(Keywords::REACH));
-    assert!(!g.keywords(bears).has(Keywords::REACH));
-}
-
-#[test]
 fn smash_to_smithereens_hits_the_artifacts_controller() {
     let mut g = multi(4);
     let ring = put(&mut g, 2, "Sol Ring");
@@ -568,7 +558,7 @@ fn dross_hopper_sacrifices_for_flying() {
 fn leeching_sliver_drains_the_defending_player_only() {
     let mut g = multi(4);
     let l = put(&mut g, 0, "Leeching Sliver");
-    let other = put(&mut g, 0, "Spinneret Sliver");
+    let other = put(&mut g, 0, "Predatory Sliver");
     attack_with(&mut g, &[l, other], 2, first);
     assert_eq!(life(&g), vec![40, 40, 38, 40]);
 }
@@ -1082,6 +1072,7 @@ fn every_lane_w5_y_card_is_supported() {
     // Already supported, keyword lines or vanilla (no script): Crookshank Kobolds, Gurmag Swiftwing,
     // Sporecap Spider, Angelic Wall, Crimson Kobolds, Swooping Lookout.
     // Parked, one line per card:
+    // Spinneret Sliver: [needs:other] "All Sliver creatures" scope (LpJSubtypeCreatures) checks base subtypes only, so changelings miss; core fix pending.
     // Fearless Liberator: [needs:other][needs:token=2/1 red Dwarf Berserker creature token] boast (activate only if it attacked this turn and only once each turn).
     // Volcanic Spite: [needs:branch] "you may put a card from your hand on the bottom of your library. If you do, draw a card."
     // Lotus Blossom: [needs:counters] petal counters; X mana of one color per counter.
