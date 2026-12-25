@@ -791,6 +791,44 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], effects);
             },
         ),
+        // Epic Struggle's upkeep win, Oversold Cemetery's graveyard count.
+        "Mortal Combat" => s(
+            &["At the beginning of your upkeep, if twenty or more creature cards are in your graveyard, you win the game."],
+            |d, _| {
+                let twenty = Condition::GrPdCreatureCardsInYourGraveyardAtLeast(20);
+                conditional(d, When::Upkeep { your_turn_only: true }, twenty, vec![], vec![Effect::WinTheGame]);
+            },
+        ),
+        // Polluted Bonds's "that player" for an opponent's land; your own land hits you.
+        "Ankh of Mishra" => s(&["Whenever a land enters, this artifact deals 2 damage to that land's controller."], |d, _| {
+            on(d, When::LandYouControlEnters, vec![], vec![damage(2, Recipient::You)]);
+            on(d, When::LandOpponentControlsEnters, vec![], vec![damage(2, Recipient::OpponentThatPlayer)]);
+        }),
+        // Damia's skip; a land is played only on its player's own turn (CR 305.1), so "you play a
+        // land" is a player playing a land on your turn.
+        "Infernal Sovereign" => s(
+            &["Skip your draw step.", "Whenever you play a land or cast a spell, you draw a card and you lose 1 life."],
+            |d, _| {
+                d.skip_draw_step = true;
+                let pay = || vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }];
+                conditional(d, When::PlayerPlaysLand, Condition::YourTurn, vec![], pay());
+                on(d, When::YouCast, vec![], pay());
+            },
+        ),
+        // Sanctum of Ugin's may-sacrifice-then-search; Spit Flame's graveyard Dragon trigger, here
+        // a Demon and no payment.
+        "Blood Speaker" => s(
+            &[
+                "At the beginning of your upkeep, you may sacrifice this creature. If you do, search your library for a Demon card, reveal that card, put it into your hand, then shuffle.",
+                "Whenever a Demon you control enters, return this card from your graveyard to your hand.",
+            ],
+            |d, _| {
+                let demon = search(SearchFor::Subtype("Demon"), SearchTo::Hand);
+                may(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::SacrificeSource, demon]);
+                d.lp_pa.graveyard_subtype_enters_trigger = Some(("Demon", d.triggers.len()));
+                on(d, When::Never, vec![], vec![Effect::ReturnSelfToHand]);
+            },
+        ),
         _ => None,
     }
 }
@@ -877,4 +915,8 @@ pub const W5_L_SCRIPTED: &[&str] = &[
     "Mishra's Self-Replicator",
     "Smell Fear",
     "Smallpox",
+    "Mortal Combat",
+    "Ankh of Mishra",
+    "Infernal Sovereign",
+    "Blood Speaker",
 ];
