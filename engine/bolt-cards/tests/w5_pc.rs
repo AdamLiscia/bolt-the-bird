@@ -667,6 +667,67 @@ fn spectral_steel_pumps_and_returns_another_aura_or_equipment_from_the_graveyard
     assert_eq!((zone(&g, steel), zone(&g, boots)), (Zone::Exile, Zone::Hand));
 }
 
+// ---- Round 4 ----
+
+#[test]
+fn radical_idea_draws_then_jump_starts_from_the_graveyard() {
+    let mut g = game2();
+    let r = hand(&mut g, 0, "Radical Idea");
+    let n = hand_len(&g, 0);
+    act(&mut g, Action::Cast(r));
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), n, "Radical Idea left, one card came");
+    let way = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(*a, Action::CastFromGraveyardAs(x, k) if x == r && k >= bolt_core::W3CE_WAY))
+        .expect("jump-start");
+    act(&mut g, way);
+    run(&mut g, first); // the card to discard
+    if g.obj(r).zone == Zone::Graveyard {
+        act(&mut g, Action::Cast(r));
+    }
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), n, "one discarded, one drawn");
+    assert_eq!(zone(&g, r), Zone::Exile);
+}
+
+#[test]
+fn fury_divides_four_damage_and_evokes_by_pitching_a_red_card() {
+    let mut g = game2();
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let f = hand(&mut g, 0, "Fury");
+    let red = hand(&mut g, 0, "Lightning Bolt");
+    let blue = hand(&mut g, 0, "Opt");
+    assert!(!can(&g, Action::CastWith(f, blue)), "a red card");
+    act(&mut g, Action::CastWith(f, red));
+    let mut picked = 0;
+    run(&mut g, move |g| {
+        let l = g.legal_actions();
+        match g.pending {
+            Pending::ChooseTarget(_) => {
+                picked += 1;
+                match picked {
+                    1 => Action::Target(obj(a)),
+                    2 => Action::Target(obj(b)),
+                    _ if l.contains(&Action::No) => Action::No,
+                    _ => l[0],
+                }
+            }
+            Pending::Divide(_) if l.contains(&Action::Amount(2)) => Action::Amount(2),
+            _ => l[0],
+        }
+    });
+    assert_eq!(zone(&g, red), Zone::Exile, "the pitched card");
+    assert_eq!(
+        (zone(&g, a), zone(&g, b)),
+        (Zone::Graveyard, Zone::Graveyard),
+        "2 and 2"
+    );
+    assert_eq!(zone(&g, f), Zone::Graveyard, "evoked: sacrificed");
+}
+
 #[test]
 fn every_lane_w5_pc_card_is_supported() {
     for name in bolt_cards::scripts::W5_PC_SCRIPTED {
@@ -825,4 +886,63 @@ fn every_lane_w5_pc_card_is_supported() {
     // The Eleventh Hour: [needs:copy] copy as a legendary Alien named Prisoner Zero.
     // Sally Sparrow: [needs:keyword-trigger] other creatures leave, once each turn; flash for creatures.
     // Out of Time: [needs:other] phase out until it leaves; vanishing.
+    // Round 4:
+    // Vault 87: Forced Evolution: [needs:count] Mutant gains and draw by greatest Mutant power.
+    // Strong, the Brutish Thespian: [needs:other] gain life rather than lose it from radiation.
+    // Glowing One: [needs:keyword-trigger] whenever a player mills a nonland card.
+    // Agent Frank Horrigan: [needs:other] indestructible as long as it attacked this turn.
+    // Hancock, Ghoulish Mayor: [needs:count] +X/+X by counters on it to Zombies or Mutants.
+    // Bloatfly Swarm: [needs:counters] damage replaced by removing counters and rad.
+    // Vault 112: Sadistic Simulation: [needs:cost][needs:zone-cast] pay any amount of energy; free play.
+    // Plasma Caster: [needs:random] coin flip.
+    // Expert-Level Safe: [needs:choice][needs:multiplayer] secret number choice.
+    // The Motherlode, Excavator: [needs:count] energy by that player's nonbasic lands.
+    // Curie, Emergent Intelligence: [needs:copy] becomes a copy with an extra ability.
+    // Vault 13: Dweller's Journey: [needs:multiplayer][needs:choice] per-player exile; return two chosen.
+    // Overencumbered: [needs:multiplayer][needs:token=Junk] enchant opponent; pay per artifact or no attacks.
+    // Vault 101: Birthday Party: [needs:zone-cast] Aura or Equipment from hand or graveyard.
+    // Duchess, Wayward Tavernkeep: [needs:counters] quest counter on the damaging creature; Junk token.
+    // Megaton's Fate: [needs:other] each player gets four rad counters (no rad-each-player effect).
+    // Grim Reaper's Sprint: [needs:cost][needs:branch] morbid reduction; extra combat if main phase.
+    // Vault 21: House Gambit: [needs:count] Treasures by matching mana values.
+    // Acquired Mutation: [needs:other] goaded by an Aura; defending player gets rad counters.
+    // Cataclysmic Prospecting: [needs:count] Treasures by Desert mana spent.
+    // Magmatic Insight: [needs:cost] discard a land card as an additional cost.
+    // Winding Way: [needs:choice] choose creature or land.
+    // Dune Chanter: [needs:other] lands and land cards are Deserts.
+    // Silhana Ledgewalker: [needs:other] can't be blocked except by fliers.
+    // Dream-Thief's Bandana: [needs:zone-cast] exile that player's top card face down, playable.
+    // Pteramander: [needs:cost][needs:counters] adapt with a graveyard reduction.
+    // Crackling Spellslinger: [needs:copy] grant storm.
+    // Leyline Dowser: [needs:cost] tap a legendary creature to untap.
+    // Forger's Foundry: [needs:zone-cast] exile and free-cast instants.
+    // Rot Hulk: [needs:count] X targets by number of opponents.
+    // God-Pharaoh's Gift: [needs:copy] copy as a 4/4 black Zombie.
+    // Gate to the Afterlife: [needs:other] search graveyard, hand and/or library for a named card.
+    // Zombie Master: [needs:other] grant swampwalk and regeneration to other Zombies.
+    // Lost Monarch of Ifnir: [needs:keyword-trigger] afflict grant; Zombie combat damage condition.
+    // Peema Aether-Seer: [needs:count][needs:other] energy by greatest power; target blocks if able.
+    // Solar Array: [needs:other] sunburst grant.
+    // Depthshaker Titan: [needs:other] melee; animate any number of artifacts.
+    // Long-Range Sensor: [needs:zone-cast] discover 4.
+    // Lux Artillery: [needs:count] sunburst; thirty counters.
+    // Pentad Prism: [needs:counters] sunburst charge counters.
+    // Moxite Refinery: [needs:counters][needs:cost] remove X counters.
+    // Cloud Key: [needs:choice] choose a card type.
+    // Soul of Windgrace: [needs:other] a land card from any graveyard (only your graveyard exists).
+    // Evendo Brushrazer: [needs:keyword-trigger][needs:zone-cast] sacrifice trigger and exiled plays.
+    // Worldsoul's Rage: [needs:count] up to X lands from hand and/or graveyard.
+    // Groundskeeper: [needs:other] basic_only isn't checked on graveyard cards (any land card would match).
+    // Grave Venerations: [needs:branch] intervening "if you're the monarch" (only a resolution check exists).
+    // The Reaper, King No More: [needs:counters][needs:keyword-trigger] -1/-1 counter creature dies, once each turn.
+    // Kulrath Knight: [needs:other] wither; creatures with counters can't attack or block.
+    // Flourishing Defenses: [needs:keyword-trigger] whenever a -1/-1 counter is put on a creature.
+    // The Scorpion God: [needs:keyword-trigger] creature with a -1/-1 counter dies.
+    // Incandescent Soulstoke: [needs:other] Elemental from hand with haste, sacrifice at end step.
+    // Jegantha, the Wellspring: [needs:other] mana that can't pay generic costs.
+    // Horde of Notions: [needs:zone-cast] play an Elemental from the graveyard free.
+    // Abundant Countryside: [needs:other][needs:token=1/1 colorless Shapeshifter with changeling] creature-only mana.
+    // Titan of Industry: [needs:other] shield counter on a creature you control (not targeted).
+    // Haunting Voyage: [needs:choice][needs:cost] chosen type; foretell.
+    // Continue?: [needs:other] up to four creature cards put there from the battlefield this turn.
 }

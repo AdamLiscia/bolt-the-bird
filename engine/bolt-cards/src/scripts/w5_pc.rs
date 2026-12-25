@@ -244,6 +244,29 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].exile_self = true;
             },
         ),
+        // ---- Round 4 ----
+        // Jump-start as Chemister's Insight's.
+        "Radical Idea" => s(&["Draw a card.", "Jump-start"], |d, _| {
+            spell(d, vec![], vec![draw(1)]);
+            d.zones.w3c_e.ways = vec![W3cEWay::JUMP_START];
+        }),
+        // Evoke by pitching a red card as Endurance's. "Any number": up to four targets, each dealt
+        // at least 1 (as Violent Eruption's).
+        "Fury" => s(
+            &[
+                "When this creature enters, it deals 4 damage divided as you choose among any number of target creatures and/or planeswalkers.",
+                "Evoke\u{2014}Exile a red card from your hand.",
+            ],
+            |d, _| {
+                let mut divided = up_to(vec![CREATURE_OR_PLANESWALKER; 4], vec![Effect::DividedDamage]);
+                divided.divide = 4;
+                d.triggers.push(Trigger { when: When::Enters, ability: divided });
+                d.mana_ext.pitch_with_life = Some((3, 0)); // a red card, no life
+                d.mana_ext.evoke = true;
+                d.mana_ext.evoke_by_pitch = true;
+                on(d, When::Enters, vec![], vec![Effect::SacrificeIfEvoked]);
+            },
+        ),
         _ => None,
     }
 }
@@ -264,4 +287,6 @@ pub const W5_PC_SCRIPTED: &[&str] = &[
     "Nessian Wanderer",
     "Pollenbright Wings",
     "Spectral Steel",
+    "Radical Idea",
+    "Fury",
 ];
