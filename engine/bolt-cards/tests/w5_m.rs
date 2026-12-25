@@ -251,6 +251,156 @@ fn every_lane_w5_m_card_is_supported() {
     // Spring-Leaf Avenger: [needs:multiplayer] ninjutsu puts the Ninja onto the battlefield attacking the wrong player at 3+ seats (the returned creature attacked seat 2, the Ninja hit seat 1)
     // Ivory Tower: [needs:count] "the number of cards in your hand minus 4": counts can't subtract (`W3cACount::Sum` clamps each term at 0)
     // Gyre Engineer: [needs:other] "{T}: Add {G}{U}." on a creature: the two-mana source (`paid_mana`) has no summoning-sickness check
+    // Horn of the Mark: [needs:multiplayer][needs:other] "two or more creatures you control attack a player": no per-defending-player attack count trigger
+    // Release to the Wind: [needs:zone-cast] owner may cast the exiled card free for as long as it stays exiled
+    // Turnabout: [needs:choice][needs:other] choose a card type, then tap all or untap all of that type a target player controls
+    // Rowan, Scholar of Sparks // Will, Scholar of Frost: [needs:count][needs:other] MDFC planeswalker back face; "drawn three or more cards this turn" damage branch
+    // Reflector Mage: [needs:other] owner can't cast spells with that name until your next turn
+    // Disruptor Flute: [needs:choice][needs:other] choose a card name; tax spells and stop activated abilities by name
+    // Solemnity: [needs:counters] counters can't be put on players or on artifacts, creatures, enchantments or lands
+    // Sovereign Okinec Ahau: [needs:counters][needs:count] counters equal to power minus base power for each creature
+    // Screaming Nemesis: [needs:other] damage equal to damage dealt to it, and "can't gain life for the rest of the game"
+    // Sylvan Awakening: [needs:other] all your lands become 2/2 reach/indestructible/haste creatures until your next turn
+    // Teferi, Who Slows the Sunset: [needs:other] three up-to-one targets of different types, untap yours/tap theirs; arrange top three; emblem
+    // Torens, Fist of the Angels: [needs:token=1/1 green and white Human Soldier creature token with training] not a grown token
+    // Sigarda, Font of Blessings: [needs:zone-cast] casting from the top of the library supports one subtype only (needs Angel or Human)
+    // Kardur's Vicious Return: [needs:branch] chapter I "may sacrifice a creature. When you do" reflexive damage; chapter II each-player discard
+    // Shadow Alley Denizen: [needs:keyword-trigger] "another black creature you control enters" colour filter on the trigger
+    // Judith, Carnage Connoisseur: [needs:token=2/2 red Imp creature token with "When this token dies, it deals 2 damage to each opponent."] and the spell gaining deathtouch and lifelink
+    // Asmodeus the Archfiend: [needs:other] draw replacement exiling face down, cards exiled with it returned with life loss
+    // Phyrexian Devourer: [needs:count] counters equal to the exiled card's mana value; power-7 state trigger
+    // Tinybones, Trinket Thief: [needs:branch][needs:multiplayer] "if an opponent discarded a card this turn"; each opponent with no cards in hand
+    // Court of Vantress: [needs:copy][needs:branch] monarch branch, copy token of another enchantment or artifact, or become a copy
+    // Transmutation Font: [needs:cost] sacrifice three artifact tokens with different names
+    // Dosan the Falling Leaf: [needs:other] players can cast spells only during their own turns
+    // Nevinyrral, Urborg Tyrant: [needs:other] hexproof from artifacts, creatures and enchantments; tapped Zombies per creature that died this turn
+    // Tecton, Malignant Ruin: [needs:cost] fathomless descent cost reduction per permanent card in your graveyard; "another permanent" sacrifice draw
+    // Astor, Bearer of Blades: [needs:cost] equip {1} for Equipment you control, crew 1 for Vehicles
+    // Wrenn and Realmbreaker: [needs:other] land animation until your next turn; mill-then-pick permanent card
+    // Mage Hunter: [needs:copy] trigger on an opponent copying an instant or sorcery
+    // Umezawa's Jitte: [needs:counters] charge counters on any combat damage, modal remove-a-counter ability
+    // Wedding Invitation: [needs:branch] lifelink only if the target is a Vampire
+    // Rinoa, Angel Wing: [needs:other] return one of the attacking creatures that died, batched
+    // Genesis Chamber: [needs:multiplayer][needs:other] "that creature's controller" creates the Myr, only if this is untapped
+    // Dawn of a New Age: [needs:counters] hope counters per creature, remove-then-draw, sacrifice when empty
+    // Andúril, Flame of the West: [needs:token=1/1 white Spirit creature token with flying] tapped (and attacking if legendary)
+    // Depala, Pilot Exemplar: [needs:cost] pay {X} when tapped, reveal X and take Dwarves/Vehicles
+    // Amy Rose: [needs:count] attach up to one Equipment, then +X/+0 to another attacker equal to her power
+    // Lucy MacLean, Positively Armed: [needs:copy][needs:multiplayer] target player other than its controller copies a token, once each turn
+    // Old Rutstein: [needs:branch][needs:token=1/1 green Insect creature token] mill a card, branch on its type (Treasure / Insect / Blood)
+    // Amzu, Swarm's Hunger: [needs:counters][needs:token=1/1 black and green Insect creature token] counters equal to greatest mana value of cards that left your graveyard
+    // Nowhere to Run: [needs:other] opponents' creatures targetable as though without hexproof, ward ignored
+    // Unlicensed Hearse: [needs:count] P/T equal to cards exiled with it; up to two targets from a single graveyard
+    // Ghost Vacuum: [needs:other] cards exiled with it return with a flying counter as 1/1 Spirits
+    // Elspeth's Talent: [needs:other] Aura granting a loyalty ability; trigger on activating loyalty abilities
+    // Esoteric Duplicator: [needs:copy] delayed copy token of the sacrificed artifact
+    // Teferi's Talent: [needs:other] Aura granting a loyalty ability; instant-speed loyalty emblem
+    // Ojer Pakpatiq, Deepest Epoch // Temple of Cyclical Time: [needs:zone-cast][needs:counters] rebound granting, time counters, transform
+    // Geosurge: [needs:other] seven red mana spendable only on artifact or creature spells
+    // Spider-Man, New Champion: [needs:count] damage equal to the number of cards discarded
+    // Bria, Riptide Rogue: [needs:keyword-trigger] grant prowess to other creatures you control
+    // Khenra Spellspear // Gitaxian Spellstalker: [needs:other] transform back face; Phyrexian-mana activation cost
+    // Stormsplitter: [needs:copy] copy token of itself exiled at the next end step
+    // Eluge, the Shoreless Sea: [needs:counters][needs:cost] flood counters making Islands; first instant/sorcery each turn costs less
+    // The Watcher in the Water: [needs:other] draws during an opponent's turn; Tentacle tokens; Kraken sacrifice triggers
+    // Spellstutter Sprite: [needs:count] counter target spell with mana value up to the number of Faeries you control
+    // Candlekeep Sage: [needs:other] Background granting abilities to commander creatures you own
+    // Ammit Eternal: [needs:counters] remove all -1/-1 counters from it; afflict
+    // Deprive: [needs:choice] return a land as an additional spell cost: the existing return-land cost picks the land for the player
+    // Curious Obsession: [needs:branch] sacrifice at end step if you didn't attack with a creature this turn
+    // Wren's Run Hydra: [needs:cost] reinforce X from hand; enters with X counters
+    // Ascend from Avernus: [needs:count] return all creature and planeswalker cards with mana value X or less
+    // Ancient Imperiosaur: [needs:cost][needs:count] convoke, counters per creature that convoked it
+    // Static Orb: [needs:other] players can't untap more than two permanents during untap
+    // Murktide Regent: [needs:cost][needs:choice] delve exile choice, counters per instant/sorcery exiled with it
+    // Dargo, the Shipwrecker: [needs:cost] sacrifice any number as an additional cost, reduction per permanent sacrificed this turn
+    // Rogue Class: [needs:other] Class levels; face-down exile of the damaged player's top card
+    // Urabrask, Heretic Praetor: [needs:zone-cast][needs:multiplayer] impulse play from exile; each opponent's draw replaced
+    // Doctor Strange, Surgeon: [needs:other] double life gain; beginning-of-combat check against starting life
+    // Case of the Stashed Skeleton: [needs:other] Case solve condition (no suspected Skeletons), suspect
+    // Oakhollow Village: [needs:other] creature-only {G}, counters on listed subtypes that entered this turn
+    // Gustcloak Savior: [needs:other] untap and remove from combat when your creature becomes blocked
+    // Hall of Storm Giants: [needs:other] enters tapped if you control two or more other lands; manland with ward {3}
+    // Quantum Entanglement: [needs:branch] "you may pay {1}{W}. When you do" blink on enter and end step
+    // Ravenous Trap: [needs:cost] free if an opponent had three or more cards put into their graveyard this turn
+    // Ivy, Gleeful Spellthief: [needs:copy] copy a spell that targets a single creature, retargeting to Ivy
+    // Outlaws' Merriment: [needs:random] random token choice
+    // Radagast the Brown: [needs:count] look at X equal to the creature's mana value, creature not sharing a type
+    // Ultron the Annihilator: [needs:token=2/2 colorless Robot Villain artifact creature token] not grown
+    // Forever Young: [needs:other] any number of target creature cards to the top of your library
+    // Syr Ginger, the Meal Ender: [needs:other] keywords while an opponent controls a planeswalker
+    // Zoyowa Lava-Tongue: [needs:keyword-trigger][needs:multiplayer] descended this turn; each opponent may discard or sacrifice
+    // Kellan, Inquisitive Prodigy // Tail the Suspect: [needs:branch] draw if you controlled the destroyed artifact; adventure
+    // Forerunner of the Empire: [needs:other] search for a Dinosaur and put it on top; 1 damage to each creature on Dinosaur enter
+    // Lost in Memories: [needs:zone-cast] grant flashback to a graveyard card
+    // Elephant Grass: [needs:counters] cumulative upkeep; attack tax only for nonblack creatures
+    // Gandalf, Shadow's Foe: [needs:other] exile up to three target lands and return them tapped
+    // Duke Ulder Ravengard: [needs:keyword-trigger][needs:multiplayer] grant myriad
+    // Poetic Ingenuity: [needs:count] Treasures equal to the number of attacking Dinosaurs; once-per-turn Dinosaur token (3/1 red Dinosaur)
+    // Huatli, Warrior Poet: [needs:count] divided −X damage, greatest-power life gain
+    // Stensia Uprising: [needs:count][needs:branch] exactly thirteen permanents, reflexive 7 damage
+    // Emrakul's Influence: [needs:other] cast trigger for Eldrazi creature spells with mana value 7 or greater
+    // Signal Pest: [needs:other] can't be blocked except by creatures with flying or reach
+    // Automated Artificer: [needs:other] mana spendable only on abilities or artifact spells
+    // Thirst for Discovery: [needs:branch] discard two unless you discard a basic land
+    // Planar Atlas: [needs:other] reveal a land from the top four onto the top; artifact mana restricted to lands' abilities
+    // Plate Armor: [needs:cost] equip costs {1} less per other Equipment you control
+    // Hunting Velociraptor: [needs:cost] grant prowl to Dinosaur spells
+    // Mirror Shield: [needs:other] destroy a deathtouch creature that blocks or is blocked by it
+    // Laughing Jasper Flint: [needs:count][needs:zone-cast] exile X of an opponent's cards and play them
+    // Outrageous Robbery: [needs:zone-cast] play face-down exiled cards with any-type mana
+    // Rocco, Street Chef: [needs:zone-cast][needs:multiplayer] each player plays their exiled card
+    // Galvanic Relay: [needs:copy][needs:zone-cast] storm, play the exiled card next turn
+    // Arcbond: [needs:other] damage redistributed to each other creature and each player
+    // Nautiloid Ship: [needs:other] put a creature card exiled with this onto the battlefield
+    // Deem Inferior: [needs:cost][needs:choice] reduction per card drawn this turn; owner chooses second from top or bottom
+    // Bristlebud Farmer: [needs:branch] sacrifice a Food, mill three, return a permanent card
+    // Smoke Bomb: [needs:other] all creatures have shroud; reflexive unblockable
+    // Wedding Announcement // Wedding Festivity: [needs:counters][needs:branch] invitation counters, attacked-with-two branch, transform
+    // Monk Gyatso: [needs:other] airbend
+    // Vren, the Relentless: [needs:count][needs:token=1/1 black Rat creature token with "This token gets +1/+1 for each other Rat you control"] exile replacement count
+    // Virtus's Maneuver: [needs:choice][needs:multiplayer] friend or foe
+    // Oath of Nissa: [needs:other] spend mana as any type for planeswalker spells
+    // Kasmina, Enigma Sage: [needs:other] other planeswalkers gain her loyalty abilities; Fractal token (0/0 green and blue Fractal)
+    // Call the Gatewatch: [needs:other] no planeswalker-card search
+    // Djeru, With Eyes Open: [needs:other] no planeswalker-card search; damage prevention to planeswalkers
+    // Jace, Cunning Castaway: [needs:copy][needs:token=2/2 blue Illusion creature token with "When this token becomes the target of a spell, sacrifice it."] and copy-token-of-Jace
+    // Kethis, the Hidden Hand: [needs:zone-cast] legendary cards in the graveyard become playable
+    // Linvala, Shield of Sea Gate: [needs:other] full party; until your next turn lockdown
+    // Caustic Bronco: [needs:count][needs:multiplayer] lose life equal to revealed card's mana value; saddle
+    // Soulfire Eruption: [needs:count][needs:zone-cast] any number of targets, damage equal to exiled mana values
+    // Agrus Kos, Eternal Soldier: [needs:copy] copy an ability for each other creature
+    // Unwanted Remake: [needs:multiplayer][needs:other] its controller manifests dread
+    // Rune-Tail, Kitsune Ascendant // Rune-Tail's Essence: [needs:other] flip cards
+    // Elminster's Simulacrum: [needs:copy][needs:multiplayer] per opponent copy tokens
+    // Stargaze: [needs:count] look at twice X, take X
+    // Rootpath Purifier: [needs:other] lands become basic
+    // Harried Dronesmith: [needs:other] haste Thopter token sacrificed at your next end step
+    // Mauhúr, Uruk-hai Captain: [needs:counters] +1/+1 counter replacement for Army, Goblin or Orc
+    // Widespread Brutality: [needs:count] amass then damage equal to the Army's power to each non-Army creature
+    // Sauron's Ransom: [needs:choice][needs:multiplayer] an opponent separates piles; Ring tempts
+    // Grim Return: [needs:other] target filter for creature cards put into a graveyard from the battlefield this turn (`put_there_this_turn` includes any origin)
+    // Territory Culler: [needs:other] look at the top card on landfall, take it if creature else may mill
+    // Spell Shrivel: [needs:branch] counter unless pays {4}, exile instead
+    // Sunken Citadel: [needs:choice][needs:other] chosen colour; mana only for land abilities
+    // Campfire: [needs:other] commanders from command zone and graveyard to hand
+    // Phial of Galadriel: [needs:other] double draw with empty hand, double life gain at 5 or less
+    // Lorehold Excavation: [needs:branch][needs:multiplayer] mill a card, land or not branch, each opponent damage
+    // Deadly Cover-Up: [needs:cost][needs:other] collect evidence, search graveyard/hand/library for same name
+    // Rite of Harmony: [needs:zone-cast][needs:other] this-turn delayed draw trigger on creature or enchantment entering; flashback
+    // Baneful Omen: [needs:count][needs:multiplayer] each opponent loses life equal to revealed card's mana value
+    // Felhide Spiritbinder: [needs:copy] inspired copy token that's an enchantment
+    // Indebted Spirit: [needs:other] bestow Aura granting afterlife to the enchanted creature (the token goes to that creature's controller)
+    // Amareth, the Lustrous: [needs:other] reveal top if it shares a card type with the entering permanent
+    // Game of Chaos: [needs:random] coin flips with doubling stakes
+    // Myojin of Cryptic Dreams: [needs:copy][needs:counters] indestructible counter if cast from hand; copy permanent spells
+    // Tail Swipe: [needs:other] fight with a main-phase pump
+    // Asinine Antics: [needs:token=Cursed Role] Role tokens attached to each opposing creature; pay-more-for-flash
+    // Territorial Maro: [needs:count] P/T equal to twice the number of basic land types among your lands
+    // Olinda the Oblivious: [needs:counters][needs:multiplayer] odor counters, per-opponent targets
+    // Balor: [needs:multiplayer][needs:random] each mode targets a different player; random discard
+    // Rakdos, the Showstopper: [needs:random] coin flip per creature
+    // Souls of the Lost: [needs:count][needs:cost] discard-or-sacrifice cost; fathomless descent P/T
     for name in bolt_cards::scripts::W5_M_SCRIPTED {
         supported(name);
     }
@@ -1190,4 +1340,184 @@ fn greta_makes_food_and_eats_it() {
     act(&mut g, a);
     settle(&mut g);
     assert_eq!((hand_len(&g, 0), life(&g)[0]), (n + 1, 39));
+}
+
+#[test]
+fn deadeye_harpooner_destroys_a_tapped_creature_with_revolt() {
+    let mut g = game2();
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    g.objects[theirs.0 as usize].tapped = true;
+    let h = hand(&mut g, 0, "Deadeye Harpooner");
+    cast_with(&mut g, h, first);
+    assert_eq!(zone(&g, theirs), Zone::Battlefield, "no revolt");
+    let neo = put(&mut g, 0, "Insolent Neonate");
+    let a = activation(&g, neo, 0);
+    act(&mut g, a);
+    settle(&mut g);
+    let h = hand(&mut g, 0, "Deadeye Harpooner");
+    cast_with(&mut g, h, want(vec![at(theirs)]));
+    assert_eq!(zone(&g, theirs), Zone::Graveyard);
+}
+
+#[test]
+fn genesis_pays_from_the_graveyard_to_return_a_creature_card() {
+    let mut g = game2();
+    graveyard(&mut g, 0, "Genesis");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    turn_of(&mut g, 4, 1);
+    advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    assert_eq!((g.turn, g.active), (5, 0));
+    run(&mut g, want(vec![at(bears), Action::Yes]));
+    assert_eq!(zone(&g, bears), Zone::Hand);
+}
+
+#[test]
+fn mortuary_puts_your_dead_creatures_on_top_of_your_library() {
+    let mut g = game2();
+    put(&mut g, 0, "Mortuary");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let murder = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, murder, want(vec![at(bears)]));
+    assert_eq!(g.players[0].library.last(), Some(&bears));
+    let murder = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, murder, want(vec![at(theirs)]));
+    assert_eq!(zone(&g, theirs), Zone::Graveyard, "only yours");
+}
+
+#[test]
+fn glimpse_the_core_fetches_a_tapped_forest_or_returns_a_cave() {
+    let mut g = game2();
+    let forest = g.add_card(0, cid("Forest"), Zone::Library);
+    let c = hand(&mut g, 0, "Glimpse the Core");
+    act(&mut g, Action::CastModal(c, 0));
+    run(&mut g, want(vec![Action::Pick(forest)]));
+    assert_eq!(zone(&g, forest), Zone::Battlefield);
+    assert!(g.obj(forest).tapped);
+    let mut g = game2();
+    let cave = graveyard(&mut g, 0, "Sunken Citadel");
+    graveyard(&mut g, 0, "Forest");
+    let c = hand(&mut g, 0, "Glimpse the Core");
+    act(&mut g, Action::CastModal(c, 1));
+    assert_eq!(object_targets(&g), vec![cave], "a Cave card");
+    run(&mut g, first);
+    assert_eq!(zone(&g, cave), Zone::Battlefield);
+    assert!(g.obj(cave).tapped);
+}
+
+#[test]
+fn tough_cookie_makes_food_animates_artifacts_and_is_eaten() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Tough Cookie");
+    cast_with(&mut g, c, first);
+    let food = tokens(&g, 0, "Food")[0];
+    act(&mut g, Action::Activate(c, 0));
+    assert_eq!(
+        object_targets(&g),
+        vec![food],
+        "a noncreature artifact you control"
+    );
+    run(&mut g, first);
+    assert!(g.types_of(food).creature);
+    assert_eq!(pt(&g, food), (4, 4));
+    turn_of(&mut g, 4, 1);
+    assert!(!g.types_of(food).creature);
+    let old = put(&mut g, 0, "Tough Cookie");
+    turn_of(&mut g, 5, 0);
+    act(&mut g, Action::Activate(old, 1));
+    settle(&mut g);
+    assert_eq!((zone(&g, old), life(&g)[0]), (Zone::Graveyard, 43));
+}
+
+#[test]
+fn in_the_trenches_anthems_and_exiles_once() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "In the Trenches");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Llanowar Elves");
+    assert_eq!(pt(&g, bears), (3, 3));
+    act(&mut g, Action::Activate(t, 0));
+    run(&mut g, want(vec![at(a)]));
+    assert_eq!(zone(&g, a), Zone::Exile);
+    assert!(!can(&g, Action::Activate(t, 0)), "only once");
+    assert_eq!(zone(&g, b), Zone::Battlefield);
+}
+
+#[test]
+fn ratchet_bomb_destroys_nonland_permanents_with_its_counter_count() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Ratchet Bomb");
+    for _ in 0..2 {
+        act(&mut g, Action::Activate(b, 0));
+        settle(&mut g);
+        g.objects[b.0 as usize].tapped = false;
+    }
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let ring = put(&mut g, 1, "Sisay's Ring");
+    act(&mut g, Action::Activate(b, 1));
+    settle(&mut g);
+    assert_eq!(zone(&g, b), Zone::Graveyard);
+    assert_eq!(
+        (zone(&g, bears), zone(&g, elves), zone(&g, ring)),
+        (Zone::Graveyard, Zone::Battlefield, Zone::Battlefield)
+    );
+}
+
+#[test]
+fn explore_the_underdark_fetches_two_tapped_lands_and_takes_the_initiative() {
+    let mut g = game2();
+    let f1 = g.add_card(0, cid("Forest"), Zone::Library);
+    let f2 = g.add_card(0, cid("Forest"), Zone::Library);
+    let c = hand(&mut g, 0, "Explore the Underdark");
+    cast_with(&mut g, c, want(vec![Action::Pick(f1), Action::Pick(f2)]));
+    assert_eq!(
+        (zone(&g, f1), zone(&g, f2)),
+        (Zone::Battlefield, Zone::Battlefield)
+    );
+    assert!(g.obj(f1).tapped && g.obj(f2).tapped);
+}
+
+#[test]
+fn tolarian_kraken_pays_to_tap_or_untap_when_you_draw() {
+    let mut g = game2();
+    put(&mut g, 0, "Tolarian Kraken");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let peek = hand(&mut g, 0, "Peek");
+    cast_with(
+        &mut g,
+        peek,
+        want(vec![Action::Target(Target::Player(1)), Action::Yes, at(bears)]),
+    );
+    assert!(g.obj(bears).tapped);
+}
+
+#[test]
+fn terror_of_towashi_pays_to_reanimate_a_phyrexian() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Terror of Towashi");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    attack(&mut g, &[t], 1, want(vec![Action::Yes, at(bears)]));
+    assert_eq!(zone(&g, bears), Zone::Battlefield);
+    assert!(g.has_subtype(bears, "Phyrexian") && g.has_subtype(bears, "Bear"));
+}
+
+#[test]
+fn unseal_the_necropolis_mills_every_player_and_returns_up_to_two_creature_cards() {
+    let mut g = multi(4);
+    let a = graveyard(&mut g, 0, "Grizzly Bears");
+    let b = graveyard(&mut g, 0, "Llanowar Elves");
+    let c = graveyard(&mut g, 0, "Serra Angel");
+    graveyard(&mut g, 0, "Shock");
+    let libs: Vec<usize> = (0..4).map(|p| g.players[p].library.len()).collect();
+    let u = hand(&mut g, 0, "Unseal the Necropolis");
+    cast_with(&mut g, u, want(vec![Action::Pick(a), Action::Pick(c)]));
+    for p in 0..4 {
+        assert_eq!(g.players[p].library.len(), libs[p] - 3, "seat {p} milled");
+    }
+    assert_eq!(
+        (zone(&g, a), zone(&g, b), zone(&g, c)),
+        (Zone::Hand, Zone::Graveyard, Zone::Hand)
+    );
 }

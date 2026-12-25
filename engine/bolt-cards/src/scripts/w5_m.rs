@@ -8,7 +8,7 @@ use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAMana as Mana, W3cAOn as On, W3cAStat as Stat, W3cATo as To,
     W3cAWhat as What, W3cAWho as W,
 };
-use bolt_core::{LpHEffect, W3cHCount, W3cHEffect, W3cHSet};
+use bolt_core::{G13Effect, LpHEffect, LpPbEffect, LpVEffect, W3cHCount, W3cHEffect, W3cHSet};
 
 fn pump(slot: u8, power: i32, toughness: i32) -> Effect {
     Effect::Pump {
@@ -605,6 +605,132 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_subtype = Some("Food");
             },
         ),
+        "Deadeye Harpooner" => s(
+            &["Revolt \u{2014} When this creature enters, if a permanent left the battlefield under your control this turn, destroy target tapped creature an opponent controls."],
+            |d, _| {
+                let tapped = Filter { tapped_only: true, ..OPP_CREATURE };
+                conditional(d, When::Enters, Condition::W3cFRevolt, vec![tapped], vec![Effect::Destroy(0)]);
+            },
+        ),
+        "Genesis" => s(
+            &["At the beginning of your upkeep, if this creature is in your graveyard, you may pay {2}{G}. If you do, return target creature card from your graveyard to your hand."],
+            |d, _| {
+                let pay = Effect::MayPay(ManaCost::parse("{2}{G}").expect("cost"));
+                on(d, When::LpAYourUpkeepInGraveyard, vec![graveyard_cards(true, Controller::You)], vec![pay, Effect::Bounce(0)]);
+            },
+        ),
+        "Mortuary" => s(
+            &["Whenever a creature is put into your graveyard from the battlefield, put that card on top of your library."],
+            |d, _| {
+                let it = Filter { triggering: true, ..graveyard_cards(true, Controller::Any) };
+                on(d, When::CreatureToYourGraveyardFromBattlefieldIt, vec![it], vec![Effect::ToLibrary(0, true)]);
+            },
+        ),
+        "Glimpse the Core" => s(
+            &[
+                "Choose one \u{2014}",
+                "\u{2022} Search your library for a basic Forest card, put that card onto the battlefield tapped, then shuffle.",
+                "\u{2022} Return target Cave card from your graveyard to the battlefield tapped.",
+            ],
+            |d, _| {
+                let forest = SearchFor::LandTypes { types: [false, false, false, false, true], basic: true };
+                let cave = Filter { subtype: Some("Cave"), ..graveyard_cards(false, Controller::You) };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![], vec![search(forest, SearchTo::Battlefield { tapped: true })]),
+                        Ability::new(vec![cave], vec![Effect::ReturnTapped(0)]),
+                    ],
+                );
+            },
+        ),
+        "Tough Cookie" => s(
+            &[
+                "When this creature enters, create a Food token.",
+                "{2}{G}: Until end of turn, target noncreature artifact you control becomes a 4/4 artifact creature.",
+                "{2}, {T}, Sacrifice this creature: You gain 3 life.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.food, n: 1 }]);
+                let mine = Filter { noncreature: true, controller: Controller::You, ..ARTIFACT };
+                let animate = Effect::SlotBecomesCreatureUntilEot {
+                    slot: 0,
+                    power: 4,
+                    toughness: 4,
+                    subtype: "",
+                    keywords: Keywords::NONE,
+                };
+                activated(d, "{2}{G}", false, vec![mine], vec![animate]);
+                let n = activated(d, "{2}", true, vec![], vec![Effect::GainLife { who: Who::You, n: 3 }]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "In the Trenches" => s(
+            &[
+                "Creatures you control get +1/+1.",
+                "{5}{W}: Exile target nonland permanent you don't control until this enchantment leaves the battlefield. Activate only as a sorcery and only once.",
+            ],
+            |d, _| {
+                static_on(d, Scope::YourCreatures, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                (st.power, st.toughness) = (1, 1);
+                let n = activated(d, "{5}{W}", false, vec![OPP_NONLAND], vec![Effect::ExileUntilSourceLeaves(0)]);
+                d.activated[n].sorcery = true;
+                d.activated[n].once = true;
+            },
+        ),
+        "Ratchet Bomb" => s(
+            &[
+                "{T}: Put a charge counter on this artifact.",
+                "{T}, Sacrifice this artifact: Destroy each nonland permanent with mana value equal to the number of charge counters on this artifact.",
+            ],
+            |d, _| {
+                activated(d, "", true, vec![], vec![Effect::KindCounterSelf(1)]);
+                let n = activated(d, "", true, vec![], vec![Effect::LaneLpPb(LpPbEffect::G13(G13Effect::DestroyMvEqualCounters))]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Explore the Underdark" => s(
+            &[
+                "Search your library for up to two basic land cards and/or Gate cards, put them onto the battlefield tapped, then shuffle.",
+                "You take the initiative.",
+            ],
+            |d, _| {
+                let lands = Effect::Search {
+                    what: SearchFor::BasicLandOrGate,
+                    to: SearchTo::Battlefield { tapped: true },
+                    n: 2,
+                    kicked_n: None,
+                };
+                spell(d, vec![], vec![lands, Effect::Subsystem(bolt_core::SubsystemEffect::TakeInitiative)]);
+            },
+        ),
+        "Tolarian Kraken" => s(
+            &["Whenever you draw a card, you may pay {1}. When you do, you may tap or untap target creature."],
+            |d, _| {
+                let one = ManaCost { generic: 1, ..ManaCost::default() };
+                on(d, When::YouDraw, vec![], vec![Effect::MayPay(one), Effect::Reflexive(1)]);
+                may(d, When::Never, vec![CREATURE], vec![Effect::TapOrUntap(0)]); // trigger 1: "when you do"
+            },
+        ),
+        "Terror of Towashi" => s(
+            &["Whenever this creature attacks, you may pay {3}{B}. When you do, return target creature card from your graveyard to the battlefield. It's a Phyrexian in addition to its other types."],
+            |d, _| {
+                let pay = Effect::MayPay(ManaCost::parse("{3}{B}").expect("cost"));
+                on(d, When::Attacks, vec![], vec![pay, Effect::Reflexive(1)]);
+                let back = vec![Effect::Reanimate(0), Effect::LaneLpV(LpVEffect::SlotBecomesSubtypes(0, &["Phyrexian"]))];
+                on(d, When::Never, vec![graveyard_cards(true, Controller::You)], back); // trigger 1: "when you do"
+            },
+        ),
+        // "A creature card" as `Pick::CreaturePowerAtMost(i32::MAX)` (every creature card's power qualifies).
+        "Unseal the Necropolis" => s(
+            &["Each player mills three cards. Then you return up to two creature cards from your graveyard to your hand."],
+            |d, _| {
+                let back = Effect::ReturnFromGraveyard { pick: Pick::CreaturePowerAtMost(i32::MAX) };
+                let mill = [Effect::Mill { who: Who::You, n: 3 }, Effect::Mill { who: Who::EachOpponent, n: 3 }];
+                spell(d, vec![], [mill.to_vec(), vec![back, back]].concat());
+            },
+        ),
         _ => None,
     }
 }
@@ -677,4 +803,15 @@ pub const W5_M_SCRIPTED: &[&str] = &[
     "Tezzeret, Artifice Master",
     "Calciform Pools",
     "Greta, Sweettooth Scourge",
+    "Deadeye Harpooner",
+    "Genesis",
+    "Mortuary",
+    "Glimpse the Core",
+    "Tough Cookie",
+    "In the Trenches",
+    "Ratchet Bomb",
+    "Explore the Underdark",
+    "Tolarian Kraken",
+    "Terror of Towashi",
+    "Unseal the Necropolis",
 ];
