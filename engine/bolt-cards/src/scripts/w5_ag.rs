@@ -23,6 +23,11 @@ const ARTIFACT_OR_CREATURE: Filter = Filter {
     ..Filter::ANY
 };
 
+const ENCHANTMENT: Filter = Filter {
+    artifacts: false,
+    ..ARTIFACT_OR_ENCHANTMENT
+};
+
 fn colorless(d: &mut CardDef) {
     d.mana = Some(ManaSource {
         colorless: true,
@@ -386,6 +391,298 @@ pub fn script(name: &str) -> Option<Script> {
         "Goblin Lore" => s(&["Draw four cards, then discard three cards at random."], |d, _| {
             spell(d, vec![], vec![draw(4), Effect::DiscardAtRandom { who: Who::You, n: 3 }]);
         }),
+
+        "Shinewend" => s(
+            &[
+                "This creature enters with a +1/+1 counter on it.",
+                "{1}{W}, Remove a +1/+1 counter from this creature: Destroy target enchantment.",
+            ],
+            |d, _| {
+                d.enters_counters = Some((1, Condition::Always));
+                let n = activated(d, "{1}{W}", false, vec![ENCHANTMENT], vec![Effect::Destroy(0)]);
+                d.activated[n].remove_plus_counters = 1;
+            },
+        ),
+        "Plagued Rusalka" => s(&["{B}, Sacrifice a creature: Target creature gets -1/-1 until end of turn."], |d, _| {
+            let n = activated(d, "{B}", false, vec![CREATURE], vec![pump(0, -1, -1)]);
+            d.activated[n].sacrifice_creature = true;
+        }),
+        "Brood Monitor" => s(
+            &[
+                "Devoid",
+                "When this creature enters, create three 1/1 colorless Eldrazi Scion creature tokens. They have \"Sacrifice this token: Add {C}.\"",
+            ],
+            |d, t| {
+                d.colors = [false; 5]; // Devoid (CR 702.114a)
+                on(d, When::Enters, vec![], vec![token(t.eldrazi_scion, 3)]);
+            },
+        ),
+        "Splendor Mare" => s(
+            &["Cycling {1}{W}", "When you cycle this card, put a lifelink counter on target creature you control."],
+            |d, _| {
+                let n = activated(d, "{1}{W}", false, vec![], vec![draw(1)]);
+                d.activated[n].from_hand_discard = true;
+                let counter = Effect::KeywordCounter { slot: 0, keywords: Keywords::LIFELINK };
+                on(d, When::YouCycleThis, vec![YOUR_CREATURE], vec![counter]);
+            },
+        ),
+        "Mu Yanling" => s(
+            &[
+                "+2: Target creature can't be blocked this turn.",
+                "\u{2212}3: Draw two cards.",
+                "\u{2212}10: Tap all creatures your opponents control. You take an extra turn after this one.",
+            ],
+            |d, _| {
+                loyalty(d, 2, Ability::new(vec![CREATURE], vec![grant(0, Keywords::UNBLOCKABLE)]));
+                loyalty(d, -3, Ability::new(vec![], vec![draw(2)]));
+                let tap = all(Opponents, &[CREATURES], &[Act::Tap]);
+                loyalty(d, -10, Ability::new(vec![], vec![tap, Effect::ExtraTurn]));
+            },
+        ),
+        // As Wrexial's free cast, from your own graveyard; double strike can trigger it twice.
+        "Efreet Flamepainter" => s(
+            &["Whenever this creature deals combat damage to a player, you may cast target instant or sorcery card from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead."],
+            |d, _| {
+                let card = Filter { instant_or_sorcery: true, ..graveyard_cards(false, Controller::You) };
+                let cast = Effect::LaneLpP(bolt_core::LpPEffect::MayCastSlotFreeExiledAfter(0));
+                on(d, When::DealsCombatDamageToPlayer, vec![card], vec![cast]);
+            },
+        ),
+        // Cipher as Arcane Heist's.
+        "Hands of Binding" => s(
+            &["Tap target creature an opponent controls. That creature doesn't untap during its controller's next untap step.", "Cipher"],
+            |d, _| {
+                let fx = vec![Effect::TapFreeze(0), Effect::LaneLpPb(bolt_core::LpPbEffect::Cipher)];
+                spell(d, vec![OPP_CREATURE], fx);
+                on(d, When::LpPbEncodedCreatureHit, vec![], vec![Effect::LaneLpPb(bolt_core::LpPbEffect::CastCipherCopy)]);
+            },
+        ),
+        "Portent of Betrayal" => s(
+            &["Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. Scry 1."],
+            |d, _| {
+                let fx = vec![
+                    Effect::GainControlUntilEot(0),
+                    Effect::UntapTarget(0),
+                    grant(0, Keywords::HASTE),
+                    Effect::Scry { n: 1 },
+                ];
+                spell(d, vec![CREATURE], fx);
+            },
+        ),
+        // Jump-start as Chemister's Insight's.
+        "Gravitic Punch" => s(
+            &["Target creature you control deals damage equal to its power to target player.", "Jump-start"],
+            |d, _| {
+                spell(d, vec![YOUR_CREATURE, Filter::PLAYER], vec![Effect::DamageEqualSlotPower { from: 0, to: 1 }]);
+                d.zones.w3c_e.ways = vec![bolt_core::W3cEWay::JUMP_START];
+            },
+        ),
+        // "Your second main phase" and "if tapped" as Kona's.
+        "Savior of the Small" => s(
+            &["Survival — At the beginning of your second main phase, if this creature is tapped, return target creature card with mana value 3 or less from your graveyard to your hand."],
+            |d, _| {
+                let card = Filter { max_mana_value: Some(3), ..graveyard_cards(true, Controller::You) };
+                conditional(d, When::PostcombatMainYourTurn, Condition::SourceTapped, vec![card], vec![Effect::Bounce(0)]);
+            },
+        ),
+        // The graveyard filter as Brought Back's.
+        "Salvager of Ruin" => s(
+            &["Sacrifice this creature: Choose target permanent card in your graveyard that was put there from the battlefield this turn. Return it to your hand."],
+            |d, _| {
+                let card = Filter {
+                    permanent_cards: true,
+                    from_battlefield_this_turn: true,
+                    ..graveyard_cards(false, Controller::You)
+                };
+                let n = activated(d, "", false, vec![card], vec![Effect::Bounce(0)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // The flicker as Ghost of Illyria's.
+        "Skyskipper Duo" => s(
+            &["When this creature enters, exile up to one other target creature you control. Return it to the battlefield under its owner's control at the beginning of the next end step."],
+            |d, _| {
+                let other = Filter { other: true, ..YOUR_CREATURE };
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![other], vec![Effect::Flicker(0)]) });
+            },
+        ),
+
+        // As Narset's Rebuke's exile replacement.
+        "Bleed Dry" => s(
+            &["Target creature gets -13/-13 until end of turn. If that creature would die this turn, exile it instead."],
+            |d, _| spell(d, vec![CREATURE], vec![Effect::ExileIfDiesThisTurn(0), pump(0, -13, -13)]),
+        ),
+        // The party reduction as Thwart the Grave's.
+        "Deadly Alliance" => s(
+            &[
+                "This spell costs {1} less to cast for each creature in your party.",
+                "Destroy target creature or planeswalker.",
+            ],
+            |d, _| {
+                d.reduction = Some(Reduction::LpPdPerPartyMember);
+                spell(d, vec![CREATURE_OR_PLANESWALKER], vec![Effect::Destroy(0)]);
+            },
+        ),
+        "Utrom Monitor" => s(&["Affinity for artifacts"], |d, _| {
+            d.reduction = Some(Reduction::PerArtifactYouControl);
+        }),
+        // Encore as w3_c_f's.
+        "Exquisite Huntmaster" => s(
+            &["When this creature dies, create a 1/1 green Elf Warrior creature token.", "Encore {4}{B}"],
+            |d, t| {
+                on(d, When::Dies, vec![], vec![token(t.elf_warrior, 1)]);
+                renew(d, "{4}{B}", vec![], vec![Effect::LaneW3cF(bolt_core::W3cFEffect::Encore)]);
+            },
+        ),
+        // The may-sacrifice as Flaxen Intruder's; the dies damage as Juri's.
+        "Cacophony Scamp" => s(
+            &[
+                "Whenever this creature deals combat damage to a player, you may sacrifice it. If you do, proliferate.",
+                "When this creature dies, it deals damage equal to its power to any target.",
+            ],
+            |d, _| {
+                use bolt_core::{W3cBAct, W3cBEffect, W3cBWho};
+                let then: &'static [Effect] = &[Effect::Proliferate];
+                let sac = W3cBEffect::May { who: W3cBWho::You, act: W3cBAct::SacrificeSource, then, otherwise: &[] };
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::LaneW3cB(sac)]);
+                on(d, When::Dies, vec![Filter::ANY], vec![Effect::LaneLpPa(bolt_core::LpPaEffect::DamageSourcePowerAnyTarget(0))]);
+            },
+        ),
+
+        "Dwarven Warriors" => s(&["{T}: Target creature with power 2 or less can't be blocked this turn."], |d, _| {
+            let small = Filter { creature_max_power: Some(2), ..CREATURE };
+            activated(d, "", true, vec![small], vec![grant(0, Keywords::UNBLOCKABLE)]);
+        }),
+        // Madness as Dark Withering's.
+        "Distemper of the Blood" => s(
+            &["Target creature gets +2/+2 and gains trample until end of turn.", "Madness {R}"],
+            |d, _| {
+                spell(d, vec![CREATURE], vec![pump(0, 2, 2), grant(0, Keywords::TRAMPLE)]);
+                d.mana_ext.madness = Some(ManaCost::parse("{R}").expect("cost"));
+                on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+            },
+        ),
+        "Mushroom Watchdogs" => s(
+            &["Sacrifice a Food: Put a +1/+1 counter on this creature. It gains vigilance until end of turn. Activate only as a sorcery."],
+            |d, _| {
+                let fx = vec![Effect::CountersSelf { n: 1 }, Effect::GrantSelf { keywords: Keywords::VIGILANCE }];
+                let n = activated(d, "", false, vec![], fx);
+                d.activated[n].sacrifice_subtype = Some("Food");
+                d.activated[n].sorcery = true;
+            },
+        ),
+        // Evolve as Gyre Sage's.
+        "Crocanura" => s(&["Evolve"], |d, _| {
+            let that = Filter { triggering: true, ..CREATURE };
+            on(d, When::AnotherCreatureYouControlEnters, vec![that], vec![Effect::Evolve(0)]);
+        }),
+        "Sigil of the Nayan Gods" => s(
+            &["Enchant creature", "Enchanted creature gets +1/+1 for each creature you control.", "Cycling {G/W}"],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 1, 1, Keywords::NONE);
+                d.statics.last_mut().expect("just added").scale = Some(Scale::PerCreatureYouControl);
+                let n = activated(d, "{G/W}", false, vec![], vec![draw(1)]);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        // The mana as Transdimensional Bovine's: one ability per color.
+        "Khalni Gem" => s(
+            &[
+                "When this artifact enters, return two lands you control to their owner's hand.",
+                "{T}: Add two mana of any one color.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::ReturnLandYouControl, Effect::ReturnLandYouControl]);
+                for color in Color::ALL {
+                    activated(d, "", true, vec![], vec![Effect::AddMana { color, n: 2 }]);
+                }
+            },
+        ),
+        // The fight as Kogla's.
+        "Wicked Wolf" => s(
+            &[
+                "When this creature enters, it fights up to one target creature you don't control.",
+                "Sacrifice a Food: Put a +1/+1 counter on this creature. It gains indestructible until end of turn. Tap it.",
+            ],
+            |d, _| {
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![OPP_CREATURE], vec![Effect::Fight(0)]) });
+                let fx = vec![
+                    Effect::CountersSelf { n: 1 },
+                    Effect::GrantSelf { keywords: Keywords::INDESTRUCTIBLE },
+                    Effect::TapSelf,
+                ];
+                let n = activated(d, "", false, vec![], fx);
+                d.activated[n].sacrifice_subtype = Some("Food");
+            },
+        ),
+        "Act on Impulse" => s(
+            &["Exile the top three cards of your library. Until end of turn, you may play those cards."],
+            |d, _| spell(d, vec![], vec![Effect::ExileTopToPlayThisTurn(3)]),
+        ),
+        // "Another": not this card, which is in the graveyard as it triggers.
+        "Dutiful Attendant" => s(
+            &["When this creature dies, return another target creature card from your graveyard to your hand."],
+            |d, _| {
+                let other = Filter { other: true, ..graveyard_cards(true, Controller::You) };
+                on(d, When::Dies, vec![other], vec![Effect::Bounce(0)]);
+            },
+        ),
+
+        // "Prevent all damage ... this turn" as a shield too big to use up (cap: Eiganjo Castle's
+        // prevent-next shield, at one million).
+        "Djeru's Resolve" => s(
+            &["Untap target creature. Prevent all damage that would be dealt to it this turn.", "Cycling {2}"],
+            |d, _| {
+                let shield = Effect::PreventNextDamageToTargetThisTurn { slot: 0, n: 1_000_000 };
+                spell(d, vec![CREATURE], vec![Effect::UntapTarget(0), shield]);
+                let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        // The copy as Wandering Archaic's, after the optional {3}.
+        "Mirari" => s(
+            &["Whenever you cast an instant or sorcery spell, you may pay {3}. If you do, copy that spell. You may choose new targets for the copy."],
+            |d, _| {
+                let pay = Effect::MayPay(ManaCost::parse("{3}").expect("cost"));
+                on(d, When::YouCastInstantOrSorcery, vec![], vec![pay, Effect::CopySpellNewTargets]);
+            },
+        ),
+        // Reconfigure as Komainu Battle Armor's.
+        "Acquisition Octopus" => s(
+            &["Whenever this creature or equipped creature deals combat damage to a player, draw a card.", "Reconfigure {2}"],
+            |d, _| {
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![draw(1)]);
+                on(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![draw(1)]);
+                d.lp_pa.reconfigure = true;
+                let another = Filter { other: true, ..YOUR_CREATURE };
+                let attach = Effect::LaneLpPa(bolt_core::LpPaEffect::ReconfigureAttach(0));
+                let n = activated(d, "{2}", false, vec![another], vec![attach]);
+                d.activated[n].sorcery = true;
+                let unattach = Effect::LaneLpPa(bolt_core::LpPaEffect::ReconfigureUnattach);
+                let n = activated(d, "{2}", false, vec![], vec![unattach]);
+                d.activated[n].sorcery = true;
+                d.activated[n].lpa_only_if = Some(Condition::LpPaSourceAttachedToCreature);
+            },
+        ),
+        // The granted mana ability as Traveler's Amulet's land Aura (w3_d8).
+        "Find the Path" => s(
+            &[
+                "Enchant land",
+                "When this Aura enters, venture into the dungeon.",
+                "Enchanted land has \"{T}: Add {G}{G}.\"",
+            ],
+            |d, _| {
+                d.aura = true;
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                d.spell = Some(Ability::new(vec![land], vec![]));
+                on(d, When::Enters, vec![], vec![Effect::Subsystem(bolt_core::SubsystemEffect::Venture)]);
+                let n = activated(d, "", false, vec![], vec![Effect::AddMana { color: Color::Green, n: 2 }]);
+                d.activated[n].granted_to_attached = true;
+                d.activated[n].tap_attached = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -443,4 +740,34 @@ pub const W5_AG_SCRIPTED: &[&str] = &[
     "Odric's Outrider",
     "Reckless Rage",
     "Goblin Lore",
+    "Shinewend",
+    "Plagued Rusalka",
+    "Brood Monitor",
+    "Splendor Mare",
+    "Mu Yanling",
+    "Efreet Flamepainter",
+    "Hands of Binding",
+    "Portent of Betrayal",
+    "Gravitic Punch",
+    "Savior of the Small",
+    "Salvager of Ruin",
+    "Skyskipper Duo",
+    "Bleed Dry",
+    "Deadly Alliance",
+    "Utrom Monitor",
+    "Exquisite Huntmaster",
+    "Cacophony Scamp",
+    "Dwarven Warriors",
+    "Distemper of the Blood",
+    "Mushroom Watchdogs",
+    "Crocanura",
+    "Sigil of the Nayan Gods",
+    "Khalni Gem",
+    "Wicked Wolf",
+    "Act on Impulse",
+    "Dutiful Attendant",
+    "Djeru's Resolve",
+    "Mirari",
+    "Acquisition Octopus",
+    "Find the Path",
 ];
