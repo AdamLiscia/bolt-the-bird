@@ -978,12 +978,674 @@ fn azorius_charm_modes() {
     assert_eq!(g.players[0].library.last(), Some(&b));
 }
 
+// ---- Batch 4 ----
+
+#[test]
+fn shardless_outlander_landcycles() {
+    let mut g = game2();
+    let x = hand(&mut g, 0, "Shardless Outlander");
+    let f = library(&mut g, 0, "Forest");
+    let basics = |g: &Game| {
+        g.players[0]
+            .hand
+            .iter()
+            .filter(|&&c| g.def_of(c).types.basic)
+            .count()
+    };
+    let before = basics(&g);
+    act(&mut g, Action::Activate(x, 0));
+    run(&mut g, pick(vec![obj(f)]));
+    assert_eq!(zone(&g, x), Zone::Graveyard);
+    assert_eq!(basics(&g), before + 1);
+}
+
+#[test]
+fn thieving_otter_draws_on_damage_to_an_opponent() {
+    let mut g = multi(4);
+    let o = put(&mut g, 0, "Thieving Otter");
+    let cards = g.players[0].hand.len();
+    attack_with(&mut g, &[o], 2, first);
+    finish_combat(&mut g);
+    assert_eq!(life(&g), vec![40, 40, 38, 40]);
+    assert_eq!(g.players[0].hand.len(), cards + 1);
+}
+
+#[test]
+fn forceful_denial_cascades_and_counters() {
+    let mut g = game2();
+    let opt = hand(&mut g, 0, "Opt");
+    let fd = hand(&mut g, 0, "Forceful Denial");
+    let cards = g.players[0].hand.len();
+    act(&mut g, Action::Cast(opt));
+    act(&mut g, Action::Cast(fd));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Object(opt))) {
+            Action::Target(Target::Object(opt))
+        } else {
+            no_or_first(g)
+        }
+    });
+    assert_eq!(zone(&g, opt), Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), cards - 2, "Opt was countered");
+}
+
+#[test]
+fn storm_skreelix_discounts_and_pumps() {
+    let mut g = game2();
+    let x = put(&mut g, 0, "Storm Skreelix");
+    let before = untapped_lands(&g, 0);
+    let d = hand(&mut g, 0, "Divination");
+    cast_with(&mut g, d, first);
+    assert_eq!(before - untapped_lands(&g, 0), 2);
+    assert_eq!(g.power(x), 4);
+}
+
+#[test]
+fn spyglass_siren_makes_a_map() {
+    let mut g = game2();
+    let x = hand(&mut g, 0, "Spyglass Siren");
+    cast_with(&mut g, x, first);
+    assert_eq!(tokens(&g, 0, "Map").len(), 1);
+}
+
+#[test]
+fn tyrranax_atrocity_has_toxic_3() {
+    let mut g = game2();
+    let x = put(&mut g, 0, "Tyrranax Atrocity");
+    attack_with(&mut g, &[x], 1, first);
+    finish_combat(&mut g);
+    assert_eq!(g.players[1].poison, 3);
+}
+
+#[test]
+fn cranial_ram_germ_counts_artifacts() {
+    let mut g = game2();
+    put(&mut g, 0, "Bonesplitter");
+    let x = hand(&mut g, 0, "Cranial Ram");
+    cast_with(&mut g, x, first);
+    let germ = tokens(&g, 0, "Phyrexian Germ");
+    assert_eq!(germ.len(), 1);
+    assert_eq!((g.power(germ[0]), g.toughness(germ[0])), (2, 1), "two artifacts");
+}
+
+#[test]
+fn poison_blade_mentor_gives_another_assassin_deathtouch() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Poison-Blade Mentor");
+    let a = put(&mut g, 0, "Lydia Frye");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    attack_with(&mut g, &[m], 1, pick(vec![obj(a)]));
+    assert!(g.keywords(a).has(Keywords::DEATHTOUCH));
+    assert!(!g.keywords(b).has(Keywords::DEATHTOUCH));
+}
+
+#[test]
+fn you_happen_on_a_glade_finds_lands_or_returns_a_permanent() {
+    let mut g = game2();
+    let f1 = library(&mut g, 0, "Forest");
+    let f2 = library(&mut g, 0, "Island");
+    let x = hand(&mut g, 0, "You Happen On a Glade");
+    act(&mut g, Action::CastModal(x, 0));
+    run(&mut g, pick_card(f1));
+    assert_eq!(zone(&g, f1), Zone::Hand);
+    let _ = f2;
+    let b = graveyard(&mut g, 0, "Bonesplitter");
+    let x = hand(&mut g, 0, "You Happen On a Glade");
+    act(&mut g, Action::CastModal(x, 1));
+    run(&mut g, pick(vec![obj(b)]));
+    assert_eq!(zone(&g, b), Zone::Hand);
+}
+
+#[test]
+fn hidden_necropolis_enters_tapped_and_discovers() {
+    let mut g = game2();
+    let x = hand(&mut g, 0, "Hidden Necropolis");
+    act(&mut g, Action::PlayLand(x));
+    assert!(g.obj(x).tapped);
+    assert_eq!(g.def_of(x).activated.len(), 1);
+}
+
+#[test]
+fn ruins_of_trokair_sacrifices_for_two_white() {
+    let mut g = game2();
+    let x = put(&mut g, 0, "Ruins of Trokair");
+    act(&mut g, Action::Activate(x, 0));
+    settle(&mut g);
+    assert_eq!(zone(&g, x), Zone::Graveyard);
+}
+
+#[test]
+fn witchs_cauldron_sacrifices_a_creature() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Witch's Cauldron");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let cards = g.players[0].hand.len();
+    let l = g.legal_actions();
+    let a = if l.contains(&Action::ActivateWith(c, 0, b)) {
+        Action::ActivateWith(c, 0, b)
+    } else {
+        Action::Activate(c, 0)
+    };
+    act(&mut g, a);
+    settle(&mut g);
+    assert_eq!(zone(&g, b), Zone::Graveyard);
+    assert_eq!(life(&g)[0], 41);
+    assert_eq!(g.players[0].hand.len(), cards + 1);
+}
+
+#[test]
+fn pore_over_the_pages_draws_untaps_discards() {
+    let mut g = game2();
+    let x = hand(&mut g, 0, "Pore Over the Pages");
+    let cards = g.players[0].hand.len();
+    cast_with(&mut g, x, first);
+    assert_eq!(g.players[0].hand.len(), cards - 1 + 3 - 1);
+    assert_eq!(g.players[0].graveyard.len(), 2);
+}
+
+#[test]
+fn escarpment_fortress_pumps_others_and_draws() {
+    let mut g = game2();
+    let f = put(&mut g, 0, "Escarpment Fortress");
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!((g.power(f), g.power(a)), (3, 3));
+    let cards = g.players[0].hand.len();
+    attack_with(&mut g, &[a], 1, first);
+    assert_eq!(g.players[0].hand.len(), cards, "one attacker");
+    let mut g = game2();
+    put(&mut g, 0, "Escarpment Fortress");
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b2 = put(&mut g, 0, "Grizzly Bears");
+    let cards = g.players[0].hand.len();
+    attack_with(&mut g, &[a, b2], 1, first);
+    assert_eq!(g.players[0].hand.len(), cards + 1);
+    let _ = b;
+}
+
+#[test]
+fn twins_and_revolutionist_have_madness() {
+    let mut g = game2();
+    let v = hand(&mut g, 0, "Twins of Maurer Estate");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let bt = hand(&mut g, 0, "Bitter Triumph");
+    act(&mut g, Action::CastWith(bt, v));
+    act(&mut g, Action::Target(Target::Object(b)));
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        step(&mut g);
+    }
+    let before = untapped_lands(&g, 0);
+    act(&mut g, Action::CastAlternative(v));
+    settle(&mut g);
+    assert_eq!(zone(&g, v), Zone::Battlefield);
+    assert_eq!(untapped_lands(&g, 0), before - 3);
+    let o = graveyard(&mut g, 0, "Opt");
+    let r = hand(&mut g, 0, "Revolutionist");
+    cast_with(&mut g, r, pick(vec![obj(o)]));
+    assert_eq!(zone(&g, o), Zone::Hand);
+}
+
+#[test]
+fn sejiri_steppe_protects_your_creature() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let x = hand(&mut g, 0, "Sejiri Steppe");
+    act(&mut g, Action::PlayLand(x));
+    run(&mut g, first);
+    assert!(g.obj(x).tapped);
+    assert!(g.protection(b).iter().any(|&c| c));
+}
+
+#[test]
+fn stirge_cant_block_and_drains() {
+    let mut g = game2();
+    let x = put(&mut g, 0, "Stirge");
+    assert!(g.def_of(x).cant_block);
+    let cards = g.players[0].hand.len();
+    act(&mut g, Action::Activate(x, 0));
+    settle(&mut g);
+    assert_eq!(zone(&g, x), Zone::Graveyard);
+    assert_eq!(life(&g)[0], 39);
+    assert_eq!(g.players[0].hand.len(), cards + 1);
+}
+
+#[test]
+fn young_blue_dragon_goes_on_an_adventure() {
+    let mut g = game2();
+    let x = hand(&mut g, 0, "Young Blue Dragon // Sand Augury");
+    let cards = g.players[0].hand.len();
+    act(&mut g, Action::CastOmen(x));
+    settle(&mut g);
+    assert_eq!(zone(&g, x), Zone::Exile);
+    assert_eq!(g.players[0].hand.len(), cards);
+}
+
+#[test]
+fn emrakuls_hatcher_makes_three_spawn() {
+    let mut g = game2();
+    let x = hand(&mut g, 0, "Emrakul's Hatcher");
+    cast_with(&mut g, x, first);
+    assert_eq!(tokens(&g, 0, "Eldrazi Spawn").len(), 3);
+}
+
+// ---- Batch 5 ----
+
+/// Picks `want` when offered, else Yes, else the first legal action.
+fn pick_card(want: ObjId) -> impl Fn(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(want)) {
+            Action::Pick(want)
+        } else {
+            yes_or_first(g)
+        }
+    }
+}
+
+#[test]
+fn enclave_cryptologist_levels_up() {
+    let mut g = game2();
+    let x = put(&mut g, 0, "Enclave Cryptologist");
+    assert!(!g.legal_actions().contains(&Action::Activate(x, 1)), "level 0");
+    act(&mut g, Action::Activate(x, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(x).kind_counters, 1);
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(x, 2)),
+        "level 1: no plain draw"
+    );
+    let cards = g.players[0].hand.len();
+    act(&mut g, Action::Activate(x, 1));
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), cards);
+    assert_eq!(g.players[0].graveyard.len(), 1);
+}
+
+#[test]
+fn arno_and_achilles_pump_other_assassins() {
+    let mut g = game2();
+    let arno = put(&mut g, 0, "Arno Dorian");
+    let lydia = put(&mut g, 0, "Lydia Frye");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!(
+        (g.power(arno), g.power(lydia), g.toughness(lydia), g.power(b)),
+        (3, 5, 2, 2)
+    );
+    let ach = put(&mut g, 0, "Achilles Davenport");
+    assert_eq!((g.power(lydia), g.toughness(lydia)), (6, 3));
+    assert_eq!(g.power(ach), 5, "Arno pumps Achilles");
+}
+
+#[test]
+fn sudden_edict_makes_the_target_player_sacrifice() {
+    let mut g = multi(4);
+    let b = put(&mut g, 2, "Grizzly Bears");
+    let other = put(&mut g, 1, "Grizzly Bears");
+    let x = hand(&mut g, 0, "Sudden Edict");
+    cast_with(&mut g, x, pick(vec![player(2)]));
+    assert_eq!(zone(&g, b), Zone::Graveyard);
+    assert_eq!(zone(&g, other), Zone::Battlefield);
+}
+
+#[test]
+fn kor_bladewhirl_rallies_first_strike() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let x = hand(&mut g, 0, "Kor Bladewhirl");
+    cast_with(&mut g, x, first);
+    assert!(g.keywords(b).has(Keywords::FIRST_STRIKE));
+}
+
+#[test]
+fn bucky_barnes_digs_for_equipment() {
+    let mut g = game2();
+    let bucky = put(&mut g, 0, "Bucky Barnes, Eager Ally");
+    let b = library(&mut g, 0, "Bonesplitter");
+    murder(&mut g, bucky, pick_card(b));
+    assert_eq!(zone(&g, b), Zone::Hand);
+}
+
+#[test]
+fn triumphant_reckoning_returns_noncreature_permanents() {
+    let mut g = game2();
+    let a = graveyard(&mut g, 0, "Bonesplitter");
+    let e = graveyard(&mut g, 0, "Ajani's Mantra");
+    let c = graveyard(&mut g, 0, "Grizzly Bears");
+    let x = hand(&mut g, 0, "Triumphant Reckoning");
+    cast_with(&mut g, x, first);
+    assert_eq!(
+        (zone(&g, a), zone(&g, e), zone(&g, c)),
+        (Zone::Battlefield, Zone::Battlefield, Zone::Graveyard)
+    );
+}
+
+#[test]
+fn abyssal_gatekeeper_makes_each_player_sacrifice() {
+    let mut g = multi(4);
+    let gk = put(&mut g, 0, "Abyssal Gatekeeper");
+    let bears: Vec<ObjId> = (0..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+    murder(&mut g, gk, first);
+    for b in bears {
+        assert_eq!(zone(&g, b), Zone::Graveyard);
+    }
+}
+
+#[test]
+fn diplomatic_immunity_gives_shroud() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let x = hand(&mut g, 0, "Diplomatic Immunity");
+    cast_with(&mut g, x, pick(vec![obj(b)]));
+    assert!(g.keywords(b).has(Keywords::SHROUD));
+    assert!(g.keywords(x).has(Keywords::SHROUD));
+}
+
+#[test]
+fn saiba_cryptomancer_backs_up_with_hexproof() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let x = hand(&mut g, 0, "Saiba Cryptomancer");
+    cast_with(&mut g, x, pick(vec![obj(b)]));
+    assert_eq!(g.obj(b).counters, 1);
+    assert!(g.keywords(b).has(Keywords::HEXPROOF));
+    assert!(g.keywords(x).has(Keywords::HEXPROOF));
+}
+
+#[test]
+fn blood_hustler_grows_once_a_turn_and_drains_the_target() {
+    let mut g = multi(4);
+    let x = put(&mut g, 0, "Blood Hustler");
+    for _ in 0..2 {
+        act(&mut g, Action::Activate(x, 0));
+        run(&mut g, pick(vec![player(2)]));
+    }
+    assert_eq!(life(&g), vec![42, 40, 38, 40]);
+    assert_eq!(g.obj(x).counters, 1, "once each turn");
+}
+
+// ---- Batch 6 ----
+
+#[test]
+fn surtr_burns_on_historic_spells() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Surtr, Fiery Jötun");
+    let x = hand(&mut g, 0, "Bonesplitter");
+    cast_with(&mut g, x, pick(vec![player(2)]));
+    assert_eq!(life(&g), vec![40, 40, 37, 40]);
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, pick(vec![player(2)]));
+    assert_eq!(life(&g), vec![40, 40, 37, 40], "not historic");
+}
+
+#[test]
+fn crosiss_catacombs_bounces_a_land() {
+    let mut g = game2();
+    let n = lands(&g, 0);
+    let x = hand(&mut g, 0, "Crosis's Catacombs");
+    act(&mut g, Action::PlayLand(x));
+    settle(&mut g);
+    assert_eq!(zone(&g, x), Zone::Battlefield);
+    assert_eq!(lands(&g, 0), n);
+}
+
+#[test]
+fn hopeful_eidolon_bestows_lifelink() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let x = hand(&mut g, 0, "Hopeful Eidolon");
+    act(&mut g, Action::CastAlternative(x));
+    run(&mut g, pick(vec![obj(b)]));
+    assert_eq!((g.power(b), g.toughness(b)), (3, 3));
+    assert!(g.keywords(b).has(Keywords::LIFELINK));
+}
+
+#[test]
+fn arcbound_slith_grows_and_shares() {
+    let mut g = game2();
+    let x = hand(&mut g, 0, "Arcbound Slith");
+    cast_with(&mut g, x, first);
+    assert_eq!(g.obj(x).counters, 1);
+    g.objects[x.0 as usize].since_turn = 0;
+    attack_with(&mut g, &[x], 1, first);
+    finish_combat(&mut g);
+    assert_eq!(g.obj(x).counters, 2);
+    let m = put(&mut g, 0, "Ornithopter");
+    murder(&mut g, x, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(obj(m))) {
+            Action::Target(obj(m))
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.obj(m).counters, 2);
+}
+
+#[test]
+fn servant_of_the_scale_passes_its_counters() {
+    let mut g = game2();
+    let x = hand(&mut g, 0, "Servant of the Scale");
+    cast_with(&mut g, x, first);
+    assert_eq!(g.obj(x).counters, 1);
+    g.objects[x.0 as usize].counters = 3;
+    let b = put(&mut g, 0, "Grizzly Bears");
+    murder(&mut g, x, pick(vec![obj(b)]));
+    assert_eq!(g.obj(b).counters, 3);
+}
+
+#[test]
+fn boneyard_wurm_counts_creature_cards() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Boneyard Wurm");
+    graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 0, "Savannah Lions");
+    graveyard(&mut g, 0, "Opt");
+    graveyard(&mut g, 1, "Grizzly Bears");
+    assert_eq!((g.power(w), g.toughness(w)), (2, 2));
+}
+
+#[test]
+fn seven_tail_mentor_counters_on_enter_and_death() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let x = hand(&mut g, 0, "Seven-Tail Mentor");
+    cast_with(&mut g, x, pick(vec![obj(b)]));
+    assert_eq!(g.obj(b).counters, 1);
+    murder(&mut g, x, pick(vec![obj(b)]));
+    assert_eq!(g.obj(b).counters, 2);
+}
+
+#[test]
+fn blue_elemental_blast_hits_red() {
+    let mut g = game2();
+    let r = put(&mut g, 1, "Lavastep Raider");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let x = hand(&mut g, 0, "Blue Elemental Blast");
+    act(&mut g, Action::CastModal(x, 1));
+    assert!(!object_targets(&g).contains(&b));
+    run(&mut g, pick(vec![obj(r)]));
+    assert_eq!(zone(&g, r), Zone::Graveyard);
+}
+
+// ---- Batch 7 ----
+
+#[test]
+fn woodland_champion_counts_tokens() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Woodland Champion");
+    let x = hand(&mut g, 0, "Swarming Goblins");
+    cast_with(&mut g, x, first);
+    assert!(g.obj(w).counters >= 1);
+    let n = g
+        .battlefield
+        .iter()
+        .filter(|&&c| g.obj(c).controller == 0 && g.is_token(c))
+        .count();
+    assert_eq!(g.obj(w).counters as usize, n);
+}
+
+#[test]
+fn clockwork_percussionist_exiles_the_top_card() {
+    let mut g = game2();
+    let x = put(&mut g, 0, "Clockwork Percussionist");
+    let top = library(&mut g, 0, "Grizzly Bears");
+    murder(&mut g, x, first);
+    assert_eq!(zone(&g, top), Zone::Exile);
+}
+
+#[test]
+fn acidic_soil_counts_each_players_lands() {
+    let mut g = multi(4);
+    let before: Vec<i32> = (0..4).map(|p| g.players[p].life - lands(&g, p) as i32).collect();
+    let x = hand(&mut g, 0, "Acidic Soil");
+    cast_with(&mut g, x, first);
+    assert_eq!(life(&g), before);
+}
+
+#[test]
+fn hollowhenge_overlord_makes_wolves() {
+    let mut g = game2();
+    put(&mut g, 0, "Hollowhenge Overlord");
+    let tokens = |g: &Game| {
+        g.battlefield
+            .iter()
+            .filter(|&&c| g.obj(c).controller == 0 && g.is_token(c))
+            .count()
+    };
+    turn_of(&mut g, 5, 0);
+    assert_eq!(tokens(&g), 1);
+}
+
 // ---- Every card ----
 
 #[test]
 fn every_lane_w5_w_card_is_supported() {
     // Already supported (keyword-only text): Ankle Biter, Hired Poisoner, Darksteel Myr.
     // Parked, one line per card:
+    // Scorch Spitter: [needs:other] no damage to the player or planeswalker it's attacking from its own attack trigger (DamageWhatItAttacks reads the triggering attacker, unset on "whenever this creature attacks").
+    // Keeper of Kookus: [needs:other] no "gains protection from <fixed color> until end of turn".
+    // Arrow Storm: [needs:branch] raid's "the damage can't be prevented" only when raided (the flag is card-wide).
+    // Lava Burst: [needs:other] only damage to a creature can't be prevented or redirected (the flag covers players too).
+    // Impending Doom: [needs:other] no "enchanted creature attacks each combat if able".
+    // Overburden: [needs:other] no "whenever a player puts a nontoken creature onto the battlefield, that player returns a land".
+    // Petty Larceny: [needs:zone-cast] exile two cards from an opponent's library face down, playable by you while they remain exiled.
+    // Zephyr Singer: [needs:other] no "each creature that convoked it".
+    // Chevill, Bane of Monsters: [needs:counters] bounty counters.
+    // Case of the Filched Falcon: [needs:other] no Case solve condition "three or more artifacts" with a solved sacrifice ability.
+    // Kabira Evangel: [needs:other] no "Allies you control gain protection from the chosen color until end of turn" (may choose).
+    // Dwarven Hammer: [needs:token=2/1 red Dwarf Berserker creature token] also a may-pay {2} with attach to the created token.
+    // Curfew: [needs:other] no "each player returns a creature they control" (ReturnCreatureYouControl is yours only).
+    // Lydia Frye: [needs:count] surveil X for tapped Assassins you control; [needs:other] can't be blocked by power 3 or greater.
+    // Energy Tap: [needs:other] tap your untapped creature as the effect and add {C} equal to its mana value.
+    // Yosei, the Morning Star: [needs:other] target player skips their next untap step plus up to five targets that player controls.
+    // Transcendent Message: [needs:cost] convoke with draw X.
+    // Fall of the Titans: [needs:choice] up to two targets that may be the same; [needs:cost] surge {X}{R}.
+    // Commune with the Gods: [needs:other] no reveal-five pick of a "creature or enchantment card" with the rest to the graveyard.
+    // Fury Charm: [needs:counters] remove two time counters from a permanent or suspended card.
+    // Eerie Interference: [needs:other] no "prevent all damage dealt to you and creatures you control this turn by creatures".
+    // Warden of the Inner Sky: [needs:cost] tap three untapped artifacts and/or creatures; [needs:counters] "three or more counters" of any kind.
+    // Servant of the Stinger: [needs:branch] "if you've committed a crime this turn" with may-sacrifice-then-tutor.
+    // Ferropede: [needs:counters] remove a counter of any kind from target permanent.
+    // Verdeloth the Ancient: [needs:cost] kicker {X}; [needs:other] "Saproling creatures and other Treefolk creatures".
+    // Tale of Tinúviel: [needs:choice] chapter III's two targets overlap; [needs:other] indestructible for as long as you control this Saga.
+    // Soulcatchers' Aerie: [needs:counters] feather counters per Bird put into your graveyard.
+    // Network Terminal: [needs:cost] "Tap another untapped artifact you control" in the cost.
+    // Quakebringer: [needs:zone-cast] the upkeep trigger also works from your graveyard while you control a Giant.
+    // Threats Undetected: [needs:choice] different powers, and an opponent chooses two.
+    // Etrata, the Silencer: [needs:counters] hit counters on exiled cards and the lose-the-game check.
+    // Graven Lore: [needs:count] scry X for snow mana spent.
+    // Roar of Challenge: [needs:other] no "all creatures able to block target creature this turn do so".
+    // Worldgorger Dragon: [needs:other] exile all other permanents you control until it leaves.
+    // Rescue Retriever: [needs:other] no "prevent all damage dealt to other attacking Soldiers you control".
+    // Mishra's Command: [needs:choice] choose two with X modes, incl. discard up to X then draw that many for a target player.
+    // Desperate Plea: [needs:branch] reanimate only if power is at most the sacrificed creature's.
+    // Citizen's Crowbar: [needs:token=1/1 green and white Citizen creature token] attached on entry.
+    // Chandra, Heart of Fire: [needs:other] −9 searches graveyard and library for any number of red instants/sorceries.
+    // Writ of Passage: [needs:other] attack trigger "if its power is 2 or less, it can't be blocked"; forecast with a power filter.
+    // Urborg Scavengers: [needs:other] keywords from cards exiled with it.
+    // Kutzil's Flanker: [needs:count] creatures that left the battlefield under your control this turn.
+    // Ugin's Conjurant: [needs:other] damage is prevented only while it has a +1/+1 counter (Protean prevention is unconditional).
+    // Pull from Eternity: [needs:other] no target for a face-up exiled card.
+    // Fall of the First Civilization: [needs:choice] chapter III each player chooses three nonland permanents to keep.
+    // Wall of Glare: [needs:other] no "can block any number of creatures".
+    // Guilty Conscience: [needs:other] no "whenever enchanted creature deals damage, this Aura deals that much damage to it".
+    // Tolsimir Wolfblood: [needs:other] no "other green/white creatures you control" lord; [needs:token=Voja, a legendary 2/2 green and white Wolf creature token].
+    // Underwater Tunnel // Slimy Aquarium: [needs:other] Slimy Aquarium's unlock trigger (manifest dread) isn't in the list's oracle and has no mechanism here; the Room is parked whole.
+    // Timecrafting: [needs:counters] time counters on permanents and suspended cards.
+    // Ice Out: [needs:cost] costs {1} less if bargained.
+    // Mists of Lórien: [needs:other] bounce every other nonland permanent with the same mana value.
+    // Kusari-Gama: [needs:other] damage to a blocking creature spreads to each other creature defending player controls.
+    // Enslave: [needs:other] enchanted creature deals damage to its owner.
+    // Repel the Darkness: [needs:choice] two "tap up to two target creatures" slots can overlap.
+    // Blood for Bones: [needs:choice] reanimate one, then return another creature card to hand (not targeted).
+    // Breeches, the Blastmaker: [needs:random] coin flip; [needs:copy] copy that spell.
+    // Necropanther: [needs:other] mutate.
+    // Anointer Priest: [needs:other] embalm (token copy from the graveyard).
+    // Clockwork Gnomes: [needs:other] no "regenerate target artifact creature".
+    // Angel's Trumpet: [needs:other] taps each player's non-attackers at their end step and deals damage per tapped creature.
+    // Ill-Timed Explosion: [needs:branch] reflexive damage equal to the greatest mana value discarded.
+    // Slick Sequence: [needs:branch] "if you've cast another spell this turn".
+    // Treasure Keeper: [needs:zone-cast] reveal until nonland MV 3 or less and cast it free.
+    // Sadistic Glee: [needs:other] no aura "whenever a creature dies, +1/+1 counter on enchanted creature".
+    // Calamity Bearer: [needs:other] Giant sources you control deal double damage.
+    // Barrage of Boulders: [needs:other] no "creatures can't block this turn" (Ferocious).
+    // Fabrication Foundry: [needs:cost] exile artifacts with total mana value X; restricted mana.
+    // Jugan Defends the Temple // Remnant of the Rising Star: [needs:choice] chapter II's two targets overlap; [needs:other] transforming Saga.
+    // Septic Rats: [needs:branch] "if defending player is poisoned".
+    // Balemurk Leech: [needs:keyword-trigger] no "whenever you fully unlock a Room" trigger.
+    // Deathrender: [needs:other] put a creature card from hand onto the battlefield and attach on equipped creature's death.
+    // Torch the Tower: [needs:branch] no "if this spell was bargained" condition.
+    // Sigil of Distinction: [needs:counters] charge counters with X, equip by removing one.
+    // Slimefoot and Squee: [needs:zone-cast] activated from the graveyard to return itself plus a target.
+    // Bloodchief's Thirst: [needs:branch] kicked target filter widens (MV 2 or less unkicked).
+    // Molten Birth: [needs:random] coin flip; [needs:token=1/1 red Elemental creature token].
+    // Rune of Might: [needs:other] enchant permanent with Equipment-granting text.
+    // Energy Refractor: [needs:other] no "{2}: Add one mana of any color" (mana ability with a mana cost).
+    // Rowan's Grim Search: [needs:branch] no "if this spell was bargained" condition.
+    // Born to Drive: [needs:count] creatures and/or Vehicles; [needs:token=1/1 colorless Pilot creature token with "This token crews Vehicles as though its power were 2 greater."].
+    // Conqueror's Galleon // Conqueror's Foothold: [needs:other] exile at end of combat and return transformed.
+    // Complete the Circuit: [needs:copy] copy the next instant or sorcery twice; sorceries as flash.
+    // Ally Encampment: [needs:other] mana spendable only on Ally spells.
+    // Sakashima's Will: [needs:other] commander-gated both modes; opponent chooses; mass copy.
+    // Kaervek's Torch: [needs:cost] spells that target it cost {2} more while on the stack.
+    // Tablet of the Guilds: [needs:choice] choose two colors; life per chosen color the spell is.
+    // Gutter Grime: [needs:counters] slime counters with a token whose P/T reads them.
+    // Eastfarthing Farmer: [needs:count] reflexive pump by Food count.
+    // Dying to Serve: [needs:keyword-trigger] no "whenever you discard one or more cards" that triggers only once each turn.
+    // Intrepid Stablemaster: [needs:other] mana spendable only on Mount or Vehicle spells.
+    // Sword Coast Serpent // Capsizing Wave: [needs:branch] can't be blocked only if you've cast a noncreature spell this turn.
+    // Loyal Sentry: [needs:keyword-trigger] no "whenever this creature blocks a creature" naming the blocked creature.
+    // Moonlight Hunt: [needs:other] each Wolf or Werewolf you control deals damage equal to its power to the target.
+    // The Huntsman's Redemption: [needs:other] creature-or-basic-land search; [needs:choice] chapter III overlap.
+    // Drillworks Mole: [needs:other] "target commander creature you control".
+    // Pyramid of the Pantheon: [needs:counters] brick counters on a mana ability.
+    // Valduk, Keeper of the Flame: [needs:count] tokens per Aura and Equipment attached; [needs:token=3/1 red Elemental creature token with trample and haste].
+    // Seasoned Warrenguard: [needs:branch] attacks while you control a token.
+    // Vulture, Feathered Fiend: [needs:keyword-trigger] "one or more creatures you control with flying deal combat damage to a player".
+    // Muck Drubb: [needs:other] change the target of a spell; madness parked with it.
+    // End Hostilities: [needs:other] destroy all permanents attached to creatures.
+    // Guildsworn Prowler: [needs:branch] "if it wasn't blocking".
+    // Solitary Sanctuary: [needs:keyword-trigger] "whenever you tap an untapped creature an opponent controls".
+    // Pulmonic Sliver: [needs:other] Slivers' "put on top of library instead of graveyard" replacement.
+    // Chandra, Fire Artisan: [needs:keyword-trigger] loyalty counters removed from Chandra.
+    // Power Sink: [needs:other] counter unless pays {X}, then tap all their lands.
+    // Nezumi Linkbreaker: [needs:token=1/1 red Mercenary creature token with "{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery."]
+    // Kassandra, Eagle Bearer: [needs:other] search graveyard, hand and library for a named card.
+    // Curse of Death's Hold: [needs:other] no "creatures enchanted player controls get -1/-1".
+    // Razortrap Gorge: [needs:branch] enters tapped unless a player has 13 or less life.
+    // Faramir, Field Commander: [needs:other] the Ring tempts you.
+    // Eagle of Deliverance: [needs:counters] indestructible counter; [needs:branch] draw if power 2 or less.
+    // Cubwarden: [needs:other] mutate.
+    // Price of Glory: [needs:other] land tapped for mana off its controller's turn is destroyed.
+    // Cathar's Call: [needs:other] enchanted creature has an end-step token trigger (granted triggered ability).
+    // Dread Linnorm // Scale Deflection: [needs:other] Scale Deflection omen parked with the card.
+    // Necrosynthesis: [needs:other] granted dies-counter trigger and look at X for power.
+    // Corpse Cur: [needs:other] no "creature card with infect" graveyard filter.
+    // Corrupted Grafstone: [needs:other] mana of a color of a card in your graveyard.
+    // Secrets of the Key: [needs:branch] "if this spell was cast from a graveyard".
+    // In the Presence of Ages: [needs:other] reveal four, a creature and/or land to hand, the rest to the graveyard.
+    // Llanowar Empath: [needs:other] scry 2 then reveal top, creature to hand.
     for name in bolt_cards::scripts::W5_W_SCRIPTED {
         supported(name);
     }

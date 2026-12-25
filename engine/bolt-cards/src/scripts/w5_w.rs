@@ -9,9 +9,10 @@ use bolt_core::game::w3c_a::{
 };
 use bolt_core::game::w3c_g::{Fx, W3cGEffect as G, W3cGPlus};
 use bolt_core::{
-    LpClEffect, LpPdEffect, W3cBCond, W3cBEffect, W4cMassAct, W4cMassEffect, W4cMassKind, W4cMassTest,
-    W4cMassWho, W4cP910What as P9What, W4cP910When as P9When,
+    LpClEffect, LpPdEffect, W3cBCond, W3cBEffect, W3cFEffect, W4cMassAct, W4cMassCards, W4cMassEffect,
+    W4cMassKind, W4cMassTest, W4cMassWho, W4cP910What as P9What, W4cP910When as P9When,
 };
+use bolt_core::{W3cHCount, W3cHEffect, W3cHKinds};
 
 /// "It": the creature a trigger is about (w4_c_p910's).
 const IT: Filter = Filter {
@@ -116,6 +117,16 @@ fn replicate(d: &mut CardDef, cost: &str) {
         vec![],
         vec![Effect::CopySourceSpellPerReplicate],
     );
+}
+
+/// "Put X +1/+1 counters on the target in slot 0, X the +1/+1 counters on this" (modular's share,
+/// as w3_c_h's): counted as it last existed.
+const SHARE: Effect = Effect::Counters { slot: 0, n: 1 };
+fn share_counters() -> Effect {
+    Effect::LaneW3cH(W3cHEffect::With {
+        count: W3cHCount::OnSource(W3cHKinds::PLUS),
+        e: &SHARE,
+    })
 }
 
 pub fn script(name: &str) -> Option<Script> {
@@ -525,6 +536,333 @@ pub fn script(name: &str) -> Option<Script> {
                 );
             },
         ),
+        // Trample from its oracle keywords; the landcycling as Ash Barrens's.
+        "Shardless Outlander" => s(&["Basic landcycling {2}"], |d, _| {
+            let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        "Thieving Otter" => s(&["Whenever this creature deals damage to an opponent, draw a card."], |d, _| {
+            on(d, When::DealsDamageToOpponent, vec![], vec![draw(1)]);
+        }),
+        // Cascade as Noise Marine's.
+        "Forceful Denial" => s(&["Cascade", "Counter target spell."], |d, _| {
+            on(d, When::CastThisSpell, vec![], vec![Effect::Cascade]);
+            spell(d, vec![SPELL], vec![Effect::Counter(0)]);
+        }),
+        // Flying from its oracle keywords.
+        "Storm Skreelix" => s(
+            &[
+                "Instant and sorcery spells you cast cost {1} less to cast.",
+                "Whenever you cast an instant or sorcery spell, this creature gets +2/+0 until end of turn.",
+            ],
+            |d, _| {
+                d.mana_ext.instant_sorcery_discount = 1;
+                on(d, When::YouCastInstantOrSorcery, vec![], vec![Effect::PumpSelf { power: 2, toughness: 0 }]);
+            },
+        ),
+        // Flying from its oracle keywords.
+        "Spyglass Siren" => s(&["When this creature enters, create a Map token."], |d, t| {
+            on(d, When::Enters, vec![], vec![make(t.grown("map"), 1)]);
+        }),
+        // Haste from its oracle keywords.
+        "Tyrranax Atrocity" => s(&["Toxic 3"], |d, _| d.toxic = 3),
+        // Living weapon as Kaldra Compleat's; +X/+1 as Cranial Plating's +X plus a plain +0/+1.
+        "Cranial Ram" => s(
+            &["Living weapon", "Equipped creature gets +X/+1, where X is the number of artifacts you control.", "Equip {2}"],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![make(t.germ, 1), Effect::AttachToCreated]);
+                attached(d, false, 1, 0, Keywords::NONE);
+                d.statics.last_mut().expect("just added").scale = Some(Scale::PerArtifactYouControl);
+                attached(d, false, 0, 1, Keywords::NONE);
+                equip(d, "{2}");
+            },
+        ),
+        // Deathtouch from its oracle keywords.
+        "Poison-Blade Mentor" => s(
+            &["Whenever this creature attacks, another target Assassin you control gains deathtouch until end of turn."],
+            |d, _| {
+                let assassin = Filter { other: true, subtype: Some("Assassin"), ..YOUR_CREATURE };
+                on(d, When::Attacks, vec![assassin], vec![Effect::Grant { slot: 0, keywords: Keywords::DEATHTOUCH }]);
+            },
+        ),
+        // "Reveal" isn't modelled.
+        "You Happen On a Glade" => s(
+            &[
+                "Choose one —",
+                "• Journey On — Search your library for up to two basic land cards, reveal them, put them into your hand, then shuffle.",
+                "• Make Camp — Return target permanent card from your graveyard to your hand.",
+            ],
+            |d, _| {
+                let two = Effect::Search { what: SearchFor::BasicLand, to: SearchTo::Hand, n: 2, kicked_n: None };
+                let card = Filter { permanent_cards: true, ..graveyard_cards(false, Controller::You) };
+                modes(d, vec![Ability::new(vec![], vec![two]), Ability::new(vec![card], vec![Effect::Bounce(0)])]);
+            },
+        ),
+        // As Hidden Volcano.
+        "Hidden Necropolis" => s(
+            &[
+                "This land enters tapped.",
+                "{T}: Add {B}.",
+                "{4}{B}, {T}, Sacrifice this land: Discover 4. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Black]));
+                let n = activated(d, "{4}{B}", true, vec![], vec![Effect::Discover(4)]);
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        // The sacrifice at priority, as Crystal Vein's.
+        "Ruins of Trokair" => s(&["This land enters tapped.", "{T}: Add {W}.", "{T}, Sacrifice this land: Add {W}{W}."], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::White]));
+            let n = activated(d, "", true, vec![], vec![Effect::AddMana { color: Color::White, n: 2 }]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        "Witch's Cauldron" => s(&["{1}{B}, {T}, Sacrifice a creature: You gain 1 life and draw a card."], |d, _| {
+            let n = activated(d, "{1}{B}", true, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }, draw(1)]);
+            d.activated[n].sacrifice_creature = true;
+        }),
+        // The untap as Cloud of Faeries's.
+        "Pore Over the Pages" => s(&["Draw three cards, untap up to two lands, then discard a card."], |d, _| {
+            spell(d, vec![], vec![draw(3), Effect::UntapLands(2), discard(1)]);
+        }),
+        // Defender and reach from its oracle keywords.
+        "Escarpment Fortress" => s(
+            &["Other creatures you control get +1/+0.", "Whenever you attack with two or more creatures, draw a card."],
+            |d, _| {
+                static_on(d, Scope::OtherYourCreatures, false, Keywords::NONE);
+                d.statics.last_mut().expect("just added").power = 1;
+                on(d, When::YouAttackWithAtLeast(2), vec![], vec![draw(1)]);
+            },
+        ),
+        "Twins of Maurer Estate" => s(&["Madness {2}{B}"], |d, _| madness(d, "{2}{B}")),
+        "Revolutionist" => s(
+            &["When this creature enters, return target instant or sorcery card from your graveyard to your hand.", "Madness {3}{R}"],
+            |d, _| {
+                let card = Filter { instant_or_sorcery: true, ..graveyard_cards(false, Controller::You) };
+                on(d, When::Enters, vec![card], vec![Effect::Bounce(0)]);
+                madness(d, "{3}{R}");
+            },
+        ),
+        // The color is chosen as it resolves, as Mother of Runes's.
+        "Sejiri Steppe" => s(
+            &[
+                "This land enters tapped.",
+                "When this land enters, target creature you control gains protection from the color of your choice until end of turn.",
+                "{T}: Add {W}.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::White]));
+                on(d, When::Enters, vec![YOUR_CREATURE], vec![Effect::ProtectionChosenColorEot(Some(0))]);
+            },
+        ),
+        // Flying from its oracle keywords.
+        "Stirge" => s(
+            &["This creature can't block.", "Blood Drain — {1}{B}, Pay 1 life, Sacrifice this creature: Draw a card."],
+            |d, _| {
+                d.cant_block = true;
+                let n = activated(d, "{1}{B}", false, vec![], vec![draw(1)]);
+                d.activated[n].life = 1;
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // Flying from its oracle keywords; the adventure as Curry Favor's.
+        "Young Blue Dragon // Sand Augury" => s(&["Omen: Scry 1, then draw a card."], |d, _| {
+            omen(d, Ability::new(vec![], vec![Effect::Scry { n: 1 }, draw(1)]));
+            d.adventure = true;
+        }),
+        "Emrakul's Hatcher" => s(
+            &["When this creature enters, create three 0/1 colorless Eldrazi Spawn creature tokens. They have \"Sacrifice this token: Add {C}.\""],
+            |d, t| on(d, When::Enters, vec![], vec![make(t.eldrazi_spawn, 3)]),
+        ),
+        // Level counters are its kind counters, as Joraga Treespeaker's.
+        "Enclave Cryptologist" => s(
+            &["Level up {1}{U}", "LEVEL 1-2", "0/1", "{T}: Draw a card, then discard a card.", "LEVEL 3+", "0/1", "{T}: Draw a card."],
+            |d, _| {
+                let n = activated(d, "{1}{U}", false, vec![], vec![Effect::KindCounterSelf(1)]);
+                d.activated[n].sorcery = true;
+                d.mana_ext.level_pt = [(1, 0, 1), (3, 0, 1)];
+                let n = activated(d, "", true, vec![], vec![draw(1), discard(1)]);
+                d.activated[n].min_kind_counters = 1;
+                d.activated[n].lp_v.max_kind_counters = 2;
+                let n = activated(d, "", true, vec![], vec![draw(1)]);
+                d.activated[n].min_kind_counters = 3;
+            },
+        ),
+        // Deathtouch from its oracle keywords; disguise as Nervous Gardener's.
+        "Arno Dorian" => s(&["Other Assassins you control get +2/+0.", "Disguise {B}{R}"], |d, _| {
+            lord(d, "Assassin");
+            let st = d.statics.last_mut().expect("just added");
+            (st.power, st.toughness) = (2, 0);
+            d.morph = ManaCost::parse("{B}{R}");
+            d.lp_pc.disguise = true;
+        }),
+        // Menace from its oracle keywords; freerunning as Overpowering Attack's.
+        "Achilles Davenport" => s(&["Freerunning {U}{B}", "Other Assassins you control get +1/+1."], |d, _| {
+            d.mana_ext.freerunning = ManaCost::parse("{U}{B}");
+            lord(d, "Assassin");
+        }),
+        // Split second as Krosan Grip's; the sacrifice as Diabolic Edict's.
+        "Sudden Edict" => s(&["Split second", "Target player sacrifices a creature of their choice."], |d, _| {
+            d.split_second = true;
+            spell(d, vec![Filter::PLAYER], vec![Effect::SacrificeCreatures { who: Who::TargetPlayer(0), n: 1 }]);
+        }),
+        // "This creature or another Ally you control": it is an Ally itself (Lantern Scout's).
+        "Kor Bladewhirl" => s(
+            &["Rally — Whenever this creature or another Ally you control enters, creatures you control gain first strike until end of turn."],
+            |d, _| {
+                let grant = Effect::GrantAll { who: Who::You, keywords: Keywords::FIRST_STRIKE };
+                on(d, When::SubtypeYouControlEnters("Ally"), vec![], vec![grant]);
+            },
+        ),
+        // Vigilance from its oracle keywords; the look as Eclipsed Elf's.
+        "Bucky Barnes, Eager Ally" => s(
+            &["When Bucky Barnes dies, look at the top four cards of your library. You may reveal an Equipment, Hero, or Soldier card from among them and put it into your hand. Put the rest on the bottom of your library in a random order."],
+            |d, _| {
+                let look = Effect::LookAtTop {
+                    n: 4,
+                    pick: Pick::SubtypesAny(&["Equipment", "Hero", "Soldier"]),
+                    chosen_to: LookTo::Hand,
+                    rest_to: LookRest::BottomRandom,
+                };
+                on(d, When::Dies, vec![], vec![look]);
+            },
+        ),
+        // As Redress Fate.
+        "Triumphant Reckoning" => s(
+            &["Return all artifact, enchantment, and planeswalker cards from your graveyard to the battlefield."],
+            |d, _| {
+                let kinds = &[W4cMassTest::OneOf(&[W4cMassKind::Artifact, W4cMassKind::Enchantment, W4cMassKind::Planeswalker])];
+                let cards = W4cMassCards { all_graveyards: false, tests: kinds, tapped: false, haste: false, black_zombies: false };
+                spell(d, vec![], vec![Effect::LaneW4cMass(W4cMassEffect::Reanimate(cards))]);
+            },
+        ),
+        // APNAP as Merciless Executioner's.
+        "Abyssal Gatekeeper" => s(&["When this creature dies, each player sacrifices a creature of their choice."], |d, _| {
+            let effects = vec![
+                Effect::SacrificeCreatures { who: Who::ActivePlayer, n: 1 },
+                Effect::SacrificeCreatures { who: Who::NonActivePlayers, n: 1 },
+            ];
+            on(d, When::Dies, vec![], effects);
+        }),
+        // Shroud (the Aura's own) from its oracle keywords.
+        "Diplomatic Immunity" => s(&["Enchant creature", "Enchanted creature has shroud."], |d, _| {
+            d.aura = true;
+            d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+            attached(d, false, 0, 0, Keywords::SHROUD);
+        }),
+        // Flash and hexproof from its oracle keywords; backup as Bright-Palm's, granting hexproof.
+        "Saiba Cryptomancer" => s(&["Backup 1"], |d, _| {
+            let backup = Effect::LaneW3cF(W3cFEffect::Backup { slot: 0, n: 1, keywords: Keywords::HEXPROOF });
+            on(d, When::Enters, vec![CREATURE], vec![backup]);
+        }),
+        "Blood Hustler" => s(
+            &[
+                "Whenever you commit a crime, put a +1/+1 counter on this creature. This ability triggers only once each turn.",
+                "{3}{B}: Target opponent loses 1 life and you gain 1 life.",
+            ],
+            |d, _| {
+                on(d, When::LpPYouCommitCrimeOnceEachTurn, vec![], vec![Effect::CountersSelf { n: 1 }]);
+                let drain = vec![Effect::LoseLife { who: Who::TargetPlayer(0), n: 1 }, Effect::GainLife { who: Who::You, n: 1 }];
+                activated(d, "{3}{B}", false, vec![OPPONENT], drain);
+            },
+        ),
+        // Trample from its oracle keywords; the trigger as Diligent Excavator's.
+        "Surtr, Fiery Jötun" => s(&["Whenever you cast a historic spell, Surtr deals 3 damage to any target."], |d, _| {
+            on(d, When::LpPcYouCastHistoric, vec![Filter::ANY], vec![damage(3, Recipient::Target(0))]);
+        }),
+        // As the Lair in pg_d1.
+        "Crosis's Catacombs" => s(
+            &["When this land enters, sacrifice it unless you return a non-Lair land you control to its owner's hand.", "{T}: Add {U}, {B}, or {R}."],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::ReturnNonSubtypeLandOrSacrificeSelf("Lair")]);
+                d.mana = Some(ManaSource::of(&[Color::Blue, Color::Black, Color::Red]));
+            },
+        ),
+        // Lifelink from its oracle keywords; bestow as pg_b's Bestow {1}{G} card.
+        "Hopeful Eidolon" => s(&["Bestow {3}{W}", "Enchanted creature gets +1/+1 and has lifelink."], |d, _| {
+            d.alt_cost = Some((ManaCost::parse("{3}{W}").expect("cost"), 0));
+            d.overload_spell = Some(Ability::new(vec![Filter::CREATURE], vec![]));
+            d.mana_ext.bestow = true;
+            attached(d, false, 1, 1, Keywords::LIFELINK);
+        }),
+        // Modular as Arcbound Ravager's (w3_c_h).
+        "Arcbound Slith" => s(
+            &["Whenever this creature deals combat damage to a player, put a +1/+1 counter on it.", "Modular 1"],
+            |d, _| {
+                d.lp_pb.w3c_h.on = true;
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::CountersSelf { n: 1 }]);
+                d.enters_counters = Some((1, Condition::Always));
+                let machine = Filter { artifact_cards: true, ..CREATURE };
+                may(d, When::Dies, vec![machine], vec![share_counters()]);
+            },
+        ),
+        "Servant of the Scale" => s(
+            &[
+                "This creature enters with a +1/+1 counter on it.",
+                "When this creature dies, put X +1/+1 counters on target creature you control, where X is the number of +1/+1 counters on this creature.",
+            ],
+            |d, _| {
+                d.lp_pb.w3c_h.on = true;
+                d.enters_counters = Some((1, Condition::Always));
+                on(d, When::Dies, vec![YOUR_CREATURE], vec![share_counters()]);
+            },
+        ),
+        // As Splinterfright.
+        "Boneyard Wurm" => s(
+            &["Boneyard Wurm's power and toughness are each equal to the number of creature cards in your graveyard."],
+            |d, _| {
+                const YARD: N = N::Cards(W::You, What::CREATURE);
+                d.subsystems.w3c_a.cda = Some((Some(YARD), Some(YARD)));
+            },
+        ),
+        "Seven-Tail Mentor" => s(
+            &["When this creature enters or dies, put a +1/+1 counter on target creature or Vehicle you control."],
+            |d, _| {
+                let f = Filter { artifacts: true, grpc_creature_or_vehicle: true, controller: Controller::You, ..CREATURE };
+                for when in [When::Enters, When::Dies] {
+                    on(d, when, vec![f], vec![Effect::Counters { slot: 0, n: 1 }]);
+                }
+            },
+        ),
+        "Blue Elemental Blast" => s(
+            &["Choose one —", "• Counter target red spell.", "• Destroy target red permanent."],
+            |d, _| {
+                let red_spell = Filter { color: Some(3), ..SPELL };
+                let any = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, controller: Controller::Any, ..Filter::ANY };
+                let red_permanent = Filter { color: Some(3), ..any };
+                modes(d, vec![Ability::new(vec![red_spell], vec![Effect::Counter(0)]), Ability::new(vec![red_permanent], vec![Effect::Destroy(0)])]);
+            },
+        ),
+        // The batch count as The Ozolith's amount.
+        "Woodland Champion" => s(
+            &["Whenever one or more tokens you control enter, put that many +1/+1 counters on this creature."],
+            |d, _| on(d, When::OneOrMoreTokensYouControlEnter, vec![], vec![Effect::CountersSelfAmount]),
+        ),
+        // Haste from its oracle keywords; the exile as The Great Goblin's.
+        "Clockwork Percussionist" => s(
+            &["When this creature dies, exile the top card of your library. You may play it until the end of your next turn."],
+            |d, _| {
+                let exile = bolt_core::LpPbEffect::ExileTopPlayableUntilYourNextTurn { creature_subtype: None };
+                on(d, When::Dies, vec![], vec![Effect::LaneLpPb(exile)]);
+            },
+        ),
+        // Each player's own count, as Incite Rebellion's.
+        "Acidic Soil" => s(&["Acidic Soil deals damage to each player equal to the number of lands they control."], |d, _| {
+            spell(d, vec![], vec![run(N::Permanents(W::Each, What::LAND), Do::Damage(To::Players(W::Everyone)))]);
+        }),
+        // Flash from its oracle keywords.
+        "Hollowhenge Overlord" => s(
+            &["At the beginning of your upkeep, for each creature you control that's a Wolf or a Werewolf, create a 2/2 green Wolf creature token."],
+            |d, t| {
+                const WOLVES: What = What { subtypes: &["Wolf", "Werewolf"], ..What::CREATURE };
+                let make = run(N::Permanents(W::You, WOLVES), Do::Tokens { who: W::You, def: t.wolf_green });
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![make]);
+            },
+        ),
         _ => None,
     }
 }
@@ -585,4 +923,47 @@ pub const W5_W_SCRIPTED: &[&str] = &[
     "Shower of Arrows",
     "Gigadrowse",
     "Azorius Charm",
+    "Shardless Outlander",
+    "Thieving Otter",
+    "Forceful Denial",
+    "Storm Skreelix",
+    "Spyglass Siren",
+    "Tyrranax Atrocity",
+    "Cranial Ram",
+    "Poison-Blade Mentor",
+    "You Happen On a Glade",
+    "Hidden Necropolis",
+    "Ruins of Trokair",
+    "Witch's Cauldron",
+    "Pore Over the Pages",
+    "Escarpment Fortress",
+    "Twins of Maurer Estate",
+    "Revolutionist",
+    "Sejiri Steppe",
+    "Stirge",
+    "Young Blue Dragon // Sand Augury",
+    "Emrakul's Hatcher",
+    "Enclave Cryptologist",
+    "Arno Dorian",
+    "Achilles Davenport",
+    "Sudden Edict",
+    "Kor Bladewhirl",
+    "Bucky Barnes, Eager Ally",
+    "Triumphant Reckoning",
+    "Abyssal Gatekeeper",
+    "Diplomatic Immunity",
+    "Saiba Cryptomancer",
+    "Blood Hustler",
+    "Surtr, Fiery Jötun",
+    "Crosis's Catacombs",
+    "Hopeful Eidolon",
+    "Arcbound Slith",
+    "Servant of the Scale",
+    "Boneyard Wurm",
+    "Seven-Tail Mentor",
+    "Blue Elemental Blast",
+    "Woodland Champion",
+    "Clockwork Percussionist",
+    "Acidic Soil",
+    "Hollowhenge Overlord",
 ];
