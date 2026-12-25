@@ -498,3 +498,111 @@ fn germinate_recruits_makes_a_cadet_per_life_gained() {
     assert_eq!(pt(&g, cadets[0]), (2, 2));
     assert!(g.def_of(cadets[0]).subtypes.iter().any(|s| s == "Wizard"));
 }
+
+#[test]
+fn mona_lisa_makes_a_mutagen_whenever_any_player_casts_a_creature_spell() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Mona Lisa, Ever Adaptable");
+    play(&mut g, "Grizzly Bears", first);
+    assert_eq!(tokens(&g, 0, "Mutagen").len(), 1);
+    play(&mut g, "Divination", first);
+    assert_eq!(tokens(&g, 0, "Mutagen").len(), 1, "not a creature spell");
+    turn_of(&mut g, 5, 2);
+    let b = hand(&mut g, 2, "Grizzly Bears");
+    cast_with(&mut g, b, first);
+    assert_eq!(
+        tokens(&g, 0, "Mutagen").len(),
+        2,
+        "a non-adjacent opponent's creature spell"
+    );
+    assert!(tokens(&g, 2, "Mutagen").is_empty());
+    let m = tokens(&g, 0, "Mutagen")[0];
+    assert!(g.types_of(m).artifact && !g.types_of(m).creature);
+}
+
+#[test]
+fn peggy_carter_makes_a_lone_attacker_indestructible() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Peggy Carter, Secret Agent");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    attack(&mut g, &[b], 1, first);
+    assert!(g.keywords(b).has(Keywords::INDESTRUCTIBLE));
+    assert!(!g.keywords(p).has(Keywords::INDESTRUCTIBLE));
+
+    let mut g = game2();
+    put(&mut g, 0, "Peggy Carter, Secret Agent");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let l = put(&mut g, 0, "Savannah Lions");
+    attack(&mut g, &[b, l], 1, first);
+    assert!(!g.keywords(b).has(Keywords::INDESTRUCTIBLE) && !g.keywords(l).has(Keywords::INDESTRUCTIBLE));
+}
+
+#[test]
+fn flame_rift_hits_every_player_at_four_seats() {
+    let mut g = game_n(4);
+    play(&mut g, "Flame Rift", first);
+    assert_eq!(moved(&g), vec![-4, -4, -4, -4]);
+}
+
+#[test]
+fn ancestral_reminiscence_draws_three_then_discards_one() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Ancestral Reminiscence");
+    let (h, y) = (hn(&g, 0), g.players[0].graveyard.len());
+    cast_with(&mut g, c, first);
+    assert_eq!(hn(&g, 0), h - 1 + 3 - 1);
+    assert_eq!(g.players[0].graveyard.len(), y + 2, "the spell and the discard");
+}
+
+#[test]
+fn reckless_barbarian_sacrifices_for_two_red() {
+    let mut g = game_with(2, 0);
+    let r = put(&mut g, 0, "Reckless Barbarian");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    assert!(g.legal_actions().contains(&Action::Cast(bolt)));
+    cast_with(&mut g, bolt, pick(vec![Target::Player(1)]));
+    assert_eq!(zone(&g, r), Zone::Graveyard);
+    assert_eq!(life(&g), vec![40, 37]);
+}
+
+#[test]
+fn patron_of_the_arts_makes_treasure_on_entering_and_dying() {
+    let mut g = game2();
+    let p = play(&mut g, "Patron of the Arts", first);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![obj(p)]));
+    assert_eq!(zone(&g, p), Zone::Graveyard);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 2);
+}
+
+#[test]
+fn man_o_war_bounces_a_creature() {
+    let mut g = game2();
+    let theirs = put(&mut g, 1, "Serra Angel");
+    play(&mut g, "Man-o'-War", pick(vec![obj(theirs)]));
+    assert_eq!(zone(&g, theirs), Zone::Hand);
+}
+
+#[test]
+fn tunneling_geopede_pings_each_opponent_on_landfall() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Tunneling Geopede");
+    let l = hand(&mut g, 0, "Mountain");
+    act(&mut g, Action::PlayLand(l));
+    settle(&mut g);
+    assert_eq!(moved(&g), vec![0, -1, -1, -1]);
+}
+
+#[test]
+fn auriok_salvagers_returns_only_cheap_artifact_cards() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Auriok Salvagers");
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    let stone = graveyard(&mut g, 0, "Mind Stone");
+    act(&mut g, Action::Activate(a, 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&ring) && !offered.contains(&stone));
+    run(&mut g, pick(vec![obj(ring)]));
+    assert_eq!(zone(&g, ring), Zone::Hand);
+}
