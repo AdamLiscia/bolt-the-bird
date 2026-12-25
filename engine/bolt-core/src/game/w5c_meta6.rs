@@ -147,6 +147,10 @@ pub struct W5cMeta6State {
     pub chosen: Vec<ObjId>,
     /// Whether an exile from the graveyard follows the hand's choice.
     pub then_graveyard: bool,
+    /// The player looking at `cards`.
+    pub looker: Option<PlayerId>,
+    /// `cards` are revealed (public), not only looked at.
+    pub revealed: bool,
 }
 
 impl Game {
@@ -281,18 +285,24 @@ impl Game {
         self.w5cm6_ext(land).sacrifice_without_kind_counters
     }
 
-    /// After `land`'s mana ability removed a counter: "If there are no [its kind of] counters on this
-    /// land, sacrifice it."
-    pub(super) fn w5cm6_mana_counter_removed(&mut self, land: ObjId) {
-        if self.w5cm6_ext(land).sacrifice_without_kind_counters
-            && self.obj(land).zone == Zone::Battlefield
-            && self.obj(land).kind_counters <= 0
-            && !self.cant_be_sacrificed(land)
-        {
-            let p = self.obj(land).controller;
-            self.move_to(land, Zone::Graveyard);
-            self.sacrificed(land, p);
+    /// "If there are no [its kind of] counters on this land, sacrifice it.": read by `sacs_for_mana`
+    /// after its mana ability removed one, so it's tapped (and its tapped-for-mana triggers fire) first.
+    pub(super) fn w5cm6_sacs_for_mana(&self, land: ObjId) -> bool {
+        self.w5cm6_ext(land).sacrifice_without_kind_counters && self.obj(land).kind_counters <= 0
+    }
+
+    /// What determinize must leave where it is for `viewer`: the cards looked at (for the player
+    /// looking) or revealed (for everyone), and a revealed hand while it's being chosen from.
+    pub(super) fn w5cm6_pinned(&self, viewer: PlayerId) -> Vec<ObjId> {
+        let mut v = Vec::new();
+        if self.w5cm6.revealed || self.w5cm6.looker == Some(viewer) {
+            v.extend(&self.w5cm6.cards);
+            v.extend(&self.w5cm6.chosen);
         }
+        if let Some(q) = self.w5cm6.victim {
+            v.extend(&self.players[q].hand);
+        }
+        v
     }
 
     // ---- Spoils of the Vault ----
@@ -322,6 +332,9 @@ impl Game {
 
     pub(super) fn w5cm6_effect(&mut self, item: &StackItem, legal: &[bool], e: W5cMeta6Effect) {
         let (src, p) = (item.source, item.controller);
+        // A card whose only lane piece is an effect (Planar Genesis, Atraxa, Intimidation Tactics)
+        // turns the lane on here, so determinize pins what it looks at (`w5cm6_pinned`).
+        self.w5cm6.on = true;
         match e {
             W5cMeta6Effect::DestroyNonlandManaValueIsKindCounters => {
                 let k = self.obj(src).kind_counters.max(0);
@@ -357,6 +370,8 @@ impl Game {
                     return;
                 }
                 self.w5cm6.cards = cards;
+                self.w5cm6.looker = Some(p);
+                self.w5cm6.revealed = false;
                 let land = self.w5cm6.cards.iter().any(|&c| self.def_of(c).types.land);
                 let k = if land {
                     W5cMeta6Ask::LookLand
@@ -378,6 +393,8 @@ impl Game {
                 let lib = &self.players[p].library;
                 self.w5cm6.cards = lib.iter().rev().take(n as usize).copied().collect();
                 self.w5cm6.chosen.clear();
+                self.w5cm6.looker = Some(p);
+                self.w5cm6.revealed = true;
                 self.w5cm6_next_type_pick(p, src);
             }
             W5cMeta6Effect::MaySacrificeAnotherArtifactOrCreature => {
@@ -558,6 +575,7 @@ impl Game {
             .filter(|&c| self.obj(c).zone == Zone::Library)
             .collect();
         self.put_among_rest(p, rest, false);
+        self.w5cm6.revealed = false;
     }
 
     fn w5cm6_sacrifice_options(&self, p: PlayerId, src: ObjId) -> Vec<ObjId> {
@@ -588,7 +606,11 @@ impl Game {
             }
             W5cMeta6Ask::LookCard => picks(self.w5cm6.cards.clone()).collect(),
             W5cMeta6Ask::BasicLand(t) => picks(self.w5cm6_basic_options(t)).collect(),
-            W5cMeta6Ask::Discard { .. } => picks(self.players[p].hand.clone()).collect(),
+            // After a first card that qualifies, the second is optional (any two may be discarded).
+            W5cMeta6Ask::Discard { second } => {
+                let no = (second && self.w5cm6.chosen.is_empty()).then_some(Action::No);
+                picks(self.players[p].hand.clone()).chain(no).collect()
+            }
             W5cMeta6Ask::OneOfEachType => picks(self.w5cm6_type_options()).chain([Action::No]).collect(),
             W5cMeta6Ask::Sacrifice => picks(self.w5cm6_sacrifice_options(p, source))
                 .chain([Action::No])
@@ -636,11 +658,16 @@ impl Game {
             (W5cMeta6Ask::Discard { second }, Action::Pick(c)) => {
                 let qualifies = self.w5cm6_discard_qualifies(c);
                 self.move_to(c, Zone::Graveyard); // discarded
-                if !second && !qualifies && !self.players[p].hand.is_empty() {
+                self.w5cm6.chosen.clear();
+                if !second && !self.players[p].hand.is_empty() {
+                    // `chosen` holds the first card only when the second is required.
+                    if !qualifies {
+                        self.w5cm6.chosen.push(c);
+                    }
                     self.w5cm6_ask(p, source, W5cMeta6Ask::Discard { second: true });
                 }
             }
-            (W5cMeta6Ask::Discard { .. }, _) => {}
+            (W5cMeta6Ask::Discard { .. }, _) => self.w5cm6.chosen.clear(),
             (W5cMeta6Ask::OneOfEachType, Action::Pick(c)) => {
                 self.w5cm6.chosen.push(c);
                 self.w5cm6_next_type_pick(p, source);

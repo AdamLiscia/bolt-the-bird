@@ -607,9 +607,30 @@ fn steamcore_scholar_discards_one_instant_or_two_others() {
     pass_until(&mut g, |g| matches!(g.pending, Pending::Decide(_)));
     let before = hand_len(&g, 0);
     act(&mut g, Action::Pick(opt));
+    assert!(
+        g.legal_actions().contains(&Action::No),
+        "the second card is optional"
+    );
+    act(&mut g, Action::No);
     run(&mut g, first);
     assert_eq!(hand_len(&g, 0), before - 1);
     assert_eq!(zone(&g, opt), Zone::Graveyard);
+}
+
+#[test]
+fn steamcore_scholar_may_still_discard_two_after_an_instant() {
+    let mut g = game_with(2, 2);
+    let opt = hand(&mut g, 0, "Opt");
+    let opt2 = hand(&mut g, 0, "Opt");
+    let scholar = hand(&mut g, 0, "Steamcore Scholar");
+    act(&mut g, Action::Cast(scholar));
+    pass_until(&mut g, |g| matches!(g.pending, Pending::Decide(_)));
+    let before = hand_len(&g, 0);
+    act(&mut g, Action::Pick(opt));
+    act(&mut g, Action::Pick(opt2));
+    run(&mut g, first);
+    assert_eq!(hand_len(&g, 0), before - 2);
+    assert_eq!(zone(&g, opt2), Zone::Graveyard);
 }
 
 #[test]
@@ -622,6 +643,10 @@ fn steamcore_scholar_another_card_means_a_second_discard() {
     let before = hand_len(&g, 0);
     act(&mut g, Action::Pick(land));
     assert!(matches!(g.pending, Pending::Decide(_)), "a second card");
+    assert!(
+        !g.legal_actions().contains(&Action::No),
+        "the second card is required"
+    );
     run(&mut g, first);
     assert_eq!(hand_len(&g, 0), before - 2);
 }
@@ -894,4 +919,93 @@ fn only_lane_w5_meta6_cards_use_the_meta6_pieces() {
             );
         }
     }
+}
+
+// ---- determinize keeps what was looked at or revealed ----
+
+/// Determinizing for `viewer` at several seeds leaves the decider's legal actions as they are.
+fn same_after_determinize(g: &Game, viewer: usize) {
+    let want = g.legal_actions();
+    for seed in 0..24 {
+        let mut h = g.clone();
+        h.determinize(viewer, seed);
+        assert_eq!(h.legal_actions(), want, "viewer {viewer}, seed {seed}");
+    }
+}
+
+#[test]
+fn determinize_mid_planar_genesis_keeps_the_looked_at_cards() {
+    let mut g = game_with(2, 2);
+    for _ in 0..8 {
+        lib(&mut g, 0, "Island");
+    }
+    lib(&mut g, 0, "Grizzly Bears");
+    lib(&mut g, 0, "Island");
+    lib(&mut g, 0, "Sol Ring");
+    lib(&mut g, 0, "Opt");
+    let spell = hand(&mut g, 0, "Planar Genesis");
+    act(&mut g, Action::Cast(spell));
+    pass_until(&mut g, |g| matches!(g.pending, Pending::Decide(_)));
+    same_after_determinize(&g, 0);
+    act(&mut g, Action::No);
+    same_after_determinize(&g, 0);
+}
+
+#[test]
+fn determinize_mid_atraxa_keeps_the_revealed_cards_for_everyone() {
+    let mut g = game_with(2, 2);
+    for _ in 0..10 {
+        lib(&mut g, 0, "Opt");
+    }
+    for _ in 0..6 {
+        lib(&mut g, 0, "Island");
+    }
+    let bears = lib(&mut g, 0, "Grizzly Bears");
+    lib(&mut g, 0, "Sol Ring");
+    let atraxa = hand(&mut g, 0, "Atraxa, Grand Unifier");
+    act(&mut g, Action::Cast(atraxa));
+    pass_until(&mut g, |g| matches!(g.pending, Pending::Decide(_)));
+    same_after_determinize(&g, 0);
+    same_after_determinize(&g, 1);
+    act(&mut g, Action::Pick(bears));
+    same_after_determinize(&g, 0);
+    same_after_determinize(&g, 1);
+}
+
+#[test]
+fn determinize_mid_intimidation_tactics_keeps_the_revealed_hand_four_seats() {
+    let mut g = game_with(4, 1);
+    for _ in 0..6 {
+        lib(&mut g, 2, "Island");
+    }
+    lib(&mut g, 2, "Sol Ring");
+    hand(&mut g, 2, "Grizzly Bears");
+    hand(&mut g, 2, "Island");
+    let spell = hand(&mut g, 0, "Intimidation Tactics");
+    act(&mut g, Action::Cast(spell));
+    act(&mut g, Action::Target(Target::Player(2)));
+    pass_until(&mut g, |g| matches!(g.pending, Pending::Decide(_)));
+    same_after_determinize(&g, 0);
+    same_after_determinize(&g, 1);
+}
+
+#[test]
+fn consign_to_memory_replicate_copies_it() {
+    let lands_spent = |x: u8| {
+        let mut g = game_with(2, 2);
+        let scholar = hand(&mut g, 0, "Steamcore Scholar");
+        let consign = hand(&mut g, 0, "Consign to Memory");
+        act(&mut g, Action::Cast(scholar));
+        pass_until(&mut g, |g| {
+            zone(g, scholar) == Zone::Battlefield && !g.items.is_empty()
+        });
+        let (lands, cards) = (untapped_lands(&g, 0), hand_len(&g, 0));
+        act(&mut g, Action::CastX(consign, x));
+        act(&mut g, Action::Target(obj(scholar)));
+        run(&mut g, pick(vec![obj(scholar)]));
+        // The draw-two trigger was countered either way: only Consign left the hand.
+        assert_eq!(hand_len(&g, 0), cards - 1, "replicate {x}");
+        lands - untapped_lands(&g, 0)
+    };
+    assert_eq!(lands_spent(1), lands_spent(0) + 1, "replicate {{1}} paid once");
 }

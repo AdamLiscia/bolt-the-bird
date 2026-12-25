@@ -4957,6 +4957,7 @@ impl Game {
         self.landtypes_mana_def(id).sac_for_mana
             || self.treasure_form(id)
             || (self.grpd.on && self.grpd_food_mana(id))
+            || (self.w5cm6.on && self.w5cm6_sacs_for_mana(id)) // Gemstone Mine (game/w5c_meta6.rs)
     }
 
     /// Adds a type change to `id` (dropping the ones that no longer apply).
@@ -8530,6 +8531,9 @@ impl Game {
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w4zc2_pinned(viewer)); // a hand looked at (game/w4c_zonecast2.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
+        if self.w5cm6.on {
+            pinned.extend(self.w5cm6_pinned(viewer)); // looked at or revealed (game/w5c_meta6.rs)
+        }
         pinned.extend(self.w4cp3.cards()); // revealed or exiled face up (game/w4c_p3.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
@@ -14617,9 +14621,6 @@ impl Game {
             } else if self.def_of(land).mana_ext.colored_removes_kind_counter {
                 let o = self.obj_mut(land);
                 o.kind_counters = (o.kind_counters - 1).max(0); // Tendo Ice Bridge
-                if self.w5cm6.on {
-                    self.w5cm6_mana_counter_removed(land); // Gemstone Mine (game/w5c_meta6.rs)
-                }
             } else if self.def_of(land).mana_ext.colored_gives_opponent_life {
                 for q in self.opponents(p) {
                     self.gain_life(q, 1); // Grove of the Burnwillows: each opponent
@@ -14948,9 +14949,6 @@ impl Game {
         {
             let o = self.obj_mut(id);
             o.kind_counters = (o.kind_counters - 1).max(0); // Tendo Ice Bridge
-            if self.w5cm6.on {
-                self.w5cm6_mana_counter_removed(id); // Gemstone Mine (game/w5c_meta6.rs)
-            }
         }
         if self.landtypes_mana_def(id).mana_ext.colored_gives_opponent_life && c != 5 {
             for q in self.opponents(p) {
