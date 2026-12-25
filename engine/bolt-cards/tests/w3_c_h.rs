@@ -359,6 +359,18 @@ fn no_other_card_turns_the_hooks_on() {
             || [
                 "Fatal Push",         // w5_mm
                 "Galvanic Discharge", // w5_mm
+                "Selfless Police Captain",
+                "The Astonishing Ant-Man",
+                "Guiding Hydra",
+                "Thunderdrum Soloist",
+                "Tackle Artist",
+                "Spectacular Skywhale",
+                "Deluge Virtuoso",
+                "Expressive Firedancer",
+                "Molten-Core Maestro",
+                "Muse Seeker",
+                "Exhibition Tidecaller",
+                "Lorehold Charm",
                 "Crumbling Ashes",
                 "Mabel, Bitter Recluse",
                 "Mister Hyde, Monster Within",
