@@ -67,13 +67,6 @@ pub fn script(name: &str) -> Option<Script> {
             let any = ManaSource::of(&Color::ALL);
             d.paid_mana = Some((ManaCost::parse("{1}").expect("a mana cost"), [any, ManaSource::default()]));
         }),
-        "Leonin Warleader" => s(
-            &["Whenever this creature attacks, create two 1/1 white Cat creature tokens with lifelink that are tapped and attacking."],
-            |d, t| {
-                let cats = Effect::CreateTokensTappedAndAttacking { def: t.grown("cat_1_1_white_lifelink"), n: 2 };
-                on(d, When::Attacks, vec![], vec![cats]);
-            },
-        ),
         "Dust Bowl" => s(&["{T}: Add {C}.", "{3}, {T}, Sacrifice a land: Destroy target nonbasic land."], |d, _| {
             colorless(d);
             let nonbasic = Filter {
@@ -697,7 +690,6 @@ pub const W5_K_SCRIPTED: &[&str] = &[
     "Batterskull",
     "Tune the Narrative",
     "Unknown Shores",
-    "Leonin Warleader",
     "Dust Bowl",
     "Laid to Rest",
     "Bushmaster, Coiled Henchman",

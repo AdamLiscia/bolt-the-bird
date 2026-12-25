@@ -449,6 +449,7 @@ fn every_lane_w5_k_card_is_supported() {
     // Wyll's Reversal: [needs:random][needs:copy] d20 redirect
     // Rite of Passage: [needs:other] trigger when a creature you control is dealt damage
     // Raphael, Fiendish Savior: [needs:token=1/1 red Devil with "When this token dies, it deals 1 damage to any target"] multi-type lord
+    // Leonin Warleader: [needs:multiplayer][needs:choice] tapped-and-attacking tokens: the engine picks the defending player at 3+ seats (CR 508.4 gives the controller that choice)
     for name in bolt_cards::scripts::W5_K_SCRIPTED {
         supported(name);
     }
@@ -483,22 +484,6 @@ fn unknown_shores_taps_for_colorless_or_filters() {
     let d = &g.defs[cid("Unknown Shores")];
     assert!(d.mana.as_ref().is_some_and(|m| m.colorless));
     assert!(d.paid_mana.is_some());
-}
-
-#[test]
-fn leonin_warleader_makes_two_attacking_lifelink_cats() {
-    let mut g = game2();
-    let w = put(&mut g, 0, "Leonin Warleader");
-    attack(&mut g, &[w], first);
-    let cats = tokens(&g, 0, "Cat");
-    assert_eq!(cats.len(), 2);
-    for &c in &cats {
-        assert!(g.obj(c).tapped);
-        assert!(g.combat.as_ref().is_some_and(|k| k.attackers.contains(&c)));
-        assert!(g.keywords(c).has(Keywords::LIFELINK));
-        assert_eq!(g.def_of(c).colors, WHITE);
-        assert_eq!((g.power(c), g.toughness(c)), (1, 1));
-    }
 }
 
 #[test]
