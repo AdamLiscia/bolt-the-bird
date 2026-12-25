@@ -712,6 +712,208 @@ fn bloodline_recollector_two_deaths_are_not_enough() {
 }
 
 #[test]
+fn killmonger_may_sacrifice_to_destroy_a_far_opponents_nonland_permanent() {
+    let mut g = multi(4);
+    let fodder = put(&mut g, 0, "Grizzly Bears");
+    let ring = put(&mut g, 2, "Sol Ring");
+    let near = put(&mut g, 1, "Sol Ring");
+    let k = hand(&mut g, 0, "Killmonger, Scourge of Wakanda");
+    act(&mut g, Action::Cast(k));
+    let mut asked = false;
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(obj(ring))) {
+            Action::Target(obj(ring))
+        } else if l.contains(&Action::Pick(fodder)) {
+            Action::Pick(fodder)
+        } else if l.contains(&Action::Yes) {
+            asked = true;
+            Action::Yes
+        } else {
+            l[0]
+        }
+    });
+    let _ = asked; // declining: killmonger_declining_destroys_nothing
+    assert_eq!(zone(&g, fodder), Zone::Graveyard);
+    assert_eq!(
+        [zone(&g, ring), zone(&g, near)],
+        [Zone::Graveyard, Zone::Battlefield]
+    );
+    assert_eq!(zone(&g, k), Zone::Battlefield);
+    // One creature card in your graveyard: no bonus; two: +2/+1.
+    assert_eq!(pt(&g, k), (3, 3));
+    graveyard(&mut g, 2, "Serra Angel");
+    assert_eq!(pt(&g, k), (3, 3), "an opponent's graveyard");
+    graveyard(&mut g, 0, "Serra Angel");
+    assert_eq!(pt(&g, k), (5, 4));
+}
+
+#[test]
+fn killmonger_declining_destroys_nothing() {
+    let mut g = game2();
+    let fodder = put(&mut g, 0, "Grizzly Bears");
+    let ring = put(&mut g, 1, "Sol Ring");
+    let k = hand(&mut g, 0, "Killmonger, Scourge of Wakanda");
+    cast_with(&mut g, k, no_or_first);
+    assert_eq!(
+        [zone(&g, fodder), zone(&g, ring)],
+        [Zone::Battlefield, Zone::Battlefield]
+    );
+}
+
+#[test]
+fn dawnstrike_vanguard_counters_the_others_with_two_tapped_creatures() {
+    for tapped in [1, 2] {
+        let mut g = game2();
+        let v = put(&mut g, 0, "Dawnstrike Vanguard");
+        let a = put(&mut g, 0, "Grizzly Bears");
+        let b = put(&mut g, 0, "Memnite");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        tap(&mut g, theirs);
+        tap(&mut g, a);
+        if tapped == 2 {
+            tap(&mut g, b);
+        }
+        turn_of(&mut g, 4, 1);
+        let got = usize::from(tapped == 2) as i32;
+        assert_eq!(
+            [g.obj(a).counters, g.obj(b).counters],
+            [got, got],
+            "{tapped} tapped"
+        );
+        assert_eq!(
+            [g.obj(v).counters, g.obj(theirs).counters],
+            [0, 0],
+            "other than this; yours"
+        );
+    }
+}
+
+#[test]
+fn sami_makes_a_tapped_robot_with_two_tapped_creatures() {
+    for tapped in [1, 2] {
+        let mut g = game2();
+        put(&mut g, 0, "Sami, Ship's Engineer");
+        let a = put(&mut g, 0, "Grizzly Bears");
+        let b = put(&mut g, 0, "Memnite");
+        tap(&mut g, a);
+        if tapped == 2 {
+            tap(&mut g, b);
+        }
+        advance(&mut g, |g| g.step == Step::Cleanup);
+        let robots = tokens(&g, 0, "Robot");
+        assert_eq!(robots.len(), usize::from(tapped == 2), "{tapped} tapped");
+        if let Some(&r) = robots.first() {
+            assert!(g.obj(r).tapped && g.types_of(r).artifact);
+            assert_eq!(pt(&g, r), (2, 2));
+        }
+    }
+}
+
+#[test]
+fn emeritus_of_truce_gives_an_inkling_and_prepares_if_an_opponent_has_more_creatures() {
+    // (seat the Inkling goes to, seat 2 had a creature already, prepared)
+    for (to, had, want) in [(2, true, true), (2, false, false), (0, true, false)] {
+        let mut g = multi(4);
+        if had {
+            put(&mut g, 2, "Grizzly Bears");
+        }
+        let e = hand(&mut g, 0, "Emeritus of Truce // Swords to Plowshares");
+        cast_with(&mut g, e, pick(vec![Target::Player(to)]));
+        let ink = tokens(&g, to, "Inkling");
+        assert_eq!(ink.len(), 1);
+        assert_eq!(pt(&g, ink[0]), (1, 1));
+        assert!(has(&g, ink[0], Keywords::FLYING));
+        let c = g.def_of(ink[0]).colors;
+        assert!(c[0] && c[2] && !c[1] && !c[3] && !c[4], "white and black");
+        assert_eq!(g.is_prepared(e), want, "to {to}, had {had}");
+    }
+}
+
+#[test]
+fn emeritus_of_truce_swords_copy_exiles_and_gains_its_controller_life() {
+    let mut g = game2();
+    put(&mut g, 1, "Grizzly Bears");
+    put(&mut g, 1, "Grizzly Bears");
+    let e = hand(&mut g, 0, "Emeritus of Truce // Swords to Plowshares");
+    cast_with(&mut g, e, pick(vec![Target::Player(1)]));
+    assert!(g.is_prepared(e));
+    let angel = put(&mut g, 1, "Serra Angel");
+    act(&mut g, Action::CastOmen(e));
+    run(&mut g, pick(vec![obj(angel)]));
+    assert_eq!(zone(&g, angel), Zone::Exile);
+    assert_eq!(life(&g), vec![40, 44]);
+}
+
+#[test]
+fn edgar_grows_at_end_step_only_if_you_cast_no_spell() {
+    for cast in [false, true] {
+        let mut g = game2();
+        let e = put(&mut g, 0, "Edgar, Moonlit Sovereign");
+        if cast {
+            cast_card(&mut g, "Opt");
+        }
+        turn_of(&mut g, 4, 1);
+        assert_eq!(g.obj(e).counters, if cast { 0 } else { 2 }, "cast {cast}");
+    }
+}
+
+#[test]
+fn edgar_counters_each_of_your_creatures_with_a_counter() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Edgar, Moonlit Sovereign");
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Memnite");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    g.objects[a.0 as usize].counters = 1;
+    g.objects[theirs.0 as usize].counters = 1;
+    act(&mut g, Action::Activate(e, 0));
+    settle(&mut g);
+    assert_eq!(
+        [
+            g.obj(a).counters,
+            g.obj(b).counters,
+            g.obj(e).counters,
+            g.obj(theirs).counters
+        ],
+        [2, 0, 0, 1]
+    );
+}
+
+#[test]
+fn invasive_maneuvers_deals_five_with_a_spacecraft() {
+    for craft in [false, true] {
+        let mut g = game2();
+        if craft {
+            put(&mut g, 0, "Uthros Research Craft");
+        }
+        let target = put(&mut g, 1, "Serra Angel");
+        let c = hand(&mut g, 0, "Invasive Maneuvers");
+        cast_with(&mut g, c, pick(vec![obj(target)]));
+        if craft {
+            assert_eq!(zone(&g, target), Zone::Graveyard, "5 damage to a 4/4");
+        } else {
+            assert_eq!((zone(&g, target), g.obj(target).damage), (Zone::Battlefield, 3));
+        }
+    }
+}
+
+#[test]
+fn burrog_barrage_pumps_only_after_another_instant_or_sorcery() {
+    for other in [false, true] {
+        let mut g = game2();
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, 1, "Serra Angel");
+        if other {
+            cast_card(&mut g, "Opt");
+        }
+        let c = hand(&mut g, 0, "Burrog Barrage");
+        cast_with(&mut g, c, pick(vec![obj(mine), obj(theirs)]));
+        assert_eq!(g.obj(theirs).damage, if other { 3 } else { 2 }, "other {other}");
+    }
+}
+
+#[test]
 fn every_lane_w5_ha_card_is_supported() {
     for &name in bolt_cards::scripts::W5_HA_SCRIPTED {
         supported(name);
