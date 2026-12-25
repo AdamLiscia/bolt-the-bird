@@ -878,16 +878,6 @@ fn fear_of_lost_teeth_pings_and_gains_on_death() {
 }
 
 #[test]
-fn shadow_sliver_gives_every_sliver_shadow() {
-    let mut g = game2();
-    let s = put(&mut g, 0, "Shadow Sliver");
-    let theirs = put(&mut g, 1, "Magma Sliver");
-    let bear = put(&mut g, 1, "Grizzly Bears");
-    assert!(kw(&g, s, Keywords::SHADOW) && kw(&g, theirs, Keywords::SHADOW));
-    assert!(!kw(&g, bear, Keywords::SHADOW));
-}
-
-#[test]
 fn bramble_wurm_gains_from_the_graveyard() {
     let mut g = game2();
     let w = graveyard(&mut g, 0, "Bramble Wurm");
@@ -1329,6 +1319,7 @@ fn ebon_drake_costs_life_on_every_spell_at_four_seats() {
 fn every_lane_w5_x_card_is_supported() {
     // Already supported before this lane: Tajuru Blightblade, Banehound, Bull Cerodon, Seraph of Dawn (keywords only).
     // Parked, one line per card:
+    // Shadow Sliver: [needs:other] "All Sliver creatures" scope (LpJSubtypeCreatures) checks base subtypes only, so changelings miss; core fix pending.
     // Quest for the Holy Relic: [needs:counters][needs:choice] remove five quest counters, sacrifice: search an Equipment and attach it to a creature you control
     // Zuko, Avatar Hunter: [needs:token=2/2 red Soldier creature]
     // Catch // Release: [needs:other] Release's each player sacrifices an artifact, a creature, an enchantment, a land and a planeswalker

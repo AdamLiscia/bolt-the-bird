@@ -378,10 +378,6 @@ pub fn script(name: &str) -> Option<Script> {
             let effects = vec![damage(1, Recipient::Target(0)), Effect::GainLife { who: Who::You, n: 1 }];
             on(d, When::Dies, vec![Filter::ANY], effects);
         }),
-        // As Two-Headed Sliver.
-        "Shadow Sliver" => s(&["All Sliver creatures have shadow."], |d, _| {
-            static_on(d, Scope::LpJSubtypeCreatures("Sliver"), false, Keywords::SHADOW);
-        }),
         "Bramble Wurm" => s(
             &["When this creature enters, you gain 5 life.", "{2}{G}, Exile this card from your graveyard: You gain 5 life."],
             |d, _| {
@@ -742,7 +738,6 @@ pub const W5_X_SCRIPTED: &[&str] = &[
     "Brigone, Soldier of Meletis",
     "Captain Storm, Cosmium Raider",
     "Fear of Lost Teeth",
-    "Shadow Sliver",
     "Bramble Wurm",
     "Overwhelming Remorse",
     "Treefolk Umbra",
