@@ -6,7 +6,8 @@ use super::*;
 use bolt_core::game::w3c_a::W3cACount;
 use bolt_core::game::w3c_a::{W3cADo, W3cAEffect, W3cAOn, W3cATo, W3cAWhat, W3cAWho};
 use bolt_core::{
-    LpBEffect, LpPbEffect, MpPaEffect, W3cBCond, W3cBEffect, W3cFEffect, W4cP910Effect,
+    LpBEffect, LpPbEffect, MpPaEffect, W3cBAct, W3cBCond, W3cBEffect, W3cBWho, W3cFEffect, W3cHCount,
+    W3cHEffect, W4cMassAct, W4cMassEffect, W4cMassKind, W4cMassTest, W4cMassWho, W4cP910Effect,
     W4cP910When as P9When, W4cTrigcondEffect, W4cTrigcondWhen,
 };
 
@@ -470,6 +471,211 @@ pub fn script(name: &str) -> Option<Script> {
                 on_modal(d, When::Dies, None, vec![Ability::new(vec![], vec![lands]), Ability::new(vec![], vec![spirit])]);
             },
         ),
+        // ---- Token lane T2 (round 2 of the token asks) ----
+        // The devotion count as Abhorrent Overlord's; the protection as Goblin Piledriver's.
+        "Master of Waves" => s(
+            &[
+                "Protection from red",
+                "Elemental creatures you control get +1/+1.",
+                "When this creature enters, create a number of 1/0 blue Elemental creature tokens equal to your devotion to blue.",
+            ],
+            |d, t| {
+                static_on(d, Scope::This, false, Keywords::NONE);
+                d.statics.last_mut().expect("just added").protection = [false, false, false, true, false];
+                // Master of Waves is a Merfolk Wizard: "other" leaves out nothing it would get.
+                static_on(d, Scope::OtherYourSubtype("Elemental"), false, Keywords::NONE);
+                let lord = d.statics.last_mut().expect("just added");
+                (lord.power, lord.toughness) = (1, 1);
+                let def = t.grown("elemental_1_0_blue");
+                let devotion = W3cACount::Devotion([false, true, false, false, false]);
+                let tokens = W3cAEffect::Run(devotion, W3cADo::Tokens { who: W3cAWho::You, def }).effect();
+                on(d, When::Enters, vec![], vec![tokens]);
+            },
+        ),
+        // X times, one X/X Ooze each (the spell's X both times).
+        "Gelatinous Genesis" => s(&["Create X X/X green Ooze creature tokens."], |d, t| {
+            let ooze = W3cAEffect::Run(W3cACount::X, W3cADo::TokenXx { def: t.grown("ooze_x_x_green") }).effect();
+            let each = W3cHEffect::Repeat { count: W3cHCount::X, e: Box::leak(Box::new(ooze)) };
+            spell(d, vec![], vec![Effect::LaneW3cH(each)]);
+        }),
+        // "That creature" as Gruul Ragebeast's (not a target); the fight's target is optional.
+        "Tolsimir, Friend to Wolves" => s(
+            &[
+                "When Tolsimir enters, create Voja, Friend to Elves, a legendary 3/3 green and white Wolf creature token.",
+                "Whenever a Wolf you control enters, you gain 3 life and that creature fights up to one target creature you don't control.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![one(t.grown("voja_friend_to_elves"))]);
+                let wolf = Filter { triggering: true, ..CREATURE };
+                let gain = Effect::GainLife { who: Who::You, n: 3 };
+                let mut ability = Ability::new(vec![wolf, OPP_CREATURE], vec![gain, Effect::FightBetween { a: 0, b: 1 }]);
+                ability.min_targets = Some(1);
+                d.triggers.push(Trigger { when: When::AnotherYouControlEntersWithAnySubtype(&["Wolf"]), ability });
+            },
+        ),
+        "Rakka Mar" => s(&["{R}, {T}: Create a 3/1 red Elemental creature token with haste."], |d, t| {
+            activated(d, "{R}", true, vec![], vec![one(t.grown("elemental_3_1_red_haste"))]);
+        }),
+        // Outlaws (CR 700.12) as five lords, one per type; haste twice is haste.
+        "Hellspur Posse Boss" => s(
+            &[
+                "Other outlaws you control have haste.",
+                "When this creature enters, create two 1/1 red Mercenary creature tokens with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\"",
+            ],
+            |d, t| {
+                for outlaw in ["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"] {
+                    static_on(d, Scope::OtherYourSubtype(outlaw), false, Keywords::HASTE);
+                }
+                let mercs = Effect::CreateToken { who: Who::You, def: t.grown("mercenary_1_1_red_pump"), n: 2 };
+                on(d, When::Enters, vec![], vec![mercs]);
+            },
+        ),
+        "Sprouting Renewal" => s(
+            &[
+                "Convoke",
+                "Choose one \u{2014}",
+                "\u{2022} Create a 2/2 green and white Elf Knight creature token with vigilance.",
+                "\u{2022} Destroy target artifact or enchantment.",
+            ],
+            |d, t| {
+                d.mana_ext.convoke = true;
+                let knight = Ability::new(vec![], vec![one(t.grown("elf_knight_2_2_green_white_vigilance"))]);
+                modes(d, vec![knight, Ability::new(vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)])]);
+            },
+        ),
+        // The pay as Ultron's; create-then-attach as Dwarven Shortsword's.
+        "Dwarven Hammer" => s(
+            &[
+                "When this Equipment enters, you may pay {2}. If you do, create a 2/1 red Dwarf Berserker creature token, then attach this Equipment to it.",
+                "Equipped creature gets +3/+0 and has trample.",
+                "Equip {3}",
+            ],
+            |d, t| {
+                let pay = Effect::MayPay(ManaCost::parse("{2}").expect("cost"));
+                let dwarf = one(t.grown("dwarf_berserker_2_1_red"));
+                on(d, When::Enters, vec![], vec![pay, dwarf, Effect::AttachToCreated]);
+                attached(d, false, 3, 0, Keywords::TRAMPLE);
+                equip(d, "{3}");
+            },
+        ),
+        // The granted ability as Viridian Longbow's, sacrificing the Equipment itself.
+        "Citizen's Crowbar" => s(
+            &[
+                "When this Equipment enters, create a 1/1 green and white Citizen creature token, then attach this Equipment to it.",
+                "Equipped creature gets +1/+1 and has \"{W}, {T}, Sacrifice Citizen's Crowbar: Destroy target artifact or enchantment.\"",
+                "Equip {2}",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![one(t.citizen), Effect::AttachToCreated]);
+                attached(d, false, 1, 1, Keywords::NONE);
+                let n = activated(d, "{W}", false, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
+                d.activated[n].granted_to_attached = true;
+                d.activated[n].tap_attached = true;
+                d.activated[n].sacrifice_self = true;
+                equip(d, "{2}");
+            },
+        ),
+        "Nezumi Linkbreaker" => s(
+            &["When this creature dies, create a 1/1 red Mercenary creature token with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\""],
+            |d, t| on(d, When::Dies, vec![], vec![one(t.grown("mercenary_1_1_red_pump"))]),
+        ),
+        "Prickly Pair" => s(
+            &["When this creature enters, create a 1/1 red Mercenary creature token with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\""],
+            |d, t| on(d, When::Enters, vec![], vec![one(t.grown("mercenary_1_1_red_pump"))]),
+        ),
+        "Zuko, Avatar Hunter" => s(
+            &["Whenever you cast a red spell, create a 2/2 red Soldier creature token."],
+            |d, t| on(d, When::YouCastColor(3), vec![], vec![one(t.grown("soldier_2_2_red"))]),
+        ),
+        // The adventure as w3_s2's; "When you do" as the Go-Shintai's reflexive trigger (CR 603.12).
+        "Flaxen Intruder // Welcome Home" => s(
+            &[
+                "Whenever this creature deals combat damage to a player, you may sacrifice it. When you do, destroy target artifact or enchantment.",
+                "Omen: Create three 2/2 green Bear creature tokens.",
+            ],
+            |d, t| {
+                let then: &'static [Effect] = &[Effect::Reflexive(1)];
+                let sac = W3cBEffect::May { who: W3cBWho::You, act: W3cBAct::SacrificeSource, then, otherwise: &[] };
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::LaneW3cB(sac)]);
+                on(d, When::Never, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]); // trigger 1
+                let bears = Effect::CreateToken { who: Who::You, def: t.bear, n: 3 };
+                omen(d, Ability::new(vec![], vec![bears]));
+                d.adventure = true;
+            },
+        ),
+        // Eerie as pg_b's: the engine has no Rooms, so none is ever unlocked.
+        "Gremlin Tamer" => s(
+            &["Eerie \u{2014} Whenever an enchantment you control enters and whenever you fully unlock a Room, create a 1/1 red Gremlin creature token."],
+            |d, t| on(d, When::EnchantmentYouControlEnters, vec![], vec![one(t.grown("gremlin_1_1_red"))]),
+        ),
+        "Stonybrook Schoolmaster" => s(
+            &["Whenever this creature becomes tapped, you may create a 1/1 blue Merfolk Wizard creature token."],
+            |d, t| may(d, When::BecomesTapped, vec![], vec![one(t.grown("merfolk_wizard_1_1_blue"))]),
+        ),
+        // The count reads the graveyard as it resolves: the sacrificed Broodspinner is there.
+        "Broodspinner" => s(
+            &[
+                "When this creature enters, surveil 2.",
+                "{4}{B}{G}, {T}, Sacrifice this creature: Create a number of 1/1 black and green Insect creature tokens with flying equal to the number of card types among cards in your graveyard.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::Surveil { n: 2 }]);
+                let def = t.grown("insect_1_1_black_green_flying");
+                let types = W3cACount::CardTypesInGraveyards(W3cAWho::You);
+                let insects = W3cAEffect::Run(types, W3cADo::Tokens { who: W3cAWho::You, def }).effect();
+                let n = activated(d, "{4}{B}{G}", true, vec![], vec![insects]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // The modes as Pip-Boy 3000's.
+        "The Spear of Leonidas" => s(
+            &[
+                "Whenever equipped creature attacks, choose one \u{2014}",
+                "\u{2022} Bull Rush \u{2014} It gains double strike until end of turn.",
+                "\u{2022} Summon \u{2014} Create Phobos, a legendary 3/2 red Horse creature token.",
+                "\u{2022} Revelation \u{2014} Discard two cards, then draw two cards.",
+                "Equip {2}",
+            ],
+            |d, t| {
+                let modes = vec![
+                    Ability::new(vec![], vec![Effect::GrantAttached(Keywords::DOUBLE_STRIKE)]),
+                    Ability::new(vec![], vec![one(t.grown("phobos"))]),
+                    Ability::new(vec![], vec![discard(2), draw(2)]),
+                ];
+                on_modal(d, When::EquippedAttacks, None, modes);
+                equip(d, "{2}");
+            },
+        ),
+        "Lita, Mechanical Engineer" => s(
+            &[
+                "At the beginning of your end step, untap each other artifact creature you control.",
+                "{3}{W}, {T}: Create a 5/5 colorless Vehicle artifact token named Zeppelin with flying and crew 3.",
+            ],
+            |d, t| {
+                let tests: &'static [W4cMassTest] = &[
+                    W4cMassTest::OneOf(&[W4cMassKind::Creature]),
+                    W4cMassTest::OneOf(&[W4cMassKind::Artifact]),
+                    W4cMassTest::NotSource,
+                ];
+                let untap = W4cMassEffect::All { who: W4cMassWho::You, tests, acts: &[W4cMassAct::Untap] };
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::LaneW4cMass(untap)]);
+                activated(d, "{3}{W}", true, vec![], vec![one(t.grown("zeppelin"))]);
+            },
+        ),
+        // Chapter I's "reveal" isn't modelled.
+        "The Birth of Meletis" => s(
+            &[
+                "I \u{2014} Search your library for a basic Plains card, reveal it, put it into your hand, then shuffle.",
+                "II \u{2014} Create a 0/4 colorless Wall artifact creature token with defender.",
+                "III \u{2014} You gain 2 life.",
+            ],
+            |d, t| {
+                let plains = SearchFor::LandTypes { types: land_types(&["Plains"]), basic: true };
+                chapter(d, 1, Ability::new(vec![], vec![search(plains, SearchTo::Hand)]));
+                chapter(d, 2, Ability::new(vec![], vec![one(t.grown("wall_0_4_artifact_defender"))]));
+                chapter(d, 3, Ability::new(vec![], vec![Effect::GainLife { who: Who::You, n: 2 }]));
+            },
+        ),
         _ => None,
     }
 }
@@ -513,4 +719,22 @@ pub const W5_T_SCRIPTED: &[&str] = &[
     "Baron Bertram Graywater",
     "Llanowar Mentor",
     "Kura, the Boundless Sky",
+    "Master of Waves",
+    "Gelatinous Genesis",
+    "Tolsimir, Friend to Wolves",
+    "Rakka Mar",
+    "Hellspur Posse Boss",
+    "Sprouting Renewal",
+    "Dwarven Hammer",
+    "Citizen's Crowbar",
+    "Nezumi Linkbreaker",
+    "Prickly Pair",
+    "Zuko, Avatar Hunter",
+    "Flaxen Intruder // Welcome Home",
+    "Gremlin Tamer",
+    "Stonybrook Schoolmaster",
+    "Broodspinner",
+    "The Spear of Leonidas",
+    "Lita, Mechanical Engineer",
+    "The Birth of Meletis",
 ];

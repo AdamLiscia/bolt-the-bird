@@ -245159,5 +245159,86 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "73"
+ },
+ {
+  "token": "elemental_1_0_blue"
+ },
+ {
+  "token": "ooze_x_x_green"
+ },
+ {
+  "token": "voja_friend_to_elves"
+ },
+ {
+  "token": "elemental_3_1_red_haste"
+ },
+ {
+  "token": "warrior_1_1_white_vigilance"
+ },
+ {
+  "token": "phyrexian_2_2_black"
+ },
+ {
+  "token": "mercenary_1_1_red_pump"
+ },
+ {
+  "token": "giant_7_7_green"
+ },
+ {
+  "token": "elf_knight_2_2_green_white_vigilance"
+ },
+ {
+  "token": "dwarf_berserker_2_1_red"
+ },
+ {
+  "token": "voja_2_2"
+ },
+ {
+  "token": "elemental_3_1_red_trample_haste"
+ },
+ {
+  "token": "soldier_2_2_red"
+ },
+ {
+  "token": "treefolk_x_x_green"
+ },
+ {
+  "token": "wall_0_3_white_defender"
+ },
+ {
+  "token": "fungus_1_1_black_cant_block"
+ },
+ {
+  "token": "samurai_2_2_white_vigilance"
+ },
+ {
+  "token": "gremlin_1_1_red"
+ },
+ {
+  "token": "merfolk_wizard_1_1_blue"
+ },
+ {
+  "token": "marit_lage"
+ },
+ {
+  "token": "insect_1_1_black_green_flying"
+ },
+ {
+  "token": "wall_0_4_white_defender"
+ },
+ {
+  "token": "phobos"
+ },
+ {
+  "token": "zeppelin"
+ },
+ {
+  "token": "wall_0_4_artifact_defender"
+ },
+ {
+  "token": "kraken_8_8_blue_hexproof"
+ },
+ {
+  "token": "mowu"
  }
 ]
