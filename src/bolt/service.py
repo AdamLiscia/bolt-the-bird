@@ -48,10 +48,12 @@ CASUAL_SIZE_SLACK = 2  # strict=False: decks of 98-102 cards are allowed, with a
 CMD_SMART_MS = 750  # per smart-pilot decision in CMD games: uncapped, a Commander move can take minutes
 BASIC_NAMES = {"W": "Plains", "U": "Island", "B": "Swamp", "R": "Mountain", "G": "Forest"}
 MAX_SEATS = 6  # a Commander table of 2-6 seats (docs/api.md, Multiplayer)
-# format "standard" (docs/api.md, Standard games): a 60+ card main deck, at most 4 copies of a card across main and
+# formats "standard" and "modern" (docs/api.md, Standard and Modern games): the same plain 1v1 game and deck rules
+# (legality and bans are the caller's to check): a 60+ card main deck, at most 4 copies of a card across main and
 # sideboard (basic lands and "A deck can have any number of cards named ..." exempt), and a sideboard of up to 15 that
 # is checked but not played (Bo1: the engine never sees it).
 STD_MIN_MAIN, STD_MAX_COPIES, STD_MAX_SIDEBOARD = 60, 4, 15
+CONSTRUCTED_FORMATS = ("standard", "modern")
 
 
 def scaled(budget: int, seats: int) -> int:
@@ -329,7 +331,7 @@ class SeatDeck(BaseModel):
     commander: str | list[str] | None = None  # a name, or two for partners
     name: str | None = None  # for the game archive only
     key: str | None = None  # NL's stable deck key (lane LS: loop keys and loop-found events)
-    sideboard: list[Card] | None = None  # format "standard": checked, not played
+    sideboard: list[Card] | None = None  # formats "standard"/"modern": checked, not played
 
 
 class GameBody(BaseModel):
@@ -343,10 +345,10 @@ class GameBody(BaseModel):
     frames: bool = False
     human_seats: list[int] | None = None  # [0, 1]: two people, no bot seat
     manual_mana_seats: list[int] = []  # human seats that tap their own mana (TapForMana moves)
-    format: str | None = None  # "commander" (docs/api.md, Commander games) or "standard" (Standard games)
+    format: str | None = None  # "commander" (docs/api.md, Commander games), "standard" or "modern" (constructed)
     commander_a: str | list[str] | None = None  # a name, or two for partners
     commander_b: str | list[str] | None = None
-    sideboard_a: list[Card] | None = None  # format "standard": checked (at most 15), not handed to the engine
+    sideboard_a: list[Card] | None = None  # "standard"/"modern": checked (at most 15), not handed to the engine
     sideboard_b: list[Card] | None = None
     deck_name_a: str | None = None  # for the game archive only
     deck_name_b: str | None = None
@@ -362,10 +364,10 @@ class GameBody(BaseModel):
 
 
 class ValidateBody(BaseModel):
-    format: str = "commander"  # or "standard"
+    format: str = "commander"  # or "standard" / "modern"
     commander: str | list[str] | None = None  # required for "commander"
     deck: list[Card]
-    sideboard: list[Card] = []  # "standard" only
+    sideboard: list[Card] = []  # "standard" / "modern" only
     strict: bool = True  # False (casual tables): a deck within 2 of 100 cards is a warning, not a problem
 
 
@@ -772,7 +774,7 @@ def create_app(
                 copy_limit[row["name"]] = words.get(m.group(1), STD_MAX_COPIES)
 
     def check_constructed_deck(cards_: list[Card], sideboard: list[Card] | None) -> tuple[list[int], dict]:
-        """format "standard": ids for the main deck, plus what's wrong (the same keys as check_commander_deck).
+        """formats "standard" and "modern": ids for the main deck, plus what's wrong (check_commander_deck's keys).
         Main-deck names outside the pool or not scripted yet are `missing` and block the game; the same in the
         sideboard is only a warning, since a Bo1 game never plays it."""
         main, side = [], []
@@ -807,11 +809,11 @@ def create_app(
 
     @router.post("/deck/validate")
     def deck_validate(body: ValidateBody):
-        if body.format == "standard":
+        if body.format in CONSTRUCTED_FORMATS:
             _, found = check_constructed_deck(body.deck, body.sideboard)
             return {"ok": not found["problems"] and not found["missing"], **found}
         if body.format != "commander":
-            raise ApiError(422, "format must be 'commander' or 'standard'")
+            raise ApiError(422, "format must be 'commander', 'standard' or 'modern'")
         if body.commander is None:
             raise ApiError(422, "commander is required for format 'commander'")
         _, _, found = check_commander_deck(commander_names(body.commander), body.deck, body.strict)
@@ -1214,7 +1216,7 @@ def create_app(
             body = body.model_copy(update={"deck_a": a_.deck, "deck_b": b_.deck, "commander_a": a_.commander,
                                            "commander_b": b_.commander, "deck_name_a": a_.name,
                                            "deck_name_b": b_.name, "decks": None})  # fmt: skip
-            if body.format == "standard":
+            if body.format in CONSTRUCTED_FORMATS:
                 body = body.model_copy(update={"sideboard_a": a_.sideboard, "sideboard_b": b_.sideboard})
         if body.deck_a is None or body.deck_b is None:
             raise ApiError(422, "deck_a and deck_b are required (or decks, one per seat)")
@@ -1241,7 +1243,7 @@ def create_app(
                     raise ApiError(422, "invalid_deck", seat=seat, problems=found["problems"])
                 sides.append((ids_c, ids))
             (ca, a), (cb, b) = sides
-        elif body.format == "standard":  # the plain 1v1 game (20 life, no command zone) with Standard's deck rules
+        elif body.format in CONSTRUCTED_FORMATS:  # the plain 1v1 game (20 life, no command zone), constructed rules
             sides = []
             for seat, (deck, side) in enumerate([(body.deck_a, body.sideboard_a), (body.deck_b, body.sideboard_b)]):
                 ids, found = check_constructed_deck(deck, side)
@@ -1252,7 +1254,7 @@ def create_app(
                 sides.append(ids)
             a, b = sides
         elif body.format is not None:
-            raise ApiError(422, "format must be 'commander' or 'standard' (or left out for a 40-card game)")
+            raise ApiError(422, "format must be 'commander', 'standard' or 'modern' (or left out for a 40-card game)")
         else:
             a, b = deck_ids(body.deck_a), deck_ids(body.deck_b)
         seed = body.seed if body.seed is not None else secrets.randbelow(2**31)
@@ -1284,8 +1286,9 @@ def create_app(
                         "cards": [[c.name, c.qty] for c in body.deck_a]},
                        {"name": body.deck_name_b, "commanders": commander_names(body.commander_b) if commander else [],
                         "cards": [[c.name, c.qty] for c in body.deck_b]}]}  # fmt: skip
-            if body.format == "standard":  # archive: the format and each sideboard (kept for Bo3, never played)
-                rec["format"] = "standard"
+            # archive: the format and each sideboard (kept for Bo3, never played)
+            if body.format in CONSTRUCTED_FORMATS:
+                rec["format"] = body.format
                 for d, side in zip(rec["decks"], (body.sideboard_a, body.sideboard_b), strict=True):
                     d["sideboard"] = [[c.name, c.qty] for c in side or []]
             loops_enable(rec, 2, [body.deck_key_a, body.deck_key_b])

@@ -499,7 +499,10 @@ The view adds, per player, `command` (`[{"id", "name", "card_id", "tax", "comman
 `pending.kind = "CommanderToCommandZone"` (Yes moves it; No leaves it), unless that seat's
 `auto_command_zone` is on.
 
-#### Standard games (`"format": "standard"`, additive, 2026-12-25)
+#### Standard and Modern games (`"format": "standard"` or `"modern"`, additive, 2026-12-25)
+
+`"modern"` is the same game with the same deck checks as `"standard"` below (everything said there holds for it);
+only the caller's legality check differs.
 
 The plain 1v1 game (`Game::new`: 20 life, no command zone, London mulligan) with Standard's deck rules, on any
 service (the CMD pool is the useful one). Bo1: a sideboard is checked and archived but never played.

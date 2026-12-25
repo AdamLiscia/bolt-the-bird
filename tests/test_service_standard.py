@@ -58,9 +58,9 @@ def deck(spells, basic="Mountain", n_basic=24):
     return [{"name": n, "qty": 4} for n in spells] + [{"name": basic, "qty": n_basic}]
 
 
-def validate(client, main, sideboard=()):
+def validate(client, main, sideboard=(), fmt="standard"):
     r = client.post("/v1/deck/validate", headers=KEY,
-                    json={"format": "standard", "deck": main, "sideboard": list(sideboard)})  # fmt: skip
+                    json={"format": fmt, "deck": main, "sideboard": list(sideboard)})  # fmt: skip
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -166,5 +166,40 @@ def test_the_engine_gets_the_plain_game(client, spells, monkeypatch):
 def test_commander_validate_still_needs_its_commander(client, spells):
     r = client.post("/v1/deck/validate", headers=KEY, json={"deck": deck(spells)})
     assert r.status_code == 422
-    r = client.post("/v1/deck/validate", headers=KEY, json={"format": "modern", "deck": deck(spells)})
-    assert r.status_code == 422 and "standard" in r.json()["error"]
+    r = client.post("/v1/deck/validate", headers=KEY, json={"format": "legacy", "deck": deck(spells)})
+    assert r.status_code == 422 and "standard" in r.json()["error"] and "modern" in r.json()["error"]
+
+
+def test_modern_has_the_same_deck_rules(client, spells):
+    """format "modern": the same checks as Standard (legality is the caller's)."""
+    assert validate(client, deck(spells), [{"name": "Forest", "qty": 15}], fmt="modern")["ok"]
+    assert validate(client, deck(spells, n_basic=23), fmt="modern")["problems"] == [
+        "59 cards in the main deck, at least 60"
+    ]
+    out = validate(client, deck(spells), [{"name": spells[2], "qty": 1}], fmt="modern")
+    assert out["problems"] == [f"5 copies of {spells[2]}, at most 4"]
+    assert validate(client, deck(spells), [{"name": "Forest", "qty": 16}], fmt="modern")["problems"] == [
+        "16 cards in the sideboard, at most 15"
+    ]
+
+
+def test_a_modern_game_starts_at_20_life_with_no_commander_and_archives_its_format(spells, tmp_path, kit, monkeypatch):
+    monkeypatch.setattr(service, "SET", "CMD")
+    monkeypatch.setattr(service, "SETS", ["CMD"])
+    monkeypatch.setattr(sv, "_NAMES", _cmd_names())
+    archive = tmp_path / "m.jsonl"
+    c = TestClient(service.create_app(kit, key=KEY["X-Bolt-Key"], max_games=4, archive=str(archive)))
+    body = {"set": "CMD", "format": "modern", "pilot": "rules", "seed": 7, "first": 1,
+            "decks": [{"deck": deck(spells), "sideboard": [{"name": "Forest", "qty": 3}], "name": "Burn"},
+                      {"deck": deck(spells), "name": "Burn too"}]}  # fmt: skip
+    r = c.post("/v1/game", headers=KEY, json=body)
+    assert r.status_code == 200, r.text
+    s = r.json()["state"]
+    assert [p["life"] for p in s["view"]["players"]] == [20, 20]
+    assert not any(p.get("command") for p in s["view"]["players"])
+    c.delete(f"/v1/game/{r.json()['game_id']}", headers=KEY)
+    rec = json.loads(archive.read_text().splitlines()[-1])
+    assert rec["format"] == "modern" and rec["decks"][0]["sideboard"] == [["Forest", 3]]
+    bad = dict(body, decks=[{"deck": deck(spells, n_basic=10)}, {"deck": deck(spells)}])
+    r = c.post("/v1/game", headers=KEY, json=bad)
+    assert r.status_code == 422 and r.json()["problems"] == ["46 cards in the main deck, at least 60"]
