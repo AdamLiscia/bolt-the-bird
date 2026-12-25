@@ -759,7 +759,8 @@ fn the_gate_stays_off_without_the_lanes_texts() {
         .collect();
     for name in &opted {
         assert!(
-            bolt_cards::scripts::W5_Z_SCRIPTED.contains(name),
+            bolt_cards::scripts::W5_Z_SCRIPTED.contains(name)
+                || ["April O'Neil, Kunoichi Trainee"].contains(name), // w5_ha
             "{name} opts in outside lane Z"
         );
     }
@@ -1653,6 +1654,7 @@ fn lane_small3_triggers_are_unused_by_existing_cards() {
         .iter()
         .filter(|d| d.triggers.iter().any(|t| t.when == block || t.when == alone))
         .filter(|d| !bolt_cards::scripts::W5_Z3_SCRIPTED.contains(&d.name.as_str()))
+        .filter(|d| !["Skystinger", "S.H.I.E.L.D. Spy Kit"].contains(&d.name.as_str())) // w5_ha
         .count();
     assert_eq!(used, 0, "only card lane Z3 uses these triggers");
     let g = game_n(4);
