@@ -229,7 +229,10 @@ pub fn script(name: &str) -> Option<Script> {
         "Voltaic Servant" => s(&["At the beginning of your end step, untap target artifact."], |d, _| {
             on(d, When::EndStep { your_turn_only: true }, vec![ARTIFACT], vec![Effect::UntapTarget(0)]);
         }),
-        // The life loss first: "its controller" is the same either way. Transmute as Perplex's.
+        // The life loss first, so "its controller" is the last-known controller (CR 608.2h): bounce
+        // first would charge a stolen permanent's owner (move_to resets controller). Known gap: the
+        // permanent is still there during the loss, so its own static can change it (Platinum
+        // Emperion); exact needs a core last-known controller. Transmute as Perplex's.
         "Clutch of the Undercity" => s(
             &["Return target permanent to its owner's hand. Its controller loses 3 life.", "Transmute {1}{U}{B}"],
             |d, _| {
