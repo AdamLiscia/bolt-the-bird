@@ -3,6 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::game::w3c_a::{W3cAEffect, W3cAOn, W3cAWhat, W3cAWho};
 use bolt_core::W4cMassAct as Act;
 use bolt_core::W4cMassCmp::AtMost;
 use bolt_core::W4cMassEffect as Mass;
@@ -64,6 +65,19 @@ fn orcs(t: &Tokens, n: u8) -> Effect {
         n,
         def: t.orc_army,
     }
+}
+
+/// Amass Goblins `n` (the Goblin Army grown by lane T, built like the Orc Army).
+fn goblins(t: &Tokens, n: u8) -> Effect {
+    Effect::Amass {
+        subtype: "Goblin",
+        n,
+        def: t.grown("goblin_army"),
+    }
+}
+
+fn small(e: bolt_core::W4cSmallEffect) -> Effect {
+    Effect::LaneW4cSmall(e)
 }
 
 pub fn script(name: &str) -> Option<Script> {
@@ -423,6 +437,105 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![creature], vec![copy]);
             },
         ),
+        // ---- Part 2: the Goblin Army (lane T's goblin_army); w3c_p asks which Army when there are two ----
+        "Bothersome Noisemaker" => s(&["Whenever you cast a noncreature spell, amass Goblins 1."], |d, t| {
+            on(d, When::YouCastNoncreature, vec![], vec![goblins(t, 1)]);
+        }),
+        // The discard as The Torment of Gollum's; four chapters as Summon: Bahamut's.
+        "Down, Down to Goblin-town" => s(
+            &[
+                "I \u{2014} Target opponent reveals their hand. You choose a nonland card from it. That player discards that card.",
+                "II \u{2014} Amass Goblins 1.",
+                "III, IV \u{2014} Target opponent loses 1 life and you gain 1 life.",
+            ],
+            |d, t| {
+                chapter(d, 1, Ability::new(vec![OPPONENT], vec![Effect::ChooseDiscard { slot: 0 }]));
+                chapter(d, 2, Ability::new(vec![], vec![goblins(t, 1)]));
+                for n in [3, 4] {
+                    let drain = vec![Effect::LoseLife { who: Who::TargetPlayer(0), n: 1 }, Effect::GainLife { who: Who::You, n: 1 }];
+                    chapter(d, n, Ability::new(vec![OPPONENT], drain));
+                }
+            },
+        ),
+        // The leave trigger as Syr Konrad's (each creature card, tokens aren't cards).
+        "Along the Crooked Way" => s(
+            &[
+                "When this enchantment enters, return target creature card from your graveyard to your hand.",
+                "Whenever a creature card leaves your graveyard, amass Goblins 1.",
+                "{1}{B}: Goblins and Orcs you control gain menace until end of turn.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]);
+                on(d, When::CreatureCardLeavesYourGraveyard, vec![], vec![goblins(t, 1)]);
+                let what = W3cAWhat { creature: true, ..W3cAWhat::sub(&["Goblin", "Orc"]) };
+                let menace = W3cAEffect::Grant(W3cAOn::Each(W3cAWho::You, what), Keywords::MENACE).effect();
+                activated(d, "{1}{B}", false, vec![], vec![menace]);
+            },
+        ),
+        "Tidings of War" => s(
+            &[
+                "Amass Goblins 1. If this spell was cast from a graveyard, amass Goblins 3 instead.",
+                "Flashback {3}{R}",
+            ],
+            |d, t| {
+                let amass = bolt_core::W4cSmallEffect::AmassMoreFromGraveyard {
+                    subtype: "Goblin",
+                    n: 1,
+                    graveyard: 3,
+                    def: t.grown("goblin_army"),
+                };
+                spell(d, vec![], vec![small(amass)]);
+                d.flashback = ManaCost::parse("{3}{R}");
+            },
+        ),
+        "Rhovanion Rampager" => s(
+            &[
+                "Whenever this creature attacks, you may sacrifice another creature. If you do, put a number of +1/+1 counters on this creature equal to the sacrificed creature's power.",
+                "When this creature dies, amass Goblins X, where X is this creature's power.",
+            ],
+            |d, t| {
+                let grow = small(bolt_core::W4cSmallEffect::CountersForSacrificedPower);
+                on(d, When::Attacks, vec![], vec![Effect::MaySacrificeAnother, grow]);
+                let amass = bolt_core::W4cSmallEffect::AmassSourcePower { subtype: "Goblin", def: t.grown("goblin_army") };
+                on(d, When::Dies, vec![], vec![small(amass)]);
+            },
+        ),
+        // The anthem as Gnarlid Colony's; the adventure as Realm-Cloaked Giant's.
+        "Great Ugly-Looking Goblin // Clap! Snap!" => s(
+            &["Each creature you control with a +1/+1 counter on it has menace.", "Omen: Amass Goblins 2."],
+            |d, t| {
+                static_on(d, Scope::YourCreaturesWithCounters, false, Keywords::MENACE);
+                omen(d, Ability::new(vec![], vec![goblins(t, 2)]));
+                d.adventure = true;
+            },
+        ),
+        "Great Goblin, Foul-Hearted" => s(
+            &["Whenever Great Goblin enters or attacks, amass Goblins 3.", "Armies you control have trample."],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![goblins(t, 3)]);
+                on(d, When::Attacks, vec![], vec![goblins(t, 3)]);
+                static_on(d, Scope::OtherYourSubtype("Army"), false, Keywords::TRAMPLE);
+            },
+        ),
+        // With no target chosen the amass still happens.
+        "Gathering of Darkness" => s(
+            &["Return up to one target creature card from your graveyard to your hand.", "Amass Goblins 3."],
+            |d, t| {
+                d.spell = Some(up_to(vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0), goblins(t, 3)]));
+            },
+        ),
+        "Misty Mountains Raider" => s(&["Whenever you attack, amass Goblins 2."], |d, t| {
+            on(d, When::YouAttack, vec![], vec![goblins(t, 2)]);
+        }),
+        "Fearsome Goblin Pair" => s(&["When this creature dies, amass Goblins 4."], |d, t| {
+            on(d, When::Dies, vec![], vec![goblins(t, 4)]);
+        }),
+        "Rage into the Valley" => s(&["You draw a card and lose 1 life.", "Amass Goblins 2."], |d, t| {
+            spell(d, vec![], vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }, goblins(t, 2)]);
+        }),
+        "Goblin-town Flunkies" => s(&["When this creature enters, amass Goblins 1."], |d, t| {
+            on(d, When::Enters, vec![], vec![goblins(t, 1)]);
+        }),
         _ => None,
     }
 }
@@ -470,4 +583,16 @@ pub const W5_R_SCRIPTED: &[&str] = &[
     "Moonlit Lamenter",
     "Hovel Hurler",
     "Double Major",
+    "Bothersome Noisemaker",
+    "Down, Down to Goblin-town",
+    "Along the Crooked Way",
+    "Tidings of War",
+    "Rhovanion Rampager",
+    "Great Ugly-Looking Goblin // Clap! Snap!",
+    "Great Goblin, Foul-Hearted",
+    "Gathering of Darkness",
+    "Misty Mountains Raider",
+    "Fearsome Goblin Pair",
+    "Rage into the Valley",
+    "Goblin-town Flunkies",
 ];

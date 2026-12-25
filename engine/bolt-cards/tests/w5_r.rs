@@ -304,13 +304,12 @@ fn every_lane_w5_r_card_is_supported() {
     // Namazu Trader: [needs:choice] surveil order is fine (w3c_k) but "may sacrifice ANOTHER creature or artifact" — MaySacrificeArtifactOrCreature offers the source too.
     // (Mordor Muster, Saruman the White, The Torment of Gollum, Saruman's Trickery, Gothmog and Warg Rider were
     // parked as "the engine picks the Army": w3c_p asks, Decision::W3cPAmassArmy; scripted here.)
-    // Bothersome Noisemaker: [needs:token=0/0 B Goblin Army] the Army choice exists (W3cPAmassArmy); only the Goblin Army token is missing.
-    // Down, Down to Goblin-town: [needs:token=0/0 B Goblin Army] as Bothersome Noisemaker.
-    // Along the Crooked Way: [needs:token=0/0 B Goblin Army] as Bothersome Noisemaker.
-    // Goblin Plate Mail: [needs:token=0/0 B Goblin Army][needs:other] then attach this Equipment to the amassed Army.
-    // Tidings of War: [needs:token=0/0 B Goblin Army] W4cSmallEffect::AmassMoreFromGraveyard covers the rest.
-    // Rhovanion Rampager: [needs:token=0/0 B Goblin Army] W4cSmallEffect::AmassSourcePower + CountersForSacrificedPower cover the rest.
-    // Great Ugly-Looking Goblin // Clap! Snap!: [needs:token=0/0 B Goblin Army] the adventure's amass.
+    // (Bothersome Noisemaker, Down Down to Goblin-town, Along the Crooked Way, Tidings of War, Rhovanion Rampager,
+    // Great Ugly-Looking Goblin, Great Goblin: scripted in part 2 with lane T's goblin_army.)
+    // Goblin Plate Mail: [needs:other] "then attach this Equipment to the amassed Army" (no effect knows which Army was amassed onto); the token exists now.
+    // Azog, Moria's Ruin: [needs:other] "its controller amasses Goblins X": Effect::Amass is always the ability's controller's.
+    // Mordor Trebuchet: [needs:other] "attack with one or more Goblins and/or Orcs" (YouAttackWithSubtype is one subtype; two would trigger twice) and sacrificing the created token at end of combat; ballistic_boulder exists.
+    // Ultron the Annihilator: [needs:other] "another artifact is put into your graveyard from the battlefield or an artifact card is put into your graveyard from anywhere else" (no such trigger); robot_villain_2_2_artifact exists.
     // Re-checked, still not coverable by base pieces:
     // Cerebral Download: [needs:count] surveil X by artifacts you control (W3cADo has Scry, not Surveil); the order part is fine.
     // Swallowed by Leviathan: [needs:count] counter unless its controller pays {1} per card in your graveyard (no CounterUnlessPays per graveyard card).
@@ -1230,4 +1229,250 @@ fn double_major_copies_a_legendary_creature_spell_as_a_nonlegendary_token() {
         .expect("a token copy");
     assert!(!g.types_of(token).legendary);
     assert!(g.types_of(lyra).legendary);
+}
+
+// ---- Part 2: the Goblin Army ----
+
+fn goblin_army(g: &Game, p: usize) -> ObjId {
+    let a = tokens(g, p, "Goblin Army");
+    assert_eq!(a.len(), 1, "one Goblin Army");
+    a[0]
+}
+
+#[test]
+fn bothersome_noisemaker_amasses_goblins_on_noncreature_spells_only() {
+    let mut g = game2();
+    put(&mut g, 0, "Bothersome Noisemaker");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, bears, first);
+    assert!(tokens(&g, 0, "Goblin Army").is_empty());
+    bolt_at(&mut g, 1);
+    settle(&mut g);
+    let army = goblin_army(&g, 0);
+    assert_eq!(g.obj(army).counters, 1);
+    assert!(g.has_subtype(army, "Goblin") && g.has_subtype(army, "Army"));
+    assert!(g.types_of(army).creature);
+    assert_eq!(g.def_of(army).colors, [false, false, true, false, false], "black");
+    assert_eq!((g.def_of(army).power, g.def_of(army).toughness), (0, 0));
+}
+
+#[test]
+fn bothersome_noisemaker_asks_which_army_and_it_becomes_a_goblin() {
+    let mut g = game2();
+    put(&mut g, 0, "Bothersome Noisemaker");
+    let a = two_armies(&mut g);
+    bolt_at(&mut g, 1);
+    let mut was = false;
+    run(&mut g, army_pick(a[1], &mut was));
+    assert!(was);
+    assert_eq!((g.obj(a[0]).counters, g.obj(a[1]).counters), (1, 2));
+    assert!(g.has_subtype(a[1], "Goblin"));
+    assert!(!g.has_subtype(a[0], "Goblin"));
+    assert!(tokens(&g, 0, "Goblin Army").is_empty());
+}
+
+#[test]
+fn down_down_to_goblin_town_discards_amasses_and_drains_a_non_adjacent_opponent() {
+    let mut g = game_n(4);
+    let bolt = hand(&mut g, 2, "Lightning Bolt");
+    let land = hand(&mut g, 2, "Plains");
+    let s = hand(&mut g, 0, "Down, Down to Goblin-town");
+    act(&mut g, Action::Cast(s));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        for want in [Action::Target(Target::Player(2)), Action::Pick(bolt)] {
+            if l.contains(&want) {
+                assert!(!l.contains(&Action::Pick(land)), "nonland only");
+                return want;
+            }
+        }
+        l[0]
+    });
+    assert_eq!(zone(&g, bolt), Zone::Graveyard);
+    assert_eq!(zone(&g, land), Zone::Hand);
+    turn_of(&mut g, 7, 0);
+    assert_eq!(g.obj(goblin_army(&g, 0)).counters, 1);
+    for turn in [11, 15] {
+        advance(&mut g, |g| {
+            g.turn == turn && matches!(g.pending, Pending::ChooseTarget(_))
+        });
+        run(&mut g, pick(vec![Target::Player(2)]));
+    }
+    assert_eq!(life(&g), vec![42, 40, 38, 40]);
+    assert_eq!(zone(&g, s), Zone::Graveyard, "sacrificed after IV");
+}
+
+#[test]
+fn along_the_crooked_way_returns_a_creature_amasses_and_lends_menace() {
+    let mut g = game2();
+    let gy = graveyard(&mut g, 0, "Grizzly Bears");
+    let acw = hand(&mut g, 0, "Along the Crooked Way");
+    act(&mut g, Action::Cast(acw));
+    run(&mut g, pick(vec![Target::Object(gy)]));
+    assert_eq!(zone(&g, gy), Zone::Hand);
+    let army = goblin_army(&g, 0);
+    assert_eq!(
+        g.obj(army).counters,
+        1,
+        "the returned creature card left the graveyard"
+    );
+    let orc = token(&mut g, 0, "Orc Army");
+    g.objects[orc.0 as usize].counters = 1;
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(acw, 0));
+    settle(&mut g);
+    assert!(g.keywords(army).has(Keywords::MENACE));
+    assert!(g.keywords(orc).has(Keywords::MENACE));
+    assert!(!g.keywords(bears).has(Keywords::MENACE));
+}
+
+#[test]
+fn tidings_of_war_amasses_one_or_three_from_the_graveyard() {
+    let mut g = game2();
+    let t = hand(&mut g, 0, "Tidings of War");
+    cast_with(&mut g, t, first);
+    let army = goblin_army(&g, 0);
+    assert_eq!(g.obj(army).counters, 1);
+    assert_eq!(zone(&g, t), Zone::Graveyard);
+    act(&mut g, Action::CastFlashback(t));
+    settle(&mut g);
+    assert_eq!(g.obj(army).counters, 4);
+    assert_eq!(zone(&g, t), Zone::Exile);
+}
+
+#[test]
+fn rhovanion_rampager_eats_another_for_counters_and_amasses_its_power_on_death() {
+    let mut g = game2();
+    let r = put(&mut g, 0, "Rhovanion Rampager");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    declare(&mut g, &[r]);
+    let mut asked_it = false;
+    run(&mut g, |g| {
+        if picks(g).contains(&bears) {
+            asked_it = true;
+            return Action::Pick(bears);
+        }
+        first(g)
+    });
+    assert!(asked_it);
+    assert_eq!(zone(&g, bears), Zone::Graveyard);
+    assert_eq!(g.obj(r).counters, 2);
+    assert_eq!(g.power(r), 5);
+    while g.step != Step::Main2 {
+        step(&mut g);
+    }
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(b));
+    run(&mut g, pick(vec![Target::Object(r)]));
+    assert_eq!(zone(&g, r), Zone::Battlefield, "5/4 now");
+    // The base 3/2 dies to a Bolt: amass Goblins 3.
+    let r2 = put(&mut g, 0, "Rhovanion Rampager");
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(b));
+    run(&mut g, pick(vec![Target::Object(r2)]));
+    assert_eq!(zone(&g, r2), Zone::Graveyard);
+    assert_eq!(g.obj(goblin_army(&g, 0)).counters, 3);
+}
+
+#[test]
+fn rhovanion_rampager_may_decline_the_sacrifice() {
+    let mut g = game2();
+    let r = put(&mut g, 0, "Rhovanion Rampager");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    declare(&mut g, &[r]);
+    run(&mut g, no_or_first);
+    assert_eq!(zone(&g, bears), Zone::Battlefield);
+    assert_eq!(g.obj(r).counters, 0);
+}
+
+#[test]
+fn great_ugly_looking_goblin_claps_for_an_army_then_lends_menace_to_countered_creatures() {
+    let mut g = game2();
+    let gob = hand(&mut g, 0, "Great Ugly-Looking Goblin // Clap! Snap!");
+    act(&mut g, Action::CastOmen(gob));
+    settle(&mut g);
+    let army = goblin_army(&g, 0);
+    assert_eq!(g.obj(army).counters, 2);
+    assert_eq!(zone(&g, gob), Zone::Exile, "on an adventure");
+    assert!(!g.keywords(army).has(Keywords::MENACE));
+    act(&mut g, Action::Cast(gob));
+    settle(&mut g);
+    assert_eq!(zone(&g, gob), Zone::Battlefield);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    g.objects[theirs.0 as usize].counters = 1;
+    assert!(g.keywords(army).has(Keywords::MENACE));
+    assert!(!g.keywords(bears).has(Keywords::MENACE));
+    assert!(!g.keywords(theirs).has(Keywords::MENACE));
+}
+
+#[test]
+fn great_goblin_amasses_three_on_entering_and_attacking_and_tramples_armies() {
+    let mut g = game2();
+    let gg = hand(&mut g, 0, "Great Goblin, Foul-Hearted");
+    cast_with(&mut g, gg, first);
+    let army = goblin_army(&g, 0);
+    assert_eq!(g.obj(army).counters, 3);
+    assert!(g.keywords(army).has(Keywords::TRAMPLE));
+    assert!(!g.keywords(gg).has(Keywords::TRAMPLE));
+    let orc = token(&mut g, 1, "Orc Army");
+    g.objects[orc.0 as usize].counters = 1;
+    assert!(!g.keywords(orc).has(Keywords::TRAMPLE), "yours only");
+    let mut g = game2();
+    let gg = put(&mut g, 0, "Great Goblin, Foul-Hearted");
+    attack(&mut g, &[gg]);
+    assert_eq!(g.obj(goblin_army(&g, 0)).counters, 3, "attacking amasses too");
+}
+
+#[test]
+fn gathering_of_darkness_returns_up_to_one_and_amasses_three() {
+    let mut g = game2();
+    let gy = graveyard(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Gathering of Darkness");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, pick(vec![Target::Object(gy)]));
+    assert_eq!(zone(&g, gy), Zone::Hand);
+    assert_eq!(g.obj(goblin_army(&g, 0)).counters, 3);
+    let c = hand(&mut g, 0, "Gathering of Darkness");
+    cast_with(&mut g, c, first);
+    assert_eq!(g.obj(goblin_army(&g, 0)).counters, 6, "no target: still amasses");
+}
+
+#[test]
+fn misty_mountains_raider_amasses_two_whenever_you_attack() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Misty Mountains Raider");
+    attack(&mut g, &[m]);
+    assert_eq!(g.obj(goblin_army(&g, 0)).counters, 2);
+}
+
+#[test]
+fn fearsome_goblin_pair_amasses_four_when_it_dies() {
+    let mut g = game2();
+    let f = put(&mut g, 0, "Fearsome Goblin Pair");
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(b));
+    run(&mut g, pick(vec![Target::Object(f)]));
+    assert_eq!(zone(&g, f), Zone::Graveyard);
+    assert_eq!(g.obj(goblin_army(&g, 0)).counters, 4);
+}
+
+#[test]
+fn rage_into_the_valley_draws_loses_and_amasses_two() {
+    let mut g = game2();
+    let before = hand_len(&g, 0);
+    let r = hand(&mut g, 0, "Rage into the Valley");
+    cast_with(&mut g, r, first);
+    assert_eq!(hand_len(&g, 0), before + 1);
+    assert_eq!(g.players[0].life, 39);
+    assert_eq!(g.obj(goblin_army(&g, 0)).counters, 2);
+}
+
+#[test]
+fn goblin_town_flunkies_has_haste_and_amasses_one() {
+    let mut g = game2();
+    let f = hand(&mut g, 0, "Goblin-town Flunkies");
+    cast_with(&mut g, f, first);
+    assert!(g.keywords(f).has(Keywords::HASTE));
+    assert_eq!(g.obj(goblin_army(&g, 0)).counters, 1);
 }
