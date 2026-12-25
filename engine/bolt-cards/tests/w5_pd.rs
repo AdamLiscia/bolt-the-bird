@@ -911,7 +911,254 @@ fn every_lane_w5_pd_card_is_supported() {
         "Bellowing Aegisaur",
         "Vault 75: Middle School",
         "Otepec Huntmaster",
+        "Great Whale",
+        "Null Elemental Blast",
+        "Starnheim Courser",
+        "Aegis Angel",
+        "Fleeting Spirit",
+        "Putrid Imp",
+        "Oona's Prowler",
+        "Surrak, the Hunt Caller",
+        "Cemetery Recruitment",
+        "Dire Tactics",
+        "Shroofus Sproutsire",
+        "Trickster Mage",
     ] {
         supported(name);
     }
+}
+
+// ---- Park harvest ----
+
+#[test]
+fn great_whale_untaps_seven_lands() {
+    supported("Great Whale");
+    let mut g = game2();
+    let before = untapped_lands(&g, 0);
+    let c = hand(&mut g, 0, "Great Whale");
+    cast_with(&mut g, c, first);
+    assert_eq!(named(&g, 0, "Great Whale").len(), 1);
+    assert_eq!(untapped_lands(&g, 0), before, "the seven paid lands untap");
+}
+
+#[test]
+fn null_elemental_blast_hits_only_multicolored_things() {
+    supported("Null Elemental Blast");
+    let mut g = game2();
+    put(&mut g, 0, "Sol Ring");
+    let gold = put(&mut g, 1, "Bello, Bard of the Brambles");
+    let mono = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Null Elemental Blast");
+    act(&mut g, Action::CastModal(c, 1));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&gold) && !offered.contains(&mono));
+    act(&mut g, Action::Target(obj(gold)));
+    settle(&mut g);
+    assert_eq!(g.obj(gold).zone, Zone::Graveyard);
+    // The counter mode: the commander (red and green) on the stack.
+    put(&mut g, 0, "Sol Ring");
+    let cmd = commander(&g, 0);
+    act(&mut g, Action::Cast(cmd));
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Null Elemental Blast");
+    act(&mut g, Action::CastModal(c, 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&cmd) && !offered.contains(&bears));
+    act(&mut g, Action::Target(obj(cmd)));
+    settle(&mut g);
+    assert_ne!(g.obj(cmd).zone, Zone::Battlefield, "countered");
+}
+
+#[test]
+fn starnheim_courser_discounts_artifacts_and_enchantments() {
+    supported("Starnheim Courser");
+    let mut g = game2();
+    put(&mut g, 0, "Starnheim Courser");
+    let before = untapped_lands(&g, 0);
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, bears, first);
+    assert_eq!(untapped_lands(&g, 0), before - 2, "creatures pay full price");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    cast_with(&mut g, ring, first);
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield);
+    assert_eq!(untapped_lands(&g, 0), before - 2, "{{1}} less: free");
+}
+
+#[test]
+fn aegis_angel_keeps_another_permanent_indestructible_while_you_control_it() {
+    supported("Aegis Angel");
+    let mut g = game_with(2, 8);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Aegis Angel");
+    act(&mut g, Action::Cast(c));
+    let mut offered = vec![];
+    run(&mut g, |g: &Game| {
+        if offered.is_empty() && matches!(g.pending, Pending::ChooseTarget(_)) {
+            offered = object_targets(g);
+        }
+        pick(vec![obj(bears)])(g)
+    });
+    assert!(!offered.contains(&c), "another");
+    let m = hand(&mut g, 0, "Murder");
+    cast_at(&mut g, m, &[obj(bears)]);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield, "indestructible");
+    let m = hand(&mut g, 0, "Murder");
+    cast_at(&mut g, m, &[obj(c)]);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    let m = hand(&mut g, 0, "Murder");
+    cast_at(&mut g, m, &[obj(bears)]);
+    assert_eq!(
+        g.obj(bears).zone,
+        Zone::Graveyard,
+        "only while you control the Angel"
+    );
+}
+
+#[test]
+fn fleeting_spirit_exiles_three_for_first_strike_and_blinks_for_a_discard() {
+    supported("Fleeting Spirit");
+    let mut g = game2();
+    let s = put(&mut g, 0, "Fleeting Spirit");
+    for _ in 0..3 {
+        graveyard(&mut g, 0, "Plains");
+    }
+    let gy = g.players[0].graveyard[0];
+    act(&mut g, Action::ActivateWith(s, 0, gy));
+    settle(&mut g);
+    assert!(kw(&g, s, Keywords::FIRST_STRIKE));
+    assert!(g.players[0].graveyard.is_empty(), "three exiled");
+    let c = hand(&mut g, 0, "Plains");
+    act(&mut g, Action::ActivateWith(s, 1, c));
+    settle(&mut g);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard, "discarded");
+    assert!(named(&g, 0, "Fleeting Spirit").is_empty(), "exiled");
+    turn_of(&mut g, 4, 1);
+    assert_eq!(named(&g, 0, "Fleeting Spirit").len(), 1, "back at the end step");
+}
+
+#[test]
+fn putrid_imp_flies_for_a_discard_and_grows_but_cant_block_at_threshold() {
+    supported("Putrid Imp");
+    let mut g = game2();
+    let imp = put(&mut g, 0, "Putrid Imp");
+    assert_eq!(pt(&g, imp), (1, 1));
+    assert!(!kw(&g, imp, Keywords::CANT_BLOCK));
+    let c = hand(&mut g, 0, "Plains");
+    act(&mut g, Action::ActivateWith(imp, 0, c));
+    settle(&mut g);
+    assert!(kw(&g, imp, Keywords::FLYING));
+    for _ in 0..6 {
+        graveyard(&mut g, 0, "Plains");
+    }
+    assert_eq!(pt(&g, imp), (2, 2), "seven cards");
+    assert!(kw(&g, imp, Keywords::CANT_BLOCK));
+}
+
+#[test]
+fn oonas_prowler_can_be_shrunk_by_any_player() {
+    supported("Oona's Prowler");
+    let mut g = game_n(4);
+    let p = put(&mut g, 0, "Oona's Prowler");
+    let c = hand(&mut g, 2, "Plains");
+    let mut guard = 0;
+    while g.pending != Pending::Priority(2) {
+        guard += 1;
+        assert!(guard < 20, "stuck at {:?}", g.pending);
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::ActivateWith(p, 0, c));
+    settle(&mut g);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard, "seat 2 discarded its own card");
+    assert_eq!(pt(&g, p), (1, 1));
+}
+
+#[test]
+fn surrak_hastes_a_creature_when_your_power_totals_eight() {
+    supported("Surrak, the Hunt Caller");
+    let to_combat = |g: &mut Game, want: ObjId| {
+        let mut guard = 0;
+        while g.step != Step::DeclareAttackers && !matches!(g.pending, Pending::DeclareAttackers(_)) {
+            guard += 1;
+            assert!(guard < 200, "stuck at {:?}", g.pending);
+            let a = match g.pending {
+                Pending::ChooseTarget(_) | Pending::Decide(_) => pick(vec![obj(want)])(g),
+                _ => Action::PassPriority,
+            };
+            act(g, a);
+        }
+    };
+    for (others, hasty) in [(1, true), (0, false)] {
+        let mut g = game2();
+        put(&mut g, 0, "Surrak, the Hunt Caller");
+        for _ in 0..others {
+            put(&mut g, 0, "Grizzly Bears");
+        }
+        let fresh = hand(&mut g, 0, "Savannah Lions");
+        cast_with(&mut g, fresh, first);
+        to_combat(&mut g, fresh);
+        assert_eq!(kw(&g, fresh, Keywords::HASTE), hasty, "{others} Bears");
+    }
+}
+
+#[test]
+fn cemetery_recruitment_draws_for_a_zombie() {
+    supported("Cemetery Recruitment");
+    for (name, extra) in [("Diregraf Ghoul", 1), ("Grizzly Bears", 0)] {
+        let mut g = game2();
+        let back = graveyard(&mut g, 0, name);
+        let c = hand(&mut g, 0, "Cemetery Recruitment");
+        let n = g.players[0].hand.len();
+        cast_at(&mut g, c, &[obj(back)]);
+        assert_eq!(g.obj(back).zone, Zone::Hand);
+        assert_eq!(g.players[0].hand.len(), n + extra, "{name}");
+    }
+}
+
+#[test]
+fn dire_tactics_costs_toughness_without_a_human() {
+    supported("Dire Tactics");
+    for (human, loss) in [(false, 2), (true, 0)] {
+        let mut g = game2();
+        if human {
+            put(&mut g, 0, "Champion of the Parish");
+        }
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        let c = hand(&mut g, 0, "Dire Tactics");
+        cast_at(&mut g, c, &[obj(bears)]);
+        assert_eq!(g.obj(bears).zone, Zone::Exile);
+        assert_eq!(life(&g), vec![40 - loss, 40], "a Human: {human}");
+    }
+}
+
+#[test]
+fn shroofus_makes_saprolings_for_saproling_combat_damage() {
+    supported("Shroofus Sproutsire");
+    let mut g = multi(4);
+    let s = put(&mut g, 0, "Shroofus Sproutsire");
+    attack_with(&mut g, &[s], 2, first);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(life(&g), vec![40, 40, 39, 40]);
+    assert_eq!(tokens(&g, 0, "Saproling").len(), 1, "that many: 1");
+}
+
+#[test]
+fn trickster_mage_may_tap_or_untap_an_artifact_creature_or_land() {
+    supported("Trickster Mage");
+    let mut g = game2();
+    let m = put(&mut g, 0, "Trickster Mage");
+    let ring = put(&mut g, 1, "Sol Ring");
+    let c = hand(&mut g, 0, "Plains");
+    act(&mut g, Action::ActivateWith(m, 0, c));
+    act(&mut g, Action::Target(obj(ring)));
+    let mut asked = false;
+    run(&mut g, |g: &Game| {
+        if matches!(g.decision, Some(Decision::May)) {
+            asked = true;
+            Action::Yes
+        } else {
+            first(g)
+        }
+    });
+    assert!(asked && g.obj(ring).tapped && g.obj(m).tapped);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
 }

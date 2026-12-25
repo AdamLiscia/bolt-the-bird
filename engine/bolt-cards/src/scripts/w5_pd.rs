@@ -3,7 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::game::w3c_a::{W3cACount as N, W3cADo as Do, W3cAEffect, W3cAWho as W};
+use bolt_core::game::w3c_a::{W3cACount as N, W3cADo as Do, W3cAEffect, W3cAStat as Stat, W3cAWho as W};
 use bolt_core::W4cMassAct as Act;
 use bolt_core::W4cMassCmp::AtLeast;
 use bolt_core::W4cMassEffect as Mass;
@@ -13,8 +13,29 @@ use bolt_core::W4cMassTest::{NotSource, OneOf, Power};
 use bolt_core::W4cMassWho::{Everyone, You};
 use bolt_core::W4cP910When as P9When;
 use bolt_core::{
+    G5Effect, GrowPcEffect, LpPbEffect, LpPdCheck, W3cBCond, W3cBEffect, W3cDAmount, W3cDSpellCost,
+    W3cDSpells, W4cP910Condition,
+};
+use bolt_core::{
     LpBEffect, LpFEffect, W3cHCount, W3cHEffect as Op, W3cHFrom as At, W3cHKinds as Kinds, W3cHSet,
 };
+
+const PERMANENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    any_permanent: true,
+    ..Filter::ANY
+};
+
+/// "If `c`, `then`. Otherwise, `otherwise`.", checked as it resolves.
+fn when(c: W3cBCond, then: Vec<Effect>, otherwise: Vec<Effect>) -> Effect {
+    Effect::LaneW3cB(W3cBEffect::If {
+        cond: Box::leak(Box::new(c)),
+        then: then.leak(),
+        otherwise: otherwise.leak(),
+    })
+}
 
 const OTHER_YOURS: Filter = Filter {
     other: true,
@@ -288,6 +309,121 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "", true, vec![dino], vec![Effect::Grant { slot: 0, keywords: Keywords::HASTE }]);
             },
         ),
+        // ---- Park harvest ----
+        // Palinchron's untap.
+        "Great Whale" => s(&["When this creature enters, untap up to seven lands."], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::UntapLands(7)]);
+        }),
+        // Neutralizing Blast's check, which reads permanents too (game/lp_pd.rs).
+        "Null Elemental Blast" => s(
+            &[
+                "Choose one \u{2014}",
+                "\u{2022} Counter target multicolored spell.",
+                "\u{2022} Destroy target multicolored permanent.",
+            ],
+            |d, _| {
+                let spell = Filter { lp_pd_check: LpPdCheck::Multicolored, ..SPELL };
+                let permanent = Filter { lp_pd_check: LpPdCheck::Multicolored, ..PERMANENT };
+                d.modes = vec![
+                    Ability::new(vec![spell], vec![Effect::Counter(0)]),
+                    Ability::new(vec![permanent], vec![Effect::Destroy(0)]),
+                ];
+            },
+        ),
+        // Lane C_D's spell discount (Helm of Awakening's, for your spells only).
+        "Starnheim Courser" => s(&["Artifact and enchantment spells you cast cost {1} less to cast."], |d, _| {
+            let c = W3cDSpellCost::less(W3cDSpells::ArtifactOrEnchantment, W3cDAmount::Flat(1));
+            d.mana_ext.w3c_d.spell_costs.push(c);
+        }),
+        // Kyodai's guard.
+        "Aegis Angel" => s(
+            &["When this creature enters, another target permanent gains indestructible for as long as you control this creature."],
+            |d, _| {
+                let another = Filter { other: true, ..PERMANENT };
+                let guard = Effect::LaneLpPb(LpPbEffect::G5(G5Effect::IndestructibleWhileYouControlSource(0)));
+                on(d, When::Enters, vec![another], vec![guard]);
+            },
+        ),
+        // Mines of Moria's named three-card exile; Argent Sphinx's flicker.
+        "Fleeting Spirit" => s(
+            &[
+                "{W}, Exile three cards from your graveyard: This creature gains first strike until end of turn.",
+                "Discard a card: Exile this creature. Return it to the battlefield under its owner's control at the beginning of the next end step.",
+            ],
+            |d, _| {
+                let n = activated(d, "{W}", false, vec![], vec![Effect::GrantSelf { keywords: Keywords::FIRST_STRIKE }]);
+                d.activated[n].forage = true;
+                d.lp_hz.forage_named = true;
+                d.lp_pd.forage_cards_only = true;
+                let n = activated(d, "", false, vec![], vec![Effect::FlickerSelf]);
+                d.activated[n].discard_any_card = true;
+            },
+        ),
+        "Putrid Imp" => s(
+            &[
+                "Discard a card: This creature gains flying until end of turn.",
+                "Threshold \u{2014} As long as there are seven or more cards in your graveyard, this creature gets +1/+1 and can't block.",
+            ],
+            |d, _| {
+                let n = activated(d, "", false, vec![], vec![Effect::GrantSelf { keywords: Keywords::FLYING }]);
+                d.activated[n].discard_any_card = true;
+                threshold(d, 1, 1, Keywords::CANT_BLOCK);
+            },
+        ),
+        // Excavation's "any player may activate"; the activator discards from their own hand.
+        "Oona's Prowler" => s(
+            &["Discard a card: This creature gets -2/-0 until end of turn. Any player may activate this ability."],
+            |d, _| {
+                let n = activated(d, "", false, vec![], vec![Effect::PumpSelf { power: -2, toughness: 0 }]);
+                d.activated[n].discard_any_card = true;
+                d.lp_pb.g13_any_player_activates = true;
+            },
+        ),
+        // Formidable as lane p910's intervening "if".
+        "Surrak, the Hunt Caller" => s(
+            &["Formidable \u{2014} At the beginning of combat on your turn, if creatures you control have total power 8 or greater, target creature you control gains haste until end of turn."],
+            |d, _| {
+                let big = Condition::W4cP910(W4cP910Condition::YourTotalPowerAtLeast(8));
+                let haste = Effect::Grant { slot: 0, keywords: Keywords::HASTE };
+                conditional(d, When::BeginCombatYourTurn, big, vec![YOUR_CREATURE], vec![haste]);
+            },
+        ),
+        // The returned card's subtype as lane B's slot check (changelings count).
+        "Cemetery Recruitment" => s(
+            &["Return target creature card from your graveyard to your hand. If it's a Zombie card, draw a card."],
+            |d, _| {
+                let zombie = when(W3cBCond::SlotHasSubtype { slot: 0, sub: "Zombie" }, vec![draw(1)], vec![]);
+                spell(d, vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0), zombie]);
+            },
+        ),
+        // Its toughness as it last existed on the battlefield (lane A's `Slot`).
+        "Dire Tactics" => s(
+            &["Exile target creature. If you don't control a Human, you lose life equal to that creature's toughness."],
+            |d, _| {
+                let lose = run(N::Slot(0, Stat::Toughness), Do::LoseLife(W::You));
+                let no_human = W3cBCond::Holds(Condition::ControlNoSubtype("Human"));
+                spell(d, vec![CREATURE], vec![Effect::Exile(0), when(no_human, vec![lose], vec![])]);
+            },
+        ),
+        // Lane P's subtype combat-damage trigger, with the damage as the amount (Old Gnawbone's
+        // tokens).
+        "Shroofus Sproutsire" => s(
+            &["Whenever a Saproling you control deals combat damage to a player, create that many 1/1 green Saproling creature tokens."],
+            |d, t| {
+                let make = Effect::CreateTokensAmount { def: t.saproling };
+                on(d, When::LpPYourSubtypeDealsCombatDamageToPlayer("Saproling"), vec![], vec![make]);
+            },
+        ),
+        // Puppet Strings' "you may tap or untap", asked as it resolves.
+        "Trickster Mage" => s(
+            &["{U}, {T}, Discard a card: You may tap or untap target artifact, creature, or land."],
+            |d, _| {
+                d.gr_pc.round11 = true; // turns on the hook that answers the question
+                let what = Filter { artifacts: true, lands: true, ..CREATURE };
+                let n = activated(d, "{U}", true, vec![what], vec![Effect::GrowPc(GrowPcEffect::MayTapOrUntap(0))]);
+                d.activated[n].discard_any_card = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -311,4 +447,16 @@ pub const W5_PD_SCRIPTED: &[&str] = &[
     "Bellowing Aegisaur",
     "Vault 75: Middle School",
     "Otepec Huntmaster",
+    "Great Whale",
+    "Null Elemental Blast",
+    "Starnheim Courser",
+    "Aegis Angel",
+    "Fleeting Spirit",
+    "Putrid Imp",
+    "Oona's Prowler",
+    "Surrak, the Hunt Caller",
+    "Cemetery Recruitment",
+    "Dire Tactics",
+    "Shroofus Sproutsire",
+    "Trickster Mage",
 ];
