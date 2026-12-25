@@ -161,6 +161,11 @@ impl Game {
                 if let Some(v) = self.lppa_cost_objects(p, source, n, chosen) {
                     return v; // Baba Lysaga (game/lp_pa.rs)
                 }
+                if self.w5cm6.on {
+                    if let Some(v) = self.w5cm6_cost_objects(p, source, n, chosen) {
+                        return v; // "Exile N cards from your graveyard" (game/w5c_meta6.rs)
+                    }
+                }
                 if let Some(v) = self.lphz_cost_objects(p, source, n, chosen) {
                     return v; // Thornvault Forager's forage (game/lp_hz.rs)
                 }

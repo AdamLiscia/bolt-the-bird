@@ -129,6 +129,7 @@ pub use game::w5c_std1::{W5cStd1Count, W5cStd1Effect, W5cStd1Ext};
 pub use game::w5c_meta5::{
     W5cMeta5Cond, W5cMeta5Count, W5cMeta5Effect, W5cMeta5Ext, W5cMeta5If, W5cMeta5Reveal, W5cMeta5Target,
 };
+pub use game::w5c_meta6::{W5cMeta6Ask, W5cMeta6Effect, W5cMeta6Ext, W5cMeta6When};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

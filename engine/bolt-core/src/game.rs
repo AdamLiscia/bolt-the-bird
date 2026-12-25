@@ -220,6 +220,8 @@ pub mod w5c_small;
 pub mod w5c_std1;
 // Push 5 core, lane meta5: counts, branches, look at the top X, reveal until (game/w5c_meta5.rs).
 pub mod w5c_meta5;
+// Push 5 core, lane meta6: parked Standard/Modern meta cards' pieces (game/w5c_meta6.rs).
+pub mod w5c_meta6;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2773,6 +2775,8 @@ pub enum LpPbWhy {
     W4cSmall(w4c_small::W4cSmallAsk),
     /// Push 5 core, lane meta2 (game/w5c_meta2.rs): the question named by `W5cMeta2Ask`.
     W5cMeta2(w5c_meta2::W5cMeta2Ask),
+    /// Push 5 core, lane meta6 (game/w5c_meta6.rs).
+    W5cMeta6(w5c_meta6::W5cMeta6Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3772,6 +3776,8 @@ pub struct Game {
     pub w5cstd1: w5c_std1::W5cStd1State,
     /// Push 5 core, lane meta5's state (game/w5c_meta5.rs).
     pub w5cm5: w5c_meta5::W5cMeta5State,
+    /// Push 5 core, lane meta6's state (game/w5c_meta6.rs).
+    pub w5cm6: w5c_meta6::W5cMeta6State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4304,6 +4310,7 @@ impl Game {
             w5cm2: w5c_meta2::W5cMeta2State::default(),
             w5cstd1: w5c_std1::W5cStd1State::default(),
             w5cm5: w5c_meta5::W5cMeta5State::default(),
+            w5cm6: w5c_meta6::W5cMeta6State::default(),
         }
     }
 
@@ -4522,6 +4529,7 @@ impl Game {
         self.w5cm2_note_def(def); // game/w5c_meta2.rs
         self.w5cstd1_note_def(def); // game/w5c_std1.rs
         self.w5cm5_note_def(def); // game/w5c_meta5.rs
+        self.w5cm6_note_def(def); // game/w5c_meta6.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4974,6 +4982,7 @@ impl Game {
         self.landtypes_mana_def(id).sac_for_mana
             || self.treasure_form(id)
             || (self.grpd.on && self.grpd_food_mana(id))
+            || (self.w5cm6.on && self.w5cm6_sacs_for_mana(id)) // Gemstone Mine (game/w5c_meta6.rs)
     }
 
     /// Adds a type change to `id` (dropping the ones that no longer apply).
@@ -8573,6 +8582,9 @@ impl Game {
         if self.w5cm2.on {
             pinned.extend(self.w5cm2_pinned(viewer)); // revealed or looked at (game/w5c_meta2.rs)
         }
+        if self.w5cm6.on {
+            pinned.extend(self.w5cm6_pinned(viewer)); // looked at or revealed (game/w5c_meta6.rs)
+        }
         pinned.extend(self.w4cp3.cards()); // revealed or exiled face up (game/w4c_p3.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
@@ -10396,6 +10408,12 @@ impl Game {
             let bonus = bonus + flat + non + chauffeur + arwen + lpq + lppa;
             // Counted enters-with counters (game/w3c_a.rs).
             let bonus = bonus + self.w3ca_enter_bonus(id, controller);
+            // Sunburst (game/w5c_meta6.rs): a creature's +1/+1 counters; another's are put here.
+            let bonus = if self.w5cm6.on {
+                bonus + self.w5cm6_enters(id, from)
+            } else {
+                bonus
+            };
             let bonus = if def.lp_pb.w3c_h.on {
                 bonus + self.w3ch_enters(id, from) // game/w3c_h.rs
             } else {
@@ -14665,7 +14683,9 @@ impl Game {
                         ..ManaSource::default()
                     }
                 };
-                if mana::pay(cost, &painless).is_none() {
+                // Gemstone Mine makes no {C}: each of its mana costs a counter (game/w5c_meta6.rs).
+                let always = self.w5cm6.on && self.w5cm6_each_mana_costs(sources[i - pool.len()].0);
+                if always || mana::pay(cost, &painless).is_none() {
                     painless[k] = saved;
                     pained.push(sources[i - pool.len()].0);
                 }
@@ -15498,7 +15518,10 @@ impl Game {
     fn loyalty_actions(&self, p: PlayerId, sorcery_timing: bool) -> Vec<Action> {
         let mut v = Vec::new();
         // Teferi, Master of Time: its loyalty abilities any time you could cast an instant.
+        // The Wandering Emperor, the turn she entered (game/w5c_meta6.rs).
+        let emperor = self.w5cm6.on && self.permanents(p).any(|x| self.w5cm6_loyalty_any_time(x));
         if !sorcery_timing
+            && !emperor
             && !self
                 .permanents(p)
                 .any(|x| self.def_of(x).loyalty_at_instant_speed && !self.lost_abilities(x))
@@ -15521,6 +15544,8 @@ impl Game {
                 continue;
             }
             let any_time = self.def_of(id).loyalty_at_instant_speed && !self.lost_abilities(id);
+            // The Wandering Emperor, the turn she entered (game/w5c_meta6.rs).
+            let any_time = any_time || (self.w5cm6.on && self.w5cm6_loyalty_any_time(id));
             if !sorcery_timing && !any_time {
                 continue;
             }
@@ -16239,14 +16264,12 @@ impl Game {
                     }
                 } else if a.exile_graveyard_card {
                     // Titans' Nest: any card in your graveyard.
-                    v.extend(
-                        self.players[p]
-                            .graveyard
-                            .iter()
-                            .copied()
-                            .filter(|&c| c != id)
-                            .map(|c| Action::ActivateWith(id, n, c)),
-                    );
+                    let cards = self.players[p].graveyard.iter().copied().filter(|&c| c != id);
+                    // "Exile three cards from your graveyard": enough of them (game/w5c_meta6.rs).
+                    let enough = !self.w5cm6.on || cards.clone().count() >= self.w5cm6_graveyard_need(id, n);
+                    if enough {
+                        v.extend(cards.map(|c| Action::ActivateWith(id, n, c)));
+                    }
                 } else if a.exile_creature_card {
                     v.extend(
                         self.players[p]
@@ -16973,8 +16996,16 @@ impl Game {
                     self.move_to(v, Zone::Hand); // Meloku: returned, after the mana
                 }
             } else if a.exile_creature_card || a.exile_graveyard_card {
-                if self.obj(v).zone == Zone::Graveyard {
-                    self.move_to(v, Zone::Exile);
+                // With the others picked for "Exile N cards from your graveyard" (game/w5c_meta6.rs).
+                let extra = if self.w5cm6.on && self.w5cm6_graveyard_need(id, n) > 1 {
+                    std::mem::take(&mut self.s16.cost_extra)
+                } else {
+                    Vec::new()
+                };
+                for c in std::iter::once(v).chain(extra) {
+                    if self.obj(c).zone == Zone::Graveyard {
+                        self.move_to(c, Zone::Exile);
+                    }
                 }
             } else if a.discard_cards > 0 {
                 // Nezahal: the named card and the others picked with Decision::PayWithObjects.
@@ -19566,6 +19597,18 @@ impl Game {
                     );
                 } else if let Some(need) = self.lpgu_cost_needs_more(id, n) {
                     // Kuldotha Forgemaster: the other artifacts to sacrifice (game/lp_gu.rs).
+                    self.ask(
+                        p,
+                        Decision::PayWithObjects {
+                            source: id,
+                            cost: s16::ObjectsCost::Activate(n),
+                            chosen: vec![victim],
+                            need,
+                        },
+                    );
+                } else if self.w5cm6.on && self.w5cm6_graveyard_need(id, n) > 1 {
+                    // "Exile N cards from your graveyard": the others (game/w5c_meta6.rs).
+                    let need = self.w5cm6_graveyard_need(id, n) as u8;
                     self.ask(
                         p,
                         Decision::PayWithObjects {
@@ -26210,6 +26253,15 @@ impl Game {
                 };
                 self.w4fc_allow(&[c], FreeLimit::ANY);
                 self.obj_mut(c).playable = Some((p, until));
+            }
+            (Decision::NameCardInLibrary { source }, a)
+                if self.w5cm6.on && self.w5cm6_spoils_named(source) =>
+            {
+                let name = match a {
+                    Action::Pick(c) => Some(self.def_of(c).name.clone()),
+                    _ => None,
+                };
+                self.w5cm6_spoils(p, name); // Spoils of the Vault (game/w5c_meta6.rs)
             }
             (Decision::NameCardInLibrary { .. }, a) => {
                 let name = match a {
@@ -36445,6 +36497,7 @@ impl Game {
             Effect::LaneW5cMeta2(e) => self.w5cm2_effect(item, legal, e),     // game/w5c_meta2.rs
             Effect::LaneW5cStd1(e) => self.w5cstd1_effect(item, legal, e),    // game/w5c_std1.rs
             Effect::LaneW5cMeta5(e) => self.w5cm5_effect(item, legal, e),     // game/w5c_meta5.rs
+            Effect::LaneW5cMeta6(e) => self.w5cm6_effect(item, legal, e),     // game/w5c_meta6.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -42424,6 +42477,10 @@ impl Game {
                 } if s == source && n > 0 => Some((q, n.min(amount))),
                 _ => None,
             });
+            // "Whenever this creature deals combat damage to a player or planeswalker" (game/w5c_meta6.rs).
+            if self.w5cm6.on && amount > 0 {
+                self.w5cm6_combat_hit(source, dealt_from);
+            }
             // Flitterwing Nuisance's delayed "a creature you control deals combat damage to a player
             // or planeswalker this turn".
             let at_player_or_walker = match target {
