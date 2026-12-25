@@ -672,15 +672,6 @@ fn iroh_pumps_every_attacker() {
 }
 
 #[test]
-fn ghost_spider_hits_the_far_player_she_attacks() {
-    let mut g = multi(4);
-    let c = put(&mut g, 0, "Ghost-Spider, Gwen Stacy");
-    let b = put(&mut g, 0, "Grizzly Bears");
-    attack_with(&mut g, &[c, b], 2, first);
-    assert_eq!(life(&g), vec![40, 40, 38, 40]);
-}
-
-#[test]
 fn abyssal_gorestalker_makes_each_player_sacrifice_two() {
     let mut g = multi(4);
     for p in 0..4 {
@@ -1066,6 +1057,26 @@ fn enervate_taps_and_draws_next_upkeep() {
 }
 
 #[test]
+fn enervate_draws_in_the_next_players_upkeep_at_four_seats() {
+    let mut g = multi(4);
+    let b = put(&mut g, 2, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Enervate");
+    cast_with(&mut g, c, pick(vec![obj(b)]));
+    assert!(g.obj(b).tapped);
+    // Hand plus graveyard, so the cleanup discard to seven doesn't hide the draw.
+    let cards = |g: &Game, p: usize| hand_len(g, p) + g.players[p].graveyard.len();
+    let before: Vec<usize> = (0..4).map(|p| cards(&g, p)).collect();
+    turn_of(&mut g, 4, 1);
+    let after: Vec<usize> = (0..4).map(|p| cards(&g, p)).collect();
+    assert_eq!(after[0], before[0] + 1, "the caster draws in seat 1's upkeep");
+    assert_eq!(
+        after[2], before[2],
+        "the tapped permanent's controller draws none"
+    );
+    assert_eq!(after[3], before[3]);
+}
+
+#[test]
 fn darwin_evolves_and_spends_counters_for_indestructible() {
     let mut g = game2();
     let d = put(&mut g, 0, "Darwin, Adaptive Mutant");
@@ -1332,6 +1343,17 @@ fn invasion_of_karsus_sweeps_creatures() {
 }
 
 #[test]
+fn refraction_elemental_hits_each_opponent_at_four_seats() {
+    let mut g = multi(4);
+    let e = put(&mut g, 0, "Invasion of Karsus // Refraction Elemental");
+    g.objects[e.0 as usize].transformed = true;
+    assert_eq!(g.def_of(e).name, "Refraction Elemental");
+    let c = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, c, first);
+    assert_eq!(life(&g), vec![40, 38, 38, 38]);
+}
+
+#[test]
 fn invasion_of_ixalan_digs_for_a_permanent() {
     let mut g = game2();
     let b = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
@@ -1587,6 +1609,7 @@ fn every_lane_w5_ah_card_is_supported() {
     // Cathedral Membrane: [needs:other] dies during combat: damage to each creature it blocked this combat.
     // Bitterheart Witch: [needs:other] search for a Curse put onto the battlefield attached to target player.
     // Jacob Hauken, Inspector // Hauken's Insight: [needs:other] exile face down with look permission, pay-to-transform.
+    // Ghost-Spider, Gwen Stacy: [needs:multiplayer] defending player snapshot after the attacker leaves.
     // Cruel Grimnarch: [needs:count][needs:multiplayer] "for each opponent who can't, you gain 4 life".
     // Structural Assault: [needs:count] artifacts put into graveyards from the battlefield this turn.
     // Arc Blade: [needs:zone-cast] exile itself with three time counters (suspend from the stack).

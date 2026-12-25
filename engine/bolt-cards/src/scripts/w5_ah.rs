@@ -401,19 +401,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Attacks, vec![], vec![run(N::Fixed(1), pump)]);
             },
         ),
-        // "Defending player" is the player it attacks (W3cAWho::About).
-        "Ghost-Spider, Gwen Stacy" => s(
-            &["Whenever Ghost-Spider attacks, she deals X damage to defending player, where X is the number of attacking creatures."],
-            |d, _| {
-                let attackers = What {
-                    creature: true,
-                    attacking: true,
-                    ..What::ANY
-                };
-                let x = N::Permanents(W::Everyone, attackers);
-                on(d, When::Attacks, vec![], vec![run(x, Do::Damage(To::Players(W::About)))]);
-            },
-        ),
         // The same two sacrifices as Barter in Blood (pre_rb), APNAP.
         "Abyssal Gorestalker" => s(
             &["When this creature enters, each player sacrifices two creatures of their choice."],
@@ -453,6 +440,8 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![run(N::X, Do::LoseLife(W::Opponents))]);
             },
         ),
+        // Cap: GrPcPermanentSubtype matches printed subtypes only, so a changeling permanent card isn't
+        // offered as a Merfolk.
         "Seahunter" => s(
             &["{3}, {T}: Search your library for a Merfolk permanent card, put it onto the battlefield, then shuffle."],
             |d, _| {
@@ -703,6 +692,8 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         // The delayed draw as Arcane Denial's (pg_b): the tapped permanent's controller draws none.
+        // Cap (Arcane Denial's): the draw happens at the next upkeep of any player, but it isn't a
+        // trigger on the stack.
         "Enervate" => s(
             &["Tap target artifact, creature, or land.", "Draw a card at the beginning of the next turn's upkeep."],
             |d, _| {
@@ -914,6 +905,7 @@ pub fn script(name: &str) -> Option<Script> {
                 on(b, When::YouCast, vec![], vec![damage(2, Recipient::EachOpponent)]);
             },
         ),
+        // The reveal isn't modelled (LookAtTop puts the picked card into hand unrevealed).
         "Invasion of Ixalan // Belligerent Regisaur" => s(
             &[
                 "When this Siege enters, look at the top five cards of your library. You may reveal a permanent card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
@@ -953,7 +945,7 @@ pub fn script(name: &str) -> Option<Script> {
                 conditional(d, When::PlayerPlaysLand, Condition::NotYourTurn, vec![], vec![Effect::CountersSelf { n: 1 }]);
             },
         ),
-        // As Panic Spellbomb (w2_l3).
+        // As Panic Spellbomb (w2_l3). The reveal isn't modelled.
         "Horizon Spellbomb" => s(
             &[
                 "{2}, {T}, Sacrifice this artifact: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.",
@@ -1025,6 +1017,8 @@ pub fn script(name: &str) -> Option<Script> {
             &["{W}, Pay 2 life: The next time a source of your choice would deal damage to you this turn, prevent that damage."],
             |d, _| {
                 let trigger = d.triggers.len();
+                // An empty follow-up: on prevention the engine still pushes this When::Never trigger,
+                // so a do-nothing item goes on the stack (one extra priority round). Harmless.
                 on(d, When::Never, vec![], vec![]);
                 let n = activated(d, "{W}", false, vec![], vec![Effect::PreventNextFromChosenSource { trigger }]);
                 d.activated[n].life = 2;
@@ -1086,7 +1080,6 @@ pub const W5_AH_SCRIPTED: &[&str] = &[
     "Malakir Cullblade",
     "Merrow Bonegnawer",
     "Iroh, Firebending Instructor",
-    "Ghost-Spider, Gwen Stacy",
     "Abyssal Gorestalker",
     "Strategic Intervention",
     "Bond of Agony",
