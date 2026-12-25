@@ -162,24 +162,6 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].lpa_only_if = Some(Condition::HandSizeExactly(0));
             },
         ),
-        // The enters tokens as Champions from Beyond's (the X paid to cast it); the activated X
-        // pays no victim (exiling the source itself), with "Activate only if" as Thran Quarry's
-        // condition and only during your turn.
-        "Defenders of Humanity" => s(
-            &[
-                "When this enchantment enters, create X 2/2 white Astartes Warrior creature tokens with vigilance.",
-                "{X}{2}{W}, Exile this enchantment: Create X 2/2 white Astartes Warrior creature tokens with vigilance. Activate only if you control no creatures and only during your turn.",
-            ],
-            |d, t| {
-                let def = t.grown("astartes_warrior_2_2_white_vigilance");
-                on(d, When::Enters, vec![], vec![Effect::LaneLpB(LpBEffect::CreateTokensSourceX(def))]);
-                let make = W3cAEffect::Run(W3cACount::X, W3cADo::Tokens { who: W3cAWho::You, def }).effect();
-                let n = activated(d, "{X}{2}{W}", false, vec![], vec![make]);
-                d.activated[n].exile_self = true;
-                d.activated[n].your_turn_only = true;
-                d.activated[n].lpa_only_if = Some(Condition::LpPaControlNoCreatures);
-            },
-        ),
         _ => None,
     }
 }
@@ -197,5 +179,4 @@ pub const W5_HB_SCRIPTED: &[&str] = &[
     "Furnace Celebration",
     "Merchant of Venom",
     "Sea Gate Wreckage",
-    "Defenders of Humanity",
 ];
