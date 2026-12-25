@@ -287,6 +287,36 @@ fn encode(on: Option<ObjId>) -> impl FnMut(&Game) -> Action {
     }
 }
 
+/// Seat 0 attacks seat `q` with `attackers` (unblocked) through combat; every free cast offered
+/// is taken, targets and other questions go to `f`. Returns whether a free cast was offered.
+fn hit_seat(g: &mut Game, attackers: &[ObjId], q: usize, mut f: impl FnMut(&Game) -> Action) -> bool {
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(g);
+    }
+    for &a in attackers {
+        act(g, Action::AttackPlayer(a, q));
+    }
+    act(g, Action::FinishAttacks);
+    let mut free = false;
+    while g.step != Step::Main2 {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::FreeCast(p) => {
+                assert_eq!(p, 0, "its controller casts the copy");
+                free = true;
+                g.legal_actions()
+                    .into_iter()
+                    .find(|a| matches!(a, Action::Cast(_)))
+                    .expect("may cast the copy")
+            }
+            _ => f(g),
+        };
+        act(g, a);
+    }
+    free
+}
+
 fn gy(g: &Game, p: usize) -> usize {
     g.players[p].graveyard.len()
 }
@@ -305,6 +335,7 @@ fn every_lane_w5_ab_card_is_supported() {
         supported(name);
     }
     // Parked:
+    // Loyal Fire Sage: [needs:other] firebending mana that lasts until end of combat (pools empty at every step change).
     // Ricochet Trap: [needs:cost] alternative {R} cost only if an opponent cast a blue spell this turn; changing a spell's target.
     // Rebel Salvo: [needs:cost][needs:other] affinity for Equipment; "loses indestructible until end of turn".
     // Contraband Livestock: [needs:random] d20 table whose tokens go to the exiled creature's controller.
@@ -512,6 +543,28 @@ fn midnight_recovery_returns_a_creature_card_and_ciphers() {
 }
 
 #[test]
+fn midnight_recovery_cipher_copy_on_a_hit_at_a_far_seat() {
+    let mut g = multi(4);
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let dead = graveyard(&mut g, 0, "Grizzly Bears");
+    let later = graveyard(&mut g, 0, "Serra Angel");
+    let m = hand(&mut g, 0, "Midnight Recovery");
+    act(&mut g, Action::Cast(m));
+    run(&mut g, |g: &Game| match g.pending {
+        Pending::ChooseTarget(_) => Action::Target(Target::Object(dead)),
+        _ => encode(Some(elf))(g),
+    });
+    assert_eq!(g.obj(m).zone, Zone::Exile, "encoded");
+    let free = hit_seat(&mut g, &[elf], 2, |g: &Game| match g.pending {
+        Pending::ChooseTarget(_) => Action::Target(Target::Object(later)),
+        _ => yes_or_first(g),
+    });
+    assert!(free, "the hit on seat 2 offers the copy");
+    assert_eq!(life(&g), vec![40, 40, 39, 40]);
+    assert_eq!(g.obj(later).zone, Zone::Hand, "the copy returned it");
+}
+
+#[test]
 fn season_of_renewal_returns_both() {
     let mut g = game2();
     let bears = graveyard(&mut g, 0, "Grizzly Bears");
@@ -674,6 +727,20 @@ fn last_thoughts_draws_and_ciphers() {
     cast_with(&mut g, l, encode(Some(elf)));
     assert_eq!(hand_len(&g, 0), n);
     assert_eq!(g.obj(l).zone, Zone::Exile);
+}
+
+#[test]
+fn last_thoughts_cipher_copy_on_a_hit_at_a_far_seat() {
+    let mut g = multi(4);
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let l = hand(&mut g, 0, "Last Thoughts");
+    cast_with(&mut g, l, encode(Some(elf)));
+    assert_eq!(g.obj(l).zone, Zone::Exile);
+    let n = hand_len(&g, 0);
+    let free = hit_seat(&mut g, &[elf], 2, yes_or_first);
+    assert!(free, "the hit on seat 2 offers the copy");
+    assert_eq!(life(&g), vec![40, 40, 39, 40]);
+    assert_eq!(hand_len(&g, 0), n + 1, "the copy drew");
 }
 
 #[test]
@@ -1086,17 +1153,6 @@ fn daughter_of_the_deep_makes_merfolk_and_sneaks_one() {
 }
 
 #[test]
-fn loyal_fire_sage_firebends_and_makes_allies() {
-    let mut g = game2();
-    let s = put(&mut g, 0, "Loyal Fire Sage");
-    act(&mut g, Action::Activate(s, 0));
-    settle(&mut g);
-    let a = tokens(&g, 0, "Ally");
-    assert_eq!(a.len(), 1);
-    assert!(g.def_of(a[0]).colors[0], "white");
-}
-
-#[test]
 fn hive_stirrings_makes_two_colorless_slivers() {
     let mut g = game2();
     let h = hand(&mut g, 0, "Hive Stirrings");
@@ -1498,6 +1554,18 @@ fn raiders_spoils_pumps_and_warriors_draw() {
     }
     assert_eq!(hand_len(&g, 0), n + 1);
     assert_eq!(life(&g)[0], 39, "paid 1 life");
+}
+
+#[test]
+fn raiders_spoils_warrior_hitting_a_far_seat_draws() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Raiders' Spoils");
+    let w = put(&mut g, 0, "Plasma Jockey");
+    let p = g.power(w);
+    let n = hand_len(&g, 0);
+    hit_seat(&mut g, &[w], 2, yes_or_first);
+    assert_eq!(hand_len(&g, 0), n + 1);
+    assert_eq!(life(&g), vec![39, 40, 40 - p, 40], "paid 1 life; seat 2 was hit");
 }
 
 #[test]

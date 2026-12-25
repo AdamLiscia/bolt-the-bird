@@ -431,11 +431,6 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{U}", true, vec![merfolk], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }]);
             },
         ),
-        // Firebending as Zhao, Ruthless Admiral's.
-        "Loyal Fire Sage" => s(&["Firebending 1", "{5}: Create a 1/1 white Ally creature token."], |d, t| {
-            on(d, When::Attacks, vec![], vec![Effect::AddMana { color: Color::Red, n: 1 }]);
-            activated(d, "{5}", false, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("ally_1_1_white"), n: 1 }]);
-        }),
         "Hive Stirrings" => s(&["Create two 1/1 colorless Sliver creature tokens."], |d, t| {
             spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("sliver_1_1_colorless"), n: 2 }]);
         }),
@@ -531,6 +526,7 @@ pub fn script(name: &str) -> Option<Script> {
             const MINE: N = N::Permanents(W::You, What::CREATURE);
             d.subsystems.w3c_a.cda = Some((Some(MINE), Some(MINE)));
         }),
+        // Cap: counts printed Rat subtypes only (changelings miss), as What::sub does everywhere.
         "Pestilence Rats" => s(
             &["Pestilence Rats's power is equal to the number of other Rats on the battlefield."],
             |d, _| {
@@ -898,7 +894,6 @@ pub const W5_AB_SCRIPTED: &[&str] = &[
     "Mutant's Prey",
     "Splash Lasher",
     "Daughter of the Deep",
-    "Loyal Fire Sage",
     "Hive Stirrings",
     "Mad Ratter",
     "Expose Evil",
