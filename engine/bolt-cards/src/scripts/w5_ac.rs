@@ -8,14 +8,51 @@ use bolt_core::game::w3c_a::{
     W3cAWho as W,
 };
 use bolt_core::W4cMassAct as Act;
-use bolt_core::W4cMassKind::{Creature, Subtype};
+use bolt_core::W4cMassKind::{Creature, NonFlier, Subtype, Token};
 use bolt_core::W4cMassTest::{NoneOf, OneOf};
 use bolt_core::W4cMassWho::Everyone;
-use bolt_core::{LpPaEffect, W3cEWay, W3cFEffect, W4cMassEffect, W4cP910Condition};
+use bolt_core::{
+    LpPaEffect, W3cBCond, W3cBEffect, W3cEWay, W3cFEffect, W3cHCount, W3cHEffect, W3cHKinds, W3cHSet,
+    W4cMassEffect, W4cP910Condition,
+};
 
 /// Count on resolution, then do it (lane C_A's counts).
 fn run(n: N, what: Do) -> Effect {
     W3cAEffect::Run(n, what).effect()
+}
+
+/// "If `cond`, `then`", checked as it resolves (w3_c_b's `when`).
+fn when(cond: W3cBCond, then: Vec<Effect>) -> Effect {
+    Effect::LaneW3cB(W3cBEffect::If {
+        cond: Box::leak(Box::new(cond)),
+        then: then.leak(),
+        otherwise: &[],
+    })
+}
+
+/// Lane W4cMass's "each permanent that passes `tests`": `acts` on it.
+fn mass(tests: &'static [bolt_core::W4cMassTest], acts: &'static [Act]) -> Effect {
+    Effect::LaneW4cMass(W4cMassEffect::All {
+        who: Everyone,
+        tests,
+        acts,
+    })
+}
+
+/// "Modular N" (CR 702.43a), as Arcbound Ravager's.
+fn modular(d: &mut CardDef, n: i32) {
+    d.lp_pb.w3c_h.on = true;
+    d.enters_counters = Some((n, Condition::Always));
+    const SHARE: Effect = Effect::Counters { slot: 0, n: 1 };
+    let machine = Filter {
+        artifact_cards: true,
+        ..CREATURE
+    };
+    let share = Effect::LaneW3cH(W3cHEffect::With {
+        count: W3cHCount::OnSource(W3cHKinds::PLUS),
+        e: &SHARE,
+    });
+    may(d, When::Dies, vec![machine], vec![share]);
 }
 
 /// "[scope] get +power/+toughness" as a static ability.
@@ -350,6 +387,110 @@ pub fn script(name: &str) -> Option<Script> {
                 renew(d, "{5}{B}{B}", vec![], vec![Effect::LaneW3cF(W3cFEffect::Encore)]);
             },
         ),
+        // ---- Batch 3 ----
+        // The intervening "if" as a count of your other Wolves and Werewolves (changelings included).
+        "Packsong Pup" => s(
+            &[
+                "At the beginning of combat on your turn, if you control another Wolf or Werewolf, put a +1/+1 counter on this creature.",
+                "When this creature dies, you gain life equal to its power.",
+            ],
+            |d, _| {
+                const PACK: Filter = Filter { other: true, subtypes_any: &["Wolf", "Werewolf"], ..YOUR_CREATURE };
+                let mut a = Ability::new(vec![], vec![Effect::CountersSelf { n: 1 }]);
+                a.condition = Some(Condition::W3cHAtLeast(W3cHCount::Size(W3cHSet::Filter(&PACK)), 1));
+                d.triggers.push(Trigger { when: When::BeginCombatYourTurn, ability: a });
+                // Its last-known power (CR 608.2h).
+                on(d, When::Dies, vec![], vec![run(N::Source(Stat::Power), Do::GainLife(W::You))]);
+            },
+        ),
+        "Chilling Trap" => s(&["Target creature gets -4/-0 until end of turn. If you control a Wizard, draw a card."], |d, _| {
+            let wizard = when(W3cBCond::Holds(Condition::ControlSubtypeAtLeast("Wizard", 1)), vec![draw(1)]);
+            spell(d, vec![CREATURE], vec![Effect::Pump { slot: 0, power: -4, toughness: 0 }, wizard]);
+        }),
+        // Spectacle as Light Up the Stage's.
+        "Spawn of Mayhem" => s(
+            &[
+                "Spectacle {1}{B}{B}",
+                "At the beginning of your upkeep, this creature deals 1 damage to each player. Then if you have 10 or less life, put a +1/+1 counter on this creature.",
+            ],
+            |d, _| {
+                d.alt_cost = Some((ManaCost::parse("{1}{B}{B}").expect("cost"), 0));
+                d.mana_ext.spectacle = true;
+                let low = W3cBCond::Not(Box::leak(Box::new(W3cBCond::Holds(Condition::LifeAtLeast(11)))));
+                let grow = when(low, vec![Effect::CountersSelf { n: 1 }]);
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![damage(1, Recipient::EachPlayer), grow]);
+            },
+        ),
+        "Chandra's Pyreling" => s(
+            &["Whenever a source you control deals noncombat damage to an opponent, this creature gets +1/+0 and gains double strike until end of turn."],
+            |d, _| {
+                let e = vec![Effect::PumpSelf { power: 1, toughness: 0 }, Effect::GrantSelf { keywords: Keywords::DOUBLE_STRIKE }];
+                on(d, When::YourSourceDealsNoncombatDamageToOpponent, vec![], e);
+            },
+        ),
+        "Arcbound Shikari" => s(
+            &["When this creature enters, put a +1/+1 counter on each other artifact creature you control.", "Modular 2"],
+            |d, _| {
+                let others = What { artifact_creature: true, other: true, ..What::ANY };
+                on(d, When::Enters, vec![], vec![run(N::Fixed(1), Do::Counters(On::Each(W::You, others)))]);
+                modular(d, 2);
+            },
+        ),
+        "Cartouche of Ambition" => s(
+            &[
+                "Enchant creature you control",
+                "When this Aura enters, you may put a -1/-1 counter on target creature.",
+                "Enchanted creature gets +1/+1 and has lifelink.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![YOUR_CREATURE], vec![]));
+                may(d, When::Enters, vec![CREATURE], vec![Effect::MinusCounter(0)]);
+                attached(d, false, 1, 1, Keywords::LIFELINK);
+            },
+        ),
+        "Bloodline Culling" => s(
+            &[
+                "Choose one —",
+                "• Target creature gets -5/-5 until end of turn.",
+                "• Creature tokens get -2/-2 until end of turn.",
+            ],
+            |d, _| {
+                let tokens = mass(&[OneOf(&[Creature]), OneOf(&[Token])], &[Act::Pump(-2, -2)]);
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![CREATURE], vec![Effect::Pump { slot: 0, power: -5, toughness: -5 }]),
+                        Ability::new(vec![], vec![tokens]),
+                    ],
+                );
+            },
+        ),
+        "Spread the Sickness" => s(&["Destroy target creature, then proliferate."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::Destroy(0), Effect::Proliferate]);
+        }),
+        // Its last-known information deals the damage (CR 113.7a).
+        "Cinder Elemental" => s(&["{X}{R}, {T}, Sacrifice this creature: It deals X damage to any target."], |d, _| {
+            let n = activated(d, "{X}{R}", true, vec![Filter::ANY], vec![run(N::X, Do::Damage(To::Slot(0)))]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        // Living weapon as Kaldra Compleat's.
+        "Mandibular Kite" => s(
+            &["Living weapon", "Equipped creature gets +1/+1 and has flying.", "Equip {3}{W}"],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.germ, n: 1 }, Effect::AttachToCreated]);
+                attached(d, false, 1, 1, Keywords::FLYING);
+                equip(d, "{3}{W}");
+            },
+        ),
+        // The granted trigger, carried by the enchantment while threshold holds.
+        "Hunting Grounds" => s(
+            &["Threshold — As long as there are seven or more cards in your graveyard, this enchantment has \"Whenever an opponent casts a spell, you may put a creature card from your hand onto the battlefield.\""],
+            |d, _| conditional(d, When::OpponentCasts, Condition::Threshold, vec![], vec![Effect::MayPutCreatureFromHand]),
+        ),
+        "Deluge" => s(&["Tap all creatures without flying."], |d, _| {
+            spell(d, vec![], vec![mass(&[OneOf(&[Creature]), OneOf(&[NonFlier])], &[Act::Tap])]);
+        }),
         _ => None,
     }
 }
@@ -405,4 +546,16 @@ pub const W5_AC_SCRIPTED: &[&str] = &[
     "Agent of the Fates",
     "Shade's Form",
     "Elvish Dreadlord",
+    "Packsong Pup",
+    "Chilling Trap",
+    "Spawn of Mayhem",
+    "Chandra's Pyreling",
+    "Arcbound Shikari",
+    "Cartouche of Ambition",
+    "Bloodline Culling",
+    "Spread the Sickness",
+    "Cinder Elemental",
+    "Mandibular Kite",
+    "Hunting Grounds",
+    "Deluge",
 ];

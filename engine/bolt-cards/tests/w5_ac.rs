@@ -996,6 +996,257 @@ fn elvish_dreadlord_encores_one_token_per_opponent() {
     assert!(made.iter().all(|&x| g.keywords(x).has(Keywords::HASTE)));
 }
 
+// ---- Batch 3 ----
+
+/// Passes to seat `q`'s turn `turn` at its upkeep, with that turn's upkeep triggers on the stack.
+fn to_upkeep(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        (g.turn, g.active) == (turn, q) && g.step == Step::Upkeep && !g.items.is_empty()
+    });
+}
+
+#[test]
+fn packsong_pup_grows_beside_a_wolf_and_gains_its_power_when_it_dies() {
+    supported("Packsong Pup");
+    let mut g = game2();
+    let pup = put(&mut g, 0, "Packsong Pup");
+    advance(&mut g, |g| {
+        g.step == Step::DeclareAttackers || matches!(g.pending, Pending::DeclareAttackers(_))
+    });
+    assert_eq!(g.obj(pup).counters, 0, "no other Wolf");
+    let mut g = game2();
+    let pup = put(&mut g, 0, "Packsong Pup");
+    put(&mut g, 0, "Bounding Wolf");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    assert_eq!(g.obj(pup).counters, 1);
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.step == Step::Main2 && g.items.is_empty());
+    let life = g.players[0].life;
+    murder(&mut g, pup, first);
+    assert_eq!(g.players[0].life, life + 2, "its last power, 2");
+}
+
+#[test]
+fn chilling_trap_draws_only_with_a_wizard() {
+    supported("Chilling Trap");
+    for wizard in [false, true] {
+        let mut g = game2();
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        if wizard {
+            put(&mut g, 0, "Puresight Merrow");
+        }
+        let c = hand(&mut g, 0, "Chilling Trap");
+        let n = hand_len(&g, 0);
+        cast_with(&mut g, c, want(vec![at(bear)]));
+        assert_eq!(pt(&g, bear), (-2, 2));
+        assert_eq!(hand_len(&g, 0), n - 1 + wizard as usize);
+    }
+}
+
+#[test]
+fn spawn_of_mayhem_pings_each_player_and_grows_at_ten_life() {
+    supported("Spawn of Mayhem");
+    let mut g = multi(4);
+    let s = put(&mut g, 0, "Spawn of Mayhem");
+    let before = life(&g);
+    turn_of(&mut g, 7, 0);
+    let after = life(&g);
+    for q in 0..4 {
+        assert_eq!(after[q], before[q] - 1, "seat {q}");
+    }
+    assert_eq!(g.obj(s).counters, 0, "39 life");
+    g.players[0].life = 11;
+    turn_of(&mut g, 11, 0);
+    assert_eq!(g.players[0].life, 10);
+    assert_eq!(g.obj(s).counters, 1, "10 or less after the damage");
+}
+
+#[test]
+fn chandras_pyreling_gets_double_strike_from_noncombat_damage_to_an_opponent() {
+    supported("Chandra's Pyreling");
+    let mut g = multi(4);
+    let p = put(&mut g, 0, "Chandra's Pyreling");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, want(vec![face(2)]));
+    assert_eq!(pt(&g, p), (2, 3));
+    assert!(g.keywords(p).has(Keywords::DOUBLE_STRIKE));
+}
+
+#[test]
+fn arcbound_shikari_grows_other_artifact_creatures_and_is_modular() {
+    supported("Arcbound Shikari");
+    let mut g = game2();
+    let myr = put(&mut g, 0, "Palladium Myr");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Arcbound Shikari");
+    cast_with(&mut g, c, first);
+    assert_eq!(
+        (g.obj(c).counters, g.obj(myr).counters, g.obj(bear).counters),
+        (2, 1, 0)
+    );
+    murder(&mut g, c, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Yes) {
+            Action::Yes
+        } else if l.contains(&at(myr)) {
+            at(myr)
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(myr).counters, 3, "its two counters moved");
+}
+
+#[test]
+fn cartouche_of_ambition_may_shrink_and_grants_lifelink() {
+    supported("Cartouche of Ambition");
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    let c = hand(&mut g, 0, "Cartouche of Ambition");
+    act(&mut g, Action::Cast(c));
+    assert!(
+        !object_targets(&g).contains(&theirs),
+        "enchant creature you control"
+    );
+    run(&mut g, want(vec![at(theirs), at(mine), Action::Yes]));
+    assert_eq!(zone(&g, theirs), Zone::Graveyard, "a -1/-1 counter on the 1/1");
+    assert_eq!(pt(&g, mine), (3, 3));
+    assert!(g.keywords(mine).has(Keywords::LIFELINK));
+}
+
+#[test]
+fn bloodline_culling_kills_a_creature_or_shrinks_tokens() {
+    supported("Bloodline Culling");
+    let mut g = game2();
+    let wurm = put(&mut g, 1, "Colossal Dreadmaw");
+    let c = hand(&mut g, 0, "Bloodline Culling");
+    act(&mut g, Action::CastModal(c, 0));
+    run(&mut g, want(vec![at(wurm)]));
+    assert_eq!(pt(&g, wurm), (1, 1));
+    let b = put(&mut g, 0, "Birthing Boughs");
+    act(&mut g, Action::Activate(b, 0));
+    settle(&mut g);
+    let shifter = tokens(&g, 0, "Shapeshifter")[0];
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Bloodline Culling");
+    act(&mut g, Action::CastModal(c, 1));
+    settle(&mut g);
+    assert_eq!(zone(&g, bear), Zone::Battlefield, "not a token");
+    assert!(g.obj(shifter).zone != Zone::Battlefield, "the 2/2 token died");
+}
+
+#[test]
+fn spread_the_sickness_destroys_then_proliferates() {
+    supported("Spread the Sickness");
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    g.objects[mine.0 as usize].counters = 1;
+    let c = hand(&mut g, 0, "Spread the Sickness");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, at(bear));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(mine)) {
+            Action::Pick(mine)
+        } else {
+            l[l.len() - 1]
+        }
+    });
+    assert_eq!(zone(&g, bear), Zone::Graveyard);
+    assert_eq!(g.obj(mine).counters, 2);
+}
+
+#[test]
+fn cinder_elemental_sacrifices_for_x_damage() {
+    supported("Cinder Elemental");
+    let mut g = game2();
+    let c = put(&mut g, 0, "Cinder Elemental");
+    let life = g.players[1].life;
+    act(
+        &mut g,
+        Action::ActivateX {
+            id: c,
+            n: 0,
+            victim: None,
+            x: 3,
+        },
+    );
+    run(&mut g, want(vec![face(1)]));
+    assert_eq!(zone(&g, c), Zone::Graveyard);
+    assert_eq!(g.players[1].life, life - 3);
+}
+
+#[test]
+fn mandibular_kite_brings_a_germ_that_flies() {
+    supported("Mandibular Kite");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Mandibular Kite");
+    cast_with(&mut g, c, first);
+    let germ = g.obj(c).attached_to.map(|a| a.0).expect("attached");
+    assert_eq!(pt(&g, germ), (1, 1));
+    assert!(g.keywords(germ).has(Keywords::FLYING));
+}
+
+#[test]
+fn hunting_grounds_drops_a_creature_when_an_opponent_casts_with_threshold() {
+    supported("Hunting Grounds");
+    let mut g = multi(4);
+    put(&mut g, 0, "Hunting Grounds");
+    let wurm = hand(&mut g, 0, "Colossal Dreadmaw");
+    for _ in 0..7 {
+        graveyard(&mut g, 0, "Plains");
+    }
+    turn_of(&mut g, 5, 2);
+    let bolt = hand(&mut g, 2, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Yes) {
+            Action::Yes
+        } else if l.contains(&Action::Pick(wurm)) {
+            Action::Pick(wurm)
+        } else if l.contains(&face(3)) {
+            face(3)
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(zone(&g, wurm), Zone::Battlefield);
+}
+
+#[test]
+fn hunting_grounds_does_nothing_without_threshold() {
+    let mut g = game2();
+    put(&mut g, 0, "Hunting Grounds");
+    let wurm = hand(&mut g, 0, "Colossal Dreadmaw");
+    turn_of(&mut g, 4, 1);
+    let bolt = hand(&mut g, 1, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        assert!(!l.contains(&Action::Pick(wurm)));
+        if l.contains(&face(0)) {
+            face(0)
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(zone(&g, wurm), Zone::Hand);
+}
+
+#[test]
+fn deluge_taps_creatures_without_flying() {
+    supported("Deluge");
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let bird = put(&mut g, 1, "Birds of Paradise");
+    let c = hand(&mut g, 0, "Deluge");
+    cast_with(&mut g, c, first);
+    assert!(g.obj(bear).tapped && !g.obj(bird).tapped);
+}
+
 #[test]
 fn every_lane_w5_ac_card_is_supported() {
     // Already supported (keyword-only or vanilla): Prickly Boggart, Hovermyr, Bounding Wolf, Hitchclaw Recluse, Glacial Wall.
