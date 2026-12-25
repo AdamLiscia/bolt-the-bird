@@ -314,6 +314,64 @@ fn every_lane_w5_pf_card_is_supported() {
     // Bygone Bishop: [needs:keyword-trigger] you cast a creature spell with mana value 3 or less
     // Occult Epiphany: [needs:count] Spirits per card type among the cards discarded
     // Disorder in the Court: [needs:other] exile X targets, return them tapped at the next end step
+    // Round 3 parks:
+    // Broadside Bombardiers: [needs:keyword-trigger][needs:cost] boast; sacrifice another creature or artifact, damage 2 plus its mana value
+    // Thieving Skydiver: [needs:cost] kicker {X} (X can't be 0); artifact with mana value X or less; attach if Equipment
+    // Quandrix Command: [needs:other] "target player shuffles up to three target cards from their graveyard" mode (kept)
+    // Progenitor's Icon: [needs:choice][needs:zone-cast] chosen type; next spell of that type has flash
+    // Vizier of Many Faces: [needs:copy] embalm token copy that's white, a Zombie, no mana cost
+    // Perpetual Timepiece: [needs:other] shuffle any number of target cards from your graveyard into your library
+    // Conversion Apparatus: [needs:counters] energy-paid mana in any combination of colors (kept)
+    // Mutated Cultist: [needs:counters][needs:cost] remove all counters from a permanent or opponent; next spell costs less per counter
+    // Selective Obliteration: [needs:choice][needs:multiplayer] each player chooses a color
+    // Eldrazi Confluence: [needs:choice] choose three, the same mode more than once
+    // Eldritch Immunity: [needs:other] protection from each color for one target; overload (kept)
+    // Azlask, the Swelling Scourge: [needs:keyword-trigger][needs:other] another colorless creature dies; annihilator grant
+    // Exterminator Magmarch: [needs:copy][needs:multiplayer] copy for another opponent's permanent
+    // Garruk, Apex Predator: [needs:other] -8 emblem on target opponent (kept)
+    // Infested Thrinax: [needs:other] delayed until-end-of-turn trigger: Saprolings per the dying creature's power
+    // Pyrogoyf: [needs:keyword-trigger] this or another Lhurgoyf enters: that creature deals damage equal to its power (kept)
+    // Altar of the Goyf: [needs:keyword-trigger] a creature you control attacks alone (kept)
+    // Mana Reflection: [needs:other] mana doubling (kept)
+    // Restless Spire: [needs:other] land becomes a creature with first strike during your turn; attack trigger (kept)
+    // Ambassador K'Ehleyr: [needs:count][needs:multiplayer] parley: counters per nonland card revealed
+    // Seven of Nine, Tertiary Adjunct: [needs:branch][needs:counters] reflexive on a nonland discard; charge counters on up to one artifact
+    // Merciful Mandate: [needs:other] end the combat phase
+    // Tip the Scales: [needs:count] reflexive -X/-X, X the sacrificed creature's toughness, for all creatures
+    // Behind the Scenes: [needs:other] skulk isn't a keyword
+    // Wingmantle Chaplain: [needs:keyword-trigger] another creature with defender you control enters (kept)
+    // Rampart Architect: [needs:token=1/3 white Wall creature with defender][needs:keyword-trigger] a creature with defender you control dies
+    // Betor, Ancestor's Voice: [needs:count] counters equal to life gained this turn; reanimate up to mana value of life lost
+    // Colfenor's Urn: [needs:other] exiled-with-this tracking; return them when sacrificed
+    // Reunion of the House: [needs:other] any number of targets with total power 10 or less
+    // Wakestone Gargoyle: [needs:other] creatures with defender attack as though they didn't have it (kept)
+    // Towering Titan: [needs:count] enters with counters equal to other creatures' total toughness; sacrifice a creature with defender cost
+    // Tempest Technique: [needs:copy] storm on an Aura
+    // Velomachus Lorehold: [needs:zone-cast] cast from the top seven free
+    // Baral and Kari Zev: [needs:zone-cast][needs:token=First Mate Ragavan, legendary 2/1 red Monkey Pirate] free cast of lesser mana value sharing a type
+    // Transcendent Dragon: [needs:zone-cast] counter, exile, then may cast it free
+    // Aligned Heart: [needs:counters] rally counters; Monks per counter
+    // Voracious Bibliophile: [needs:count] draw per target of the cast spell
+    // Adaptive Training Post: [needs:copy][needs:counters] delayed copy of the next instant or sorcery
+    // Ironwill Forger: [needs:keyword-trigger][needs:multiplayer] lieutenant granting myriad
+    // Infantry Shield: [needs:other] equipment grants mobilize X, X its power
+    // Eliminate the Competition: [needs:cost] sacrifice X creatures as a cost (kept)
+    // Welcome the Dead: [needs:count] cards put into your graveyard from hand or library this turn
+    // Afterlife from the Loam: [needs:multiplayer][needs:other] per-player graveyard targets; they're Zombies in addition
+    // Will of the Sultai: [needs:branch] both modes if you control a commander as you cast it
+    // Teval's Judgment: [needs:choice] a mode not chosen this turn
+    // Diviner of Mist: [needs:zone-cast] cast from graveyard free, exile instead
+    // Lord of the Forsaken: [needs:other] mana spendable only on spells cast from a graveyard
+    // Necropolis Fiend: [needs:cost] exile X cards from your graveyard as a cost
+    // Stormbreath Dragon: [needs:other] fixed monstrosity N (only Monstrosity X exists) (kept)
+    // Glorybringer: [needs:keyword-trigger] exert as it attacks (kept)
+    // Hammerhead Tyrant: [needs:count] target with mana value at most the cast spell's
+    // Will of the Temur: [needs:branch][needs:copy] both modes with a commander; copy except a 4/4 Dragon
+    // Demolisher Spawn: [needs:branch] delirium attack trigger condition
+    // Obsessive Skinner: [needs:branch] delirium condition on an opponent's-upkeep trigger
+    // Skola Grovedancer: [needs:keyword-trigger] a per-card land-to-graveyard trigger (kept)
+    // Polluted Cistern // Dim Oubliette: [needs:other] Room doors
+    // Séance Board: [needs:counters][needs:other] soul counters; X mana for instant, sorcery, Demon and Spirit spells
     let missing: Vec<&&str> = bolt_cards::scripts::W5_PF_SCRIPTED
         .iter()
         .filter(|n| !set("CMD").unwrap().supported[cid(n)])
@@ -645,4 +703,61 @@ fn planar_outburst_destroys_nonland_creatures_and_awakens_after() {
     );
     assert!(g.types_of(land).creature);
     assert_eq!((g.power(land), g.toughness(land)), (4, 4));
+}
+
+// ---- Round 3 ----
+
+// 4 seats: every opponent loses 1; gated on two black permanents.
+#[test]
+fn leechridden_swamp_drains_each_opponent_with_two_black_permanents() {
+    let mut g = game_with(4, 0);
+    let f = put(&mut g, 0, "Leechridden Swamp");
+    put(&mut g, 0, "Swamp");
+    put(&mut g, 0, "Cryptbreaker");
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(f, 0)),
+        "one black permanent"
+    );
+    put(&mut g, 0, "Cryptbreaker");
+    act(&mut g, Action::Activate(f, 0));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![40, 39, 39, 39]);
+}
+
+#[test]
+fn cryptbreaker_discards_for_a_zombie_and_taps_three_zombies_to_draw() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Cryptbreaker");
+    let card = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::ActivateWith(c, 0, card));
+    settle(&mut g);
+    assert_eq!(zone(&g, card), Zone::Graveyard);
+    let z = tokens(&g, 0, "Zombie");
+    assert_eq!(z.len(), 1);
+    assert_eq!(g.colors_of(z[0]), [false, false, true, false, false]);
+    // Tapped Cryptbreaker and one Zombie: only two untapped Zombies.
+    assert!(!g
+        .legal_actions()
+        .iter()
+        .any(|a| matches!(a, Action::ActivateWith(x, 1, _) if *x == c)));
+    let c2 = put(&mut g, 0, "Cryptbreaker");
+    let c3 = put(&mut g, 0, "Gravespawn Sovereign");
+    let hand0 = g.players[0].hand.len();
+    act(&mut g, Action::ActivateWith(c2, 1, z[0]));
+    run(&mut g, prefer(vec![c2, c3]));
+    assert_eq!(g.players[0].hand.len(), hand0 + 1);
+    assert_eq!(life(&g)[0], 39);
+    assert!(g.obj(c2).tapped && g.obj(c3).tapped && g.obj(z[0]).tapped);
+}
+
+// 4 seats: the non-adjacent opponent casts a noncreature spell; only they take the damage.
+#[test]
+fn gleeful_arsonist_hits_the_caster() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Gleeful Arsonist");
+    turn_of(&mut g, 5, 2);
+    let w = hand(&mut g, 2, "Murder");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    cast_with(&mut g, w, pick(vec![Target::Object(bears)]));
+    assert_eq!(life(&g), vec![40, 40, 39, 40]);
 }

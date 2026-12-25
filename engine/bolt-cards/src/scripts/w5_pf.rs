@@ -4,7 +4,8 @@
 
 use super::*;
 use bolt_core::game::w3c_a::{
-    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cATo as To, W3cAWhat as What, W3cAWho as W,
+    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
+    W3cAWho as W,
 };
 use bolt_core::{MpPbEffect, T8Effect, W3cDAmount, W3cDCount, W3cHCount, W3cHSet};
 
@@ -38,6 +39,12 @@ const YOUR_GREEN_PERMANENTS: Filter = Filter {
     controller: Controller::You,
     color: Some(4),
     ..Filter::ANY
+};
+
+/// Black permanents you control.
+const YOUR_BLACK_PERMANENTS: Filter = Filter {
+    color: Some(2),
+    ..YOUR_GREEN_PERMANENTS
 };
 
 pub fn script(name: &str) -> Option<Script> {
@@ -226,6 +233,58 @@ pub fn script(name: &str) -> Option<Script> {
             };
             d.kicked_spell = Some(Ability::new(vec![land], vec![destroy, Effect::Awaken { slot: 0, n: 4 }]));
         }),
+        // Round 3.
+        // As Sapseep Forest.
+        "Leechridden Swamp" => s(
+            &[
+                "This land enters tapped.",
+                "{B}, {T}: Each opponent loses 1 life. Activate only if you control two or more black permanents.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Black]));
+                let drain = Effect::LoseLife {
+                    who: Who::EachOpponent,
+                    n: 1,
+                };
+                let i = activated(d, "{B}", true, vec![], vec![drain]);
+                let two = W3cHCount::Size(W3cHSet::Filter(&YOUR_BLACK_PERMANENTS));
+                d.activated[i].lpa_only_if = Some(Condition::W3cHAtLeast(two, 2));
+            },
+        ),
+        // The discard as Yawgmoth's (`discard_any_card`, the player names the card); the tap cost
+        // as Nullmage Shepherd's, the Cryptbreaker itself a Zombie that may be tapped.
+        "Cryptbreaker" => s(
+            &[
+                "{1}{B}, {T}, Discard a card: Create a 2/2 black Zombie creature token.",
+                "Tap three untapped Zombies you control: You draw a card and lose 1 life.",
+            ],
+            |d, t| {
+                let zombie = Effect::CreateToken {
+                    who: Who::You,
+                    def: t.zombie,
+                    n: 1,
+                };
+                let i = activated(d, "{1}{B}", true, vec![], vec![zombie]);
+                d.activated[i].discard_any_card = true;
+                let lose = Effect::LoseLife { who: Who::You, n: 1 };
+                let i = activated(d, "", false, vec![], vec![draw(1), lose]);
+                d.activated[i].tap_named_permanent = Some(Filter {
+                    subtype: Some("Zombie"),
+                    ..YOUR_CREATURE
+                });
+                d.activated[i].tap_named_count = 3;
+                d.activated[i].tap_named_includes_source = true;
+            },
+        ),
+        // "That player": the caster the trigger is about (`W3cAWho::About`).
+        "Gleeful Arsonist" => s(
+            &["Whenever an opponent casts a noncreature spell, this creature deals damage equal to its power to that player."],
+            |d, _| {
+                let hit = W3cAEffect::Run(N::Source(Stat::Power), Do::Damage(To::Players(W::About))).effect();
+                on(d, When::OpponentCastsNoncreature, vec![], vec![hit]);
+            },
+        ),
         _ => None,
     }
 }
@@ -243,4 +302,7 @@ pub const W5_PF_SCRIPTED: &[&str] = &[
     "Gravespawn Sovereign",
     "Sapseep Forest",
     "Planar Outburst",
+    "Leechridden Swamp",
+    "Cryptbreaker",
+    "Gleeful Arsonist",
 ];
