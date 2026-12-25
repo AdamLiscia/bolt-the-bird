@@ -491,6 +491,513 @@ fn fortifying_draught_counts_all_life_gained_this_turn() {
 }
 
 #[test]
+fn jade_avenger_gets_bushido_when_blocked() {
+    supported("Jade Avenger");
+    let mut g = game2();
+    let jade = put(&mut g, 0, "Jade Avenger");
+    let wall = put(&mut g, 1, "Grizzly Bears");
+    attack_with(&mut g, &[jade], 1, first);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+    act(
+        &mut g,
+        Action::Block {
+            blocker: wall,
+            attacker: jade,
+        },
+    );
+    act(&mut g, Action::FinishBlocks);
+    settle(&mut g);
+    assert_eq!((g.power(jade), g.toughness(jade)), (4, 4));
+    finish_combat(&mut g);
+    assert_eq!(
+        (g.obj(jade).zone, g.obj(wall).zone),
+        (Zone::Battlefield, Zone::Graveyard)
+    );
+}
+
+#[test]
+fn qarsi_sadist_exploits_to_drain_a_far_opponent() {
+    supported("Qarsi Sadist");
+    let mut g = multi(4);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let q = hand(&mut g, 0, "Qarsi Sadist");
+    cast_with(&mut g, q, |g| {
+        let l = g.legal_actions();
+        for a in [
+            Action::Yes,
+            Action::Pick(bears),
+            Action::Target(Target::Player(2)),
+        ] {
+            if l.contains(&a) {
+                return a;
+            }
+        }
+        l[0]
+    });
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    assert_eq!(life(&g), vec![42, 40, 38, 40]);
+    // Declined: no drain.
+    let mut g = game2();
+    let q = hand(&mut g, 0, "Qarsi Sadist");
+    cast_with(&mut g, q, no_or_first);
+    assert_eq!(life(&g), vec![40, 40]);
+}
+
+#[test]
+fn cobbled_wings_gives_flying() {
+    supported("Cobbled Wings");
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let w = hand(&mut g, 0, "Cobbled Wings");
+    cast_with(&mut g, w, first);
+    act(&mut g, Action::Activate(w, 0));
+    run(&mut g, pick(vec![obj(bears)]));
+    assert!(g.keywords(bears).has(Keywords::FLYING));
+}
+
+#[test]
+fn sluggishness_stops_blocks_and_comes_back() {
+    supported("Sluggishness");
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let a = hand(&mut g, 0, "Sluggishness");
+    act(&mut g, Action::Cast(a));
+    act(&mut g, Action::Target(obj(bears)));
+    settle(&mut g);
+    assert!(g.keywords(bears).has(Keywords::CANT_BLOCK));
+    murder(&mut g, bears, first);
+    assert_eq!(g.obj(a).zone, Zone::Hand, "back to its owner's hand");
+    assert!(g.players[0].hand.contains(&a));
+}
+
+#[test]
+fn torch_fiend_sacrifices_to_destroy_an_artifact() {
+    supported("Torch Fiend");
+    let mut g = game2();
+    let f = put(&mut g, 0, "Torch Fiend");
+    let ring = put(&mut g, 1, "Sol Ring");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(f, 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&ring) && !offered.contains(&bears));
+    act(&mut g, Action::Target(obj(ring)));
+    settle(&mut g);
+    assert_eq!(
+        (g.obj(f).zone, g.obj(ring).zone),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+}
+
+#[test]
+fn leyline_of_vitality_toughens_and_may_gain() {
+    supported("Leyline of Vitality");
+    assert!(bolt_cards::set("CMD").unwrap().defs[cid("Leyline of Vitality")].leyline);
+    let mut g = game2();
+    put(&mut g, 0, "Leyline of Vitality");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    assert_eq!((g.toughness(mine), g.toughness(theirs)), (3, 2));
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, yes_or_first);
+    assert_eq!(life(&g)[0], 41);
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, no_or_first);
+    assert_eq!(life(&g)[0], 41, "declined");
+}
+
+#[test]
+fn young_red_dragon_cant_block_and_makes_treasure_on_its_adventure() {
+    supported("Young Red Dragon // Bathe in Gold");
+    let mut g = game2();
+    let d = hand(&mut g, 0, "Young Red Dragon // Bathe in Gold");
+    act(&mut g, Action::CastOmen(d));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+    let d2 = put(&mut g, 0, "Young Red Dragon // Bathe in Gold");
+    assert!(g.def_of(d2).cant_block && g.keywords(d2).has(Keywords::FLYING));
+}
+
+#[test]
+fn spire_owl_looks_at_four() {
+    supported("Spire Owl");
+    let mut g = game2();
+    let top: Vec<ObjId> = g.players[0].library.iter().rev().take(4).copied().collect();
+    let o = hand(&mut g, 0, "Spire Owl");
+    cast_with(&mut g, o, first);
+    assert_eq!(g.obj(o).zone, Zone::Battlefield);
+    let now: Vec<ObjId> = g.players[0].library.iter().rev().take(4).copied().collect();
+    let (mut a, mut b) = (top.clone(), now.clone());
+    a.sort();
+    b.sort();
+    assert_eq!(a, b, "the same four cards, back on top");
+}
+
+#[test]
+fn searing_spear_deals_three() {
+    supported("Searing Spear");
+    let mut g = multi(4);
+    let s = hand(&mut g, 0, "Searing Spear");
+    act(&mut g, Action::Cast(s));
+    act(&mut g, Action::Target(Target::Player(2)));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![40, 40, 37, 40]);
+}
+
+#[test]
+fn demonic_vigor_returns_the_dead_creature_to_its_owners_hand() {
+    supported("Demonic Vigor");
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let v = hand(&mut g, 0, "Demonic Vigor");
+    act(&mut g, Action::Cast(v));
+    act(&mut g, Action::Target(obj(bears)));
+    settle(&mut g);
+    assert_eq!(g.power(bears), 3);
+    murder(&mut g, bears, first);
+    assert!(g.players[1].hand.contains(&bears), "its owner's hand");
+    assert_eq!(g.obj(v).zone, Zone::Graveyard);
+}
+
+#[test]
+fn wild_field_scarecrow_finds_up_to_two_basics() {
+    supported("Wild-Field Scarecrow");
+    let mut g = game2();
+    for _ in 0..3 {
+        g.add_card(0, cid("Forest"), Zone::Library);
+    }
+    let s = put(&mut g, 0, "Wild-Field Scarecrow");
+    assert!(g.keywords(s).has(Keywords::DEFENDER));
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(s, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(s).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), before + 2);
+}
+
+#[test]
+fn workhorse_enters_with_four_and_spends_them_for_colorless() {
+    supported("Workhorse");
+    let mut g = game2();
+    let w = hand(&mut g, 0, "Workhorse");
+    cast_with(&mut g, w, first);
+    assert_eq!((g.obj(w).counters, g.power(w)), (4, 4));
+    let pool = g.players[0].pool.len();
+    act(&mut g, Action::Activate(w, 0));
+    assert!(g.items.is_empty(), "a mana ability");
+    assert_eq!((g.obj(w).counters, g.players[0].pool.len()), (3, pool + 1));
+}
+
+#[test]
+fn form_a_posse_makes_x_mercenaries() {
+    supported("Form a Posse");
+    let mut g = game2();
+    let f = hand(&mut g, 0, "Form a Posse");
+    act(&mut g, Action::CastX(f, 3));
+    settle(&mut g);
+    let made = tokens(&g, 0, "Mercenary");
+    assert_eq!(made.len(), 3);
+    assert!(made
+        .iter()
+        .all(|&x| g.obj(x).def == grown("mercenary_1_1_red_pump") && g.colors_of(x) == R));
+}
+
+#[test]
+fn dross_golem_costs_one_less_per_swamp() {
+    supported("Dross Golem");
+    let mut g = game_with(2, 1); // one Swamp among five lands
+    let d = hand(&mut g, 0, "Dross Golem");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(d)),
+        "four with one Swamp"
+    );
+    for _ in 0..4 {
+        put(&mut g, 0, "Swamp");
+    }
+    cast_with(&mut g, d, first);
+    assert_eq!(g.obj(d).zone, Zone::Battlefield);
+    assert!(g.keywords(d).has(Keywords::FEAR));
+    let tapped = g.permanents(0).filter(|&x| g.obj(x).tapped).count();
+    assert_eq!(tapped, 0, "five Swamps: free");
+}
+
+#[test]
+fn birchlore_rangers_taps_two_elves_for_mana() {
+    supported("Birchlore Rangers");
+    let mut g = game2();
+    let r = put(&mut g, 0, "Birchlore Rangers");
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let l = g.legal_actions();
+    assert!(!l.contains(&Action::ActivateWith(r, 0, bears)), "Elves only");
+    let pool = g.players[0].pool.len();
+    act(&mut g, Action::ActivateWith(r, 0, elf));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(r)) {
+            Action::Pick(r)
+        } else {
+            l[0]
+        }
+    });
+    assert!(g.obj(r).tapped && g.obj(elf).tapped && !g.obj(bears).tapped);
+    assert_eq!(g.players[0].pool.len(), pool + 1);
+    assert!(bolt_cards::set("CMD").unwrap().defs[cid("Birchlore Rangers")]
+        .morph
+        .is_some());
+}
+
+#[test]
+fn dynacharge_pumps_one_or_overloads_all() {
+    supported("Dynacharge");
+    let mut g = game2();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let d = hand(&mut g, 0, "Dynacharge");
+    act(&mut g, Action::Cast(d));
+    assert!(!object_targets(&g).contains(&theirs));
+    act(&mut g, Action::Target(obj(a)));
+    settle(&mut g);
+    assert_eq!((g.power(a), g.power(b)), (4, 2));
+    let d = hand(&mut g, 0, "Dynacharge");
+    act(&mut g, Action::CastKicked(d));
+    settle(&mut g);
+    assert_eq!((g.power(a), g.power(b), g.power(theirs)), (6, 4, 2));
+}
+
+#[test]
+fn ritual_of_restoration_returns_an_artifact_card() {
+    supported("Ritual of Restoration");
+    let mut g = game2();
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let r = hand(&mut g, 0, "Ritual of Restoration");
+    act(&mut g, Action::Cast(r));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&ring) && !offered.contains(&bears));
+    act(&mut g, Action::Target(obj(ring)));
+    settle(&mut g);
+    assert!(g.players[0].hand.contains(&ring));
+}
+
+#[test]
+fn revive_returns_only_a_green_card() {
+    supported("Revive");
+    let mut g = game2();
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+    let r = hand(&mut g, 0, "Revive");
+    act(&mut g, Action::Cast(r));
+    let offered = object_targets(&g);
+    assert!(
+        offered.contains(&bears) && !offered.contains(&bolt),
+        "{offered:?}"
+    );
+    act(&mut g, Action::Target(obj(bears)));
+    settle(&mut g);
+    assert!(g.players[0].hand.contains(&bears));
+}
+
+#[test]
+fn dire_fleet_hoarder_leaves_a_treasure() {
+    supported("Dire Fleet Hoarder");
+    let mut g = game2();
+    let h = put(&mut g, 0, "Dire Fleet Hoarder");
+    murder(&mut g, h, first);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+}
+
+#[test]
+fn trumpet_blast_pumps_every_attacker() {
+    supported("Trumpet Blast");
+    let mut g = multi(4);
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let idle = put(&mut g, 0, "Grizzly Bears");
+    attack_with(&mut g, &[a], 2, first);
+    let t = hand(&mut g, 0, "Trumpet Blast");
+    cast_with(&mut g, t, first);
+    assert_eq!((g.power(a), g.power(idle)), (4, 2));
+    finish_combat(&mut g);
+    assert_eq!(life(&g), vec![40, 40, 36, 40]);
+}
+
+#[test]
+fn rigging_runner_raids_for_a_counter() {
+    supported("Rigging Runner");
+    let mut g = game2();
+    let r = hand(&mut g, 0, "Rigging Runner");
+    cast_with(&mut g, r, first);
+    assert_eq!(g.obj(r).counters, 0, "didn't attack");
+    assert!(g.keywords(r).has(Keywords::FIRST_STRIKE));
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    attack_with(&mut g, &[bears], 1, first);
+    finish_combat(&mut g);
+    let r2 = hand(&mut g, 0, "Rigging Runner");
+    cast_with(&mut g, r2, first);
+    assert_eq!(g.obj(r2).counters, 1);
+}
+
+#[test]
+fn reduce_to_memory_gives_the_spirit_to_the_exiled_permanents_controller() {
+    supported("Reduce to Memory");
+    let mut g = multi(4);
+    let ring = put(&mut g, 2, "Sol Ring");
+    let r = hand(&mut g, 0, "Reduce to Memory");
+    act(&mut g, Action::Cast(r));
+    act(&mut g, Action::Target(obj(ring)));
+    settle(&mut g);
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    let made = tokens(&g, 2, "Spirit");
+    assert_eq!(made.len(), 1);
+    assert_eq!(g.obj(made[0]).def, grown("spirit_3_2_red_white"));
+    assert!((0..4)
+        .filter(|&p| p != 2)
+        .all(|p| tokens(&g, p, "Spirit").is_empty()));
+}
+
+#[test]
+fn bellowing_crier_loots() {
+    supported("Bellowing Crier");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Bellowing Crier");
+    let cards = g.players[0].hand.len();
+    let grave = g.players[0].graveyard.len();
+    cast_with(&mut g, c, first);
+    assert_eq!(
+        g.players[0].hand.len(),
+        cards - 1,
+        "cast it, drew one, discarded one"
+    );
+    assert_eq!(g.players[0].graveyard.len(), grave + 1);
+}
+
+#[test]
+fn puppet_strings_taps_or_untaps() {
+    supported("Puppet Strings");
+    let mut g = game2();
+    let p = put(&mut g, 0, "Puppet Strings");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(p, 0));
+    act(&mut g, Action::Target(obj(bears)));
+    settle(&mut g);
+    assert!(g.obj(bears).tapped);
+}
+
+#[test]
+fn you_find_a_cursed_idol_has_three_modes() {
+    supported("You Find a Cursed Idol");
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let anthem = put(&mut g, 1, "Glorious Anthem");
+    let c = hand(&mut g, 0, "You Find a Cursed Idol");
+    act(&mut g, Action::CastModal(c, 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&ring) && !offered.contains(&anthem));
+    act(&mut g, Action::Target(obj(ring)));
+    settle(&mut g);
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    let c = hand(&mut g, 0, "You Find a Cursed Idol");
+    act(&mut g, Action::CastModal(c, 1));
+    act(&mut g, Action::Target(obj(anthem)));
+    settle(&mut g);
+    assert_eq!(g.obj(anthem).zone, Zone::Graveyard);
+    let c = hand(&mut g, 0, "You Find a Cursed Idol");
+    act(&mut g, Action::CastModal(c, 2));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+    assert!(g.venture[0].is_some(), "ventured");
+}
+
+#[test]
+fn senseless_rage_pumps_and_has_madness() {
+    supported("Senseless Rage");
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let a = hand(&mut g, 0, "Senseless Rage");
+    act(&mut g, Action::Cast(a));
+    act(&mut g, Action::Target(obj(bears)));
+    settle(&mut g);
+    assert_eq!((g.power(bears), g.toughness(bears)), (4, 4));
+    assert!(bolt_cards::set("CMD").unwrap().defs[cid("Senseless Rage")]
+        .mana_ext
+        .madness
+        .is_some());
+}
+
+#[test]
+fn living_phone_finds_a_small_creature_when_it_dies() {
+    supported("Living Phone");
+    let mut g = game2();
+    let elf = g.add_card(0, cid("Llanowar Elves"), Zone::Library);
+    let ph = put(&mut g, 0, "Living Phone");
+    murder(&mut g, ph, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(elf)) {
+            Action::Pick(elf)
+        } else {
+            l[0]
+        }
+    });
+    assert!(g.players[0].hand.contains(&elf));
+}
+
+#[test]
+fn join_the_dead_is_bigger_with_four_permanent_cards() {
+    supported("Join the Dead");
+    let mut g = game2();
+    let colossus = put(&mut g, 1, "Serra Angel"); // 4/4
+    let j = hand(&mut g, 0, "Join the Dead");
+    act(&mut g, Action::Cast(j));
+    act(&mut g, Action::Target(obj(colossus)));
+    settle(&mut g);
+    assert_eq!(g.obj(colossus).zone, Zone::Graveyard);
+    // -10/-10 with four permanent cards: an 8/8 dies.
+    let mut g = game2();
+    let big = put(&mut g, 1, "Ulamog's Crusher");
+    let j = hand(&mut g, 0, "Join the Dead");
+    act(&mut g, Action::Cast(j));
+    act(&mut g, Action::Target(obj(big)));
+    settle(&mut g);
+    assert_eq!(
+        (g.obj(big).zone, g.power(big)),
+        (Zone::Battlefield, 3),
+        "-5/-5 only"
+    );
+    let mut g = game2();
+    for c in ["Grizzly Bears", "Sol Ring", "Forest", "Glorious Anthem"] {
+        graveyard(&mut g, 0, c);
+    }
+    graveyard(&mut g, 0, "Lightning Bolt");
+    let big = put(&mut g, 1, "Ulamog's Crusher");
+    let j = hand(&mut g, 0, "Join the Dead");
+    act(&mut g, Action::Cast(j));
+    act(&mut g, Action::Target(obj(big)));
+    settle(&mut g);
+    assert_eq!(g.obj(big).zone, Zone::Graveyard);
+}
+
+#[test]
+fn ardent_electromancer_adds_red_per_party_member() {
+    supported("Ardent Electromancer");
+    let mut g = game2();
+    put(&mut g, 0, "Jhessian Thief"); // a Rogue
+    let e = hand(&mut g, 0, "Ardent Electromancer"); // a Wizard
+    let before = g.players[0].pool.len();
+    cast_with(&mut g, e, first);
+    assert_eq!(g.players[0].pool.len(), before + 2);
+}
+
+#[test]
+fn beast_of_burden_counts_every_creature() {
+    supported("Beast of Burden");
+    let mut g = game2();
+    let b = put(&mut g, 0, "Beast of Burden");
+    put(&mut g, 1, "Grizzly Bears");
+    put(&mut g, 1, "Grizzly Bears");
+    assert_eq!((g.power(b), g.toughness(b)), (3, 3));
+}
+
+#[test]
 fn every_lane_w5_ae_card_is_supported() {
     // Already supported before this lane: Slippery Bogle, Grendel, Spawn of Knull, Healer's Flock, Boros Swiftblade,
     // Garruk's Gorehorn.
@@ -503,6 +1010,29 @@ fn every_lane_w5_ae_card_is_supported() {
     // Mystic Skull // Mystic Monstrosity: [needs:other] back face's lands-have-"{T}: Add one mana of any color".
     // Lightmine Field: [needs:count] damage to each attacker equal to the number of attacking creatures.
     // Become Immense: [needs:choice] delve exiles engine-chosen graveyard cards.
+    // Aura Thief: [needs:other] gain control of all enchantments.
+    // Mysterious Limousine: [needs:other] exile until it leaves, returning each other card exiled with it, on enters or attacks.
+    // Madblind Mountain: [needs:branch] activate only if you control two or more red permanents.
+    // Distorted Curiosity: [needs:cost] corrupted reduction (an opponent with three or more poison counters).
+    // Conifer Wurm: [needs:count] snow permanents you control.
+    // Badlands Revival: [needs:choice] the creature-card and permanent-card slots can pick the same card.
+    // Void Mirror: [needs:other] "no colored mana was spent" (only "no mana spent" exists).
+    // Hellspur Brute: [needs:cost] affinity for outlaws (five subtypes).
+    // Nullify: [needs:other] no "creature or Aura spell" target filter.
+    // Magosi, the Waterveil: [needs:counters][needs:other] skip your next turn; eon counter as a cost.
+    // Inexorable Blob: [needs:token=3/3 green Ooze creature] delirium attack trigger, token tapped and attacking.
+    // Ensoul Artifact: [needs:other] enchanted artifact becomes a creature with base 5/5.
+    // Avarice Amulet: [needs:other] granted upkeep draw; target opponent gains control of the Equipment.
+    // Chandra's Fury: [needs:other] 1 damage to each creature the target player (or planeswalker's controller) controls.
+    // Ferocious Tigorilla: [needs:counters] enters with your choice of a trample or menace counter.
+    // Unstoppable Ash: [needs:other] champion a Treefolk or Warrior.
+    // Nissa, Worldwaker: [needs:other] land becomes a 4/4 Elemental permanently; −7 any number of basics become creatures.
+    // Send to Sleep: [needs:branch] spell mastery: those creatures don't untap next untap step.
+    // Abominable Treefolk: [needs:count] P/T equal to snow permanents you control.
+    // Frostpeak Yeti: [needs:cost] {S} snow mana.
+    // Imodane, the Pyrohammer: [needs:other] single-creature-target instant/sorcery damage trigger.
+    // Icebind Pillar: [needs:cost] {S} snow mana.
+    // Merciless Resolve: [needs:cost] sacrifice a creature or land as an additional cost.
     // Mascot Exhibition: [needs:token=2/1 white and black Inkling creature with flying] (the grown inkling is 1/1; Spirit and Elemental are grown).
     for name in bolt_cards::scripts::W5_AE_SCRIPTED {
         supported(name);
