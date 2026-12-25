@@ -214,8 +214,8 @@ pub mod w4c_trigcond;
 // Push 4 core, lane small: several small mechanics, behind `W4cSmallState::on` (game/w4c_small.rs).
 pub mod w4c_small;
 // Push 5 core, lane small: small additive pieces (game/w5c_small.rs).
-pub mod w5c_small;
 pub mod w5c_meta2;
+pub mod w5c_small;
 // Push 5 core, lane std1: converge, tokens with counters, power-up, teamwork (game/w5c_std1.rs).
 pub mod w5c_std1;
 use crate::effect::Dungeon;
