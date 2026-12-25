@@ -311,6 +311,37 @@ fn every_lane_w5_r_card_is_supported() {
     // Tidings of War: [needs:token=0/0 B Goblin Army] W4cSmallEffect::AmassMoreFromGraveyard covers the rest.
     // Rhovanion Rampager: [needs:token=0/0 B Goblin Army] W4cSmallEffect::AmassSourcePower + CountersForSacrificedPower cover the rest.
     // Great Ugly-Looking Goblin // Clap! Snap!: [needs:token=0/0 B Goblin Army] the adventure's amass.
+    // Re-checked, still not coverable by base pieces:
+    // Cerebral Download: [needs:count] surveil X by artifacts you control (W3cADo has Scry, not Surveil); the order part is fine.
+    // Swallowed by Leviathan: [needs:count] counter unless its controller pays {1} per card in your graveyard (no CounterUnlessPays per graveyard card).
+    // Esper Origins // Summon: Esper Maduin: [needs:other] cast from a graveyard: return transformed with a finality counter; the surveil is fine.
+    // Ultimecia, Time Sorceress // Ultimecia, Omnipotent: [needs:cost] pay {4}{U}{U}{B}{B} and exile eight graveyard cards to transform; the surveil is fine.
+    // Wild Hypothesis: [needs:count] X +1/+1 counters on the created Fractal; the surveil is fine.
+    // Spider-Man Noir: [needs:other][needs:count] "attacks alone" trigger that knows the creature; surveil X by its counters.
+    // B'Elanna Torres, Scrapper: [needs:branch] reveal the top card, draw if an artifact, else two counters; the surveil is fine.
+    // Gravebreaker Lamia: [needs:cost] spells cast from your graveyard only cost {1} less — W3cDSpells has FromGraveyardOrExile only.
+    // Temporal Fissure: [needs:copy] storm copies keep the original's target.
+    // Wrenn and Six: [needs:zone-cast] emblem granting retrace — W3cEGranted has no retrace.
+    // The Final Days: [needs:token=2/2 B Horror][needs:count] X tokens by creature cards in your graveyard when cast from a graveyard.
+    // Braids, Cabal Minion: [needs:other] W4cP3What has no "artifact, creature, or land".
+    // Blech, Loafing Pest: [needs:counters] one counter per creature with any of five subtypes (CountersOnYourSubtype is one subtype).
+    // Ashling's Command: [needs:other] 2 damage to each creature target player controls.
+    // Armadillo Cloak: [needs:other] a granted DealsDamageAmount trigger would make the creature's controller gain, not the Aura's.
+    // Requiem Monolith: [needs:choice][needs:multiplayer] granted dealt-damage draw works (W4cP2), but "that creature's controller may have this deal 1 damage to it" doesn't.
+    // Quintessential Katana: [needs:other] no "deals combat damage" (to anything) trigger to grant.
+    // Dropkick Bomber: [needs:other] as Quintessential Katana.
+    // Sygg, Wanderwine Wisdom // Sygg, Wanderbrine Shield: [needs:other] granted "deals combat damage to a player or planeswalker" trigger; transform on payment.
+    // Karn, Scion of Urza: [needs:counters] silver counters on exiled cards (the opponent's pick could be RevealThenPick).
+    // Elemental Teachings: [needs:choice] opponent splits a land search onto the battlefield.
+    // Memories Returning: [needs:choice][needs:multiplayer] alternating picks with a chosen opponent.
+    // Rootweaver Druid: [needs:multiplayer][needs:choice] each opponent's optional search split between two controllers.
+    // Mister Hyde, Monster Within: [needs:counters] remove a counter of your choice from a creature you control as a resolution, not a cost (W3cPRemoveCounter is cost-only).
+    // Orcish Medicine: [needs:choice] "your choice of lifelink or indestructible" at resolution.
+    // Warbeast of Gorgoroth: [needs:other] no "another creature you control with power 4 or greater dies" trigger.
+    // Doomskar Warrior: [needs:count] look at that many cards (the damage dealt); backup is fine.
+    // Summon: Magus Sisters: [needs:other] random-mode Saga chapters with a fight "up to one" and a shield counter — untried; left for a later sweep.
+    // Supper for Spiders: [needs:other] opponents' creature cards that died this turn, returned as Food artifacts.
+    // Copies cluster (Iron Man Bleeding Edge, Spinerock Tyrant, Ardyn, Kaya Intangible Slayer, The Jolly Balloon Man, Panoptic Mirror, Grub): earlier copy parks stand (w3c_c has no matching rider).
     for name in bolt_cards::scripts::W5_R_SCRIPTED {
         supported(name);
     }
