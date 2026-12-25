@@ -384,11 +384,6 @@ pub fn script(name: &str) -> Option<Script> {
                 );
             },
         ),
-        // As Grim Harvest-style Entomb searches (pg_p3_search's two-basics split).
-        "Jarad's Orders" => s(
-            &["Search your library for up to two creature cards and reveal them. Put one into your hand and the other into your graveyard. Then shuffle."],
-            |d, _| spell(d, vec![], vec![search(SearchFor::CreatureMvAtLeast(0), SearchTo::Hand), search(SearchFor::CreatureMvAtLeast(0), SearchTo::Graveyard)]),
-        ),
         // As Incubation's look, with the rest in any order (Muzzio's).
         "Commune with Nature" => s(
             &["Look at the top five cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in any order."],
@@ -636,7 +631,7 @@ pub fn script(name: &str) -> Option<Script> {
                 st.scale = Some(N::Permanents(W::You, What { artifact: true, token: true, ..What::ANY }).scale());
             },
         ),
-        // Overload as Vandalblast's: an optional {3}{G} on top of {1}{G}, "each" instead of "target".
+        // Overload as Damn's: the alternative cost and an overload spell where "target" becomes "each".
         "Fangs of Kalonia" => s(
             &[
                 "Put a +1/+1 counter on target creature you control, then double the number of +1/+1 counters on each creature that had a +1/+1 counter put on it this way.",
@@ -644,8 +639,8 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 spell(d, vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 1 }, Effect::DoubleCounters(0)]);
-                d.kicker = ManaCost::parse("{3}{G}");
-                d.kicked_spell = Some(Ability::new(
+                d.alt_cost = Some((ManaCost::parse("{4}{G}{G}").expect("cost"), 0));
+                d.overload_spell = Some(Ability::new(
                     vec![],
                     vec![Effect::CountersAll { who: Who::You, n: 1 }, Effect::DoubleCountersEachYours],
                 ));
@@ -736,7 +731,6 @@ pub const W5_NP_SCRIPTED: &[&str] = &[
     "Renata, Called to the Hunt",
     "Lizard Blades",
     "Gift of the Viper",
-    "Jarad's Orders",
     "Commune with Nature",
     "Elvish Harbinger",
     "Geth's Grimoire",

@@ -253,14 +253,31 @@ fn gods_willing_gives_protection_from_the_chosen_color_and_scries() {
     let mut g = game2();
     let bears = put(&mut g, 0, "Grizzly Bears");
     let c = hand(&mut g, 0, "Gods Willing");
-    cast_with(&mut g, c, prefer(vec![at(bears), Action::Mode(2)]));
+    top(&mut g, 0, "Serra Angel");
+    act(&mut g, Action::Cast(c));
+    let mut decisions = 0;
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&at(bears)) {
+            return at(bears);
+        }
+        if l.contains(&Action::Mode(2)) {
+            return Action::Mode(2);
+        }
+        decisions += 1;
+        if l.contains(&Action::Yes) {
+            Action::Yes
+        } else {
+            l[0]
+        }
+    });
     assert!(g.protection(bears)[2], "protection from black");
-    assert_eq!(zone(&g, c), Zone::Graveyard);
+    assert!(decisions > 0, "scry 1 asks");
 }
 
 #[test]
 fn crystal_grotto_scries_on_entering_and_filters_mana() {
-    let mut g = game2();
+    let mut g = game_with(2, 0);
     let c = hand(&mut g, 0, "Crystal Grotto");
     act(&mut g, Action::PlayLand(c));
     let mut asked = false;
@@ -269,9 +286,15 @@ fn crystal_grotto_scries_on_entering_and_filters_mana() {
         first(g)
     });
     assert!(asked, "scry 1 asks");
-    let d = g.def_of(c);
-    assert!(d.mana.unwrap().colorless);
-    assert!(d.paid_mana.is_some());
+    let ring = hand(&mut g, 0, "Sol Ring");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    assert!(g.legal_actions().contains(&Action::Cast(ring)), "colorless");
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(bolt)),
+        "no mana to filter"
+    );
+    put(&mut g, 0, "Plains");
+    assert!(g.legal_actions().contains(&Action::Cast(bolt)), "filtered to red");
 }
 
 #[test]
@@ -499,7 +522,17 @@ fn honest_rutstein_returns_a_creature_card_and_discounts_creatures() {
     let c = hand(&mut g, 0, "Honest Rutstein");
     cast_with(&mut g, c, pick(vec![obj(bears)]));
     assert_eq!(zone(&g, bears), Zone::Hand);
-    assert_eq!(g.def_of(c).creature_spell_discount, 1);
+    // Only one untapped land left: Grizzly Bears ({1}{G}) costs {G}.
+    let lands: Vec<ObjId> = g.permanents(0).filter(|&x| g.types_of(x).land).collect();
+    let forest = lands
+        .iter()
+        .copied()
+        .find(|&x| g.def_of(x).name == "Forest")
+        .unwrap();
+    for x in lands {
+        g.objects[x.0 as usize].tapped = x != forest;
+    }
+    assert!(g.legal_actions().contains(&Action::Cast(bears)));
 }
 
 #[test]
@@ -533,7 +566,8 @@ fn psychic_corrosion_mills_each_opponent_two_per_draw() {
 
 #[test]
 fn songs_of_the_damned_adds_black_per_creature_card() {
-    let mut g = game2();
+    let mut g = game_with(2, 0);
+    put(&mut g, 0, "Swamp");
     for _ in 0..3 {
         graveyard(&mut g, 0, "Grizzly Bears");
     }
@@ -541,7 +575,16 @@ fn songs_of_the_damned_adds_black_per_creature_card() {
     let c = hand(&mut g, 0, "Songs of the Damned");
     act(&mut g, Action::Cast(c));
     run(&mut g, first);
-    assert_eq!(g.players[0].pool.len(), 3);
+    let pool = &g.players[0].pool;
+    assert_eq!(pool.len(), 3);
+    assert!(pool
+        .iter()
+        .all(|m| m.colors == [false, false, true, false, false] && !m.colorless));
+    let ra = hand(&mut g, 0, "Royal Assassin");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(ra)),
+        "Royal Assassin from the pool"
+    );
 }
 
 #[test]
@@ -610,7 +653,24 @@ fn thran_power_suit_counts_auras_and_equipment() {
     let gloves = put(&mut g, 0, "Rogue's Gloves");
     equip_to(&mut g, gloves, bears);
     assert_eq!((g.power(bears), g.toughness(bears)), (4, 4));
-    assert!(g.def_of(suit).enchanted_ward.is_some());
+    ward_two_counters_unpaid(&mut g, bears);
+}
+
+/// Seat 1 Bolts `id` on its turn and declines to pay ward {2}: the Bolt is countered.
+fn ward_two_counters_unpaid(g: &mut Game, id: ObjId) {
+    turn_of(g, 4, 1);
+    let bolt = hand(g, 1, "Lightning Bolt");
+    act(g, Action::Cast(bolt));
+    run(g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&at(id)) {
+            at(id)
+        } else {
+            no_or_first(g)
+        }
+    });
+    assert_eq!(zone(g, id), Zone::Battlefield, "ward countered the Bolt");
+    assert_eq!(zone(g, bolt), Zone::Graveyard);
 }
 
 #[test]
@@ -629,6 +689,7 @@ fn brotherhood_regalia_makes_an_unblockable_assassin_and_equips_legends_cheaply(
     assert!(g.has_subtype(legend, "Assassin"));
     assert!(g.keywords(legend).has(Keywords::UNBLOCKABLE));
     assert!(!g.has_subtype(bears, "Assassin"));
+    ward_two_counters_unpaid(&mut g, legend);
 }
 
 #[test]
@@ -638,6 +699,7 @@ fn diamond_pick_axe_makes_treasure_on_attack() {
     let bears = put(&mut g, 0, "Grizzly Bears");
     equip_to(&mut g, axe, bears);
     assert_eq!(g.power(bears), 3);
+    assert!(g.keywords(axe).has(Keywords::INDESTRUCTIBLE));
     advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
     act(&mut g, Action::Attack(bears));
     act(&mut g, Action::FinishAttacks);
@@ -669,9 +731,14 @@ fn ioreth_untaps_a_permanent_or_two_legends() {
     let a = put(&mut g, 0, "Bello, Bard of the Brambles");
     let b = put(&mut g, 0, "Ms. Bumbleflower");
     let bears = put(&mut g, 0, "Grizzly Bears");
-    for x in [a, b, bears] {
+    let theirs = put(&mut g, 1, "Island");
+    for x in [a, b, bears, theirs] {
         tap(&mut g, x);
     }
+    act(&mut g, Action::Activate(i, 0));
+    run(&mut g, pick(vec![obj(theirs)]));
+    assert!(!g.obj(theirs).tapped, "another target permanent, anyone's");
+    g.objects[i.0 as usize].tapped = false;
     act(&mut g, Action::Activate(i, 1));
     let mut offered = Vec::new();
     run(&mut g, |g| {
@@ -722,6 +789,8 @@ fn molten_gatekeeper_pings_each_opponent_and_unearths() {
     settle(&mut g);
     assert_eq!(zone(&g, gk), Zone::Battlefield);
     assert!(g.keywords(gk).has(Keywords::HASTE));
+    turn_of(&mut g, 4, 1);
+    assert_eq!(zone(&g, gk), Zone::Exile, "exiled at the next end step");
 }
 
 #[test]
@@ -758,6 +827,10 @@ fn lizard_blades_gives_double_strike_attached() {
     run(&mut g, pick(vec![obj(bears)]));
     assert!(g.keywords(bears).has(Keywords::DOUBLE_STRIKE));
     assert!(!g.types_of(lb).creature, "attached: not a creature");
+    act(&mut g, Action::Activate(lb, 1));
+    settle(&mut g);
+    assert!(g.types_of(lb).creature, "unattached: a creature again");
+    assert!(!g.keywords(bears).has(Keywords::DOUBLE_STRIKE));
 }
 
 #[test]
@@ -770,20 +843,6 @@ fn gift_of_the_viper_gives_three_counters_and_untaps() {
     assert_eq!(g.obj(bears).counters, 1);
     assert!(g.keywords(bears).has(Keywords::REACH) && g.keywords(bears).has(Keywords::DEATHTOUCH));
     assert!(!g.obj(bears).tapped);
-}
-
-#[test]
-fn jarads_orders_puts_one_creature_in_hand_and_one_in_the_graveyard() {
-    let mut g = game2();
-    let a = top(&mut g, 0, "Grizzly Bears");
-    let b = top(&mut g, 0, "Serra Angel");
-    let c = hand(&mut g, 0, "Jarad's Orders");
-    cast_with(&mut g, c, first);
-    let zones = [zone(&g, a), zone(&g, b)];
-    assert!(
-        zones.contains(&Zone::Hand) && zones.contains(&Zone::Graveyard),
-        "{zones:?}"
-    );
 }
 
 #[test]
@@ -889,31 +948,37 @@ fn claim_the_precious_and_sams_desperate_rescue() {
     let c = hand(&mut g, 0, "Claim the Precious");
     cast_with(&mut g, c, pick(vec![obj(bears)]));
     assert_eq!(zone(&g, bears), Zone::Graveyard);
+    assert_eq!(g.ring_tempted[0], 1);
     let mine = graveyard(&mut g, 0, "Serra Angel");
     let c = hand(&mut g, 0, "Sam's Desperate Rescue");
     cast_with(&mut g, c, pick(vec![obj(mine)]));
     assert_eq!(zone(&g, mine), Zone::Hand);
+    assert_eq!(g.ring_tempted[0], 2);
     let e = hand(&mut g, 0, "Inherited Envelope");
     cast_with(&mut g, e, first);
+    assert_eq!(g.ring_tempted[0], 3);
     assert!(g.def_of(e).mana.is_some());
 }
 
 #[test]
 fn skulduggery_pumps_yours_and_shrinks_theirs() {
-    let mut g = game2();
+    let mut g = multi(4);
     let mine = put(&mut g, 0, "Grizzly Bears");
-    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    let other = put(&mut g, 1, "Grizzly Bears");
     let c = hand(&mut g, 0, "Skulduggery");
     cast_with(&mut g, c, pick(vec![obj(mine), obj(theirs)]));
     assert_eq!(g.power(mine), 3);
     assert_eq!(g.power(theirs), 1);
+    assert_eq!(g.power(other), 2);
 }
 
 #[test]
 fn glass_casket_exiles_a_small_creature_until_it_leaves() {
-    let mut g = game2();
-    let angel = put(&mut g, 1, "Serra Angel");
-    let bears = put(&mut g, 1, "Grizzly Bears");
+    let mut g = multi(4);
+    let angel = put(&mut g, 2, "Serra Angel");
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    let mine = put(&mut g, 0, "Grizzly Bears");
     let c = hand(&mut g, 0, "Glass Casket");
     act(&mut g, Action::Cast(c));
     let mut offered = Vec::new();
@@ -922,11 +987,12 @@ fn glass_casket_exiles_a_small_creature_until_it_leaves() {
         at(bears)
     });
     assert!(!offered.contains(&angel), "mana value 3 or less");
+    assert!(!offered.contains(&mine), "an opponent's");
     assert_eq!(zone(&g, bears), Zone::Exile);
     let smash = hand(&mut g, 0, "Siege Smash");
     act(&mut g, Action::CastModal(smash, 0));
     run(&mut g, pick(vec![obj(c)]));
-    assert_eq!(named(&g, 1, "Grizzly Bears").len(), 1, "back");
+    assert_eq!(named(&g, 2, "Grizzly Bears").len(), 1, "back under seat 2");
 }
 
 #[test]
@@ -992,6 +1058,18 @@ fn luminate_primordial_exiles_one_creature_per_opponent() {
 }
 
 #[test]
+fn luminate_primordial_takes_one_creature_per_opponent_at_most() {
+    let mut g = multi(4);
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Luminate Primordial");
+    cast_with(&mut g, c, pick(vec![obj(a), obj(b)]));
+    let exiled = [a, b].iter().filter(|&&x| zone(&g, x) == Zone::Exile).count();
+    assert_eq!(exiled, 1, "seat 1's two creatures can't fill two slots");
+    assert_eq!(life(&g), vec![40, 42, 40, 40]);
+}
+
+#[test]
 fn golgari_thug_tops_a_creature_card_and_dredges() {
     let mut g = game2();
     let t = put(&mut g, 0, "Golgari Thug");
@@ -1001,7 +1079,12 @@ fn golgari_thug_tops_a_creature_card_and_dredges() {
     act(&mut g, at(t));
     run(&mut g, pick(vec![obj(angel)]));
     assert_eq!(*g.players[0].library.last().unwrap(), angel);
-    assert_eq!(g.def_of(t).zones.lpg_dredge, 4);
+    // Dredge 4: the next draw may mill four instead and return the Thug.
+    let lib = lib_len(&g, 0);
+    let c = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, c, yes_or_first);
+    assert_eq!(zone(&g, t), Zone::Hand);
+    assert_eq!(lib_len(&g, 0), lib - 4);
 }
 
 // ---- Batch 3 ----
@@ -1049,25 +1132,38 @@ fn envoy_of_the_ancestors_gives_modified_creatures_lifelink() {
 #[test]
 fn heartless_summoning_discounts_and_shrinks_your_creatures() {
     let mut g = game2();
-    let h = put(&mut g, 0, "Heartless Summoning");
+    put(&mut g, 0, "Heartless Summoning");
     let bears = put(&mut g, 0, "Grizzly Bears");
     let theirs = put(&mut g, 1, "Grizzly Bears");
     assert_eq!((g.power(bears), g.toughness(bears)), (1, 1));
     assert_eq!(g.power(theirs), 2);
-    assert_eq!(g.def_of(h).creature_spell_discount, 2);
+    let angel = hand(&mut g, 0, "Serra Angel");
+    // Three untapped Plains: Serra Angel ({3}{W}{W}) costs {1}{W}{W}.
+    let lands: Vec<ObjId> = g.permanents(0).filter(|&x| g.types_of(x).land).collect();
+    let mut plains = 0;
+    for x in lands {
+        if g.def_of(x).name == "Plains" && plains < 3 {
+            plains += 1;
+        } else {
+            tap(&mut g, x);
+        }
+    }
+    assert!(g.legal_actions().contains(&Action::Cast(angel)));
 }
 
 #[test]
 fn mindwhisker_shrinks_opponents_creatures_at_threshold() {
-    let mut g = game2();
+    let mut g = multi(4);
     put(&mut g, 0, "Mindwhisker");
-    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let theirs: Vec<ObjId> = (1..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
     let mine = put(&mut g, 0, "Grizzly Bears");
-    assert_eq!(g.power(theirs), 2);
+    assert_eq!(g.power(theirs[1]), 2);
     for _ in 0..7 {
         graveyard(&mut g, 0, "Plains");
     }
-    assert_eq!((g.power(theirs), g.toughness(theirs)), (1, 2));
+    for (i, &t) in theirs.iter().enumerate() {
+        assert_eq!((g.power(t), g.toughness(t)), (1, 2), "seat {}", i + 1);
+    }
     assert_eq!(g.power(mine), 2);
 }
 
@@ -1140,7 +1236,7 @@ fn fangs_of_kalonia_overloaded_doubles_each_of_yours() {
     g.objects[b.0 as usize].counters = 1;
     let theirs = put(&mut g, 1, "Grizzly Bears");
     let c = hand(&mut g, 0, "Fangs of Kalonia");
-    act(&mut g, Action::CastKicked(c));
+    act(&mut g, Action::CastAlternative(c));
     settle(&mut g);
     assert_eq!(g.obj(a).counters, 2);
     assert_eq!(g.obj(b).counters, 4);
@@ -1157,11 +1253,15 @@ fn okiba_reckoner_raid_drains_then_becomes_a_rat() {
     let c = hand(&mut g, 0, "Okiba Reckoner Raid // Nezumi Road Captain");
     cast_with(&mut g, c, first);
     assert_eq!(life(&g), vec![41, 39, 39, 39]);
-    let b = g.def_of(c).back.as_ref().unwrap();
-    assert_eq!(b.statics.len(), 1);
+    turn_of(&mut g, 7, 0);
+    assert_eq!(life(&g), vec![42, 38, 38, 38], "chapter II");
+    turn_of(&mut g, 11, 0);
+    let rat = named(&g, 0, "Nezumi Road Captain");
+    assert_eq!(rat.len(), 1, "chapter III: back transformed");
+    assert!(g.types_of(rat[0]).creature);
+    assert!(g.keywords(rat[0]).has(Keywords::MENACE));
+    assert_eq!(life(&g), vec![42, 38, 38, 38]);
 }
-
-// ---- Batch 4 ----
 
 #[test]
 fn funeral_room_drains_on_deaths_and_awakening_hall_returns_creatures() {
@@ -1210,6 +1310,7 @@ fn every_lane_w5_np_card_is_supported() {
         supported(name);
     }
     // Parked (one line per card, tagged):
+    // Jarad's Orders: [needs:other] one search holding up to two creature cards, the player putting one in hand and the other in the graveyard (two Search effects search twice and allow graveyard-only); Verdant Mastery's LpPdHold placing is battlefield-specific.
     // Jhoira's Familiar: [needs:cost] "Historic spells you cast cost {1} less" (no historic cost reduction).
     // Gideon, Ally of Zendikar: [needs:token=2/2 W Knight Ally][needs:other] +1 becomes a 5/5 indestructible creature with damage prevention; emblem "Creatures you control get +1/+1" isn't an EmblemKind.
     // Innkeeper's Talent: [needs:counters] level 3 doubles every counter kind on permanents and players; level 2 ward {1} for permanents with counters.
