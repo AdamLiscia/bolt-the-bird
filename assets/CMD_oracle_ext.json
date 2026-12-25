@@ -232553,22 +232553,6 @@
   "collector_number": "153"
  },
  {
-  "name": "Lands",
-  "mana_cost": "",
-  "cmc": 0.0,
-  "type_line": "Card",
-  "oracle_text": "(Theme color: {G})",
-  "power": null,
-  "toughness": null,
-  "keywords": [],
-  "colors": [],
-  "rarity": "common",
-  "layout": "front_card",
-  "loyalty": null,
-  "produced_mana": null,
-  "collector_number": "19"
- },
- {
   "name": "Lydia Frye",
   "mana_cost": "{2}{U/B}",
   "cmc": 3.0,
@@ -240523,27 +240507,6 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "44"
- },
- {
-  "name": "Lae'zel, Blessed Warrior",
-  "mana_cost": "{3}{W}{W}",
-  "cmc": 5.0,
-  "type_line": "Legendary Creature \u2014 Gith Warrior",
-  "oracle_text": "Double strike\nWhen this creature enters or specializes, seek a nonland permanent card with mana value 3 or less.",
-  "power": "3",
-  "toughness": "6",
-  "keywords": [
-   "Seek",
-   "Double strike"
-  ],
-  "colors": [
-   "W"
-  ],
-  "rarity": "rare",
-  "layout": "normal",
-  "loyalty": null,
-  "produced_mana": null,
-  "collector_number": "2w"
  },
  {
   "name": "Aura Blast",

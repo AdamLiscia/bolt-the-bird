@@ -93636,14 +93636,6 @@
   ]
  },
  {
-  "name": "Lands",
-  "color": "",
-  "rarity": "common",
-  "types": [
-   "Card"
-  ]
- },
- {
   "name": "Lydia Frye",
   "color": "UB",
   "rarity": "uncommon",
@@ -96896,14 +96888,6 @@
   "name": "Seraph of Dawn",
   "color": "W",
   "rarity": "common",
-  "types": [
-   "Creature"
-  ]
- },
- {
-  "name": "Lae'zel, Blessed Warrior",
-  "color": "W",
-  "rarity": "rare",
   "types": [
    "Creature"
   ]
