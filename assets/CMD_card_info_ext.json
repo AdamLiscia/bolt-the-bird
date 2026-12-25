@@ -114102,5 +114102,416 @@
   "types": [
    "Land"
   ]
+ },
+ {
+  "name": "Hurkyl's Recall",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Soul Spike",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Lava Spike",
+  "color": "R",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Graveyard Trespasser // Graveyard Glutton",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Karn's Sylex",
+  "color": "",
+  "rarity": "mythic",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Retract",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Hidetsugu Consumes All // Vessel of the All-Consuming",
+  "color": "BR",
+  "rarity": "mythic",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Nourishing Shoal",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Kraul Harpooner",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Whispers of Emrakul",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Temporary Lockdown",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Nishoba Brawler",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Lithomantic Barrage",
+  "color": "R",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Shape Anew",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Chancellor of the Dross",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Nettle Sentinel",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Creeping Chill",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Fanged Flames",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Molten Rain",
+  "color": "R",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Alpine Moon",
+  "color": "R",
+  "rarity": "rare",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Searing Blood",
+  "color": "R",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Shard Volley",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Scarscale Ritual",
+  "color": "UB",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Faerie Trickery",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Kindred",
+   "Instant"
+  ]
+ },
+ {
+  "name": "Shadow of Doubt",
+  "color": "UB",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Asmoranomardicadaistinaculdacar",
+  "color": "BR",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Ovalchase Daredevil",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Atog",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Zabaz, the Glimmerwasp",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Specter's Shriek",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Yggdrasil, Rebirth Engine",
+  "color": "",
+  "rarity": "mythic",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Mistcaller",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Qasali Ambusher",
+  "color": "WG",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Path of Peril",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Amulet of Safekeeping",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Cosi's Trickster",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Flameblade Adept",
+  "color": "R",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Aloe Alchemist",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Crime // Punishment",
+  "color": "WBG",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Jack-o'-Lantern",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Dead // Gone",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Stoic Sphinx",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Bloodthorn Flail",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Flamecache Gecko",
+  "color": "R",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Thought-Stalker Warlock",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Veteran Survivor",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Sunfire Torch",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Break Out",
+  "color": "RG",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Wildfire Wickerfolk",
+  "color": "RG",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Cursed Recording",
+  "color": "R",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Cease // Desist",
+  "color": "WBG",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
  }
 ]
