@@ -119,6 +119,25 @@ impl CardSet {
                 }],
             ),
         });
+        // Token lane TK: Fable of the Mirror-Breaker's Goblin Shaman, "Whenever this token attacks,
+        // create a Treasure token." Wired here for the same reason (a grown token's definition
+        // doesn't know where the Treasure is), and only while the set lists the token.
+        let slot = scripts::GROWN_TOKENS
+            .iter()
+            .position(|&k| k == "goblin_shaman_2_2_red_treasure");
+        if let Some(n) = slot.map(|s| tokens.grown[s]).filter(|&n| n != usize::MAX) {
+            defs[n].triggers.push(bolt_core::Trigger {
+                when: bolt_core::When::Attacks,
+                ability: bolt_core::Ability::new(
+                    vec![],
+                    vec![bolt_core::Effect::CreateToken {
+                        who: bolt_core::Who::You,
+                        def: tokens.treasure,
+                        n: 1,
+                    }],
+                ),
+            });
+        }
         CardSet {
             code,
             oracle,

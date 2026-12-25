@@ -76,6 +76,32 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sorcery = true;
             },
         ),
+        // The chapters as Befriending the Moths'; chapter II as Tersa Lightshatter's ("up to two"
+        // includes none, so it's the "may"); the back's copy as Tempestra's (haste for as long as the
+        // token lasts). Cap (Kiki-Jiki's recipe): the copy is sacrificed at the end step of the
+        // turn it was made, even if made during that end step.
+        "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki" => s(
+            &[
+                "I \u{2014} Create a 2/2 red Goblin Shaman creature token with \"Whenever this token attacks, create a Treasure token.\"",
+                "II \u{2014} You may discard up to two cards. If you do, draw that many cards.",
+                "III \u{2014} Exile this Saga, then return it to the battlefield transformed under your control.",
+                "Back: {1}, {T}: Create a token that's a copy of another target nonlegendary creature you control, except it has haste. Sacrifice it at the beginning of the next end step.",
+            ],
+            |d, t| {
+                let goblin = Effect::CreateToken { who: Who::You, def: t.grown("goblin_shaman_2_2_red_treasure"), n: 1 };
+                chapter(d, 1, Ability::new(vec![], vec![goblin]));
+                chapter(d, 2, Ability::new(vec![], vec![Effect::DiscardUpToThenDrawThatMany(2)]));
+                chapter(d, 3, Ability::new(vec![], vec![Effect::ExileSelfReturn { transformed: true }]));
+                let b = d.back.as_mut().expect("Reflection of Kiki-Jiki");
+                let another = Filter { nonlegendary: true, other: true, ..YOUR_CREATURE };
+                let effects = vec![
+                    Effect::TokenCopyOfSlot { slot: 0, subtype: None, nonlegendary: false },
+                    Effect::LaneS15(bolt_core::S15Effect::GrantCreatedPermanently(Keywords::HASTE)),
+                    Effect::SacrificeCreatedAtEnd,
+                ];
+                activated(b, "{1}", true, vec![another], effects);
+            },
+        ),
         _ => None,
     }
 }
@@ -86,4 +112,5 @@ pub const W5_TK_SCRIPTED: &[&str] = &[
     "Phantom Interference",
     "Ox Drover",
     "Transmogrifying Wand",
+    "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
 ];

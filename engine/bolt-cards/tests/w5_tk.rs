@@ -537,6 +537,122 @@ fn transmogrifying_wand_destroys_and_gives_that_controller_an_ox_three_times() {
     );
 }
 
+const FABLE: &str = "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki";
+
+/// The Goblin Shaman is as Fable prints it: a 2/2 red Goblin Shaman whose only ability is "Whenever
+/// this token attacks, create a Treasure token."
+#[test]
+fn goblin_shaman_token_matches_its_print() {
+    let set = set("CMD").unwrap();
+    let ext = include_str!("../../../assets/CMD_oracle_ext.json");
+    let rows: Vec<serde_json::Value> = serde_json::from_str(ext).unwrap();
+    let k = "goblin_shaman_2_2_red_treasure";
+    let fable = rows.iter().find(|r| r["name"] == FABLE).expect("Fable");
+    let words = "Create a 2/2 red Goblin Shaman creature token with \"Whenever this token attacks, create a Treasure token.\"";
+    assert!(fable["oracle_text"].as_str().unwrap().contains(words));
+    assert!(rows.iter().any(|r| r["token"] == k), "{k} has its row");
+    let d = &set.defs[grown(k)];
+    assert!(d.token);
+    assert_eq!(
+        (d.name.as_str(), d.subtypes.join(" ")),
+        ("Goblin Shaman", "Goblin Shaman".to_string())
+    );
+    assert_eq!(d.colors, [false, false, false, true, false]);
+    assert_eq!((d.power, d.toughness), (2, 2));
+    assert_eq!(d.keywords, Keywords::NONE);
+    let t = d.types;
+    assert!(t.creature && !t.legendary && !t.artifact && !t.enchantment);
+    assert!(d.activated.is_empty() && d.statics.is_empty() && d.spell.is_none());
+    assert_eq!(d.triggers.len(), 1);
+    assert_eq!(d.triggers[0].when, bolt_core::When::Attacks);
+    match d.triggers[0].ability.effects.as_slice() {
+        [bolt_core::Effect::CreateToken {
+            who: bolt_core::Who::You,
+            def,
+            n: 1,
+        }] => {
+            assert_eq!(set.defs[*def].name, "Treasure");
+            assert!(set.defs[*def].token);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn fable_makes_a_treasure_goblin_rummages_then_becomes_reflection_of_kiki_jiki() {
+    supported(FABLE);
+    let mut g = game2();
+    let f = hand(&mut g, 0, FABLE);
+    cast_with(&mut g, f, first);
+    // I: the Goblin Shaman, whose attacks make Treasures.
+    let gobs = tokens(&g, 0, "Goblin Shaman");
+    assert_eq!(gobs.len(), 1);
+    let gob = gobs[0];
+    assert_eq!(g.obj(gob).def, grown("goblin_shaman_2_2_red_treasure"));
+    assert_eq!(g.colors_of(gob), [false, false, false, true, false]);
+    assert_eq!((g.power(gob), g.toughness(gob)), (2, 2));
+    assert!(tokens(&g, 0, "Treasure").is_empty());
+    g.objects[gob.0 as usize].since_turn = 0;
+    attack_with(&mut g, &[gob], 1, first);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1, "a Treasure as it attacks");
+    // II (your next turn): you may discard up to two, then draw that many.
+    advance(&mut g, |g| g.turn == 5);
+    let div = hand(&mut g, 0, "Divination");
+    let opt = hand(&mut g, 0, "Opt");
+    advance(&mut g, |g| matches!(g.pending, Pending::Decide(_)));
+    assert!(
+        matches!(g.decision, Some(Decision::DiscardUpToDraw { .. })),
+        "{:?}",
+        g.decision
+    );
+    assert_eq!(g.step, Step::Main1);
+    assert!(g.legal_actions().contains(&Action::No), "may (none)");
+    let cards = g.players[0].hand.len();
+    act(&mut g, Action::Discard(div));
+    act(&mut g, Action::Discard(opt));
+    settle(&mut g);
+    assert_eq!(zone(&g, div), Zone::Graveyard);
+    assert_eq!(zone(&g, opt), Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), cards, "drew two");
+    assert!(!g.obj(f).transformed);
+    // III: exiled and returned transformed, a 2/2 red Goblin Shaman enchantment creature.
+    turn_of(&mut g, 7, 0);
+    assert_eq!(zone(&g, f), Zone::Battlefield);
+    assert!(g.obj(f).transformed);
+    assert_eq!(g.def_of(f).name, "Reflection of Kiki-Jiki");
+    assert!(g.types_of(f).creature && g.types_of(f).enchantment);
+    assert_eq!((g.power(f), g.toughness(f)), (2, 2));
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(f, 0)),
+        "it just came back"
+    );
+    // {1}, {T}: a hasty copy of another nonlegendary creature you control, gone at the end step.
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let rag = put(&mut g, 0, "Ragavan, Nimble Pilferer");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    turn_of(&mut g, 9, 0);
+    assert!(g.legal_actions().contains(&Action::Activate(f, 0)));
+    act(&mut g, Action::Activate(f, 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&bear), "{offered:?}");
+    assert!(!offered.contains(&f), "another");
+    assert!(!offered.contains(&rag), "nonlegendary");
+    assert!(!offered.contains(&theirs), "you control");
+    act(&mut g, Action::Target(obj(bear)));
+    settle(&mut g);
+    assert!(g.obj(f).tapped);
+    let copies: Vec<ObjId> = named(&g, 0, "Grizzly Bears")
+        .into_iter()
+        .filter(|&x| g.is_token(x))
+        .collect();
+    assert_eq!(copies.len(), 1);
+    let copy = copies[0];
+    assert!(g.keywords(copy).has(Keywords::HASTE));
+    advance(&mut g, |g| g.turn == 10);
+    assert_ne!(zone(&g, copy), Zone::Battlefield, "sacrificed at the end step");
+    assert_eq!(zone(&g, bear), Zone::Battlefield);
+}
+
 #[test]
 fn every_lane_w5_tk_card_is_supported() {
     // Token lane TK (round 4): parks.

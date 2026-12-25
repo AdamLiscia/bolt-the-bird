@@ -2090,6 +2090,7 @@ pub const GROWN_TOKENS: &[&str] = &[
     "drone_1_1_artifact_flying_blocks_fliers", // Pinnacle Emissary, Station Monitor
     "ox_2_4_white",                            // Ox Drover, Transmogrifying Wand
     "spirit_2_2_white_flying",                 // Phantom Interference
+    "goblin_shaman_2_2_red_treasure", // Fable of the Mirror-Breaker (its attack trigger is wired in lib.rs)
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -4622,6 +4623,17 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             2,
             Keywords::FLYING,
             [true, false, false, false, false],
+        )),
+        // Fable of the Mirror-Breaker: "a 2/2 red Goblin Shaman creature token with "Whenever this
+        // token attacks, create a Treasure token."" The trigger names the Treasure, so `CardSet::load`
+        // adds it (as Nesting Dragon's Egg's).
+        "goblin_shaman_2_2_red_treasure" => Some(token(
+            "Goblin Shaman",
+            "Goblin Shaman",
+            2,
+            2,
+            Keywords::NONE,
+            [false, false, false, true, false],
         )),
         _ => None,
     }
