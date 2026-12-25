@@ -2048,6 +2048,34 @@ pub const GROWN_TOKENS: &[&str] = &[
     "vampire_rogue_1_1_black_lifelink",       // Baron Bertram Graywater
     "llanowar_elves",                         // Llanowar Mentor
     "spirit_x_x_green",                       // Kura, the Boundless Sky
+    // Cards push 5, token lane T2 (round 2 of the token asks).
+    "elemental_1_0_blue",                   // Master of Waves
+    "ooze_x_x_green",                       // Gelatinous Genesis
+    "voja_friend_to_elves",                 // Tolsimir, Friend to Wolves
+    "elemental_3_1_red_haste",              // Rakka Mar
+    "warrior_1_1_white_vigilance",          // Oketra the True
+    "phyrexian_2_2_black",                  // The Phasing of Zhalfir
+    "mercenary_1_1_red_pump",               // Hellspur Posse Boss, Nezumi Linkbreaker, Prickly Pair, Selvala
+    "giant_7_7_green",                      // Giant Opportunity
+    "elf_knight_2_2_green_white_vigilance", // Sprouting Renewal
+    "dwarf_berserker_2_1_red",              // Dwarven Hammer, Fearless Liberator
+    "voja_2_2",                             // Tolsimir Wolfblood
+    "elemental_3_1_red_trample_haste",      // Valduk, Keeper of the Flame
+    "soldier_2_2_red",                      // Zuko, Avatar Hunter
+    "treefolk_x_x_green",                   // Arboreal Alliance
+    "wall_0_3_white_defender",              // Rammas Echor, Ancient Shield
+    "fungus_1_1_black_cant_block",          // The Mycotyrant
+    "samurai_2_2_white_vigilance",          // Banishing Slash
+    "gremlin_1_1_red",                      // Gremlin Tamer
+    "merfolk_wizard_1_1_blue",              // Stonybrook Schoolmaster
+    "marit_lage",                           // Marit Lage's Slumber
+    "insect_1_1_black_green_flying",        // Broodspinner
+    "wall_0_4_white_defender",              // Builder's Talent
+    "phobos",                               // The Spear of Leonidas
+    "zeppelin",                             // Lita, Mechanical Engineer
+    "wall_0_4_artifact_defender",           // The Birth of Meletis
+    "kraken_8_8_blue_hexproof",             // Kiora Bests the Sea God
+    "mowu", // Jiang Yanggu, Never Alone (f3's ask; the card is a later lane's)
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -4184,6 +4212,299 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::NONE,
             [false, false, false, false, true],
         )),
+        // ---- Cards push 5, token lane T2 ----
+        // Master of Waves: "1/0 blue Elemental creature tokens".
+        "elemental_1_0_blue" => Some(token(
+            "Elemental",
+            "Elemental",
+            1,
+            0,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        // Gelatinous Genesis: "X X/X green Ooze creature tokens" (0/0s, each given its X as it's made).
+        "ooze_x_x_green" => Some(token(
+            "Ooze",
+            "Ooze",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Tolsimir, Friend to Wolves: "Voja, Friend to Elves, a legendary 3/3 green and white Wolf
+        // creature token".
+        "voja_friend_to_elves" => {
+            let mut t = token(
+                "Voja, Friend to Elves",
+                "Wolf",
+                3,
+                3,
+                Keywords::NONE,
+                [true, false, false, false, true],
+            );
+            t.types.legendary = true;
+            Some(t)
+        }
+        // Rakka Mar: "a 3/1 red Elemental creature token with haste".
+        "elemental_3_1_red_haste" => Some(token(
+            "Elemental",
+            "Elemental",
+            3,
+            1,
+            Keywords::HASTE,
+            [false, false, false, true, false],
+        )),
+        // Oketra the True: "a 1/1 white Warrior creature token with vigilance".
+        "warrior_1_1_white_vigilance" => Some(token(
+            "Warrior",
+            "Warrior",
+            1,
+            1,
+            Keywords::VIGILANCE,
+            [true, false, false, false, false],
+        )),
+        // The Phasing of Zhalfir: "a 2/2 black Phyrexian creature token".
+        "phyrexian_2_2_black" => Some(token(
+            "Phyrexian",
+            "Phyrexian",
+            2,
+            2,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Hellspur Posse Boss, Nezumi Linkbreaker, Prickly Pair, Selvala: 'a 1/1 red Mercenary creature
+        // token with "{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a
+        // sorcery."'
+        "mercenary_1_1_red_pump" => {
+            let mut t = token(
+                "Mercenary",
+                "Mercenary",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            t.activated.push(Activated {
+                mana: ManaCost::default(),
+                tap: true,
+                sorcery: true,
+                ability: Ability::new(
+                    vec![Filter::CREATURE.controlled_by(Controller::You)],
+                    vec![Effect::Pump {
+                        slot: 0,
+                        power: 1,
+                        toughness: 0,
+                    }],
+                ),
+                ..Activated::default()
+            });
+            Some(t)
+        }
+        // Giant Opportunity: "a 7/7 green Giant creature token".
+        "giant_7_7_green" => Some(token(
+            "Giant",
+            "Giant",
+            7,
+            7,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Sprouting Renewal: "a 2/2 green and white Elf Knight creature token with vigilance".
+        "elf_knight_2_2_green_white_vigilance" => Some(token(
+            "Elf Knight",
+            "Elf Knight",
+            2,
+            2,
+            Keywords::VIGILANCE,
+            [true, false, false, false, true],
+        )),
+        // Dwarven Hammer, Fearless Liberator: "a 2/1 red Dwarf Berserker creature token".
+        "dwarf_berserker_2_1_red" => Some(token(
+            "Dwarf Berserker",
+            "Dwarf Berserker",
+            2,
+            1,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        // Tolsimir Wolfblood: "Voja, a legendary 2/2 green and white Wolf creature token".
+        "voja_2_2" => {
+            let mut t = token(
+                "Voja",
+                "Wolf",
+                2,
+                2,
+                Keywords::NONE,
+                [true, false, false, false, true],
+            );
+            t.types.legendary = true;
+            Some(t)
+        }
+        // Valduk, Keeper of the Flame: "a 3/1 red Elemental creature token with trample and haste".
+        "elemental_3_1_red_trample_haste" => Some(token(
+            "Elemental",
+            "Elemental",
+            3,
+            1,
+            Keywords::TRAMPLE.with(Keywords::HASTE),
+            [false, false, false, true, false],
+        )),
+        // Zuko, Avatar Hunter: "a 2/2 red Soldier creature token".
+        "soldier_2_2_red" => Some(token(
+            "Soldier",
+            "Soldier",
+            2,
+            2,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        // Arboreal Alliance: "an X/X green Treefolk creature token" (a 0/0 given its X as it's made).
+        "treefolk_x_x_green" => Some(token(
+            "Treefolk",
+            "Treefolk",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Rammas Echor, Ancient Shield: "a 0/3 white Wall creature token with defender".
+        "wall_0_3_white_defender" => Some(token(
+            "Wall",
+            "Wall",
+            0,
+            3,
+            Keywords::DEFENDER,
+            [true, false, false, false, false],
+        )),
+        // The Mycotyrant: '1/1 black Fungus creature tokens with "This token can't block,"'.
+        "fungus_1_1_black_cant_block" => {
+            let mut t = token(
+                "Fungus",
+                "Fungus",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, true, false, false],
+            );
+            t.cant_block = true;
+            Some(t)
+        }
+        // Banishing Slash: "a 2/2 white Samurai creature token with vigilance".
+        "samurai_2_2_white_vigilance" => Some(token(
+            "Samurai",
+            "Samurai",
+            2,
+            2,
+            Keywords::VIGILANCE,
+            [true, false, false, false, false],
+        )),
+        // Gremlin Tamer: "a 1/1 red Gremlin creature token".
+        "gremlin_1_1_red" => Some(token(
+            "Gremlin",
+            "Gremlin",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        // Stonybrook Schoolmaster: "a 1/1 blue Merfolk Wizard creature token".
+        "merfolk_wizard_1_1_blue" => Some(token(
+            "Merfolk Wizard",
+            "Merfolk Wizard",
+            1,
+            1,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        // Marit Lage's Slumber: "Marit Lage, a legendary 20/20 black Avatar creature token with flying
+        // and indestructible".
+        "marit_lage" => {
+            let mut t = token(
+                "Marit Lage",
+                "Avatar",
+                20,
+                20,
+                Keywords::FLYING.with(Keywords::INDESTRUCTIBLE),
+                [false, false, true, false, false],
+            );
+            t.types.legendary = true;
+            Some(t)
+        }
+        // Broodspinner: "1/1 black and green Insect creature tokens with flying".
+        "insect_1_1_black_green_flying" => Some(token(
+            "Insect",
+            "Insect",
+            1,
+            1,
+            Keywords::FLYING,
+            [false, false, true, false, true],
+        )),
+        // Builder's Talent: "a 0/4 white Wall creature token with defender" (`wall_0_4_defender` is
+        // colorless).
+        "wall_0_4_white_defender" => Some(token(
+            "Wall",
+            "Wall",
+            0,
+            4,
+            Keywords::DEFENDER,
+            [true, false, false, false, false],
+        )),
+        // The Spear of Leonidas: "Phobos, a legendary 3/2 red Horse creature token".
+        "phobos" => {
+            let mut t = token(
+                "Phobos",
+                "Horse",
+                3,
+                2,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            t.types.legendary = true;
+            Some(t)
+        }
+        // Lita, Mechanical Engineer: "a 5/5 colorless Vehicle artifact token named Zeppelin with flying
+        // and crew 3" (a noncreature artifact until it's crewed, as a Vehicle card's crew).
+        "zeppelin" => {
+            let mut t = artifact_token("Zeppelin");
+            t.subtypes = vec!["Vehicle".to_string()];
+            t.power = 5;
+            t.toughness = 5;
+            t.keywords = Keywords::FLYING;
+            t.activated.push(Activated {
+                crew: 3,
+                ability: Ability::new(vec![], vec![Effect::CrewedSelf]),
+                ..Activated::default()
+            });
+            Some(t)
+        }
+        // The Birth of Meletis: "a 0/4 colorless Wall artifact creature token with defender".
+        "wall_0_4_artifact_defender" => {
+            let mut t = token("Wall", "Wall", 0, 4, Keywords::DEFENDER, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Kiora Bests the Sea God: "an 8/8 blue Kraken creature token with hexproof".
+        "kraken_8_8_blue_hexproof" => Some(token(
+            "Kraken",
+            "Kraken",
+            8,
+            8,
+            Keywords::HEXPROOF,
+            [false, true, false, false, false],
+        )),
+        // Jiang Yanggu, Never Alone: "Mowu, a legendary 3/3 green Dog creature token".
+        "mowu" => {
+            let mut t = token(
+                "Mowu",
+                "Dog",
+                3,
+                3,
+                Keywords::NONE,
+                [false, false, false, false, true],
+            );
+            t.types.legendary = true;
+            Some(t)
+        }
         _ => None,
     }
 }
@@ -4845,6 +5166,9 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w5_w::script(name))
         .or_else(|| w5_x::script(name))
         .or_else(|| w5_y::script(name))
+        .or_else(|| w5_aa::script(name))
+        .or_else(|| w5_ab::script(name))
+        .or_else(|| w5_ac::script(name))
         .or_else(|| w4_c_p2::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
@@ -5357,6 +5681,12 @@ mod w5_x;
 pub use w5_x::W5_X_SCRIPTED;
 mod w5_y;
 pub use w5_y::W5_Y_SCRIPTED;
+mod w5_aa;
+pub use w5_aa::W5_AA_SCRIPTED;
+mod w5_ab;
+pub use w5_ab::W5_AB_SCRIPTED;
+mod w5_ac;
+pub use w5_ac::W5_AC_SCRIPTED;
 mod w4_c_p2;
 pub use w4_c_p2::W4_C_P2_SCRIPTED;
 mod w3_tok;
@@ -9299,6 +9629,9 @@ mod one_script_per_card {
             ("w5_w", W5_W_SCRIPTED),
             ("w5_x", W5_X_SCRIPTED),
             ("w5_y", W5_Y_SCRIPTED),
+            ("w5_aa", W5_AA_SCRIPTED),
+            ("w5_ab", W5_AB_SCRIPTED),
+            ("w5_ac", W5_AC_SCRIPTED),
             ("w4_c_p2", W4_C_P2_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
