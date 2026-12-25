@@ -5256,6 +5256,19 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w5_ab::script(name))
         .or_else(|| w5_ac::script(name))
         .or_else(|| w5_z::script(name))
+        .or_else(|| w5_ad::script(name))
+        .or_else(|| w5_ae::script(name))
+        .or_else(|| w5_af::script(name))
+        .or_else(|| w5_ag::script(name))
+        .or_else(|| w5_ah::script(name))
+        .or_else(|| w5_ai::script(name))
+        .or_else(|| w5_sa::script(name))
+        .or_else(|| w5_sb::script(name))
+        .or_else(|| w5_sc::script(name))
+        .or_else(|| w5_sd::script(name))
+        .or_else(|| w5_se::script(name))
+        .or_else(|| w5_sf::script(name))
+        .or_else(|| w5_sg::script(name))
         .or_else(|| w4_c_p2::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
@@ -5776,6 +5789,32 @@ mod w5_ac;
 pub use w5_ac::W5_AC_SCRIPTED;
 mod w5_z;
 pub use w5_z::W5_Z_SCRIPTED;
+mod w5_ad;
+pub use w5_ad::W5_AD_SCRIPTED;
+mod w5_ae;
+pub use w5_ae::W5_AE_SCRIPTED;
+mod w5_af;
+pub use w5_af::W5_AF_SCRIPTED;
+mod w5_ag;
+pub use w5_ag::W5_AG_SCRIPTED;
+mod w5_ah;
+pub use w5_ah::W5_AH_SCRIPTED;
+mod w5_ai;
+pub use w5_ai::W5_AI_SCRIPTED;
+mod w5_sa;
+pub use w5_sa::W5_SA_SCRIPTED;
+mod w5_sb;
+pub use w5_sb::W5_SB_SCRIPTED;
+mod w5_sc;
+pub use w5_sc::W5_SC_SCRIPTED;
+mod w5_sd;
+pub use w5_sd::W5_SD_SCRIPTED;
+mod w5_se;
+pub use w5_se::W5_SE_SCRIPTED;
+mod w5_sf;
+pub use w5_sf::W5_SF_SCRIPTED;
+mod w5_sg;
+pub use w5_sg::W5_SG_SCRIPTED;
 mod w4_c_p2;
 pub use w4_c_p2::W4_C_P2_SCRIPTED;
 mod w3_tok;
@@ -9722,6 +9761,19 @@ mod one_script_per_card {
             ("w5_ab", W5_AB_SCRIPTED),
             ("w5_ac", W5_AC_SCRIPTED),
             ("w5_z", W5_Z_SCRIPTED),
+            ("w5_ad", W5_AD_SCRIPTED),
+            ("w5_ae", W5_AE_SCRIPTED),
+            ("w5_af", W5_AF_SCRIPTED),
+            ("w5_ag", W5_AG_SCRIPTED),
+            ("w5_ah", W5_AH_SCRIPTED),
+            ("w5_ai", W5_AI_SCRIPTED),
+            ("w5_sa", W5_SA_SCRIPTED),
+            ("w5_sb", W5_SB_SCRIPTED),
+            ("w5_sc", W5_SC_SCRIPTED),
+            ("w5_sd", W5_SD_SCRIPTED),
+            ("w5_se", W5_SE_SCRIPTED),
+            ("w5_sf", W5_SF_SCRIPTED),
+            ("w5_sg", W5_SG_SCRIPTED),
             ("w4_c_p2", W4_C_P2_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
