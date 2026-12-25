@@ -3,13 +3,28 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::game::w3c_a::{
+    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
+    W3cAWho as W,
+};
 use bolt_core::RestrictedManaUse;
-use bolt_core::W3cFEffect;
+use bolt_core::{GrowPcEffect, W3cFEffect};
 
 const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
 
 fn gain(n: i32) -> Effect {
     Effect::GainLife { who: Who::You, n }
+}
+
+fn run(n: N, what: Do) -> Effect {
+    W3cAEffect::Run(n, what).effect()
+}
+
+/// "[scope] get +power/+toughness for each ...", continuously, as w3_c_a's.
+fn per(d: &mut CardDef, scope: Scope, power: i32, toughness: i32, n: N) {
+    static_on(d, scope, false, Keywords::NONE);
+    let s = d.statics.last_mut().expect("just added");
+    (s.power, s.toughness, s.scale) = (power, toughness, Some(n.scale()));
 }
 
 /// "Evoke {cost}" (CR 702.74), as pg_d1's.
@@ -281,6 +296,98 @@ pub fn script(name: &str) -> Option<Script> {
                 }
             },
         ),
+        // Lane A's count (w3c_a): any player or planeswalker, not a creature.
+        "Feedback Bolt" => s(
+            &["Feedback Bolt deals damage to target player or planeswalker equal to the number of artifacts you control."],
+            |d, _| {
+                let player_or_walker = Filter { creatures: false, ..Filter::ANY };
+                spell(d, vec![player_or_walker], vec![run(N::Permanents(W::You, What::ARTIFACT), Do::Damage(To::Slot(0)))]);
+            },
+        ),
+        "Boon of Boseiju" => s(
+            &["Target creature gets +X/+X until end of turn, where X is the greatest mana value among permanents you control. Untap it."],
+            |d, _| {
+                let x = N::Greatest(Stat::ManaValue, W::You, What::ANY);
+                let pump = run(x, Do::Pump { on: On::Slot(0), power: 1, toughness: 1 });
+                spell(d, vec![CREATURE], vec![pump, Effect::UntapTarget(0)]);
+            },
+        ),
+        // "and/or": each permanent once (What's subtypes are "any of").
+        "Bearded Axe" => s(
+            &["Equipped creature gets +1/+1 for each Dwarf, Equipment, and/or Vehicle you control.", "Equip {2}"],
+            |d, _| {
+                per(d, Scope::Attached, 1, 1, N::Permanents(W::You, What::sub(&["Dwarf", "Equipment", "Vehicle"])));
+                equip(d, "{2}");
+            },
+        ),
+        // "Sacrifice a Forest or Plains": one ability per subtype, the player picks which (and the victim).
+        "Knight of the Reliquary" => s(
+            &[
+                "This creature gets +1/+1 for each land card in your graveyard.",
+                "{T}, Sacrifice a Forest or Plains: Search your library for a land card, put it onto the battlefield, then shuffle.",
+            ],
+            |d, _| {
+                per(d, Scope::This, 1, 1, N::Cards(W::You, What::LAND));
+                for sub in ["Forest", "Plains"] {
+                    let fetch = search(SearchFor::Land, SearchTo::Battlefield { tapped: false });
+                    let n = activated(d, "", true, vec![], vec![fetch]);
+                    d.activated[n].sacrifice_subtype = Some(sub);
+                }
+            },
+        ),
+        // The token grant as Ainok Strike Leader's.
+        "King Darien XLVIII" => s(
+            &[
+                "Other creatures you control get +1/+1.",
+                "{3}{G}{W}: Put a +1/+1 counter on King Darien and create a 1/1 white Soldier creature token.",
+                "Sacrifice King Darien: Creature tokens you control gain hexproof and indestructible until end of turn.",
+            ],
+            |d, t| {
+                static_on(d, Scope::OtherYourCreatures, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                (st.power, st.toughness) = (1, 1);
+                let soldier = Effect::CreateToken { who: Who::You, def: t.grown("soldier_1_1_white"), n: 1 };
+                activated(d, "{3}{G}{W}", false, vec![], vec![Effect::CountersSelf { n: 1 }, soldier]);
+                let keywords = Keywords::HEXPROOF.with(Keywords::INDESTRUCTIBLE);
+                let n = activated(d, "", false, vec![], vec![Effect::GrowPc(GrowPcEffect::GrantCreatureTokensEot(keywords))]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // As Ramunap Ruins.
+        "Ipnu Rivulet" => s(
+            &[
+                "{T}: Add {C}.",
+                "{T}, Pay 1 life: Add {U}.",
+                "{1}{U}, {T}, Sacrifice a Desert: Target player mills four cards.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::of(&[Color::Blue]) });
+                d.mana_ext.colored_life_cost = true;
+                let mill = Effect::Mill { who: Who::TargetPlayer(0), n: 4 };
+                let n = activated(d, "{1}{U}", true, vec![Filter::PLAYER], vec![mill]);
+                d.activated[n].sacrifice_subtype = Some("Desert");
+            },
+        ),
+        "Seeker of Skybreak" => s(&["{T}: Untap target creature."], |d, _| {
+            activated(d, "", true, vec![CREATURE], vec![Effect::UntapTarget(0)]);
+        }),
+        // Devoid as Drowner of Hope's.
+        "Sowing Mycospawn" => s(
+            &[
+                "Devoid",
+                "Kicker {1}{C}",
+                "When you cast this spell, search your library for a land card, put it onto the battlefield, then shuffle.",
+                "When you cast this spell, if it was kicked, exile target land.",
+            ],
+            |d, _| {
+                d.colors = [false; 5]; // Devoid (CR 702.114a)
+                d.kicker = ManaCost::parse("{1}{C}");
+                let fetch = search(SearchFor::Land, SearchTo::Battlefield { tapped: false });
+                on(d, When::CastThisSpell, vec![], vec![fetch]);
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                conditional(d, When::CastThisSpell, Condition::Kicked, vec![land], vec![Effect::Exile(0)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -309,4 +416,12 @@ pub const W5_D_SCRIPTED: &[&str] = &[
     "Sarkhan, Fireblood",
     "Thought-Knot Seer",
     "Vein Ripper",
+    "Feedback Bolt",
+    "Boon of Boseiju",
+    "Bearded Axe",
+    "Knight of the Reliquary",
+    "King Darien XLVIII",
+    "Ipnu Rivulet",
+    "Seeker of Skybreak",
+    "Sowing Mycospawn",
 ];

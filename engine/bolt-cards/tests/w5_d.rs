@@ -712,6 +712,144 @@ fn vein_rippers_ward_is_a_creature_sacrifice() {
     assert!(d.ward_sacrifice == 1 && d.ward_sacrifice_creature);
 }
 
+fn library_len(g: &Game, p: usize) -> usize {
+    g.players[p].library.len()
+}
+
+#[test]
+fn feedback_bolt_hits_the_chosen_player_or_a_planeswalker_per_artifact() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Sol Ring");
+    put(&mut g, 0, "Ornithopter");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let jace = put(&mut g, 3, "Jace Beleren");
+    g.objects[jace.0 as usize].loyalty = 5;
+    let c = hand(&mut g, 0, "Feedback Bolt");
+    act(&mut g, Action::Cast(c));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&jace) && !offered.contains(&bears));
+    run(&mut g, pick(vec![Target::Player(2)]));
+    assert_eq!(life(&g), vec![40, 40, 38, 40]);
+    let c = hand(&mut g, 0, "Feedback Bolt");
+    cast_with(&mut g, c, pick(vec![Target::Object(jace)]));
+    assert_eq!(g.obj(jace).loyalty, 3);
+}
+
+#[test]
+fn boon_of_boseiju_pumps_by_greatest_mana_value_and_untaps() {
+    let mut g = game2();
+    put(&mut g, 0, "Serra Angel");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    g.objects[bears.0 as usize].tapped = true;
+    let c = hand(&mut g, 0, "Boon of Boseiju");
+    cast_with(&mut g, c, pick(vec![Target::Object(bears)]));
+    assert_eq!((g.power(bears), g.toughness(bears)), (7, 7));
+    assert!(!g.obj(bears).tapped);
+}
+
+#[test]
+fn bearded_axe_counts_equipment_dwarves_and_vehicles() {
+    let mut g = game2();
+    let axe = put(&mut g, 0, "Bearded Axe");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(axe, 0));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!((g.power(bears), g.toughness(bears)), (3, 3));
+    put(&mut g, 0, "Lightning Greaves");
+    put(&mut g, 1, "Lightning Greaves");
+    assert_eq!((g.power(bears), g.toughness(bears)), (4, 4), "yours only");
+}
+
+#[test]
+fn knight_of_the_reliquary_grows_with_lands_and_trades_a_forest_or_plains() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Knight of the Reliquary");
+    graveyard(&mut g, 0, "Island");
+    graveyard(&mut g, 0, "Swamp");
+    graveyard(&mut g, 0, "Lightning Bolt");
+    assert_eq!((g.power(k), g.toughness(k)), (4, 4));
+    let island = land_of(&g, 0, "Island");
+    let forest = land_of(&g, 0, "Forest");
+    let plains = land_of(&g, 0, "Plains");
+    assert!(!can(&g, Action::ActivateWith(k, 0, island)));
+    assert!(!can(&g, Action::ActivateWith(k, 0, plains)));
+    assert!(can(&g, Action::ActivateWith(k, 1, plains)));
+    let lands = g.permanents(0).filter(|&x| g.types_of(x).land).count();
+    act(&mut g, Action::ActivateWith(k, 0, forest));
+    settle(&mut g);
+    assert_eq!(g.obj(forest).zone, Zone::Graveyard);
+    assert_eq!(g.permanents(0).filter(|&x| g.types_of(x).land).count(), lands);
+    assert_eq!((g.power(k), g.toughness(k)), (5, 5));
+}
+
+#[test]
+fn king_darien_pumps_others_makes_soldiers_and_protects_tokens() {
+    let mut g = game2();
+    let king = put(&mut g, 0, "King Darien XLVIII");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!((g.power(bears), g.power(king)), (3, 2));
+    act(&mut g, Action::Activate(king, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(king).counters, 1);
+    let soldier = g.permanents(0).find(|&x| g.is_token(x)).unwrap();
+    assert_eq!((g.power(soldier), g.toughness(soldier)), (2, 2));
+    assert_eq!(g.def_of(soldier).colors, [true, false, false, false, false]);
+    act(&mut g, Action::Activate(king, 1));
+    settle(&mut g);
+    assert_eq!(g.obj(king).zone, Zone::Graveyard);
+    let k = g.keywords(soldier);
+    assert!(k.has(Keywords::HEXPROOF) && k.has(Keywords::INDESTRUCTIBLE));
+    assert!(!g.keywords(bears).has(Keywords::HEXPROOF));
+    assert_eq!(g.power(bears), 2);
+}
+
+#[test]
+fn ipnu_rivulet_sacrifices_a_desert_to_mill_the_chosen_player_four() {
+    let mut g = multi(4);
+    let r = put(&mut g, 0, "Ipnu Rivulet");
+    let libs: Vec<usize> = (0..4).map(|p| library_len(&g, p)).collect();
+    act(&mut g, Action::ActivateWith(r, 0, r));
+    run(&mut g, pick(vec![Target::Player(2)]));
+    assert_eq!(g.obj(r).zone, Zone::Graveyard);
+    let now: Vec<usize> = (0..4).map(|p| library_len(&g, p)).collect();
+    assert_eq!(now, vec![libs[0], libs[1], libs[2] - 4, libs[3]]);
+}
+
+#[test]
+fn seeker_of_skybreak_untaps_a_creature() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Seeker of Skybreak");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    g.objects[bears.0 as usize].tapped = true;
+    act(&mut g, Action::Activate(s, 0));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert!(!g.obj(bears).tapped && g.obj(s).tapped);
+}
+
+#[test]
+fn sowing_mycospawn_fetches_a_land_and_exiles_one_if_kicked() {
+    for kicked in [false, true] {
+        let mut g = game2();
+        put(&mut g, 0, "Sol Ring");
+        let theirs = land_of(&g, 1, "Forest");
+        let lands = g.permanents(0).filter(|&x| g.types_of(x).land).count();
+        let c = hand(&mut g, 0, "Sowing Mycospawn");
+        assert_eq!(g.def_of(c).colors, [false; 5]);
+        act(
+            &mut g,
+            if kicked {
+                Action::CastKicked(c)
+            } else {
+                Action::Cast(c)
+            },
+        );
+        run(&mut g, pick(vec![Target::Object(theirs)]));
+        assert_eq!(g.permanents(0).filter(|&x| g.types_of(x).land).count(), lands + 1);
+        let gone = if kicked { Zone::Exile } else { Zone::Battlefield };
+        assert_eq!(g.obj(theirs).zone, gone);
+    }
+}
+
 #[test]
 fn every_lane_w5_d_card_is_supported() {
     // Parked, one line per card:
@@ -735,10 +873,11 @@ fn every_lane_w5_d_card_is_supported() {
     // Painter's Servant: [needs:other] chosen colour added to every card in every zone, spells and permanents
     // Zameck Guildmage: [needs:other][needs:counters] "This turn, each creature you control enters with an additional +1/+1 counter on it"
     // The Mindskinner: [needs:other] prevent damage your sources would deal to opponents and mill that many instead
-    // Feedback Bolt: [needs:count] damage equal to the artifacts you control to a player or planeswalker (W3cF's version hits players only)
     // Tasha, the Witch Queen: [needs:other] cast-a-spell-you-don't-own trigger, page counters on exiled cards, free cast from among them (and a 3/3 black Demon token)
     // Hindering Light: [needs:other] counter a spell that targets you or a permanent you control (the filter covers creatures only)
     // Armadillo Cloak: [needs:other] "Whenever enchanted creature deals damage, you gain that much life" — DealsDamageAmount is for the source only
+    // Braids, Cabal Minion: [needs:other] each player's upkeep, that player sacrifices an artifact, creature, or land of their choice (no such sacrifice filter)
+    // Noosegraf Mob: [needs:branch][needs:counters] "remove a +1/+1 counter from this creature. If you do, create a 2/2 black Zombie" on any player's spell
     // Slash the Ranks: [needs:other] destroy all creatures and planeswalkers except commanders
     for name in bolt_cards::scripts::W5_D_SCRIPTED {
         supported(name);
