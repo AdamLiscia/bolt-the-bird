@@ -786,3 +786,157 @@ fn eye_collector_mills_every_player_at_four_seats() {
     );
     assert_eq!(life(&g), vec![40, 40, 39, 40]);
 }
+
+// ---- Batch 4 ----
+
+#[test]
+fn spectral_snatcher_has_ward_and_swampcycles() {
+    let mut g = game2();
+    let s = hand(&mut g, 0, "Spectral Snatcher");
+    assert!(g.def_of(s).ward_discard);
+    let swamp = g.add_card(0, cid("Swamp"), Zone::Library);
+    act(&mut g, Action::Activate(s, 0));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(swamp)) {
+            Action::Pick(swamp)
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(s).zone, Zone::Graveyard);
+    assert_eq!(g.obj(swamp).zone, Zone::Hand);
+}
+
+#[test]
+fn lonely_arroyo_pings_a_chosen_opponent_at_four_seats() {
+    let mut g = game_n(4);
+    let a = hand(&mut g, 0, "Lonely Arroyo");
+    act(&mut g, Action::PlayLand(a));
+    run(&mut g, pick(vec![Target::Player(2)]));
+    assert!(g.obj(a).tapped);
+    assert_eq!(life(&g), vec![40, 40, 39, 40]);
+}
+
+#[test]
+fn merciless_harlequin_draws_and_drains_you() {
+    let mut g = game2();
+    let h = hand(&mut g, 0, "Merciless Harlequin");
+    let before = lib(&g, 0);
+    cast_with(&mut g, h, first);
+    assert_eq!(lib(&g, 0), before - 1);
+    assert_eq!(g.players[0].life, 39);
+    assert!(g.def_of(h).mana_ext.freerunning.is_some());
+}
+
+#[test]
+fn skybridge_towers_cashes_in_for_a_card() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Skybridge Towers");
+    let before = lib(&g, 0);
+    act(&mut g, Action::Activate(t, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(t).zone, Zone::Graveyard);
+    assert_eq!(lib(&g, 0), before - 1);
+}
+
+#[test]
+fn necrogen_mists_makes_the_active_player_discard_at_four_seats() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Necrogen Mists");
+    let yards: Vec<usize> = (0..4).map(|p| g.players[p].graveyard.len()).collect();
+    turn_of(&mut g, 5, 2);
+    let now: Vec<usize> = (0..4).map(|p| g.players[p].graveyard.len() - yards[p]).collect();
+    // Seats 1 and 2 had their upkeeps (seven cards each, so no cleanup discard); seat 0's one card
+    // is its own cleanup (eight cards after its draw); seat 3 hasn't had a turn.
+    assert_eq!(now, vec![1, 1, 1, 0]);
+}
+
+#[test]
+fn hoard_robber_makes_treasure_on_a_hit() {
+    let mut g = game2();
+    let r = put(&mut g, 0, "Hoard Robber");
+    attack_with(&mut g, &[r], 1, first);
+    finish_combat(&mut g);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+}
+
+#[test]
+fn geomancers_gambit_razes_a_land_which_its_controller_replaces() {
+    let mut g = game2();
+    let f = put(&mut g, 1, "Forest");
+    let lands = g.permanents(1).filter(|&x| g.types_of(x).land).count();
+    let before = lib(&g, 0);
+    let gg = hand(&mut g, 0, "Geomancer's Gambit");
+    act(&mut g, Action::Cast(gg));
+    act(&mut g, Action::Target(obj(f)));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.obj(f).zone, Zone::Graveyard);
+    assert_eq!(
+        g.permanents(1).filter(|&x| g.types_of(x).land).count(),
+        lands,
+        "a basic in its place"
+    );
+    assert_eq!(lib(&g, 0), before - 1);
+}
+
+#[test]
+fn striped_bears_and_pond_prophet_draw() {
+    for card in ["Striped Bears", "Pond Prophet"] {
+        let mut g = game2();
+        let c = hand(&mut g, 0, card);
+        let before = lib(&g, 0);
+        cast_with(&mut g, c, first);
+        assert_eq!(lib(&g, 0), before - 1, "{card}");
+    }
+}
+
+#[test]
+fn piggy_bank_leaves_a_treasure() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Piggy Bank");
+    murder(&mut g, p, first);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+}
+
+#[test]
+fn healer_of_the_pride_gains_two_per_creature() {
+    let mut g = game2();
+    put(&mut g, 0, "Healer of the Pride");
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, first);
+    assert_eq!(g.players[0].life, 42);
+    hand(&mut g, 1, "Grizzly Bears");
+    put(&mut g, 1, "Grizzly Bears");
+    assert_eq!(g.players[0].life, 42);
+}
+
+#[test]
+fn scouting_hawk_ramps_only_when_behind_on_lands() {
+    for (extra, gained) in [(0, 0), (1, 1)] {
+        let mut g = game2();
+        for _ in 0..extra {
+            put(&mut g, 1, "Forest");
+        }
+        let plains = |g: &Game| g.permanents(0).filter(|&x| g.def_of(x).name == "Plains").count();
+        let before = plains(&g);
+        let h = hand(&mut g, 0, "Scouting Hawk");
+        cast_with(&mut g, h, first);
+        assert_eq!(plains(&g) - before, gained, "{extra} more lands");
+    }
+}
+
+#[test]
+fn kuldotha_rebirth_sacrifices_an_artifact_for_goblins_and_feeds_the_beetle() {
+    let mut g = game2();
+    let beetle = put(&mut g, 0, "Mortician Beetle");
+    let orn = put(&mut g, 0, "Ornithopter");
+    let k = hand(&mut g, 0, "Kuldotha Rebirth");
+    act(&mut g, Action::CastWith(k, orn));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.obj(orn).zone, Zone::Graveyard);
+    let goblins = tokens(&g, 0, "Goblin");
+    assert_eq!(goblins.len(), 3);
+    assert_eq!(g.def_of(goblins[0]).colors, [false, false, false, true, false]);
+    assert_eq!(g.obj(beetle).counters, 1, "a player sacrificed a creature");
+}

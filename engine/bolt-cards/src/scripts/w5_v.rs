@@ -317,6 +317,93 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::DealsCombatDamageToPlayer, vec![], mills);
             },
         ),
+        // ---- Batch 4 ----
+        // Ward as Maha's; swampcycling as Twisted Abomination's.
+        "Spectral Snatcher" => s(&["Ward—Discard a card.", "Swampcycling {2}"], |d, _| {
+            d.ward_discard = true;
+            let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::Subtype("Swamp"), SearchTo::Hand)]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        // As Lush Oasis (pg_grow_r13_pb).
+        "Lonely Arroyo" => s(
+            &[
+                "This land enters tapped.",
+                "When this land enters, it deals 1 damage to target opponent.",
+                "{T}: Add {W} or {U}.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
+                on(d, When::Enters, vec![opp], vec![damage(1, Recipient::Target(0))]);
+                d.mana = Some(ManaSource::of(&[Color::White, Color::Blue]));
+            },
+        ),
+        // Freerunning as Overpowering Attack's (pg_b).
+        "Merciless Harlequin" => s(
+            &["Freerunning {1}{B}", "When this creature enters, you draw a card and you lose 1 life."],
+            |d, _| {
+                d.mana_ext.freerunning = ManaCost::parse("{1}{B}");
+                on(d, When::Enters, vec![], vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }]);
+            },
+        ),
+        "Skybridge Towers" => s(
+            &["This land enters tapped.", "{T}: Add {W} or {U}.", "{2}{W}{U}, {T}, Sacrifice this land: Draw a card."],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::White, Color::Blue]));
+                let n = activated(d, "{2}{W}{U}", true, vec![], vec![draw(1)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // As Necrogoyf's upkeep trigger (w2_l6).
+        "Necrogen Mists" => s(&["At the beginning of each player's upkeep, that player discards a card."], |d, _| {
+            on(d, When::Upkeep { your_turn_only: false }, vec![], vec![Effect::Discard { who: Who::ActivePlayer, n: 1 }]);
+        }),
+        "Hoard Robber" => s(
+            &["Whenever this creature deals combat damage to a player, create a Treasure token."],
+            |d, t| on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 }]),
+        ),
+        // As Ghost Quarter's (pg_d1), then the draw.
+        "Geomancer's Gambit" => s(
+            &[
+                "Destroy target land. Its controller may search their library for a basic land card, put it onto the battlefield, then shuffle.",
+                "Draw a card.",
+            ],
+            |d, _| {
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                spell(d, vec![land], vec![Effect::DestroyControllerMayFetchBasic(0), draw(1)]);
+            },
+        ),
+        "Striped Bears" => s(&["When this creature enters, draw a card."], |d, _| on(d, When::Enters, vec![], vec![draw(1)])),
+        "Pond Prophet" => s(&["When this creature enters, draw a card."], |d, _| on(d, When::Enters, vec![], vec![draw(1)])),
+        "Piggy Bank" => s(&["When this creature dies, create a Treasure token."], |d, t| {
+            on(d, When::Dies, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 }])
+        }),
+        "Healer of the Pride" => s(&["Whenever another creature you control enters, you gain 2 life."], |d, _| {
+            on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::GainLife { who: Who::You, n: 2 }]);
+        }),
+        // As Loyal Warhound (blc_b), with its ability word.
+        "Scouting Hawk" => s(
+            &["Keen Sight — When this creature enters, if an opponent controls more lands than you, search your library for a basic Plains card, put it onto the battlefield tapped, then shuffle."],
+            |d, _| {
+                let plains = SearchFor::LandTypes { types: land_types(&["Plains"]), basic: true };
+                let fetch = search(plains, SearchTo::Battlefield { tapped: true });
+                conditional(d, When::Enters, Condition::OpponentControlsMoreLands, vec![], vec![fetch]);
+            },
+        ),
+        // As Thraximundar's second trigger (w3_d4): the Beetle sacrificed itself is gone either way.
+        "Mortician Beetle" => s(&["Whenever a player sacrifices a creature, you may put a +1/+1 counter on this creature."], |d, _| {
+            d.gr_pc.round7_state = true;
+            may(d, When::GrPcPlayerSacrificesAnotherCreature, vec![], vec![Effect::CountersSelf { n: 1 }]);
+        }),
+        // The artifact named as Reshape's cost (`CastWith`); X unused.
+        "Kuldotha Rebirth" => s(
+            &["As an additional cost to cast this spell, sacrifice an artifact.", "Create three 1/1 red Goblin creature tokens."],
+            |d, t| {
+                d.extra_cost = Some(ExtraCost::LpPaSacrificeArtifactX);
+                spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("goblin_1_1_red"), n: 3 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -358,4 +445,18 @@ pub const W5_V_SCRIPTED: &[&str] = &[
     "Truefire Captain",
     "Brute Strength",
     "Eye Collector",
+    "Spectral Snatcher",
+    "Lonely Arroyo",
+    "Merciless Harlequin",
+    "Skybridge Towers",
+    "Necrogen Mists",
+    "Hoard Robber",
+    "Geomancer's Gambit",
+    "Striped Bears",
+    "Pond Prophet",
+    "Piggy Bank",
+    "Healer of the Pride",
+    "Scouting Hawk",
+    "Mortician Beetle",
+    "Kuldotha Rebirth",
 ];
