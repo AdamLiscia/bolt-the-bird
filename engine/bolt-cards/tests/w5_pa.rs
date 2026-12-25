@@ -694,6 +694,113 @@ fn heliods_intervention_destroys_x_or_gains_twice_x() {
     assert_eq!(life(&g), vec![40, 46]);
 }
 
+// ---- Round 3 ----
+
+#[test]
+fn day_of_destiny_pumps_only_your_legendary_creatures() {
+    let mut g = game2();
+    let legend = put(&mut g, 0, "Kaseto, Orochi Archmage");
+    let plain = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Drana, Kalastria Bloodchief");
+    put(&mut g, 0, "Day of Destiny");
+    assert_eq!((g.power(legend), g.toughness(legend)), (4, 4));
+    assert_eq!(g.power(plain), 2);
+    assert_eq!(g.power(theirs), 4);
+}
+
+#[test]
+fn vengeful_dead_drains_each_opponent_for_any_zombie_dying() {
+    let mut g = multi(4);
+    let dead = put(&mut g, 0, "Vengeful Dead");
+    let other = put(&mut g, 2, "Vengeful Dead");
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    let shock = hand(&mut g, 0, "Shock");
+    cast_with(&mut g, shock, pick(vec![obj(bears)]));
+    assert_eq!(life(&g), vec![40, 40, 40, 40], "not a Zombie");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![obj(other)]));
+    // Both Vengeful Deads see seat 2's Zombie die: seat 0's hits seats 1-3, seat 2's own hits 0, 1, 3.
+    assert_eq!(life(&g), vec![39, 38, 39, 38]);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![obj(dead)]));
+    assert_eq!(life(&g), vec![39, 37, 38, 37], "itself");
+}
+
+#[test]
+fn mindless_automaton_grows_by_discarding_and_draws_for_two_counters() {
+    let mut g = game2();
+    let m = hand(&mut g, 0, "Mindless Automaton");
+    cast_with(&mut g, m, first);
+    assert_eq!(g.obj(m).counters, 2);
+    let junk = hand(&mut g, 0, "Plains");
+    act(&mut g, Action::ActivateWith(m, 0, junk));
+    settle(&mut g);
+    assert_eq!(zone(&g, junk), Zone::Graveyard);
+    assert_eq!(g.obj(m).counters, 3);
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(m, 1));
+    settle(&mut g);
+    assert_eq!(g.obj(m).counters, 1);
+    assert_eq!(g.players[0].hand.len(), before + 1);
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(m, 1)),
+        "needs two counters"
+    );
+}
+
+#[test]
+fn thunderwolf_cavalry_counters_each_other_creature_you_control() {
+    let mut g = game2();
+    let cav = put(&mut g, 0, "Thunderwolf Cavalry");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Memnite");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::Attack(cav));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(life(&g)[1], 36);
+    assert_eq!(
+        [g.obj(cav).counters, g.obj(bears).counters, g.obj(theirs).counters],
+        [0, 1, 0]
+    );
+}
+
+#[test]
+fn world_shaper_may_mill_and_returns_lands_when_it_dies() {
+    let mut g = game2();
+    let ws = put(&mut g, 0, "World Shaper");
+    let land = graveyard(&mut g, 0, "Forest");
+    let spell = graveyard(&mut g, 0, "Lightning Bolt");
+    let bolt = hand(&mut g, 1, "Lightning Bolt");
+    let bolt2 = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt2, pick(vec![obj(ws)]));
+    assert_eq!(zone(&g, ws), Zone::Graveyard);
+    assert_eq!(
+        [zone(&g, land), zone(&g, spell)],
+        [Zone::Battlefield, Zone::Graveyard]
+    );
+    assert!(g.obj(land).tapped);
+    let _ = bolt;
+    // The attack trigger asks.
+    let mut g = game2();
+    let ws = put(&mut g, 0, "World Shaper");
+    let lib = g.players[0].library.len();
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::Attack(ws));
+    act(&mut g, Action::FinishAttacks);
+    let mut asked = false;
+    run(&mut g, |g| {
+        if g.legal_actions().contains(&Action::Yes) {
+            asked = true;
+            Action::Yes
+        } else {
+            first(g)
+        }
+    });
+    assert!(asked);
+    assert_eq!(g.players[0].library.len(), lib - 3);
+}
+
 #[test]
 fn every_lane_w5_pa_card_is_supported() {
     // Parked, one line per card:
@@ -786,6 +893,62 @@ fn every_lane_w5_pa_card_is_supported() {
     // Cliffside Rescuer: [needs:other] protection from each of your opponents.
     // Angel of Sanctions: [needs:other] embalm (the exile-until-leaves exists).
     // Halo Fountain: [needs:cost] untap tapped creatures you control as a cost.
+    // Round 3 parks:
+    // Timothar, Baron of Bats: [needs:other] linked exile with a granted token trigger that returns it.
+    // Glass-Cast Heart: [needs:cost] sacrifice thirteen Blood tokens; Vampires-attack trigger.
+    // Crossway Troublemakers: [needs:other] no "attacking Vampires you control" scope.
+    // Predators' Hour: [needs:zone-cast] granted combat-damage exile-and-play trigger.
+    // Swift Reconfiguration: [needs:other] becomes a Vehicle with crew 5, losing other card types.
+    // Silkguard: [needs:other] hexproof for Auras, Equipment and modified creatures.
+    // Gavel of the Righteous: [needs:cost][needs:counters] equip by removing a counter; double strike at four counters.
+    // Rumor Gatherer: [needs:count] "the second time this ability has resolved this turn".
+    // Killer Service: [needs:cost][needs:token=4/4 green Rhino Warrior creature token] pay {2} and sacrifice a token.
+    // Dogged Detective: [needs:other] graveyard trigger on an opponent's second draw.
+    // Determined Iteration: [needs:copy] populate with haste and sacrifice at end step.
+    // Reign of the Pit: [needs:count] X/X Demon by total power sacrificed.
+    // Fallen Shinobi: [needs:zone-cast] play the exiled cards free.
+    // Angler Turtle: [needs:other] opponents' creatures attack each combat if able.
+    // Brainstealer Dragon: [needs:zone-cast] exile top of each opponent's library, playable; enters-under-you trigger.
+    // Aboleth Spawn: [needs:copy] copy opponents' creatures' enters triggers.
+    // Heroes' Podium: [needs:count] +1/+1 per other legendary creature; look at X legendary creature.
+    // And They Shall Know No Fear: [needs:other] chosen-type pump (mass effects have only NotChosenType).
+    // Deny the Witch: [needs:other] counter a spell or ability; lose life per your creatures.
+    // The Flesh Is Weak: [needs:other] creatures with counters become artifacts; nonartifact creatures -1/-1.
+    // Defenders of Humanity: [needs:branch][needs:token=2/2 white Astartes Warrior creature token with vigilance] activation only with no creatures, your turn.
+    // Vexilus Praetor: [needs:other] commanders have protection from everything.
+    // Epistolary Librarian: [needs:zone-cast] free cast by mana value up to attackers.
+    // Anrakyr the Traveller: [needs:zone-cast][needs:cost] cast an artifact from hand or graveyard for life.
+    // Necron Monolith: [needs:count][needs:token=2/2 black Necron Warrior artifact creature token] per creature card milled.
+    // Tomb Blade: [needs:branch][needs:multiplayer] that player loses life per creature unless they sacrifice.
+    // Tomb Fortress: [needs:choice] return a creature card of your choice on resolution (not targeted).
+    // Drach'Nyen: [needs:count] +X/+0 by the exiled card's power.
+    // Seeker of Slaanesh: [needs:other] each opponent attacks with at least one creature.
+    // Blood for the Blood God!: [needs:cost] {1} less per creature that died this turn.
+    // The Horus Heresy: [needs:other] control for as long as the Saga remains; each player chooses a creature.
+    // Aspiring Champion: [needs:other] reveal until a creature, Demon damage.
+    // The First Tyrannic War: [needs:other] creature from hand with {X} counters by lands.
+    // Magus Lucea Kane: [needs:copy] copy the next X spell or ability.
+    // Hierophant Bio-Titan: [needs:cost] remove counters from creatures to reduce the cost.
+    // Ravener: [needs:other] ravenous plus "target creature attacks target opponent this turn".
+    // Workshop Elders: [needs:other] animate a noncreature artifact as 0/0 with counters.
+    // Padeem, Consul of Innovation: [needs:branch] greatest-mana-value artifact condition.
+    // Gideon Jura: [needs:other] forced attack on Gideon; becomes a creature.
+    // Necrotic Hex: [needs:choice] each player sacrifices six creatures.
+    // Battle Screech: [needs:cost] flashback by tapping three white creatures.
+    // Heaven // Earth: [needs:zone-cast] aftermath split card.
+    // Dance with Calamity: [needs:zone-cast] exile as many as you choose, cast free.
+    // Ugin's Mastery: [needs:other] manifest.
+    // Stonecoil Serpent: [needs:other] protection from multicolored.
+    // Descendants' Fury: [needs:other] reveal until a creature sharing a type.
+    // Titan of Littjara: [needs:count] draw per creature sharing a type.
+    // Loamcrafter Faun: [needs:count][needs:cost] discard lands, return that many targets.
+    // Songbirds' Blessing: [needs:other] reveal until an Aura.
+    // Eidolon of Countless Battles: [needs:other] bestow with per-creature and per-Aura scaling.
+    // Twice Upon a Time // Unlikely Meeting: [needs:other] two-Doctors cast restriction.
+    // Trenzalore Clocktower: [needs:counters][needs:branch] twelve time counters; Time Lord condition.
+    // Wreck and Rebuild: [needs:choice] mill then may put a land card onto the battlefield.
+    // Psychic Paper: [needs:other] name and creature type changes.
+    // Angrath's Marauders: [needs:other] doubling damage from every source you control (only all-source and creature-only doublers exist).
     for name in bolt_cards::scripts::W5_PA_SCRIPTED {
         supported(name);
     }

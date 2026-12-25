@@ -258,6 +258,56 @@ pub fn script(name: &str) -> Option<Script> {
                 modes(d, vec![destroy, Ability::new(vec![Filter::PLAYER], vec![gain])]);
             },
         ),
+        // ---- Round 3 ----
+        // Arvad's "other legendary creatures you control": the source is an enchantment, so "other"
+        // leaves nothing out unless something animates it.
+        "Day of Destiny" => s(&["Legendary creatures you control get +2/+2."], |d, _| {
+            static_on(d, Scope::W4cReady5OtherYourLegendaryCreatures, false, Keywords::NONE);
+            let st = d.statics.last_mut().expect("just added");
+            (st.power, st.toughness) = (2, 2);
+        }),
+        // Another Zombie, anyone's, by lane C's dies trigger; itself by its own dies trigger (one
+        // ability: never both for the same death, since lane C's is "another").
+        "Vengeful Dead" => s(&["Whenever this creature or another Zombie dies, each opponent loses 1 life."], |d, _| {
+            let drain = Effect::LoseLife { who: Who::EachOpponent, n: 1 };
+            let zombie = W3cWhich { other: true, subtype: Some("Zombie"), ..W3cWhich::CREATURE };
+            on(d, When::W3cC(W3cWhen::Dies(zombie)), vec![], vec![drain]);
+            on(d, When::Dies, vec![], vec![drain]);
+        }),
+        // The discard cost as Mindbreak Trap's; the counter cost as Experiment One's.
+        "Mindless Automaton" => s(
+            &[
+                "This creature enters with two +1/+1 counters on it.",
+                "{1}, Discard a card: Put a +1/+1 counter on this creature.",
+                "Remove two +1/+1 counters from this creature: Draw a card.",
+            ],
+            |d, _| {
+                d.enters_counters = Some((2, Condition::Always));
+                let n = activated(d, "{1}", false, vec![], vec![Effect::CountersSelf { n: 1 }]);
+                d.activated[n].discard_any_card = true;
+                let n = activated(d, "", false, vec![], vec![draw(1)]);
+                d.activated[n].remove_plus_counters = 2;
+            },
+        ),
+        "Thunderwolf Cavalry" => s(
+            &["Crushing Teeth — Whenever this creature deals combat damage to a player, put a +1/+1 counter on each other creature you control."],
+            |d, _| {
+                let others = What { creature: true, other: true, ..What::ANY };
+                let grow = run(N::Fixed(1), Do::Counters(On::Each(W::You, others)));
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![grow]);
+            },
+        ),
+        // The land return as Titania, Voice of Gaea's.
+        "World Shaper" => s(
+            &[
+                "Whenever this creature attacks, you may mill three cards.",
+                "When this creature dies, return all land cards from your graveyard to the battlefield tapped.",
+            ],
+            |d, _| {
+                may(d, When::Attacks, vec![], vec![Effect::Mill { who: Who::You, n: 3 }]);
+                on(d, When::Dies, vec![], vec![Effect::ReturnLandsFromGraveyardTapped]);
+            },
+        ),
         _ => None,
     }
 }
@@ -280,4 +330,9 @@ pub const W5_PA_SCRIPTED: &[&str] = &[
     "Realm Seekers",
     "Consuming Vapors",
     "Heliod's Intervention",
+    "Day of Destiny",
+    "Vengeful Dead",
+    "Mindless Automaton",
+    "Thunderwolf Cavalry",
+    "World Shaper",
 ];
