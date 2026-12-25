@@ -38,6 +38,9 @@ pub enum ObjectsCost {
     /// Push 5 core, lane std1: the creatures tapped for the source spell's teamwork; `need` is the
     /// total power N (game/w5c_std1.rs).
     W5cStd1Teamwork,
+    /// Push 5 core, lane meta4: the objects for the source spell's object cost; `need` is how many
+    /// or their total mana value (game/w5c_meta4.rs).
+    W5cMeta4,
 }
 
 /// Lane S's round-16 state on [`Game`].
@@ -208,6 +211,7 @@ impl Game {
             ObjectsCost::LpPaSacrificeForX(x) => self.lppa_x_sacrifice_options(p, source, x), // Reshape
             ObjectsCost::GrPcWaterbend => self.grpc_waterbend_options(p, chosen),             // the Unagi
             ObjectsCost::W5cStd1Teamwork => self.w5cstd1_teamwork_options(p, source, chosen), // teamwork
+            ObjectsCost::W5cMeta4 => self.w5cm4_options(p, source, chosen), // game/w5c_meta4.rs
         }
     }
 
@@ -306,6 +310,7 @@ impl Game {
             ObjectsCost::LpPaSacrificeForX(x) => self.lppa_cast_x_with(p, source, x, chosen[0]),
             ObjectsCost::GrPcWaterbend => {}   // answered in game/gr_pc.rs
             ObjectsCost::W5cStd1Teamwork => {} // answered in game/w5c_std1.rs
+            ObjectsCost::W5cMeta4 => {}        // answered in game/w5c_meta4.rs
         }
     }
 

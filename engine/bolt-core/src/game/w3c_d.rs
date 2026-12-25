@@ -48,6 +48,8 @@ pub enum W3cDCond {
     YouControlYourCommander,
     /// You've cast a noncreature spell this turn (Traxos, Academy Guardian).
     YouCastNoncreatureThisTurn,
+    /// Push 5 core, lane meta4 (game/w5c_meta4.rs).
+    W5cMeta4(crate::game::w5c_meta4::W5cM4Cond),
 }
 
 /// "... for each ..." (see [`W3cDAmount::Per`]). "You" is the player casting the spell.
@@ -75,6 +77,8 @@ pub enum W3cDCount {
     PlusCountersOnSource,
     /// The power of the creature it targets (Belt of Giant Strength).
     PowerOfTarget,
+    /// Push 5 core, lane meta4 (game/w5c_meta4.rs).
+    W5cMeta4(crate::game::w5c_meta4::W5cM4Count),
 }
 
 /// Permanents a lane D count counts.
@@ -449,6 +453,7 @@ impl Game {
                     }
             }),
             W3cDCond::YouControlYourCommander => self.lpj_controls_commander(p),
+            W3cDCond::W5cMeta4(c) => self.w5cm4_condition(p, c),
         }
     }
 
@@ -523,6 +528,7 @@ impl Game {
                 Some(&Chosen::Object(x, z)) if self.obj(x).zcc == z => self.power(x).max(0) as usize,
                 _ => 0,
             },
+            W3cDCount::W5cMeta4(c) => self.w5cm4_count(p, c),
         };
         n.min(u32::MAX as usize) as u32
     }
@@ -857,6 +863,7 @@ impl Game {
             cost.generic = cost
                 .generic
                 .saturating_sub(self.lpc_blue_discount_available(p, c));
+            let mut cost = self.w5cm4_floor(cost); // Trinisphere (game/w5c_meta4.rs)
             cost.generic = cost
                 .generic
                 .saturating_sub(self.lppb_assist_available(p, c, cost.generic));

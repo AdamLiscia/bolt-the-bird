@@ -165,20 +165,24 @@ impl Game {
         true
     }
 
-    /// March of Swirling Mist: the blue cards in `p`'s hand other than `card`.
+    /// March of Swirling Mist: the blue cards in `p`'s hand other than `card` (another color's
+    /// March, game/w5c_meta4.rs: that color's).
     fn lpc_blue_in_hand(&self, p: PlayerId, card: ObjId) -> Vec<ObjId> {
+        let k = self.def_of(card).lp_pb.w5c_meta4.march_color.unwrap_or(1) as usize;
         self.players[p]
             .hand
             .iter()
             .copied()
-            .filter(|&x| x != card && self.colors_of(x)[1])
+            .filter(|&x| x != card && self.colors_of(x)[k])
             .collect()
     }
 
     /// The most generic mana exiling blue cards could pay for `card` (two per blue card in hand):
     /// for pricing its cast choices.
     pub(super) fn lpc_blue_discount_available(&self, p: PlayerId, card: ObjId) -> u8 {
-        if !self.def_of(card).mana_ext.exile_blue_cards_for_two_less || self.obj(card).zone != Zone::Hand {
+        let def = self.def_of(card);
+        let march = def.mana_ext.exile_blue_cards_for_two_less || def.lp_pb.w5c_meta4.march_color.is_some();
+        if !march || self.obj(card).zone != Zone::Hand {
             return 0;
         }
         (self.lpc_blue_in_hand(p, card).len() * 2).min(255) as u8
@@ -219,8 +223,10 @@ impl Game {
     ) -> Vec<Action> {
         let mut cost = self.spell_cost(p, card, mode, &[]);
         cost.generic = cost.generic.saturating_sub((chosen.len() * 2).min(255) as u8);
+        let saves = cost.generic > 0;
+        let cost = self.w5cm4_floor(cost); // Trinisphere after the discount (game/w5c_meta4.rs)
         let mut v: Vec<Action> = Vec::new();
-        if cost.generic > 0 {
+        if saves {
             v.extend(
                 self.lpc_blue_in_hand(p, card)
                     .into_iter()

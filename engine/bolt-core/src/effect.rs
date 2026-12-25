@@ -4230,6 +4230,8 @@ pub enum Effect {
     LaneW5cMeta6(crate::game::w5c_meta6::W5cMeta6Effect),
     /// Push 5 core, lane meta3: small effects (game/w5c_meta3.rs).
     LaneW5cMeta3(crate::game::w5c_meta3::W5cMeta3Effect),
+    /// Push 5 core, lane meta4 (game/w5c_meta4.rs).
+    LaneW5cMeta4(crate::game::w5c_meta4::W5cM4Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).

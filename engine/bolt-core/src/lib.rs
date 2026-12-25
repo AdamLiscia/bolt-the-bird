@@ -131,6 +131,10 @@ pub use game::w5c_meta5::{
 };
 pub use game::w5c_meta6::{W5cMeta6Ask, W5cMeta6Effect, W5cMeta6Ext, W5cMeta6When};
 pub use game::w5c_meta3::{W5cMeta3Effect, W5cMeta3Ext, W5cMeta3Only};
+pub use game::w5c_meta4::{
+    W5cM4Act, W5cM4Cond, W5cM4Cost, W5cM4Count, W5cM4Effect, W5cM4Kind, W5cM4Need, W5cM4Way, W5cM4What,
+    W5cMeta4Ext,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

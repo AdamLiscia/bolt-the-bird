@@ -224,6 +224,8 @@ pub mod w5c_meta5;
 pub mod w5c_meta6;
 // Push 5 core, lane meta3: small filters, conditions and replacements (game/w5c_meta3.rs).
 pub mod w5c_meta3;
+// Push 5 core, lane meta4: object costs, March, Trinisphere, cost counts (game/w5c_meta4.rs).
+pub mod w5c_meta4;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3782,6 +3784,8 @@ pub struct Game {
     pub w5cm6: w5c_meta6::W5cMeta6State,
     /// Push 5 core, lane meta3's state (game/w5c_meta3.rs).
     pub w5cm3: w5c_meta3::W5cMeta3State,
+    /// Push 5 core, lane meta4's state (game/w5c_meta4.rs).
+    pub w5cm4: w5c_meta4::W5cMeta4State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4316,6 +4320,7 @@ impl Game {
             w5cm5: w5c_meta5::W5cMeta5State::default(),
             w5cm6: w5c_meta6::W5cMeta6State::default(),
             w5cm3: w5c_meta3::W5cMeta3State::default(),
+            w5cm4: w5c_meta4::W5cMeta4State::default(),
         }
     }
 
@@ -4536,6 +4541,7 @@ impl Game {
         self.w5cm5_note_def(def); // game/w5c_meta5.rs
         self.w5cm6_note_def(def); // game/w5c_meta6.rs
         self.w5cm3_note_def(def); // game/w5c_meta3.rs
+        self.w5cm4_note_def(def); // game/w5c_meta4.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -12866,6 +12872,9 @@ impl Game {
         if self.w5cstd1.on {
             self.w5cstd1_drop_both_modes(c, &mut v); // teamwork's both modes (game/w5c_std1.rs)
         }
+        if self.w5cm4.on {
+            self.w5cm4_modes(p, c, from_graveyard, &mut v); // object costs (game/w5c_meta4.rs)
+        }
         // Tannuk's warp, Leyline of Mutation's {W}{U}{B}{R}{G} (game/grow5.rs): an alternative
         // cost for a card in hand without one of its own (CR 118.9).
         if self.lppb.g5.alt_seen
@@ -13564,7 +13573,15 @@ impl Game {
             && mode
                 .extra
                 .is_some_and(|x| self.def_of(x).permanents_for_energy > 0);
-        let mut cost = if free || pitched || energized {
+        // An object cost's alternative cost (game/w5c_meta4.rs): its mana instead.
+        let m4alt = if self.w5cm4.on {
+            self.w5cm4_alt_mana(c, mode)
+        } else {
+            None
+        };
+        let mut cost = if let Some(m) = m4alt {
+            m
+        } else if free || pitched || energized {
             ManaCost::default()
         } else if mode.alt && self.lppb.g5.alt_seen && self.g5_alt_cost_for(p, c).is_some() {
             self.g5_alt_cost_for(p, c).expect("granted alternative cost") // game/grow5.rs
@@ -13701,6 +13718,9 @@ impl Game {
         ) = (&def.extra_cost, mode.extra)
         {
             cost = add_costs(&cost, m);
+        }
+        if let Some(m) = self.w5cm4.on.then(|| self.w5cm4_or_pay(c, mode)).flatten() {
+            cost = add_costs(&cost, &m); // "[object] or pay [mana]" (game/w5c_meta4.rs)
         }
         let less = match &def.reduction {
             Some(Reduction::IfYouControl(sub, n)) => {
@@ -14072,6 +14092,9 @@ impl Game {
         if def.mana_ext.w3c_f.offering.is_some() {
             self.w3cf_offered(mode, &mut cost); // game/w3c_f.rs
         }
+        if self.w5cm4.on {
+            cost = self.w5cm4_trinisphere(cost); // Trinisphere, last (game/w5c_meta4.rs)
+        }
         cost
     }
 
@@ -14292,6 +14315,9 @@ impl Game {
     }
 
     fn mode_affordable(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        if self.w5cm4.on && self.w5cm4_unpaid(c, mode) {
+            return false; // a required object cost left out (game/w5c_meta4.rs)
+        }
         // Sephara: the creatures tapped for the alternative cost can't also make its mana, so
         // check the mana with them tapped (they're tapped first as it's paid, see `finish_cast`).
         if let Some(alt) = self.alt_ext_tapping(c, mode) {
@@ -14338,6 +14364,13 @@ impl Game {
             .filter(|_| mode.flashback && (d.harmonize || self.obj(c).harmonize_eot))
             .or_else(|| self.lpjn_tapped_for_cost(c, mode.extra)) // New Blood (game/lp_jn.rs)
             .or_else(|| self.w3cf_offered_treasure(c, mode.extra)) // offering (game/w3c_f.rs)
+            .or_else(|| {
+                // a Treasure sacrificed for an object cost (game/w5c_meta4.rs)
+                self.w5cm4
+                    .on
+                    .then(|| self.w5cm4_not_a_mana_source(c, mode))
+                    .flatten()
+            })
     }
 
     /// The [`crate::card::AltCostExt`] a cast in `mode` pays that taps creatures, if any.
@@ -14387,7 +14420,8 @@ impl Game {
         cost.generic = cost
             .generic
             .saturating_sub(self.lpc_blue_discount_available(p, c));
-        // Assist (game/lp_pb.rs): another player could pay some of the generic mana.
+        let mut cost = self.w5cm4_floor(cost); // Trinisphere after those discounts (game/w5c_meta4.rs)
+                                               // Assist (game/lp_pb.rs): another player could pay some of the generic mana.
         cost.generic = cost
             .generic
             .saturating_sub(self.lppb_assist_available(p, c, cost.generic));
@@ -14431,6 +14465,7 @@ impl Game {
                         priced.generic = priced
                             .generic
                             .saturating_sub(self.lpc_blue_discount_available(p, c));
+                        let priced = self.w5cm4_floor(priced); // Trinisphere (game/w5c_meta4.rs)
                         self.can_pay_for(p, &priced, exclude, pay_for_spell(c, mode.mode))
                     })
             });
@@ -19330,6 +19365,11 @@ impl Game {
                 },
             ),
             (Pending::Priority(p), Action::CastWith(c, x))
+                if self.w5cm4.on && self.w5cm4_casts_with(p, c, x) =>
+            {
+                self.w5cm4_cast_with(p, c, x); // an object cost (game/w5c_meta4.rs)
+            }
+            (Pending::Priority(p), Action::CastWith(c, x))
                 if self.grpd.on && self.grpd_pit_casts(p, c, x) =>
             {
                 // Into the Pit: sacrifice the nonland permanent as part of the cost (game/gr_pd.rs).
@@ -21091,6 +21131,8 @@ impl Game {
         let revealed = revealed || tapped;
         // Champions of the Perfect: the beheld Elf is exiled, not sacrificed (game/lp_pa.rs).
         let revealed = revealed || self.lppa_behold_exile(card, item.extra.filter(|_| !item.flashback));
+        // An object cost's objects (game/w5c_meta4.rs).
+        let revealed = revealed || (self.w5cm4.on && self.w5cm4_pay(p, card, &item));
         if let Some(x) = item
             .extra
             .filter(|_| energy_by.is_none() && !foraged && !revealed)
@@ -25726,6 +25768,16 @@ impl Game {
                 }
                 _ => self.give_priority(p), // cancelled: nothing was exiled
             }
+            return;
+        }
+        if let Decision::PayWithObjects {
+            source,
+            cost: s16::ObjectsCost::W5cMeta4,
+            chosen,
+            ..
+        } = d.clone()
+        {
+            self.w5cm4_answer(p, source, chosen, a); // an object cost (game/w5c_meta4.rs)
             return;
         }
         if let Decision::PayWithObjects {
@@ -36557,6 +36609,7 @@ impl Game {
             Effect::LaneW5cMeta5(e) => self.w5cm5_effect(item, legal, e),     // game/w5c_meta5.rs
             Effect::LaneW5cMeta6(e) => self.w5cm6_effect(item, legal, e),     // game/w5c_meta6.rs
             Effect::LaneW5cMeta3(e) => self.w5cm3_effect(item, legal, e),     // game/w5c_meta3.rs
+            Effect::LaneW5cMeta4(e) => self.w5cm4_effect(item, e),            // game/w5c_meta4.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
