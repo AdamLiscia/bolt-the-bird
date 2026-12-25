@@ -892,6 +892,311 @@ fn wingspan_mentor_gives_a_flying_counter_and_grows_fliers() {
     );
 }
 
+fn all_tokens(g: &Game, p: usize) -> usize {
+    g.permanents(p).filter(|&x| g.is_token(x)).count()
+}
+
+/// Attacks with `who` (each at seat 1) and plays to the second main phase.
+fn attack_with(g: &mut Game, who: &[ObjId]) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    for &c in who {
+        act(g, Action::Attack(c));
+    }
+    act(g, Action::FinishAttacks);
+    advance(g, |g| g.step == Step::Main2);
+}
+
+#[test]
+fn sins_of_the_father_edicts_makes_klingons_per_opponent_and_drains_for_exiled_creatures() {
+    let mut g = multi(4);
+    let bears: Vec<ObjId> = (1..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let saga = hand(&mut g, 0, "Sins of the Father");
+    cast_with(&mut g, saga, first);
+    assert!(
+        bears.iter().all(|&b| zone(&g, b) == Zone::Graveyard),
+        "each opponent sacrificed"
+    );
+    assert_eq!(zone(&g, mine), Zone::Battlefield);
+    turn_of(&mut g, 7, 0);
+    assert_eq!(tokens(&g, 0, "Klingon Warrior").len(), 3, "one per opponent");
+    let memnite = graveyard(&mut g, 2, "Memnite");
+    let forest = graveyard(&mut g, 2, "Forest");
+    advance(&mut g, |g| {
+        g.turn == 11 && matches!(g.pending, Pending::ChooseTarget(_))
+    });
+    act(&mut g, Action::Target(Target::Player(2)));
+    settle(&mut g);
+    // Seat 2's graveyard held two creature cards (its sacrificed Bears and Memnite).
+    assert_eq!(
+        [zone(&g, bears[1]), zone(&g, memnite), zone(&g, forest)],
+        [Zone::Exile; 3]
+    );
+    assert_eq!(zone(&g, bears[0]), Zone::Graveyard, "only the target's graveyard");
+    assert_eq!(life(&g), vec![40, 38, 38, 38]);
+    assert_eq!(zone(&g, saga), Zone::Graveyard, "sacrificed after III");
+}
+
+#[test]
+fn glory_to_the_empire_makes_klingons_per_opponent_and_gives_melee() {
+    let mut g = multi(4);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let glory = hand(&mut g, 0, "Glory to the Empire!");
+    cast_with(&mut g, glory, first);
+    let klingons = tokens(&g, 0, "Klingon Warrior");
+    assert_eq!(klingons.len(), 3);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlayer(bears, 2));
+    act(&mut g, Action::AttackPlayer(klingons[0], 1));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.step == Step::Main2);
+    // Two opponents attacked: each attacker got +2/+2.
+    assert_eq!(life(&g), vec![40, 36, 36, 40]);
+}
+
+#[test]
+fn deliver_from_chaos_makes_borg_equal_to_the_exiled_mana_value() {
+    let mut g = game2();
+    let myr = put(&mut g, 1, "Myr Enforcer");
+    let ring = put(&mut g, 1, "Sol Ring");
+    let c = hand(&mut g, 0, "Deliver from Chaos");
+    cast_with(&mut g, c, pick(vec![obj(myr)]));
+    assert_eq!(zone(&g, myr), Zone::Exile);
+    assert_eq!(tokens(&g, 0, "Borg").len(), 7);
+    let c = hand(&mut g, 0, "Deliver from Chaos");
+    cast_with(&mut g, c, pick(vec![obj(ring)]));
+    assert_eq!(zone(&g, ring), Zone::Exile, "a noncreature artifact too");
+    assert_eq!(tokens(&g, 0, "Borg").len(), 8);
+}
+
+#[test]
+fn co_option_adjutant_gives_artifact_creatures_a_draw_on_hit() {
+    let mut g = game2();
+    put(&mut g, 0, "Co-Option Adjutant");
+    let memnite = put(&mut g, 0, "Memnite");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let before = g.players[0].hand.len();
+    attack_with(&mut g, &[memnite, bears]);
+    assert_eq!(life(&g)[1], 37);
+    assert_eq!(
+        g.players[0].hand.len(),
+        before + 1,
+        "only the artifact creature draws"
+    );
+}
+
+#[test]
+fn supplementation_node_gives_artifact_creatures_a_counter_on_hit() {
+    let mut g = game2();
+    let node = put(&mut g, 0, "Supplementation Node");
+    let memnite = put(&mut g, 0, "Memnite");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    attack_with(&mut g, &[node, memnite, bears]);
+    assert_eq!(
+        [
+            g.obj(node).counters,
+            g.obj(memnite).counters,
+            g.obj(bears).counters
+        ],
+        [1, 1, 0]
+    );
+}
+
+#[test]
+fn locutus_of_borg_gives_artifact_creatures_a_borg_on_hit() {
+    let mut g = game2();
+    let locutus = put(&mut g, 0, "Locutus of Borg");
+    let memnite = put(&mut g, 0, "Memnite");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    attack_with(&mut g, &[locutus, memnite, bears]);
+    assert_eq!(life(&g), vec![43, 34]);
+    assert_eq!(
+        tokens(&g, 0, "Borg").len(),
+        2,
+        "Locutus and Memnite, not the Bears"
+    );
+}
+
+#[test]
+fn noxious_ghoul_shrinks_non_zombies_as_any_zombie_enters() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let ghoul = put(&mut g, 1, "Diregraf Ghoul");
+    let nox = hand(&mut g, 0, "Noxious Ghoul");
+    cast_with(&mut g, nox, first);
+    assert_eq!(zone(&g, elves), Zone::Graveyard);
+    assert_eq!([g.power(bears), g.power(ghoul), g.power(nox)], [1, 2, 3]);
+    // An opponent's Zombie entering counts too.
+    let theirs = hand(&mut g, 1, "Diregraf Ghoul");
+    g.move_card(theirs, Zone::Battlefield);
+    settle(&mut g);
+    assert_eq!(zone(&g, bears), Zone::Graveyard);
+    assert_eq!(g.power(nox), 3);
+}
+
+#[test]
+fn headless_rider_makes_a_zombie_for_itself_and_your_nontoken_zombies() {
+    let mut g = game2();
+    let rider = put(&mut g, 0, "Headless Rider");
+    let ghoul = put(&mut g, 0, "Diregraf Ghoul");
+    let theirs = put(&mut g, 1, "Diregraf Ghoul");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![obj(theirs)]));
+    assert_eq!(tokens(&g, 0, "Zombie").len(), 0, "not yours");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![obj(ghoul)]));
+    let made = tokens(&g, 0, "Zombie");
+    assert_eq!(made.len(), 1);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![obj(made[0])]));
+    assert_eq!(tokens(&g, 0, "Zombie").len(), 0, "a token Zombie makes none");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![obj(rider)]));
+    assert_eq!(tokens(&g, 0, "Zombie").len(), 1, "itself");
+}
+
+#[test]
+fn mccoy_grows_your_creatures_as_your_doctors_enter_and_gives_lifelink() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    let mccoy = hand(&mut g, 0, "McCoy, Not a Bricklayer");
+    cast_with(&mut g, mccoy, first);
+    assert_eq!(
+        [
+            g.obj(bears).counters,
+            g.obj(mccoy).counters,
+            g.obj(theirs).counters
+        ],
+        [1, 1, 0]
+    );
+    let doc = hand(&mut g, 0, "Beverly Crusher, Ship's Doctor");
+    g.move_card(doc, Zone::Battlefield);
+    settle(&mut g);
+    assert_eq!([g.obj(bears).counters, g.obj(doc).counters], [2, 1]);
+    let their_doc = hand(&mut g, 1, "Beverly Crusher, Ship's Doctor");
+    g.move_card(their_doc, Zone::Battlefield);
+    settle(&mut g);
+    assert_eq!(g.obj(bears).counters, 2, "not their Doctor");
+    let plain = put(&mut g, 0, "Memnite");
+    assert!(g.keywords(bears).has(Keywords::LIFELINK));
+    assert!(!g.keywords(plain).has(Keywords::LIFELINK), "no counters");
+    assert!(!g.keywords(theirs).has(Keywords::LIFELINK));
+}
+
+#[test]
+fn boggart_shenanigans_pings_a_chosen_player_as_your_goblins_die() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Boggart Shenanigans");
+    let fanatic = put(&mut g, 0, "Mogg Fanatic");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let their_goblin = put(&mut g, 1, "Mogg Fanatic");
+    let answer = |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Yes) {
+            Action::Yes
+        } else if l.contains(&Action::Target(Target::Player(2))) {
+            Action::Target(Target::Player(2))
+        } else {
+            l[0]
+        }
+    };
+    act(&mut g, Action::Activate(fanatic, 0));
+    run(&mut g, answer);
+    assert_eq!(zone(&g, fanatic), Zone::Graveyard);
+    assert_eq!(
+        life(&g),
+        vec![40, 40, 38, 40],
+        "the Fanatic's 1, then Boggart Shenanigans' 1"
+    );
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![obj(bears)]));
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![obj(their_goblin)]));
+    assert_eq!(life(&g), vec![40, 40, 38, 40], "not a Goblin; not yours");
+}
+
+#[test]
+fn undead_butler_mills_and_may_exile_itself_to_return_a_creature_card() {
+    let mut g = game2();
+    let milled = [
+        top(&mut g, 0, "Grizzly Bears"),
+        top(&mut g, 0, "Forest"),
+        top(&mut g, 0, "Plains"),
+    ];
+    let butler = hand(&mut g, 0, "Undead Butler");
+    cast_with(&mut g, butler, first);
+    assert!(milled.iter().all(|&c| zone(&g, c) == Zone::Graveyard));
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let bears = milled[0];
+    cast_with(&mut g, bolt, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Yes) {
+            Action::Yes
+        } else if l.contains(&Action::Target(obj(bears))) {
+            Action::Target(obj(bears))
+        } else if l.contains(&Action::Target(obj(butler))) {
+            Action::Target(obj(butler))
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!([zone(&g, butler), zone(&g, bears)], [Zone::Exile, Zone::Hand]);
+}
+
+#[test]
+fn undead_butler_may_stay_in_the_graveyard() {
+    let mut g = game2();
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let butler = put(&mut g, 0, "Undead Butler");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::No) {
+            Action::No
+        } else if l.contains(&Action::Target(obj(butler))) {
+            Action::Target(obj(butler))
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!([zone(&g, butler), zone(&g, bears)], [Zone::Graveyard; 2]);
+}
+
+#[test]
+fn spreading_insurrection_steals_and_storm_copies_steal_more() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    tap(&mut g, bears);
+    let shock = hand(&mut g, 0, "Shock");
+    cast_with(&mut g, shock, pick(vec![Target::Player(1)]));
+    let c = hand(&mut g, 0, "Spreading Insurrection");
+    act(&mut g, Action::Cast(c));
+    let mut targeted = 0;
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        let want = if targeted == 0 { bears } else { elves };
+        if l.contains(&Action::Target(obj(want))) {
+            targeted += 1;
+            Action::Target(obj(want))
+        } else if l.contains(&Action::Yes) {
+            Action::Yes
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(
+        [g.obj(bears).controller, g.obj(elves).controller],
+        [0, 0],
+        "the copy took the Elves"
+    );
+    assert!(!g.obj(bears).tapped);
+    assert!(g.keywords(bears).has(Keywords::HASTE));
+}
+
 #[test]
 fn every_lane_w5_pa_card_is_supported() {
     // Parked, one line per card:
@@ -1097,6 +1402,65 @@ fn every_lane_w5_pa_card_is_supported() {
     // Mana Cannons: [needs:count] colours of the cast spell (the multicolored-cast trigger has no spell).
     // Wondrous Crucible: [needs:random][needs:copy] random graveyard card copied and cast.
     // Glint Raker: [needs:other] reveal that many, artifact to hand.
+    // Round 5 parks:
+    // Join the Collective: [needs:count] "nonartifact creatures destroyed this way" (ThisWay reads no nonartifact, and Sum floors each term at 0).
+    // On the Shoulders of Giants: [needs:other] no static scope for "historic creatures you control" (flying).
+    // Tuvok, Chief Tactical Officer: [needs:other] reselect which player or permanent an attacking creature attacks.
+    // Chronomantic Escape: [needs:other] "creatures can't attack you until your next turn", and the spell exiling itself with time counters as it resolves.
+    // Unification: [needs:other] the owner draws, then shuffles that creature into their library; a Spacecraft from hand or graveyard onto the battlefield.
+    // Galvanizing Tenor: [needs:count] goad up to X targets, X the number of opponents attacked (a target count from it).
+    // Rite of Oblivion: [needs:cost] sacrificing a nonland permanent as an additional cost to cast.
+    // Right of Vengeance: [needs:other] an until-end-of-turn trigger on creatures dealing combat damage to you (destroy that creature).
+    // Rite of Ascension: [needs:multiplayer] tokens tapped and attacking, one per opponent attacked (whom each attacks).
+    // Own the Day: [needs:cost][needs:other] {1} less per opponent attacked; untap creatures that attacked this turn; extra combat and main phase.
+    // The Promise of Kahless: [needs:other] an optional "sacrifice a Klingon or Warrior; if you do" then return all other Klingon and Warrior creature cards.
+    // Concerted Effort: [needs:other] creatures gain a keyword if any creature you control has it, for eight keyword groups.
+    // Grilka, Widowed Warrior: [needs:other] a threaten that also grants "deals combat damage to a player: that many tapped Treasures".
+    // Qo'noS Quartermaster: [needs:other] mana you don't lose as steps and phases end.
+    // Curzon Dax, Bound by Blood: [needs:other] one trigger for "another Klingon or Warrior" (two subtypes); creature card with mana value 3 or less from hand on death.
+    // Koloth, Tribble Hunter: [needs:token=1/1 white Tribble creature token with "This token can't block."][needs:other] all Tribbles goaded.
+    // Colossal Clone Master: [needs:copy] enter as a copy, not legendary, P/T the number of differently named lands.
+    // Chief Montgomery Scott: [needs:count] the number of differently named lands; counters by kind for creature or Spacecraft.
+    // S.S. Botany Bay: [needs:choice][needs:other] each opponent exiles a graveyard card of their choice; return creature cards exiled with it.
+    // Lieutenant Nyota Uhura: [needs:count][needs:zone-cast] differently named lands; cast from among another player's exiled cards.
+    // Command Chair: [needs:count] the greatest mana value among commanders you control.
+    // Starfleet Communicator: [needs:copy] "When you cast this spell, copy it"; the count of other creatures with a Communicator attached.
+    // Extraction Integrant: [needs:keyword-trigger] "Whenever a creature blocks this creature, that creature gets -1/-1" (no blocked-by-each-creature trigger).
+    // Gift of Perfection: [needs:other] assimilate from the cards each opponent revealed.
+    // Assimilation Assessor: [needs:other] assimilate a creature card exiled with it.
+    // Assimilate the Wounded: [needs:other] assimilate; per-opponent graveyard targets put there from the battlefield this turn.
+    // Ambulatory Reactor: [needs:other] granting a restricted mana ability (artifact spells and abilities of artifact sources only).
+    // Reclamation Specialist: [needs:cost] "Sacrifice an artifact creature" (no artifact-creature sacrifice cost).
+    // Borg Incursion: [needs:choice] artifact creatures gain protection from the color of your choice (a group grant with a color chosen).
+    // Transwarp Hub: [needs:choice] up to two artifact cards from among the milled cards into your hand.
+    // The Best of Both Worlds: [needs:other] assimilate, then exile and return the Borg assimilated with this Saga.
+    // Queen's Diamond: [needs:other] mana per charge counter, spendable only on your commander.
+    // Optimization Annex: [needs:counters] charge counters put on your artifacts get one more (replacement).
+    // Serra Avenger: [needs:other] can't be cast during your first three turns.
+    // Wojek Investigator: [needs:count] opponents with more cards in hand than you.
+    // Linvala, the Preserver: [needs:other] intervening-if "an opponent has more life than you" / "controls more creatures than you" as their own triggers.
+    // Thraben Watcher: [needs:other] no static scope "other nontoken creatures you control" (+1/+1 and vigilance).
+    // Always Watching: [needs:other] no static scope "nontoken creatures you control" (+1/+1 and vigilance).
+    // Seraph of the Sword: [needs:other] prevent all combat damage dealt to this creature.
+    // Tamiyo's Logbook: [needs:cost] costs {1} less to activate per other artifact you control.
+    // Launch Mishap: [needs:other] no "creature or planeswalker spell" target filter.
+    // Hit the Mother Lode: [needs:count] tapped Treasures equal to 10 minus the discovered card's mana value.
+    // Orb of Dragonkind: [needs:other] mana only for Dragon spells and Dragon abilities; reveal a Dragon from the top seven.
+    // Challenger Troll: [needs:other] "can't be blocked by more than one creature" for each creature you control with power 4 or greater.
+    // Rhonas the Indomitable: [needs:other] can't attack or block unless you control another creature with power 4 or greater.
+    // Monstrous Onslaught: [needs:count] X damage divided among any number of targets, X the greatest power among your creatures as cast.
+    // Tangleweave Armor: [needs:count] +X/+X, X the greatest mana value among your commanders.
+    // Lord of the Undead: [needs:other] no static scope "other Zombie creatures" (anyone's, not the source).
+    // Razorlash Transmogrant: [needs:cost] graveyard activation that costs {4} less if an opponent controls four or more nonbasic lands.
+    // Goblin Lackey: [needs:other] put a Goblin permanent card from your hand onto the battlefield when it deals damage to a player.
+    // Crimson Wisps: [needs:other] target creature becomes red (color change).
+    // Conspicuous Snoop: [needs:zone-cast] cast Goblin spells from the top of the library; gains the top card's activated abilities.
+    // Howlsquad Heavy: [needs:other] start your engines/max speed; a token that attacks this combat if able.
+    // Gruff Triplets: [needs:copy] two token copies of itself; counters on each creature named Gruff Triplets.
+    // Lathiel, the Bounteous Dawn: [needs:choice] distribute up to that many +1/+1 counters among any number of targets.
+    // Inniaz, the Gale Force: [needs:multiplayer][needs:choice] each player gains control of a permanent of your choice controlled by the player to their right.
+    // Soothsaying: [needs:choice] look at the top X and put them back in any order.
+    // Fatespinner: [needs:choice] that opponent chooses draw step, main phase or combat phase to skip.
     for name in bolt_cards::scripts::W5_PA_SCRIPTED {
         supported(name);
     }

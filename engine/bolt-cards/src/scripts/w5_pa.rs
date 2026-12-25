@@ -11,7 +11,31 @@ use bolt_core::game::w3c_a::{
 use bolt_core::W4cP910Effect;
 use bolt_core::{LpNsEffect, LpPbEffect, W3cDAmount, W3cDCount};
 use bolt_core::{W3cHEffect, W3cHFrom, W3cHKinds};
+use bolt_core::{W4cP2Gives, W4cP2Who};
 use bolt_core::{W4cP3Effect, W4cP3From, W4cP3Pick, W4cP3Then, W4cP3What, W4cP3Who};
+use std::sync::Arc;
+
+/// Artifact creatures you control.
+const ARTIFACT_CREATURES: W4cP2Who = W4cP2Who {
+    artifact: true,
+    ..W4cP2Who::YOUR_CREATURES
+};
+
+/// "Artifact creatures you control have \"Whenever this creature deals combat damage to a player,
+/// [effect].\"", as Organic Avulsion Unit's group and Markov Blademaster's trigger.
+fn artifact_creatures_on_hit(d: &mut CardDef, effect: Effect) {
+    let g = W4cP2Gives::trigger(When::DealsCombatDamageToPlayer, vec![], vec![effect]);
+    d.mana_ext.w4c_p2.grant(ARTIFACT_CREATURES, g);
+}
+
+/// Melee (CR 702.121a), as Adriana, Captain of the Guard's.
+fn melee() -> Arc<W4cP2Gives> {
+    W4cP2Gives::trigger(
+        When::Attacks,
+        vec![],
+        vec![Effect::LaneLpPb(LpPbEffect::GrowMelee)],
+    )
+}
 
 fn run(n: N, what: Do) -> Effect {
     W3cAEffect::Run(n, what).effect()
@@ -378,6 +402,131 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{2}{U}", true, vec![], vec![run(N::Fixed(1), Do::Counters(On::Each(W::You, fliers)))]);
             },
         ),
+        // Chapter I as Sheoldred's Edict's first mode; II counts opponents; III's count reads what
+        // the exile moved, by owner.
+        "Sins of the Father" => s(
+            &[
+                "I — Each opponent sacrifices a nontoken creature of their choice.",
+                "II — For each opponent, you create a 2/1 red Klingon Warrior creature token with haste.",
+                "III — Exile target player's graveyard. Each opponent loses life equal to the number of creature cards exiled this way.",
+            ],
+            |d, t| {
+                let klingon = t.grown("klingon_warrior_2_1_red_haste");
+                chapter(d, 1, Ability::new(vec![], vec![Effect::OpponentSacrificesOfKind(0)]));
+                let tokens = run(N::OpponentCount, Do::Tokens { who: W::You, def: klingon });
+                chapter(d, 2, Ability::new(vec![], vec![tokens]));
+                let exile = W3cAEffect::ExileCards(W::Slot(0), What::ANY).effect();
+                let creatures = N::ThisWay(W::Everyone, What { creature: true, ..What::ANY });
+                let drain = run(creatures, Do::LoseLife(W::Opponents));
+                chapter(d, 3, Ability::new(vec![Filter::PLAYER], vec![exile, drain]));
+            },
+        ),
+        "Glory to the Empire!" => s(
+            &[
+                "When this enchantment enters, create a number of 2/1 red Klingon Warrior creature tokens with haste equal to the number of opponents you have.",
+                "Creatures you control have melee.",
+            ],
+            |d, t| {
+                let klingon = t.grown("klingon_warrior_2_1_red_haste");
+                on(d, When::Enters, vec![], vec![run(N::OpponentCount, Do::Tokens { who: W::You, def: klingon })]);
+                d.mana_ext.w4c_p2.grant(W4cP2Who::YOUR_CREATURES, melee());
+            },
+        ),
+        // X: the exiled permanent's mana value, as it last existed.
+        "Deliver from Chaos" => s(
+            &["Exile target artifact or creature. Create X 1/1 colorless Borg artifact creature tokens, where X is that permanent's mana value."],
+            |d, t| {
+                let borg = t.grown("borg_1_1_artifact");
+                let target = Filter { players: false, planeswalkers: false, artifacts: true, ..Filter::ANY };
+                let tokens = run(N::Slot(0, Stat::ManaValue), Do::Tokens { who: W::You, def: borg });
+                spell(d, vec![target], vec![Effect::Exile(0), tokens]);
+            },
+        ),
+        "Co-Option Adjutant" => s(
+            &["Artifact creatures you control have \"Whenever this creature deals combat damage to a player, draw a card.\""],
+            |d, _| artifact_creatures_on_hit(d, draw(1)),
+        ),
+        "Supplementation Node" => s(
+            &["Artifact creatures you control have \"Whenever this creature deals combat damage to a player, put a +1/+1 counter on it.\""],
+            |d, _| artifact_creatures_on_hit(d, Effect::CountersSelf { n: 1 }),
+        ),
+        "Locutus of Borg" => s(
+            &["Artifact creatures you control have \"Whenever this creature deals combat damage to a player, create a 1/1 colorless Borg artifact creature token.\""],
+            |d, t| {
+                let borg = Effect::CreateToken { who: Who::You, def: t.grown("borg_1_1_artifact"), n: 1 };
+                artifact_creatures_on_hit(d, borg);
+            },
+        ),
+        "Noxious Ghoul" => s(
+            &["Whenever this creature or another Zombie enters, all non-Zombie creatures get -1/-1 until end of turn."],
+            |d, _| {
+                let others = What { creature: true, not_subtypes: &["Zombie"], ..What::ANY };
+                let shrink = run(N::Fixed(1), Do::Pump { on: On::Each(W::Everyone, others), power: -1, toughness: -1 });
+                let zombie = W3cWhich { other: true, creature: false, subtype: Some("Zombie"), ..W3cWhich::CREATURE };
+                on(d, When::W3cC(W3cWhen::Enters(zombie)), vec![], vec![shrink]);
+                on(d, When::Enters, vec![], vec![shrink]);
+            },
+        ),
+        "Headless Rider" => s(
+            &["Whenever this creature or another nontoken Zombie you control dies, create a 2/2 black Zombie creature token."],
+            |d, t| {
+                let token = Effect::CreateToken { who: Who::You, def: t.zombie, n: 1 };
+                let zombie = W3cWhich { subtype: Some("Zombie"), ..W3cWhich::YOUR_OTHER_NONTOKEN_CREATURE };
+                on(d, When::W3cC(W3cWhen::Dies(zombie)), vec![], vec![token]);
+                on(d, When::Dies, vec![], vec![token]);
+            },
+        ),
+        "McCoy, Not a Bricklayer" => s(
+            &[
+                "Whenever McCoy or another Doctor you control enters, put a +1/+1 counter on each creature you control.",
+                "Creatures you control with counters on them have lifelink.",
+            ],
+            |d, _| {
+                let grow = run(N::Fixed(1), Do::Counters(On::Each(W::You, What { creature: true, ..What::ANY })));
+                let doctor = W3cWhich { other: true, creature: false, yours: Some(true), subtype: Some("Doctor"), ..W3cWhich::CREATURE };
+                on(d, When::W3cC(W3cWhen::Enters(doctor)), vec![], vec![grow]);
+                on(d, When::Enters, vec![], vec![grow]);
+                static_on(d, Scope::W4cP910YourCreaturesWithAnyCounter, false, Keywords::LIFELINK);
+            },
+        ),
+        // Any Goblin permanent put into a graveyard from the battlefield (lane C's "dies" with no
+        // creature requirement).
+        "Boggart Shenanigans" => s(
+            &["Whenever another Goblin you control is put into a graveyard from the battlefield, you may have this enchantment deal 1 damage to target player or planeswalker."],
+            |d, _| {
+                let goblin = W3cWhich { other: true, creature: false, yours: Some(true), subtype: Some("Goblin"), ..W3cWhich::CREATURE };
+                let face = Filter { creatures: false, ..Filter::ANY };
+                may(d, When::W3cC(W3cWhen::Dies(goblin)), vec![face], vec![damage(1, Recipient::Target(0))]);
+            },
+        ),
+        // The reflexive return as The Balrog of Moria's (trigger 2 is the When::Never one).
+        "Undead Butler" => s(
+            &[
+                "When this creature enters, mill three cards.",
+                "When this creature dies, you may exile it. When you do, return target creature card from your graveyard to your hand.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Mill { who: Who::You, n: 3 }]);
+                may(d, When::Dies, vec![], vec![Effect::ExileSourceFromGraveyardOrStop, Effect::Reflexive(2)]);
+                on(d, When::Never, vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]);
+            },
+        ),
+        // As Goatnap's control change; storm as Mind's Desire's.
+        "Spreading Insurrection" => s(
+            &[
+                "Gain control of target creature you don't control until end of turn. Untap that creature. It gains haste until end of turn.",
+                "Storm",
+            ],
+            |d, _| {
+                let effects = vec![
+                    Effect::GainControlUntilEot(0),
+                    Effect::UntapTarget(0),
+                    Effect::Grant { slot: 0, keywords: Keywords::HASTE },
+                ];
+                spell(d, vec![Filter::CREATURE.controlled_by(Controller::Opponent)], effects);
+                on(d, When::YouCastThis, vec![], vec![Effect::CopySourceSpell { storm: true }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -409,4 +558,16 @@ pub const W5_PA_SCRIPTED: &[&str] = &[
     "Scepter of Celebration",
     "Burakos, Party Leader",
     "Wingspan Mentor",
+    "Sins of the Father",
+    "Glory to the Empire!",
+    "Deliver from Chaos",
+    "Co-Option Adjutant",
+    "Supplementation Node",
+    "Locutus of Borg",
+    "Noxious Ghoul",
+    "Headless Rider",
+    "McCoy, Not a Bricklayer",
+    "Boggart Shenanigans",
+    "Undead Butler",
+    "Spreading Insurrection",
 ];
