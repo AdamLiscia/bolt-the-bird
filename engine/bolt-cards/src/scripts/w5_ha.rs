@@ -72,18 +72,21 @@ static SPACECRAFT: W3cACount = W3cACount::Permanents(
 static ONE: W3cACount = W3cACount::Fixed(1);
 /// 1 minus the spells you've cast this turn: at least 1 exactly when you've cast none.
 static NO_SPELLS: W3cACount = W3cACount::Minus(&ONE, &SPELLS_CAST);
-/// Instant and sorcery spells you've cast this turn. Read as a condition (no stack item), it
-/// includes the spell resolving.
-static INSTANTS_SORCERIES_CAST: W3cACount = W3cACount::OtherInstantsSorceriesCast;
+/// Instant and sorcery spells you've cast this turn other than the resolving one (a copy isn't
+/// cast, so a copy subtracts nothing). Read by a W3cA run, which sees the stack item.
+static OTHER_INSTANTS_SORCERIES: W3cACount = W3cACount::OtherInstantsSorceriesCast;
+/// 1 if you've cast no other instant or sorcery spell this turn, else 0.
+static NONE_YET: W3cACount = W3cACount::Max(&[
+    W3cACount::Fixed(0),
+    W3cACount::Minus(&ONE, &OTHER_INSTANTS_SORCERIES),
+]);
+/// 1 if you've cast another instant or sorcery spell this turn, else 0.
+static ONE_IF_OTHER: W3cACount = W3cACount::Minus(&ONE, &NONE_YET);
 /// "opponents who control more creatures than you"
 static MORE_CREATURES: W3cACount = W3cACount::OpponentsControllingMore(W3cAWhat::CREATURE);
 
 static CONTROL_SPACECRAFT: W3cBCond =
     W3cBCond::Holds(Condition::W5cSmall(W5cSmallCond::CountAtLeast(&SPACECRAFT, 1)));
-static ANOTHER_INSTANT_SORCERY: W3cBCond = W3cBCond::Holds(Condition::W5cSmall(W5cSmallCond::CountAtLeast(
-    &INSTANTS_SORCERIES_CAST,
-    2,
-)));
 static OPPONENT_HAS_MORE: W3cBCond = W3cBCond::Holds(Condition::W5cSmall(W5cSmallCond::CountAtLeast(
     &MORE_CREATURES,
     1,
@@ -292,7 +295,7 @@ pub fn script(name: &str) -> Option<Script> {
                 conditional(d, When::Dies, at_least(&LESSONS, 1), vec![], vec![gain]);
             },
         ),
-        // The power as Enigma Drake's (on the battlefield), with lane A's graveyard-card count.
+        // The power as lane A's CDA (w3_c_a), with its graveyard-card count.
         "Dragonfly Swarm" => s(
             &[
                 "Flying, ward {1}",
@@ -302,9 +305,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 d.keywords = d.keywords.with(Keywords::FLYING);
                 d.ward = ManaCost::parse("{1}");
-                static_on(d, Scope::This, false, Keywords::NONE);
-                let st = d.statics.last_mut().expect("just added");
-                (st.power, st.scale) = (1, Some(NONCREATURE_NONLAND.scale()));
+                // CR 604.3: a characteristic-defining ability, every zone, layer 7a; toughness printed 3.
+                d.subsystems.w3c_a.cda = Some((Some(NONCREATURE_NONLAND), None));
                 conditional(d, When::Dies, at_least(&LESSONS, 1), vec![], vec![draw(1)]);
             },
         ),
@@ -429,16 +431,13 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![CREATURE], vec![branch]);
             },
         ),
-        // As Assert Perfection's bite, the pump only if this is your second instant or sorcery spell
-        // this turn (the count includes this one).
+        // As Assert Perfection's bite; the pump 0 or 1 times by the instants and sorceries you cast
+        // this turn other than this spell (a copy of it counts the original).
         "Burrog Barrage" => s(
             &["Target creature you control gets +1/+0 until end of turn if you've cast another instant or sorcery spell this turn. Then it deals damage equal to its power to up to one target creature an opponent controls."],
             |d, _| {
-                let pump = Effect::LaneW3cB(W3cBEffect::If {
-                    cond: &ANOTHER_INSTANT_SORCERY,
-                    then: &[Effect::Pump { slot: 0, power: 1, toughness: 0 }],
-                    otherwise: &[],
-                });
+                let pump = W3cAEffect::Run(ONE_IF_OTHER, W3cADo::Pump { on: W3cAOn::Slot(0), power: 1, toughness: 0 });
+                let pump = pump.effect();
                 let mut a = Ability::new(vec![YOUR_CREATURE, OPP_CREATURE], vec![pump, Effect::Bite { from: 0, to: 1 }]);
                 a.min_targets = Some(1); // the second target is "up to one"
                 d.spell = Some(a);

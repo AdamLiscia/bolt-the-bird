@@ -855,6 +855,14 @@ fn edgar_grows_at_end_step_only_if_you_cast_no_spell() {
         }
         turn_of(&mut g, 4, 1);
         assert_eq!(g.obj(e).counters, if cast { 0 } else { 2 }, "cast {cast}");
+        // Seat 1 casts nothing, and Edgar's controller casts nothing on seat 1's turn: "your" end
+        // step only.
+        turn_of(&mut g, 5, 0);
+        assert_eq!(
+            g.obj(e).counters,
+            if cast { 0 } else { 2 },
+            "not at an opponent's end step"
+        );
     }
 }
 
@@ -899,6 +907,9 @@ fn invasive_maneuvers_deals_five_with_a_spacecraft() {
 }
 
 #[test]
+// A copy of it (not cast) counts the original as another instant or sorcery: the run reads the
+// stack item, and only a cast spell subtracts itself (w3c_a's OtherInstantsSorceriesCast). No
+// copy-without-casting effect is handy for a test.
 fn burrog_barrage_pumps_only_after_another_instant_or_sorcery() {
     for other in [false, true] {
         let mut g = game2();
@@ -930,6 +941,36 @@ fn flight_deck_coordinator_and_frontline_war_rager_with_two_tapped_creatures() {
         assert_eq!(g.players[0].life, if two { 42 } else { 40 }, "{tapped} tapped");
         assert_eq!(g.obj(w).counters, i32::from(two));
     }
+}
+
+#[test]
+fn emeritus_of_woe_ignores_an_opponents_end_step() {
+    let mut g = game2();
+    let e = hand(&mut g, 0, "Emeritus of Woe // Demonic Tutor");
+    cast_with(&mut g, e, first);
+    act(&mut g, Action::CastOmen(e));
+    settle(&mut g);
+    assert!(!g.is_prepared(e));
+    turn_of(&mut g, 4, 1);
+    for _ in 0..2 {
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let bolt = hand(&mut g, 1, "Lightning Bolt");
+        cast_with(&mut g, bolt, pick(vec![obj(bears)]));
+    }
+    turn_of(&mut g, 5, 0);
+    assert!(!g.is_prepared(e), "two deaths, but at seat 1's end step");
+}
+
+#[test]
+fn dragonfly_swarm_power_is_defined_in_every_zone() {
+    let mut g = game2();
+    for n in ["Opt", "Pacifism", "Grizzly Bears"] {
+        graveyard(&mut g, 0, n);
+    }
+    let h = hand(&mut g, 0, "Dragonfly Swarm");
+    assert_eq!(pt(&g, h), (2, 3), "in hand");
+    let gy = graveyard(&mut g, 0, "Dragonfly Swarm");
+    assert_eq!(pt(&g, gy), (2, 3), "in the graveyard");
 }
 
 #[test]
