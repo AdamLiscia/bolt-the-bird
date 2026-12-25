@@ -998,6 +998,405 @@ fn beast_of_burden_counts_every_creature() {
 }
 
 #[test]
+fn avaricious_dragon_draws_extra_and_discards_at_end() {
+    supported("Avaricious Dragon");
+    let mut g = game2();
+    put(&mut g, 0, "Avaricious Dragon");
+    let theirs = g.players[1].hand.len();
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.players[1].hand.len(), theirs + 1, "not on an opponent's turn");
+    turn_of(&mut g, 5, 0);
+    assert_eq!(
+        g.players[0].hand.len(),
+        2,
+        "discarded at its end step, then drew two"
+    );
+}
+
+#[test]
+fn bushmeat_poacher_gains_the_victims_toughness_and_draws() {
+    supported("Bushmeat Poacher");
+    let mut g = game2();
+    let p = put(&mut g, 0, "Bushmeat Poacher");
+    let angel = put(&mut g, 0, "Serra Angel");
+    let cards = g.players[0].hand.len();
+    act(&mut g, Action::ActivateWith(p, 0, angel));
+    settle(&mut g);
+    assert_eq!(g.obj(angel).zone, Zone::Graveyard);
+    assert_eq!(life(&g)[0], 44);
+    assert_eq!(g.players[0].hand.len(), cards + 1);
+    assert!(g.obj(p).tapped);
+}
+
+#[test]
+fn brotherhood_ambushers_has_freerunning() {
+    supported("Brotherhood Ambushers");
+    let def = &bolt_cards::set("CMD").unwrap().defs[cid("Brotherhood Ambushers")];
+    assert_eq!(def.mana_ext.freerunning.map(|c| c.mana_value()), Some(4));
+}
+
+#[test]
+fn arcbound_mouser_enters_with_one_and_passes_it_on() {
+    supported("Arcbound Mouser");
+    let mut g = game2();
+    let m = hand(&mut g, 0, "Arcbound Mouser");
+    cast_with(&mut g, m, first);
+    assert_eq!((g.obj(m).counters, g.power(m)), (1, 1));
+    assert!(g.keywords(m).has(Keywords::LIFELINK));
+    let golem = put(&mut g, 0, "Dross Golem");
+    murder(&mut g, m, |g| {
+        let l = g.legal_actions();
+        for a in [Action::Yes, Action::Target(obj(golem))] {
+            if l.contains(&a) {
+                return a;
+            }
+        }
+        l[0]
+    });
+    assert_eq!(g.obj(golem).counters, 1);
+}
+
+#[test]
+fn persistent_petitioners_mill_one_or_twelve() {
+    supported("Persistent Petitioners");
+    let mut g = multi(4);
+    let ps: Vec<ObjId> = (0..4).map(|_| put(&mut g, 0, "Persistent Petitioners")).collect();
+    let lib = g.players[2].library.len();
+    act(&mut g, Action::Activate(ps[0], 0));
+    act(&mut g, Action::Target(Target::Player(2)));
+    settle(&mut g);
+    assert_eq!(g.players[2].library.len(), lib - 1);
+    // Three untapped Advisors left: not enough for the twelve.
+    assert!(!g
+        .legal_actions()
+        .iter()
+        .any(|a| matches!(a, Action::ActivateWith(_, 1, _))));
+    let more = put(&mut g, 0, "Persistent Petitioners");
+    act(&mut g, Action::ActivateWith(more, 1, ps[1]));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        for a in [
+            Action::Target(Target::Player(2)),
+            Action::Pick(ps[2]),
+            Action::Pick(ps[3]),
+            Action::Pick(more),
+        ] {
+            if l.contains(&a) {
+                return a;
+            }
+        }
+        l[0]
+    });
+    assert_eq!(g.players[2].library.len(), lib - 13);
+    assert!(ps[1..].iter().all(|&x| g.obj(x).tapped) && g.obj(more).tapped);
+}
+
+#[test]
+fn caustic_wasps_may_destroy_an_artifact_of_the_player_it_hit() {
+    supported("Caustic Wasps");
+    let mut g = multi(4);
+    let w = put(&mut g, 0, "Caustic Wasps");
+    let far = put(&mut g, 2, "Sol Ring");
+    let near = put(&mut g, 1, "Sol Ring");
+    attack_with(&mut g, &[w], 2, first);
+    let mut offered = vec![];
+    advance(&mut g, |g| {
+        matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_)) || g.step == Step::Main2
+    });
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Yes) {
+            return Action::Yes;
+        }
+        offered = object_targets(g);
+        Action::Target(obj(far))
+    });
+    assert!(offered.contains(&far) && !offered.contains(&near), "{offered:?}");
+    finish_combat(&mut g);
+    assert_eq!(life(&g)[2], 39);
+    assert_eq!(g.obj(far).zone, Zone::Graveyard);
+    assert_eq!(g.obj(near).zone, Zone::Battlefield);
+}
+
+#[test]
+fn hall_enters_tapped_and_investigates() {
+    supported("Hall");
+    let mut g = game2();
+    let h = hand(&mut g, 0, "Hall");
+    act(&mut g, Action::PlayLand(h));
+    settle(&mut g);
+    assert!(g.obj(h).tapped);
+    let h2 = put(&mut g, 0, "Hall");
+    act(&mut g, Action::Activate(h2, 0));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Clue").len(), 1);
+}
+
+#[test]
+fn stone_seeder_hierophant_untaps_on_landfall() {
+    supported("Stone-Seeder Hierophant");
+    let mut g = game2();
+    let s = put(&mut g, 0, "Stone-Seeder Hierophant");
+    let forest = named(&g, 0, "Forest")[0];
+    g.objects[forest.0 as usize].tapped = true;
+    act(&mut g, Action::Activate(s, 0));
+    act(&mut g, Action::Target(obj(forest)));
+    settle(&mut g);
+    assert!(!g.obj(forest).tapped && g.obj(s).tapped);
+    let land = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(land));
+    settle(&mut g);
+    assert!(!g.obj(s).tapped, "landfall");
+}
+
+#[test]
+fn skyclave_shadowcat_grows_and_draws_for_countered_deaths() {
+    supported("Skyclave Shadowcat");
+    let mut g = game2();
+    let cat = put(&mut g, 0, "Skyclave Shadowcat");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(cat, 0, bears));
+    settle(&mut g);
+    assert_eq!(g.obj(cat).counters, 1);
+    let cards = g.players[0].hand.len();
+    murder(&mut g, cat, first);
+    assert_eq!(g.players[0].hand.len(), cards + 1, "drew one for the Shadowcat");
+}
+
+#[test]
+fn eiganjo_exemplar_pumps_a_lone_samurai() {
+    supported("Eiganjo Exemplar");
+    let mut g = game2();
+    let e = put(&mut g, 0, "Eiganjo Exemplar"); // a Samurai itself
+    attack_with(&mut g, &[e], 1, first);
+    assert_eq!((g.power(e), g.toughness(e)), (3, 2));
+    let mut g = game2();
+    let e = put(&mut g, 0, "Eiganjo Exemplar");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    attack_with(&mut g, &[e, bears], 1, first);
+    assert_eq!(g.power(e), 2, "not alone");
+}
+
+#[test]
+fn call_to_glory_untaps_and_pumps_samurai() {
+    supported("Call to Glory");
+    let mut g = game2();
+    let sam = put(&mut g, 0, "Eiganjo Exemplar");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    g.objects[bears.0 as usize].tapped = true;
+    let c = hand(&mut g, 0, "Call to Glory");
+    cast_with(&mut g, c, first);
+    assert!(!g.obj(bears).tapped);
+    assert_eq!((g.power(sam), g.power(bears)), (3, 2));
+}
+
+#[test]
+fn thrashing_wumpus_pings_everything() {
+    supported("Thrashing Wumpus");
+    let mut g = multi(4);
+    let w = put(&mut g, 0, "Thrashing Wumpus");
+    let elf = put(&mut g, 2, "Llanowar Elves");
+    act(&mut g, Action::Activate(w, 0));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![39, 39, 39, 39]);
+    assert_eq!(g.obj(elf).zone, Zone::Graveyard);
+    assert_eq!(g.obj(w).damage, 1);
+}
+
+#[test]
+fn elvish_lyrist_destroys_an_enchantment() {
+    supported("Elvish Lyrist");
+    let mut g = game2();
+    let l = put(&mut g, 0, "Elvish Lyrist");
+    let a = put(&mut g, 1, "Glorious Anthem");
+    act(&mut g, Action::Activate(l, 0));
+    act(&mut g, Action::Target(obj(a)));
+    settle(&mut g);
+    assert_eq!((g.obj(l).zone, g.obj(a).zone), (Zone::Graveyard, Zone::Graveyard));
+}
+
+#[test]
+fn reito_sentinel_mills_three_and_tucks_a_card() {
+    supported("Reito Sentinel");
+    let mut g = multi(4);
+    let lib = g.players[2].library.len();
+    let r = hand(&mut g, 0, "Reito Sentinel");
+    cast_with(&mut g, r, pick(vec![Target::Player(2)]));
+    assert_eq!(g.players[2].library.len(), lib - 3);
+    let card = g.players[2].graveyard[0];
+    act(&mut g, Action::Activate(r, 0));
+    act(&mut g, Action::Target(obj(card)));
+    settle(&mut g);
+    assert_eq!(g.players[2].library[0], card, "the bottom of its owner's library");
+}
+
+#[test]
+fn sedraxis_specter_makes_the_player_it_hit_discard() {
+    supported("Sedraxis Specter");
+    let mut g = multi(4);
+    for p in 1..4 {
+        hand(&mut g, p, "Grizzly Bears");
+    }
+    let s = put(&mut g, 0, "Sedraxis Specter");
+    attack_with(&mut g, &[s], 2, first);
+    finish_combat(&mut g);
+    assert_eq!(life(&g)[2], 37);
+    let hands: Vec<usize> = (1..4).map(|p| g.players[p].hand.len()).collect();
+    assert_eq!(hands[1] + 1, hands[0], "seat 2 discarded, {hands:?}");
+    assert_eq!(hands[0], hands[2]);
+    let def = &bolt_cards::set("CMD").unwrap().defs[cid("Sedraxis Specter")];
+    assert!(def.activated.iter().any(|a| a.from_graveyard));
+}
+
+#[test]
+fn immolating_souleater_pumps_for_red_or_life() {
+    supported("Immolating Souleater");
+    let mut g = game2();
+    let s = put(&mut g, 0, "Immolating Souleater");
+    act(&mut g, Action::Activate(s, 0));
+    settle(&mut g);
+    assert_eq!(g.power(s), 2);
+}
+
+#[test]
+fn winter_soldier_enters_tapped() {
+    supported("Winter Soldier, Bucky Barnes");
+    let mut g = game2();
+    let w = hand(&mut g, 0, "Winter Soldier, Bucky Barnes");
+    cast_with(&mut g, w, first);
+    assert!(g.obj(w).tapped);
+}
+
+#[test]
+fn unbender_tine_untaps_another_permanent() {
+    supported("Unbender Tine");
+    let mut g = game2();
+    let t = put(&mut g, 0, "Unbender Tine");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    g.objects[bears.0 as usize].tapped = true;
+    act(&mut g, Action::Activate(t, 0));
+    assert!(!object_targets(&g).contains(&t), "another");
+    act(&mut g, Action::Target(obj(bears)));
+    settle(&mut g);
+    assert!(!g.obj(bears).tapped);
+}
+
+#[test]
+fn crown_of_flames_pumps_and_returns() {
+    supported("Crown of Flames");
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Crown of Flames");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(obj(bears)));
+    settle(&mut g);
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(g.power(bears), 3);
+    act(&mut g, Action::Activate(c, 1));
+    settle(&mut g);
+    assert!(g.players[0].hand.contains(&c));
+}
+
+#[test]
+fn goblin_tunneler_makes_a_small_creature_unblockable() {
+    supported("Goblin Tunneler");
+    let mut g = game2();
+    let t = put(&mut g, 0, "Goblin Tunneler");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 0, "Serra Angel");
+    act(&mut g, Action::Activate(t, 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&bears) && !offered.contains(&angel));
+    act(&mut g, Action::Target(obj(bears)));
+    settle(&mut g);
+    assert!(g.keywords(bears).has(Keywords::UNBLOCKABLE));
+}
+
+#[test]
+fn hunt_the_weak_counters_then_fights() {
+    supported("Hunt the Weak");
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let h = hand(&mut g, 0, "Hunt the Weak");
+    act(&mut g, Action::Cast(h));
+    act(&mut g, Action::Target(obj(bears)));
+    act(&mut g, Action::Target(obj(elf)));
+    settle(&mut g);
+    assert_eq!(g.obj(bears).counters, 1);
+    assert_eq!(g.obj(elf).zone, Zone::Graveyard);
+    assert_eq!(g.obj(bears).damage, 1);
+}
+
+#[test]
+fn toils_of_night_and_day_taps_two_different_permanents() {
+    supported("Toils of Night and Day");
+    let mut g = game2();
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Serra Angel");
+    let t = hand(&mut g, 0, "Toils of Night and Day");
+    act(&mut g, Action::Cast(t));
+    act(&mut g, Action::Target(obj(a)));
+    assert!(!object_targets(&g).contains(&a), "another target");
+    act(&mut g, Action::Target(obj(b)));
+    run(&mut g, yes_or_first);
+    assert!(g.obj(a).tapped && g.obj(b).tapped);
+}
+
+#[test]
+fn brimstone_roundup_makes_a_mercenary_on_the_second_spell() {
+    supported("Brimstone Roundup");
+    let mut g = game2();
+    put(&mut g, 0, "Brimstone Roundup");
+    for k in 0..2 {
+        let b = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(b));
+        act(&mut g, Action::Target(Target::Player(1)));
+        settle(&mut g);
+        assert_eq!(tokens(&g, 0, "Mercenary").len(), k);
+    }
+    let def = &bolt_cards::set("CMD").unwrap().defs[cid("Brimstone Roundup")];
+    assert!(def.activated.iter().any(|a| a.plot));
+}
+
+#[test]
+fn sphinx_of_lost_truths_discards_unless_kicked() {
+    supported("Sphinx of Lost Truths");
+    let mut g = game2();
+    for _ in 0..3 {
+        hand(&mut g, 0, "Grizzly Bears");
+    }
+    let s = hand(&mut g, 0, "Sphinx of Lost Truths");
+    let cards = g.players[0].hand.len();
+    cast_with(&mut g, s, first);
+    assert_eq!(g.players[0].hand.len(), cards - 1, "drew three, discarded three");
+    let s = hand(&mut g, 0, "Sphinx of Lost Truths");
+    let cards = g.players[0].hand.len();
+    act(&mut g, Action::CastKicked(s));
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), cards + 2, "kicked: kept all three");
+}
+
+#[test]
+fn genasi_enforcers_pumps_only_its_namesakes() {
+    supported("Genasi Enforcers");
+    let mut g = game2();
+    let a = put(&mut g, 0, "Genasi Enforcers");
+    let b = put(&mut g, 0, "Genasi Enforcers");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(a, 0));
+    settle(&mut g);
+    assert_eq!((g.power(a), g.power(b), g.power(bears)), (2, 2, 2));
+    assert_eq!(
+        bolt_cards::set("CMD").unwrap().defs[cid("Genasi Enforcers")]
+            .mana_ext
+            .myriad,
+        1
+    );
+}
+
+#[test]
 fn every_lane_w5_ae_card_is_supported() {
     // Already supported before this lane: Slippery Bogle, Grendel, Spawn of Knull, Healer's Flock, Boros Swiftblade,
     // Garruk's Gorehorn.

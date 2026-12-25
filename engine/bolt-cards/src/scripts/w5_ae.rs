@@ -9,7 +9,10 @@ use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
     W3cAWho as W,
 };
-use bolt_core::{LpFEffect, LpPdEffect, SubsystemEffect, W3cBCond, W3cBEffect, W3cFEffect, W3cHKinds};
+use bolt_core::{
+    GrowPcEffect, LpFEffect, LpPdEffect, SubsystemEffect, W3cBCond, W3cBEffect, W3cFEffect, W3cHCount,
+    W3cHEffect, W3cHKinds, W4cP910What, W4cP910When,
+};
 
 /// "[on] get +X*power/+X*toughness until end of turn", X counted on resolution (w3_c_a's).
 fn pump(n: N, on: On, power: i32, toughness: i32) -> Effect {
@@ -21,6 +24,14 @@ const ENCHANTMENT: Filter = Filter {
     creatures: false,
     planeswalkers: false,
     enchantments: true,
+    ..Filter::ANY
+};
+
+const PERMANENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    any_permanent: true,
     ..Filter::ANY
 };
 
@@ -316,6 +327,213 @@ pub fn script(name: &str) -> Option<Script> {
                 (st.power, st.toughness, st.scale) = (1, 1, Some(N::Permanents(W::Everyone, What::CREATURE).scale()));
             },
         ),
+        // Flying from its oracle keywords; the draw as The Immortal Sun's, the discard as Anje's Ravager's.
+        "Avaricious Dragon" => s(
+            &["At the beginning of your draw step, draw an additional card.", "At the beginning of your end step, discard your hand."],
+            |d, _| {
+                conditional(d, When::EachDrawStep, Condition::YourTurn, vec![], vec![draw(1)]);
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::YouDiscardHand]);
+            },
+        ),
+        // As Ayli's first ability, with {T} and a draw.
+        "Bushmeat Poacher" => s(
+            &["{1}, {T}, Sacrifice another creature: You gain life equal to the sacrificed creature's toughness. Draw a card."],
+            |d, _| {
+                let n = activated(d, "{1}", true, vec![], vec![Effect::GainLifeAmount, draw(1)]);
+                d.activated[n].sacrifice_other_creature = true;
+                d.activated[n].amount_from_victim_toughness = true;
+            },
+        ),
+        // As Overpowering Attack's.
+        "Brotherhood Ambushers" => s(&["Freerunning {3}{B}"], |d, _| d.mana_ext.freerunning = ManaCost::parse("{3}{B}")),
+        // Lifelink from its oracle keywords; modular as Arcbound Ravager's.
+        "Arcbound Mouser" => s(&["Modular 1"], |d, _| {
+            d.lp_pb.w3c_h.on = true;
+            d.enters_counters = Some((1, Condition::Always));
+            const SHARE: Effect = Effect::Counters { slot: 0, n: 1 };
+            let machine = Filter { artifact_cards: true, ..CREATURE };
+            let all = Effect::LaneW3cH(W3cHEffect::With { count: W3cHCount::OnSource(W3cHKinds::PLUS), e: &SHARE });
+            may(d, When::Dies, vec![machine], vec![all]);
+        }),
+        // The mill as Codex Shredder's; the Advisors as Baylen's tokens (the player names each, this one
+        // included). The last line is deck construction only.
+        "Persistent Petitioners" => s(
+            &[
+                "{1}, {T}: Target player mills a card.",
+                "Tap four untapped Advisors you control: Target player mills twelve cards.",
+                "A deck can have any number of cards named Persistent Petitioners.",
+            ],
+            |d, _| {
+                activated(d, "{1}", true, vec![Filter::PLAYER], vec![Effect::Mill { who: Who::TargetPlayer(0), n: 1 }]);
+                let advisor = Filter { creatures: false, any_permanent: true, subtype: Some("Advisor"), ..YOUR_CREATURE };
+                let n = activated(d, "", false, vec![Filter::PLAYER], vec![Effect::Mill { who: Who::TargetPlayer(0), n: 12 }]);
+                d.activated[n].tap_named_permanent = Some(advisor);
+                d.activated[n].tap_named_count = 4;
+                d.activated[n].tap_named_includes_source = true;
+            },
+        ),
+        // Flying from its oracle keywords; "that player controls" as Scion of Calamity's.
+        "Caustic Wasps" => s(
+            &["Whenever this creature deals combat damage to a player, you may destroy target artifact that player controls."],
+            |d, _| {
+                let f = Filter { controller: Controller::Opponent, mp_that_player: true, ..ARTIFACT };
+                may(d, When::DealsCombatDamageToPlayer, vec![f], vec![Effect::Destroy(0)]);
+            },
+        ),
+        // The investigate as Magnifying Glass's.
+        "Hall" => s(&["This land enters tapped.", "{T}: Add {R} or {W}.", "{4}, {T}: Investigate."], |d, t| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::Red, Color::White]));
+            activated(d, "{4}", true, vec![], vec![Effect::Investigate { def: t.clue, n: 1 }]);
+        }),
+        // The untap as Voyaging Satyr's.
+        "Stone-Seeder Hierophant" => s(
+            &["Landfall — Whenever a land you control enters, untap this creature.", "{T}: Untap target land."],
+            |d, _| {
+                on(d, When::LandYouControlEnters, vec![], vec![Effect::UntapSelf]);
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                activated(d, "", true, vec![land], vec![Effect::UntapTarget(0)]);
+            },
+        ),
+        // As Hungry Ghoul's and Tributary Instructor's.
+        "Skyclave Shadowcat" => s(
+            &[
+                "{1}{B}, Sacrifice another creature: Put a +1/+1 counter on this creature.",
+                "Whenever a creature you control with a +1/+1 counter on it dies, draw a card.",
+            ],
+            |d, _| {
+                let n = activated(d, "{1}{B}", false, vec![], vec![Effect::CountersSelf { n: 1 }]);
+                d.activated[n].sacrifice_other_creature = true;
+                d.lp_pa.counter_creature_dies_trigger = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![draw(1)]);
+            },
+        ),
+        // As Selfless Samurai's.
+        "Eiganjo Exemplar" => s(
+            &["Whenever a Samurai or Warrior you control attacks alone, it gets +1/+1 until end of turn."],
+            |d, _| {
+                let alone = When::W4cP910(W4cP910When::AttacksAlone { what: W4cP910What::CreatureOf(&["Samurai", "Warrior"]), or_this: false });
+                let it = Filter { triggering: true, ..CREATURE };
+                on(d, alone, vec![it], vec![Effect::Pump { slot: 0, power: 1, toughness: 1 }]);
+            },
+        ),
+        // The untap as Rally of Wings'; the Samurai counted as it resolves.
+        "Call to Glory" => s(
+            &["Untap all creatures you control. Samurai creatures you control get +1/+1 until end of turn."],
+            |d, _| {
+                let samurai = On::Each(W::You, What { creature: true, ..What::sub(&["Samurai"]) });
+                spell(d, vec![], vec![Effect::UntapCreaturesYouControl, pump(N::Fixed(1), samurai, 1, 1)]);
+            },
+        ),
+        // As Pestilence Demon's.
+        "Thrashing Wumpus" => s(&["{B}: This creature deals 1 damage to each creature and each player."], |d, _| {
+            let each = vec![damage(1, Recipient::EachCreature { without_flying: false }), damage(1, Recipient::EachPlayer)];
+            activated(d, "{B}", false, vec![], each);
+        }),
+        "Elvish Lyrist" => s(&["{G}, {T}, Sacrifice this creature: Destroy target enchantment."], |d, _| {
+            let n = activated(d, "{G}", true, vec![ENCHANTMENT], vec![Effect::Destroy(0)]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        // Defender from its oracle keywords; as Geralf's Mindcrusher's and Chrome Companion's.
+        "Reito Sentinel" => s(
+            &[
+                "When this creature enters, target player mills three cards.",
+                "{3}: Put target card from a graveyard on the bottom of its owner's library.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![Filter::PLAYER], vec![Effect::Mill { who: Who::TargetPlayer(0), n: 3 }]);
+                activated(d, "{3}", false, vec![graveyard_cards(false, Controller::Any)], vec![Effect::ToLibrary(0, false)]);
+            },
+        ),
+        // Flying from its oracle keywords; as Banshee of the Dread Choir's; unearth as First-Sphere Gargantua's.
+        "Sedraxis Specter" => s(
+            &["Whenever this creature deals combat damage to a player, that player discards a card.", "Unearth {1}{B}"],
+            |d, _| {
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::Discard { who: Who::EachOpponent, n: 1 }]);
+                d.mp_pb.that_player = true; // more than two players: the player it hit
+                let n = activated(d, "{1}{B}", false, vec![], vec![Effect::Unearth]);
+                d.activated[n].from_graveyard = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Immolating Souleater" => s(&["{R/P}: This creature gets +1/+0 until end of turn."], |d, _| {
+            let n = activated(d, "", false, vec![], vec![Effect::PumpSelf { power: 1, toughness: 0 }]);
+            d.activated[n].phyrexian = [0, 0, 0, 1, 0]; // {R/P}, as Solphim's
+        }),
+        "Winter Soldier, Bucky Barnes" => s(&["Winter Soldier enters tapped."], |d, _| d.enters_tapped = true),
+        // As D'Vana Tendi's.
+        "Unbender Tine" => s(&["{T}: Untap another target permanent."], |d, _| {
+            let another = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, other: true, ..Filter::ANY };
+            activated(d, "", true, vec![another], vec![Effect::UntapTarget(0)]);
+        }),
+        // As Pemmin's Aura's pump and Flickering Ward's return.
+        "Crown of Flames" => s(
+            &["Enchant creature", "{R}: Enchanted creature gets +1/+0 until end of turn.", "{R}: Return this Aura to its owner's hand."],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                activated(d, "{R}", false, vec![], vec![Effect::PumpAttached { power: 1, toughness: 0 }]);
+                activated(d, "{R}", false, vec![], vec![Effect::BounceSelf]);
+            },
+        ),
+        // As Access Tunnel's.
+        "Goblin Tunneler" => s(&["{T}: Target creature with power 2 or less can't be blocked this turn."], |d, _| {
+            let small = Filter { creature_max_power: Some(2), ..CREATURE };
+            activated(d, "", true, vec![small], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }]);
+        }),
+        // As Vigorbloom Charm's mode ("you don't control" is an opponent's).
+        "Hunt the Weak" => s(
+            &["Put a +1/+1 counter on target creature you control. Then that creature fights target creature you don't control."],
+            |d, _| {
+                spell(d, vec![YOUR_CREATURE, OPP_CREATURE], vec![Effect::Counters { slot: 0, n: 1 }, Effect::FightBetween { a: 0, b: 1 }]);
+            },
+        ),
+        // As Hidden Strings' taps; the second target paired to differ from the first (lane PD's pair,
+        // relation 0xF: any two different permanents).
+        "Toils of Night and Day" => s(
+            &["You may tap or untap target permanent, then you may tap or untap another target permanent."],
+            |d, _| {
+                let first = Filter { lp_pd_pair: 0x1f, ..PERMANENT };
+                let second = Filter { lp_pd_pair: 0x0f, ..PERMANENT };
+                let effects = vec![Effect::GrowPc(GrowPcEffect::MayTapOrUntap(0)), Effect::GrowPc(GrowPcEffect::MayTapOrUntap(1))];
+                spell(d, vec![first, second], effects);
+                d.gr_pc.round11 = true; // turns on the game/gr_pc11.rs hooks (as Hidden Strings)
+            },
+        ),
+        // The flurry as Brimstone's own text; plot as w3_c_a's.
+        "Brimstone Roundup" => s(
+            &[
+                "Whenever you cast your second spell each turn, create a 1/1 red Mercenary creature token with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\"",
+                "Plot {2}{R}",
+            ],
+            |d, t| {
+                let def = t.grown("mercenary_1_1_red_pump");
+                flurry(d, vec![], vec![Effect::CreateToken { who: Who::You, def, n: 1 }]);
+                let n = activated(d, "{2}{R}", false, vec![], vec![]);
+                d.activated[n].plot = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        // Kicker {1}{U}; flying from its oracle keywords; "if it wasn't kicked" checked as it resolves.
+        "Sphinx of Lost Truths" => s(
+            &["Kicker {1}{U}", "When this creature enters, draw three cards. Then if it wasn't kicked, discard three cards."],
+            |d, _| {
+                d.kicker = ManaCost::parse("{1}{U}");
+                let unkicked = W3cBCond::Not(Box::leak(Box::new(W3cBCond::Holds(Condition::Kicked))));
+                let then: &'static [Effect] = vec![discard(3)].leak();
+                let rest = W3cBEffect::If { cond: Box::leak(Box::new(unkicked)), then, otherwise: &[] };
+                on(d, When::Enters, vec![], vec![draw(3), Effect::LaneW3cB(rest)]);
+            },
+        ),
+        // Myriad as Banshee of the Dread Choir's; the pump counted on resolution.
+        "Genasi Enforcers" => s(
+            &["Myriad", "{1}{R}: Creatures you control named Genasi Enforcers get +1/+0 until end of turn."],
+            |d, _| {
+                d.mana_ext.myriad = 1;
+                let named = On::Each(W::You, What { creature: true, named: Some("Genasi Enforcers"), ..What::ANY });
+                activated(d, "{1}{R}", false, vec![], vec![pump(N::Fixed(1), named, 1, 0)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -361,4 +579,29 @@ pub const W5_AE_SCRIPTED: &[&str] = &[
     "Join the Dead",
     "Ardent Electromancer",
     "Beast of Burden",
+    "Avaricious Dragon",
+    "Bushmeat Poacher",
+    "Brotherhood Ambushers",
+    "Arcbound Mouser",
+    "Persistent Petitioners",
+    "Caustic Wasps",
+    "Hall",
+    "Stone-Seeder Hierophant",
+    "Skyclave Shadowcat",
+    "Eiganjo Exemplar",
+    "Call to Glory",
+    "Thrashing Wumpus",
+    "Elvish Lyrist",
+    "Reito Sentinel",
+    "Sedraxis Specter",
+    "Immolating Souleater",
+    "Winter Soldier, Bucky Barnes",
+    "Unbender Tine",
+    "Crown of Flames",
+    "Goblin Tunneler",
+    "Hunt the Weak",
+    "Toils of Night and Day",
+    "Brimstone Roundup",
+    "Sphinx of Lost Truths",
+    "Genasi Enforcers",
 ];
