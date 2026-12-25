@@ -672,6 +672,40 @@ fn keen_sense_draws_when_the_creature_hits_an_opponent() {
 }
 
 #[test]
+fn keen_sense_draws_for_a_far_opponent_but_not_for_damage_to_you_at_four_seats() {
+    let mut g = multi(4);
+    let b = put(&mut g, 0, "Grizzly Bears");
+    play(&mut g, "Keen Sense", pick(vec![obj(b)]));
+    let h = hn(&g, 0);
+    attack(&mut g, &[b], 2, yes_or_first);
+    advance(&mut g, |g| {
+        g.step == Step::Main2 && g.items.is_empty() && g.triggered.is_empty()
+    });
+    assert_eq!(life(&g), vec![40, 40, 38, 40]);
+    assert_eq!(hn(&g, 0), h + 1, "seat 2 is an opponent");
+
+    // Your Keen Sense on seat 2's creature: it hitting you is not damage to an opponent.
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    play(&mut g, "Keen Sense", pick(vec![obj(theirs)]));
+    turn_of(&mut g, 5, 2);
+    let h = hn(&g, 0);
+    attack(&mut g, &[theirs], 0, yes_or_first);
+    let mut guard = 0;
+    while !(g.step == Step::Main2 && g.items.is_empty() && g.triggered.is_empty()) {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => yes_or_first(&g),
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(life(&g), vec![38, 40, 38, 40]);
+    assert_eq!(hn(&g, 0), h, "you aren't your own opponent");
+}
+
+#[test]
 fn insidious_fungus_picks_a_mode_as_it_sacrifices() {
     let mut g = game2();
     let f = put(&mut g, 0, "Insidious Fungus");
