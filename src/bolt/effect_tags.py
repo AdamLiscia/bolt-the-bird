@@ -7,7 +7,9 @@ assets/<SET>_effect_tags.json with a version; the encoder only ever reads that f
 a trained network's inputs. tests/test_effect_tags.py fails when a card's derived tags no longer match the file.
 
 How a card is tagged: from its script when the engine supports it (each effect's variant name, CamelCase words,
-against the rules below); from its oracle text (a few regexes) when it doesn't. Flags only: no amounts, and a modal
+against the rules below, plus the push-4 lane wrappers: LaneW4cMass sweeps, LaneW4cP3 edicts, effects nested in
+Villainous/Offer, and W4cP2 granted abilities read from the card's Debug); from its oracle text (a few regexes) when
+it doesn't. Flags only: no amounts, and a modal
 card is tagged for every mode it has.
 """
 
@@ -46,21 +48,146 @@ _CREATURE = {"Creature", "Creatures", "Permanents", "Nonland", "Attackers", "Per
 _LAND_SEARCH = re.compile(r"\b(BasicLand|Land|LandTypes|BasicLandOrGate|BasicLandSharingType|CreatureOrLand)\b")
 
 
+def _close(s: str, i: int) -> int:
+    """Index of the bracket closing the one at s[i] (or the end of s)."""
+    depth = 0
+    for j in range(i, len(s)):
+        if s[j] in "([{":
+            depth += 1
+        elif s[j] in ")]}":
+            depth -= 1
+            if depth == 0:
+                return j
+    return len(s)
+
+
+def _lists(s: str, key: str) -> list[list[str]]:
+    """The items of every `key: [..]` list in a Debug string, split at top-level commas."""
+    out = []
+    for m in re.finditer(rf"\b{key}: \[", s):
+        body = s[m.end() : _close(s, m.end() - 1)]
+        items, depth, start = [], 0, 0
+        for j, ch in enumerate(body):
+            if ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                depth -= 1
+            elif ch == "," and depth == 0:
+                items.append(body[start:j].strip())
+                start = j + 1
+        if body[start:].strip():
+            items.append(body[start:].strip())
+        out.append(items)
+    return out
+
+
+# Push-4 lane variants whose names don't say what they do (the variant name, not the lane): their tags outright
+_LANE_TAGS = {
+    "FameOrFortune": {"draw", "ramp"},  # each opponent's fortune: you draw and make a Treasure
+    "MayPutLandElseDraw": {"ramp", "draw"},
+    "MillThenHit": {"damage"},
+    "ExileItForNextNonland": {"damage"},  # exiles your own spell, then deals the mana-value difference
+    "TradePowerWithSlot": {"removal", "damage"},  # bites a target creature, which bites back (a fight)
+    "DoomsdayModes": {"removal"},  # its modes include "each player sacrifices a nonartifact creature"
+    "ChooseDoctorsExileOthers": {"removal", "wipe"},  # exile every creature but up to three Doctors
+    "SecretNumberGuess": {"draw"},  # a wrong guess: they lose life and you draw
+    "CounterItUnlessPays": set(),  # a ward-style tax on spells targeting your creatures, not a counterspell
+}
+# LaneW4cMass `All { who, tests, acts }`: what an act does to each matching permanent
+_MASS_REMOVE = re.compile(r"^(Destroy|Exile|ReturnToHand|LibraryBottom|Sacrifice|Damage|Pump\(-)")
+_NONCREATURE = {"Artifact", "Enchantment", "Land", "BasicLand", "Planeswalker"}
+
+
+def _mass_tags(e: str) -> set[str]:
+    """Tags of a LaneW4cMass `All` sweep: a sweep over creatures (or all nonland permanents) that destroys,
+    exiles, bounces, shrinks or damages them is a wipe; one keyed to a named permanent is targeted removal."""
+    m = re.match(r"LaneW4cMass\(All \{ who: (\w+), tests: \[(.*)\], acts: \[(.*)\] \}\)$", e)
+    if not m or m.group(1) == "You":
+        return set()
+    tests, acts = m.group(2), [a.strip() for a in re.split(r",\s*(?![^()]*\))", m.group(3))]
+    tags = {"damage"} if any(a.startswith("Damage") for a in acts) else set()
+    one_of = re.search(r"OneOf\(\[([^\]]*)\]\)", tests)
+    kinds = {re.match(r"\w+", k.strip()).group(0) for k in one_of.group(1).split(",")} if one_of else set()
+    if one_of and kinds <= _NONCREATURE:
+        return tags
+    if any(_MASS_REMOVE.match(a) for a in acts):
+        tags |= {"removal"} if "NamedLikeSlot" in tests else {"removal", "wipe"}
+    return tags
+
+
+def _pick_tags(e: str) -> set[str]:
+    """Tags of a LaneW4cP3 `Pick`: players other than you choose a creature (or nonland permanent) of theirs, or
+    one you don't control, and it is sacrificed or destroyed (an edict); "destroy the others" is a wipe."""
+    tags = set()
+    for m in re.finditer(r"W4cP3Pick \{ who: (\w+)[^,]*, by_you: \w+, from: ([^,]+), may: \w+, distinct: \w+, "
+                         r"then: (\w+)", e):  # fmt: skip
+        who, src, then = m.groups()
+        if who == "You" or not re.match(r"(Controls|NotYours|NotTheirs)\((\w*Creature|Nonland)|GreatestPower", src):
+            continue
+        if then.startswith(("Sacrifice", "Destroy", "Exile")):
+            tags.add("removal")
+            if then.startswith("Destroy") and "Other" in then:
+                tags.add("wipe")
+        if "Damage" in then:
+            tags.add("damage")
+    return tags
+
+
+def _granted(debug: str, names: list[str]) -> set[str]:
+    """Tags of the abilities a card grants (W4cP2 grants and gifts, which the engine keeps outside the card's own
+    abilities): a granted mana ability is ramp; a granted trigger or activated ability is tagged by its effects."""
+    tags = set()
+    ext = re.search(r"\bw4c_p2: W4cP2Ext \{", debug)
+    if not ext:
+        return tags
+    ext_s = debug[ext.start() : _close(debug, ext.end() - 1) + 1]
+    gives = []
+    for items in _lists(ext_s, "grants"):
+        gives += [g[g.find("gives: ") + 7 :] for g in items if "gives: " in g]
+    for items in _lists(ext_s, "gifts"):
+        gives += [g.split(", ", 1)[1] for g in items if ", " in g]
+    for g in gives:
+        if g.startswith("Mana {"):
+            tags.add("ramp")
+            continue
+        effects = [x for lst in _lists(g, "effects") for x in lst]
+        targets = [x for lst in _lists(g, "targets") for x in lst]
+        tags |= script_tags(effects, targets, "", names)
+    return tags
+
+
 def script_tags(effects: list[str], targets: list[str], debug: str, names: list[str]) -> set[str]:
     """Tags from a supported card's script (see the module docstring)."""
     tags = set()
     generic_targets_creature = any(
         re.search(r"\b(creatures|nonland_permanents|any_permanent): true", f) for f in targets
     )
+    land = re.search(r"types: Types \{ land: true", debug) is not None
     for e in effects:
         v = variant(e)
         base = v.split("::")[-1]
+        # wrappers that hold whole effects (Villainous a/b, Offer yes/no): tag the effects inside
+        for key in ("a", "b", "yes", "no"):
+            for inner in _lists(e, key):
+                tags |= script_tags(inner, targets, "", names)
+        if base in _LANE_TAGS:
+            tags |= _LANE_TAGS[base]
+            continue
+        tags |= _mass_tags(e) | _pick_tags(e)
+        if base == "Mana" and v != base and not land:  # a lane's mana ability (LaneW3cA::Mana)
+            tags.add("ramp")
+        if re.search(r"\bdamage: [1-9]", e):
+            tags.add("damage")
+        for m in re.finditer(r"\b(?:def|treasure): (\d+)|\bCreateToken\w*\((\d+)\)", e):
+            d = int(m.group(1) or m.group(2))
+            if d < len(names) and names[d] == "Treasure":
+                tags.add("ramp")
         w = _words(base)
         ws = set(w)
         # removal and wipes: destroy / exile / bounce a creature (or "each"), edicts, fights
         if base in ("Destroy", "Exile", "Bounce", "DestroyNoRegen", "ExileLinked", "ExileUntilSourceLeaves",
                     "ExileControllerGainsPower", "Fight", "FightBetween", "BounceSpellOrPermanent", "ChaosWarp",
-                    "ToLibrary"):  # fmt: skip
+                    "ToLibrary", "SwapForTopCard"):  # fmt: skip
             if generic_targets_creature:
                 tags.add("removal")
         elif ws & _REMOVE and not ws & _NOT_REMOVE and w[0] not in ("May", "Copies", "Copy", "Cast"):
@@ -109,15 +236,11 @@ def script_tags(effects: list[str], targets: list[str], debug: str, names: list[
                 tags.add("ramp")
             elif "Opponent" not in ws:
                 tags.add("tutor")
-        if base == "CreateToken":
-            m = re.search(r"def: (\d+)", e)
-            if m and int(m.group(1)) < len(names) and names[int(m.group(1))] == "Treasure":
-                tags.add("ramp")
         # counterspells ("Counters ..." puts counters on things)
         if re.match(r"Counter(?!s|Self|Of)", base) or base == "FlipGainControlOfSpellOrCounter":
             tags.add("counterspell")
+    tags |= _granted(debug, names)
     # a nonland mana source (a mana rock or dork), or one sacrificed for mana
-    land = re.search(r"types: Types \{ land: true", debug) is not None
     mana = re.search(r"\bmana: Some\(|\bsac_for_mana: true|\b(mana_\w+|vivid_mana|any_color_for_\w+): true", debug)
     if not land and mana:
         tags.add("ramp")
