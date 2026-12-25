@@ -280,6 +280,9 @@ pub enum Reduction {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Activated {
     pub mana: ManaCost,
+    /// Power-up (game/w5c_std1.rs): "Activate only once" (per object), and its cost is reduced by
+    /// the permanent's mana cost if it entered this turn.
+    pub w5c_power_up: bool,
     /// {T} in the cost.
     pub tap: bool,
     /// "Sacrifice this ..." in the cost.
@@ -4401,6 +4404,8 @@ pub struct LpPbExt {
     pub w4c_mass_fresh_kind_counters: bool,
     /// Push 4 core, lane small (game/w4c_small.rs).
     pub w4c_small: crate::game::w4c_small::W4cSmallExt,
+    /// Push 5 core, lane std1 (game/w5c_std1.rs).
+    pub w5c_std1: crate::game::w5c_std1::W5cStd1Ext,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).

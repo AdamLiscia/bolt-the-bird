@@ -320,6 +320,8 @@ pub enum W3cACount {
     DamageDealtThisWay,
     /// The total of one of their numbers.
     ThisWayTotal(W3cAStat, W3cAWho),
+    /// Push 5 core, lane std1: converge (game/w5c_std1.rs).
+    W5cStd1(crate::game::w5c_std1::W5cStd1Count),
 }
 
 /// Which objects an effect is about. "Each" groups are fixed as the effect starts (CR 611.2c).
@@ -1074,6 +1076,7 @@ impl Game {
                     .count() as i32
             }
             W3cACount::DamageDealtThisWay => self.w3ca.dealt,
+            W3cACount::W5cStd1(k) => self.w5cstd1_count(k, at.source, at.item.map(|(i, _)| i)),
             W3cACount::ThisWayTotal(stat, who) => {
                 let players = self.w3ca_players(who, at);
                 self.w3ca
@@ -1454,6 +1457,11 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// A count for a stack entry, taken now (game/w5c_std1.rs's effects); 0 or more.
+    pub(super) fn w3ca_count_item(&self, c: W3cACount, item: &StackItem, legal: &[bool]) -> i32 {
+        self.w3ca_count(c, &Game::w3ca_at(item, legal)).max(0)
     }
 
     /// `Scale::W3cA`: the count for the static ability of `src` as it applies to `it`.

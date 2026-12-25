@@ -213,6 +213,8 @@ pub mod w4c_ready5;
 pub mod w4c_trigcond;
 // Push 4 core, lane small: several small mechanics, behind `W4cSmallState::on` (game/w4c_small.rs).
 pub mod w4c_small;
+// Push 5 core, lane std1: converge, tokens with counters, power-up, teamwork (game/w5c_std1.rs).
+pub mod w5c_std1;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3755,6 +3757,8 @@ pub struct Game {
     pub w4ctc: w4c_trigcond::W4cTrigcondState,
     /// Push 4 core, lane small's state (game/w4c_small.rs).
     pub w4cs: w4c_small::W4cSmallState,
+    /// Push 5 core, lane std1's state (game/w5c_std1.rs).
+    pub w5cstd1: w5c_std1::W5cStd1State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4283,6 +4287,7 @@ impl Game {
             w4zc2: w4c_zonecast2::W4cZonecast2State::default(),
             w4ctc: w4c_trigcond::W4cTrigcondState::default(),
             w4cs: w4c_small::W4cSmallState::default(),
+            w5cstd1: w5c_std1::W5cStd1State::default(),
         }
     }
 
@@ -4497,6 +4502,7 @@ impl Game {
         self.w4cp2_note_def(def); // game/w4c_p2.rs
         self.w4ctc_note_def(def); // game/w4c_trigcond.rs
         self.w4cs_note_def(def); // game/w4c_small.rs
+        self.w5cstd1_note_def(def); // game/w5c_std1.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -10340,6 +10346,12 @@ impl Game {
             } else {
                 bonus
             };
+            // Converge's enters-with counters (game/w5c_std1.rs).
+            let bonus = if self.w5cstd1.on {
+                bonus + self.w5cstd1_enters(id, from)
+            } else {
+                bonus
+            };
             // Every counter replacement, Lae'zel's included (game/lp_hs.rs).
             let n = if bonus > 0 {
                 self.enter_plus_counters(id, bonus)
@@ -12384,7 +12396,13 @@ impl Game {
                 && !from_graveyard
                 && self.obj(c).zone == Zone::Graveyard
                 && !self.graveyard_cast_permitted(p, c, self.spells_cast[p] == 0);
-            for (action, mode) in self.s16_with_conspire(p, c, self.cast_modes(p, c, from_graveyard)) {
+            let ways = self.s16_with_conspire(p, c, self.cast_modes(p, c, from_graveyard));
+            let ways = if self.w5cstd1.on {
+                self.w5cstd1_with_teamwork(p, c, ways) // teamwork (game/w5c_std1.rs)
+            } else {
+                ways
+            };
+            for (action, mode) in ways {
                 if behold_flash && !mode.kicked {
                     continue;
                 }
@@ -15841,6 +15859,7 @@ impl Game {
                     || self.obj(id).incubation < a.remove_incubation
                     || (a.once && self.obj(id).used_once)
                     || (a.exhaust && self.lppd_exhausted(id, n)) // lane PD (game/lp_pd.rs)
+                    || (a.w5c_power_up && self.w5cstd1_power_up_spent(p, id, n)) // game/w5c_std1.rs
                     || (a.once_each_turn && self.obj(id).activated_turn == Some(self.turn))
                     || self.obj(id).kind_counters < a.remove_kind_counters
                     || self.obj(id).kind_counters < a.min_kind_counters as i32
@@ -17004,6 +17023,9 @@ impl Game {
         }
         if a.exhaust {
             self.lppd_exhaust(id, n); // lane PD (game/lp_pd.rs)
+        }
+        if a.w5c_power_up {
+            self.w5cstd1_power_up_activated(id, n); // power-up (game/w5c_std1.rs)
         }
         if a.once_each_turn {
             self.obj_mut(id).activated_turn = Some(self.turn);
@@ -19220,6 +19242,9 @@ impl Game {
                         need: 2,
                     },
                 );
+            }
+            (Pending::Priority(p), Action::CastWith(c, x)) if self.w5cstd1_teamwork(c) > 0 => {
+                self.w5cstd1_teamwork_begin(p, c, x); // teamwork (game/w5c_std1.rs)
             }
             (Pending::Priority(p), Action::CastWith(c, x)) => {
                 // Nissa, Worldsoul Speaker: casting "with" her pays energy instead of mana.
@@ -25520,6 +25545,16 @@ impl Game {
             if self.decision.is_none() {
                 self.continue_resolving();
             }
+            return;
+        }
+        if let Decision::PayWithObjects {
+            source,
+            cost: s16::ObjectsCost::W5cStd1Teamwork,
+            chosen,
+            need,
+        } = d.clone()
+        {
+            self.w5cstd1_teamwork_answer(p, source, chosen, need, a); // teamwork (game/w5c_std1.rs)
             return;
         }
         if let Decision::PayWithObjects {
@@ -36273,6 +36308,7 @@ impl Game {
             Effect::LaneW4cZonecast2(e) => self.w4zc2_effect(item, legal, e), // game/w4c_zonecast2.rs
             Effect::LaneW4cTrigcond(e) => self.w4ctc_effect(item, legal, e),  // game/w4c_trigcond.rs
             Effect::LaneW4cSmall(e) => self.w4cs_effect(item, legal, e),      // game/w4c_small.rs
+            Effect::LaneW5cStd1(e) => self.w5cstd1_effect(item, legal, e),    // game/w5c_std1.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
