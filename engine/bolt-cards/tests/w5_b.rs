@@ -670,6 +670,139 @@ fn undying_evil_returns_the_creature_with_a_counter() {
 }
 
 #[test]
+fn zo_zu_punishes_whoever_plays_a_land_at_four_seats() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Zo-Zu the Punisher");
+    play_land(&mut g, 0, "Forest", first);
+    assert_eq!(life(&g), vec![38, 40, 40, 40]);
+    turn_of(&mut g, 5, 2);
+    play_land(&mut g, 2, "Forest", first);
+    assert_eq!(life(&g), vec![38, 40, 38, 40]);
+}
+
+#[test]
+fn herald_of_kozilek_is_colorless_and_discounts_colorless_spells() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Herald of Kozilek");
+    assert_eq!(g.def_of(h).colors, [false; 5]);
+    let ring = hand(&mut g, 0, "Sol Ring");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    let lands: Vec<ObjId> = g.permanents(0).filter(|&x| g.types_of(x).land).collect();
+    for l in lands {
+        g.objects[l.0 as usize].tapped = true;
+    }
+    assert!(can(&g, Action::Cast(ring)), "{{1}} less: free");
+    assert!(!can(&g, Action::Cast(bears)));
+}
+
+#[test]
+fn doctor_doom_wins_when_the_last_card_is_drawn() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Doctor Doom, Unrivaled");
+    act(&mut g, Action::Activate(d, 0));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![39, 40]);
+    assert!(!g.players[1].lost);
+    g.objects[d.0 as usize].tapped = false;
+    let keep = g.players[0].library.pop().expect("a card");
+    g.players[0].library.clear();
+    g.players[0].library.push(keep);
+    act(&mut g, Action::Activate(d, 0));
+    settle(&mut g);
+    assert!(g.players[1].lost, "you win");
+}
+
+#[test]
+fn grim_affliction_puts_a_counter_then_proliferates() {
+    let mut g = game2();
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let gr = hand(&mut g, 0, "Grim Affliction");
+    act(&mut g, Action::Cast(gr));
+    let mut asked = false;
+    run(&mut g, |g: &Game| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            return Action::Target(Target::Object(b));
+        }
+        asked = true;
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(b)) {
+            Action::Pick(b)
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert!(asked, "proliferate asks");
+    assert_eq!(g.obj(b).zone, Zone::Graveyard, "two -1/-1 counters");
+}
+
+#[test]
+fn bladestitched_skaab_gives_other_zombies_power() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Bladestitched Skaab");
+    let z = put(&mut g, 0, "Gravedigger");
+    let theirs = put(&mut g, 1, "Gravedigger");
+    assert_eq!(pt(&g, z), (3, 2));
+    assert_eq!(pt(&g, theirs), (2, 2));
+    assert_eq!(pt(&g, s), (2, 3));
+}
+
+#[test]
+fn rangers_path_fetches_two_forests_tapped() {
+    let mut g = game2();
+    top(&mut g, 0, "Forest");
+    top(&mut g, 0, "Forest");
+    let before = named(&g, 0, "Forest");
+    let r = hand(&mut g, 0, "Ranger's Path");
+    cast_with(&mut g, r, first);
+    let new: Vec<ObjId> = named(&g, 0, "Forest")
+        .into_iter()
+        .filter(|f| !before.contains(f))
+        .collect();
+    assert_eq!(new.len(), 2);
+    assert!(new.iter().all(|&f| g.obj(f).tapped));
+}
+
+#[test]
+fn princess_irulan_punishes_a_far_opponents_second_draw_at_four_seats() {
+    let mut g = multi(4);
+    let i = put(&mut g, 0, "Princess Irulan Corrino");
+    let n = hand_len(&g, 2);
+    act(&mut g, Action::Activate(i, 0));
+    run(&mut g, |g: &Game| {
+        if can(g, Action::Target(Target::Player(2))) {
+            assert!(!can(g, Action::Target(Target::Player(0))), "an opponent");
+            Action::Target(Target::Player(2))
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!(hand_len(&g, 2), n + 2);
+    // Your second card: +2. Seat 2's second card: -2 for seat 2 only.
+    assert_eq!(life(&g), vec![42, 40, 38, 40]);
+}
+
+#[test]
+fn hearthborn_battler_pings_a_far_opponent_on_any_second_spell_at_four_seats() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Hearthborn Battler");
+    let (a, b) = (hand(&mut g, 0, "Shock"), hand(&mut g, 0, "Shock"));
+    cast_with(&mut g, a, pick(pl(1)));
+    assert_eq!(life(&g), vec![40, 38, 40, 40]);
+    act(&mut g, Action::Cast(b));
+    let mut k = 0;
+    run(&mut g, |g: &Game| {
+        k += 1;
+        if k == 1 {
+            Action::Target(Target::Player(1))
+        } else {
+            assert!(!can(g, Action::Target(Target::Player(0))), "an opponent");
+            Action::Target(Target::Player(2))
+        }
+    });
+    assert_eq!(life(&g), vec![40, 36, 38, 40]);
+}
+
+#[test]
 fn every_lane_w5_b_card_is_supported() {
     // Parked, one line per card:
     for name in bolt_cards::scripts::W5_B_SCRIPTED {

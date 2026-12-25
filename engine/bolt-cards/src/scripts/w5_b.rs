@@ -7,6 +7,7 @@ use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
     W3cAWho as W,
 };
+use bolt_core::GrowPdEffect;
 
 /// Count on resolution, then do it (lane C_A's counts, game/w3c_a.rs).
 fn run(n: N, what: Do) -> Effect {
@@ -171,6 +172,50 @@ pub fn script(name: &str) -> Option<Script> {
         "Undying Evil" => s(&["Target creature gains undying until end of turn."], |d, _| {
             spell(d, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::UNDYING }]);
         }),
+        // "a land enters": yours (you're its controller) and an opponent's ("that player").
+        "Zo-Zu the Punisher" => s(&["Whenever a land enters, Zo-Zu deals 2 damage to that land's controller."], |d, _| {
+            on(d, When::LandYouControlEnters, vec![], vec![damage(2, Recipient::You)]);
+            on(d, When::LandOpponentControlsEnters, vec![], vec![damage(2, Recipient::OpponentThatPlayer)]);
+        }),
+        "Herald of Kozilek" => s(&["Devoid", "Colorless spells you cast cost {1} less to cast."], |d, _| {
+            d.colors = [false; 5]; // devoid (CR 702.114a)
+            d.colorless_spell_discount = 1;
+        }),
+        "Doctor Doom, Unrivaled" => s(
+            &["{T}: You draw a card and lose 1 life. Then if your library has no cards in it, you win the game."],
+            |d, _| {
+                let effects = vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }, Effect::GrowPd(GrowPdEffect::WinIfLibraryEmpty)];
+                activated(d, "", true, vec![], effects);
+            },
+        ),
+        "Grim Affliction" => s(&["Put a -1/-1 counter on target creature, then proliferate."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::MinusCounter(0), Effect::Proliferate]);
+        }),
+        "Bladestitched Skaab" => s(&["Other Zombies you control get +1/+0."], |d, _| {
+            lord(d, "Zombie");
+            d.statics.last_mut().expect("just added").toughness = 0;
+        }),
+        "Ranger's Path" => s(&["Search your library for up to two Forest cards, put them onto the battlefield tapped, then shuffle."], |d, _| {
+            let forests = SearchFor::LandTypes { types: land_types(&["Forest"]), basic: false };
+            spell(d, vec![], vec![Effect::Search { what: forests, to: SearchTo::Battlefield { tapped: true }, n: 2, kicked_n: None }]);
+        }),
+        "Princess Irulan Corrino" => s(
+            &[
+                "Whenever you draw your second card each turn, you gain 2 life.",
+                "Whenever an opponent draws their second card each turn, they lose 2 life.",
+                "{T}: You and target opponent each draw two cards.",
+            ],
+            |d, _| {
+                on(d, When::YouDrawSecond, vec![], vec![Effect::GainLife { who: Who::You, n: 2 }]);
+                on(d, When::OpponentDrawsSecond, vec![], vec![Effect::LoseLife { who: Who::OpponentThatPlayer, n: 2 }]);
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                activated(d, "", true, vec![opponent], vec![draw(2), Effect::Draw { who: Who::TargetPlayer(0), n: 2 }]);
+            },
+        ),
+        "Hearthborn Battler" => s(&["Whenever a player casts their second spell each turn, this creature deals 2 damage to target opponent."], |d, _| {
+            let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+            on(d, When::PlayerCastsSecondSpell, vec![opponent], vec![damage(2, Recipient::Target(0))]);
+        }),
         _ => None,
     }
 }
@@ -203,4 +248,12 @@ pub const W5_B_SCRIPTED: &[&str] = &[
     "Fume Spitter",
     "Unspeakable Symbol",
     "Undying Evil",
+    "Zo-Zu the Punisher",
+    "Herald of Kozilek",
+    "Doctor Doom, Unrivaled",
+    "Grim Affliction",
+    "Bladestitched Skaab",
+    "Ranger's Path",
+    "Princess Irulan Corrino",
+    "Hearthborn Battler",
 ];
