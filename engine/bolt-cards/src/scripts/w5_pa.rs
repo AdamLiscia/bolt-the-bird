@@ -4,7 +4,17 @@
 
 use super::*;
 use bolt_core::effect::{W3cBCond, W3cBEffect, W3cWhen, W3cWhich};
-use bolt_core::{LpNsEffect, LpPbEffect};
+use bolt_core::game::w3c_a::{
+    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
+    W3cAWho as W,
+};
+use bolt_core::W4cP910Effect;
+use bolt_core::{LpNsEffect, LpPbEffect, W3cDAmount, W3cDCount};
+use bolt_core::{W4cP3Effect, W4cP3From, W4cP3Pick, W4cP3Then, W4cP3What, W4cP3Who};
+
+fn run(n: N, what: Do) -> Effect {
+    W3cAEffect::Run(n, what).effect()
+}
 
 /// "Miracle {cost}" (CR 702.94), as Reforge the Soul and Terminus.
 fn miracle(d: &mut CardDef, cost: &str) {
@@ -98,6 +108,156 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "", true, vec![], vec![Effect::CountersSelf { n: 1 }]);
             },
         ),
+        // ---- Round 2 ----
+        // The pumps as Monoist Circuit-Feeder's (lane A), with X the ability's X.
+        "Drana, Kalastria Bloodchief" => s(
+            &["{X}{B}{B}: Target creature gets -0/-X until end of turn and Drana gets +X/+0 until end of turn."],
+            |d, _| {
+                let fx = vec![
+                    run(N::X, Do::Pump { on: On::Slot(0), power: 0, toughness: -1 }),
+                    run(N::X, Do::Pump { on: On::Source, power: 1, toughness: 0 }),
+                ];
+                activated(d, "{X}{B}{B}", false, vec![CREATURE], fx);
+            },
+        ),
+        // Devour as Mycoloth's; the others' counters as lane A's `others_enter_counters`.
+        "Bloodspore Thrinax" => s(
+            &[
+                "Devour 1",
+                "Each other creature you control enters with an additional X +1/+1 counters on it, where X is the number of +1/+1 counters on this creature.",
+            ],
+            |d, _| {
+                d.mana_ext.devour = 1;
+                let creature = What { creature: true, ..What::ANY };
+                d.subsystems.w3c_a.others_enter_counters = Some((creature, N::Source(Stat::PlusCounters)));
+            },
+        ),
+        "Kaseto, Orochi Archmage" => s(
+            &["{G}{U}: Target creature can't be blocked this turn. If that creature is a Snake, it gets +2/+2 until end of turn."],
+            |d, _| {
+                let snake = Effect::LaneW3cB(W3cBEffect::If {
+                    cond: &W3cBCond::SlotHasSubtype { slot: 0, sub: "Snake" },
+                    then: &[Effect::Pump { slot: 0, power: 2, toughness: 2 }],
+                    otherwise: &[],
+                });
+                let fx = vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }, snake];
+                activated(d, "{G}{U}", false, vec![CREATURE], fx);
+            },
+        ),
+        // Every creature that entered this turn, anyone's.
+        "Novijen, Heart of Progress" => s(
+            &["{T}: Add {C}.", "{G}{U}, {T}: Put a +1/+1 counter on each creature that entered this turn."],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let new = What { creature: true, entered_this_turn: true, ..What::ANY };
+                let fx = vec![run(N::Fixed(1), Do::Counters(On::Each(W::Everyone, new)))];
+                activated(d, "{G}{U}", true, vec![], fx);
+            },
+        ),
+        // Gaea's Blessing's player-then-their-cards slots; "any number" capped at 20 cards (the
+        // X-target cap of Dregs of Sorrow).
+        "Loaming Shaman" => s(
+            &["When this creature enters, target player shuffles any number of target cards from their graveyard into their library."],
+            |d, _| {
+                let theirs = Filter { w4c_p910_first_targets_graveyard: true, ..graveyard_cards(false, Controller::Any) };
+                let mut targets = vec![Filter::PLAYER];
+                targets.extend([theirs; 20]);
+                let mut a = Ability::new(targets, vec![Effect::LaneW4cP910(W4cP910Effect::ShufflesTargetsIntoLibrary)]);
+                a.min_targets = Some(1);
+                d.triggers.push(Trigger { when: When::Enters, ability: a });
+            },
+        ),
+        // Every attacking creature (only the active player attacks).
+        "Victory's Herald" => s(
+            &["Whenever this creature attacks, attacking creatures gain flying and lifelink until end of turn."],
+            |d, _| {
+                let attackers = What { creature: true, attacking: true, ..What::ANY };
+                let grant = W3cAEffect::Grant(On::Each(W::Everyone, attackers), Keywords::FLYING.with(Keywords::LIFELINK));
+                on(d, When::Attacks, vec![], vec![grant.effect()]);
+            },
+        ),
+        // The entering creature is the trigger's object; its power as it resolves (last known if gone).
+        "Hamletback Goliath" => s(
+            &["Whenever another creature enters, you may put X +1/+1 counters on this creature, where X is that creature's power."],
+            |d, _| {
+                let other = W3cWhich { other: true, ..W3cWhich::CREATURE };
+                let grow = run(N::Extra(Stat::Power), Do::Counters(On::Source));
+                may(d, When::W3cC(W3cWhen::Enters(other)), vec![], vec![grow]);
+            },
+        ),
+        // Undaunted as Coastal Breach's.
+        "Sublime Exhalation" => s(&["Undaunted", "Destroy all creatures."], |d, _| {
+            d.mana_ext.w3c_d.reduction = Some(W3cDAmount::Per(W3cDCount::Opponents, 1));
+            spell(d, vec![], vec![Effect::DestroyAllCreatures]);
+        }),
+        // Every nonempty set of the three modes as Kill! Maim! Burn! (one creature with flying, one
+        // without, so the two creature slots can't be the same creature).
+        "Clan Defiance" => s(
+            &[
+                "Choose one or more —",
+                "• Clan Defiance deals X damage to target creature with flying.",
+                "• Clan Defiance deals X damage to target creature without flying.",
+                "• Clan Defiance deals X damage to target player or planeswalker.",
+            ],
+            |d, _| {
+                let flier = Filter { creature_needs_flying: true, ..CREATURE };
+                let ground = Filter { creature_without_flying: true, ..CREATURE };
+                let face = Filter { creatures: false, ..Filter::ANY };
+                let kinds = [flier, ground, face];
+                let sets = (1u32..8).map(|m| {
+                    let chosen: Vec<usize> = (0..3).filter(|i| m & (1 << i) != 0).collect();
+                    let effects = (0..chosen.len()).map(|k| run(N::X, Do::Damage(To::Slot(k as u8)))).collect();
+                    Ability::new(chosen.iter().map(|&i| kinds[i]).collect(), effects)
+                });
+                modes(d, sets.collect());
+            },
+        ),
+        // The counter cost as lane H's; the search's "reveal" isn't modelled.
+        "Realm Seekers" => s(
+            &[
+                "This creature enters with X +1/+1 counters on it, where X is the total number of cards in all players' hands.",
+                "{2}{G}, Remove a +1/+1 counter from this creature: Search your library for a land card, reveal it, put it into your hand, then shuffle.",
+            ],
+            |d, _| {
+                d.subsystems.w3c_a.enters_counters = Some(N::Hand(W::Everyone));
+                d.lp_pb.w3c_h.on = true;
+                let n = activated(d, "{2}{G}", false, vec![], vec![search(SearchFor::Land, SearchTo::Hand)]);
+                d.activated[n].w3c_h.remove = Some((bolt_core::effect::W3cHKinds::PLUS, 1));
+            },
+        ),
+        // Tribute to Hunger's sacrifice, at any target player; rebound as Nomads' Assembly's.
+        "Consuming Vapors" => s(
+            &[
+                "Target player sacrifices a creature of their choice. You gain life equal to that creature's toughness.",
+                "Rebound",
+            ],
+            |d, _| {
+                let take = W4cP3Pick {
+                    who: W4cP3Who::Slot(0),
+                    by_you: false,
+                    from: W4cP3From::Controls(W4cP3What::Creature),
+                    may: false,
+                    distinct: false,
+                    then: W4cP3Then::SacrificeForToughness,
+                };
+                spell(d, vec![Filter::PLAYER], vec![Effect::LaneW4cP3(W4cP3Effect::Pick(take)), Effect::Rebound]);
+            },
+        ),
+        // "X target": 20 slots, exactly X filled, as Dregs of Sorrow.
+        "Heliod's Intervention" => s(
+            &[
+                "Choose one —",
+                "• Destroy X target artifacts and/or enchantments.",
+                "• Target player gains twice X life.",
+            ],
+            |d, _| {
+                let mut destroy = Ability::new(vec![ARTIFACT_OR_ENCHANTMENT; 20], (0..20).map(Effect::Destroy).collect());
+                destroy.min_targets = Some(0);
+                destroy.targets_exactly_x = true;
+                let gain = run(N::Times(2, &N::X), Do::GainLife(W::Slot(0)));
+                modes(d, vec![destroy, Ability::new(vec![Filter::PLAYER], vec![gain])]);
+            },
+        ),
         _ => None,
     }
 }
@@ -108,4 +268,16 @@ pub const W5_PA_SCRIPTED: &[&str] = &[
     "Devastation Tide",
     "Cloud's Limit Break",
     "Phantom Nantuko",
+    "Drana, Kalastria Bloodchief",
+    "Bloodspore Thrinax",
+    "Kaseto, Orochi Archmage",
+    "Novijen, Heart of Progress",
+    "Loaming Shaman",
+    "Victory's Herald",
+    "Hamletback Goliath",
+    "Sublime Exhalation",
+    "Clan Defiance",
+    "Realm Seekers",
+    "Consuming Vapors",
+    "Heliod's Intervention",
 ];
