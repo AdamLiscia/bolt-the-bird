@@ -534,6 +534,29 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{1}{R}", false, vec![], vec![pump(N::Fixed(1), named, 1, 0)]);
             },
         ),
+        // The lifelink counter as the Renew cards'.
+        "Unexpected Fangs" => s(&["Put a +1/+1 counter and a lifelink counter on target creature."], |d, _| {
+            let effects = vec![Effect::Counters { slot: 0, n: 1 }, Effect::KeywordCounter { slot: 0, keywords: Keywords::LIFELINK }];
+            spell(d, vec![CREATURE], effects);
+        }),
+        // Flying from its oracle keywords; the intervening "if" as the Horse maker's (pg_b).
+        "Courier Bat" => s(
+            &["When this creature enters, if you gained life this turn, return up to one target creature card from your graveyard to your hand."],
+            |d, _| {
+                let mut a = up_to(vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]);
+                a.condition = Some(Condition::YouGainedLifeThisTurn);
+                d.triggers.push(Trigger { when: When::Enters, ability: a });
+            },
+        ),
+        "Liberated Dwarf" => s(
+            &["{R}, Sacrifice this creature: Target green creature gets +1/+0 and gains first strike until end of turn."],
+            |d, _| {
+                let green = Filter { color: Some(4), ..CREATURE };
+                let effects = vec![Effect::Pump { slot: 0, power: 1, toughness: 0 }, Effect::Grant { slot: 0, keywords: Keywords::FIRST_STRIKE }];
+                let n = activated(d, "{R}", false, vec![green], effects);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -604,4 +627,7 @@ pub const W5_AE_SCRIPTED: &[&str] = &[
     "Brimstone Roundup",
     "Sphinx of Lost Truths",
     "Genasi Enforcers",
+    "Unexpected Fangs",
+    "Courier Bat",
+    "Liberated Dwarf",
 ];

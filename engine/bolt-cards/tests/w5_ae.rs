@@ -1397,6 +1397,52 @@ fn genasi_enforcers_pumps_only_its_namesakes() {
 }
 
 #[test]
+fn unexpected_fangs_adds_a_counter_and_lifelink() {
+    supported("Unexpected Fangs");
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let f = hand(&mut g, 0, "Unexpected Fangs");
+    act(&mut g, Action::Cast(f));
+    act(&mut g, Action::Target(obj(bears)));
+    settle(&mut g);
+    assert_eq!(g.obj(bears).counters, 1);
+    assert!(g.keywords(bears).has(Keywords::LIFELINK));
+    turn_of(&mut g, 5, 0);
+    assert!(g.keywords(bears).has(Keywords::LIFELINK), "a counter: it stays");
+}
+
+#[test]
+fn courier_bat_returns_a_creature_only_after_life_gain() {
+    supported("Courier Bat");
+    let mut g = game2();
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let b = hand(&mut g, 0, "Courier Bat");
+    cast_with(&mut g, b, pick(vec![obj(bears)]));
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard, "no life gained");
+    g.life_gained_this_turn[0] += 1;
+    let b = hand(&mut g, 0, "Courier Bat");
+    cast_with(&mut g, b, pick(vec![obj(bears)]));
+    assert!(g.players[0].hand.contains(&bears));
+}
+
+#[test]
+fn liberated_dwarf_helps_a_green_creature() {
+    supported("Liberated Dwarf");
+    let mut g = game2();
+    let d = put(&mut g, 0, "Liberated Dwarf");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let red = put(&mut g, 0, "Torch Fiend");
+    act(&mut g, Action::Activate(d, 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&bears) && !offered.contains(&red));
+    act(&mut g, Action::Target(obj(bears)));
+    settle(&mut g);
+    assert_eq!(g.obj(d).zone, Zone::Graveyard);
+    assert_eq!(g.power(bears), 3);
+    assert!(g.keywords(bears).has(Keywords::FIRST_STRIKE));
+}
+
+#[test]
 fn every_lane_w5_ae_card_is_supported() {
     // Already supported before this lane: Slippery Bogle, Grendel, Spawn of Knull, Healer's Flock, Boros Swiftblade,
     // Garruk's Gorehorn.
@@ -1432,6 +1478,82 @@ fn every_lane_w5_ae_card_is_supported() {
     // Imodane, the Pyrohammer: [needs:other] single-creature-target instant/sorcery damage trigger.
     // Icebind Pillar: [needs:cost] {S} snow mana.
     // Merciless Resolve: [needs:cost] sacrifice a creature or land as an additional cost.
+    // Mystery Key: [needs:branch] "sacrifice this Equipment. If you do, draw three cards."
+    // Deathcult Rogue: [needs:other] can't be blocked except by Rogues.
+    // Treetop Scout: [needs:other] can't be blocked except by creatures with flying.
+    // Hexdrinker: [needs:other] level up with protection from instants / from everything by level.
+    // Righteousness: [needs:other] no "target blocking creature" filter.
+    // Cenn's Tactician: [needs:other] creatures with +1/+1 counters can block an additional creature.
+    // Zoetic Glyph: [needs:other] enchanted artifact becomes a 5/4 Golem creature; discover 3 when it goes to the graveyard.
+    // Stinging Lionfish: [needs:keyword-trigger] your first spell during each opponent's turn.
+    // Curse of Leeches // Leeching Lurker: [needs:other] daybound/nightbound transform; attach to a player as it transforms.
+    // Sakiko, Mother of Summer: [needs:other] the added {G} must last until end of turn (the pool empties each step).
+    // Slime Against Humanity: [needs:token=0/0 green Ooze creature with trample] (ooze_x_x_green has no trample); count of Ooze or namesake cards in graveyard and exile.
+    // Havengul Laboratory // Havengul Mystery: [needs:other] Clues-sacrificed-this-turn transform and linked return.
+    // Tumbleweed Rising: [needs:token=X/X green Elemental creature] plot; X the greatest power among your creatures.
+    // Patron of the Orochi: [needs:cost] snake offering; untap all Forests and green creatures once each turn.
+    // Auditore Ambush: [needs:other] target player searches library and/or graveyard for a named card.
+    // Lifespinner: [needs:cost][needs:other] sacrifice three Spirits; search for a legendary Spirit permanent card.
+    // Essence Symbiote: [needs:keyword-trigger] mutate.
+    // Glorfindel, Dauntless Rescuer: [needs:other] scry trigger modes: must be blocked / can't be blocked by more than one, this turn.
+    // Halsin, Emerald Archdruid: [needs:other] target token becomes a 4/4 green Bear until end of turn.
+    // Sabertooth Cobra: [needs:other] poison counter now and another next upkeep unless they pay {2}.
+    // Boonweaver Giant: [needs:other] search graveyard, hand and/or library for an Aura and attach it.
+    // Flesh Reaver: [needs:other] damage to a creature or opponent is dealt to you too (redirected source damage).
+    // Akuta, Born of Ash: [needs:branch][needs:multiplayer] more cards in hand than each opponent; may sacrifice a Swamp to return from the graveyard.
+    // Feywild Caretaker: [needs:token=1/1 blue Faerie Dragon creature with flying] initiative end-step token.
+    // Fight to the Death: [needs:other] destroy all blocking and blocked creatures.
+    // Nomads en-Kor: [needs:other] redirect the next 1 damage to another creature you control.
+    // Tempting Licid: [needs:other] licid becomes an Aura; all creatures able to block enchanted creature do so.
+    // Mouth of Ronom: [needs:cost] {S} snow mana.
+    // Warchanter Skald: [needs:branch] becomes tapped while enchanted or equipped (dwarf_berserker_2_1_red grown).
+    // Bronze Bombshell: [needs:other] when a non-owner controls it, they sacrifice it and take 7.
+    // Lyev Decree: [needs:choice][needs:other] detain; the two "up to two" slots can pick the same creature.
+    // Pikemen: [needs:other] banding.
+    // Ghostly Keybearer: [needs:other] unlock a door of a Room.
+    // Mindlink Mech: [needs:copy] becomes a copy of a creature that crewed it.
+    // Comparative Analysis: [needs:cost] surge.
+    // Parallel Thoughts: [needs:other] face-down exiled pile; draw replacement from the pile.
+    // Nissa, Genesis Mage: [needs:other] up to two creatures and up to two lands; −10 any number of creature/land cards.
+    // Raking Canopy: [needs:keyword-trigger] a creature with flying attacks you.
+    // Fireglass Mentor: [needs:other] second main phase trigger; exile two, choose one to play this turn.
+    // Narcolepsy: [needs:branch] intervening "if enchanted creature is untapped" at each upkeep.
+    // Lucky Clover: [needs:copy][needs:keyword-trigger] copy each Adventure instant or sorcery you cast.
+    // Haruspex: [needs:cost] remove X +1/+1 counters: add X mana of any one color.
+    // Deep Goblin Skulltaker: [needs:branch] "if you descended this turn".
+    // Ferocity of the Wilds: [needs:other] attacking non-Human creatures you control get +1/+0 and trample.
+    // Hot Soup: [needs:keyword-trigger] whenever equipped creature is dealt damage, destroy it.
+    // Fabrication Module: [needs:keyword-trigger] whenever you get one or more energy counters.
+    // Ozox, the Clattering King: [needs:token=Jumblebones, legendary 2/1 black Skeleton creature with "can't block" and "When Jumblebones leaves the battlefield, return target card named Ozox, the Clattering King from your graveyard to your hand"].
+    // Prowl, Stoic Strategist // Prowl, Pursuit Vehicle: [needs:other] More Than Meets the Eye, convert, living metal.
+    // Intimidation Bolt: [needs:other] "other creatures can't attack this turn".
+    // The Antiquities War: [needs:other] III: all artifacts you control (creatures too) become base 5/5 artifact creatures.
+    // Rolling Stones: [needs:other] Walls attack as though they didn't have defender.
+    // Abduction: [needs:other] return the dead creature under its owner's control (untapped).
+    // Hide in Plain Sight: [needs:other] cloak.
+    // Warrior en-Kor: [needs:other] redirect the next 1 damage to another creature you control.
+    // Retribution of the Meek: [needs:other] "can't be regenerated" on the power-4 wipe.
+    // Null Profusion: [needs:keyword-trigger] whenever you play a card (cast or land).
+    // The Flame of Keld: [needs:other] III: red sources you control deal 2 more to any permanent or player this turn.
+    // Byway Barterer: [needs:branch] expend 4: may discard your hand; if you do, draw two.
+    // Contagion: [needs:counters] distribute two -2/-1 counters.
+    // Catapult Fodder // Catapult Captain: [needs:count][needs:other] three creatures with toughness greater than power; transform.
+    // Return from Extinction: [needs:other] two creature cards that share a creature type.
+    // Storm the Festival: [needs:other] up to two permanent cards with mana value 5 or less from the top five onto the battlefield.
+    // Grimdancer: [needs:counters] enters with your choice of two different keyword counters.
+    // Fell Beast's Shriek: [needs:multiplayer][needs:other] each opponent chooses a creature to tap and goad; splice.
+    // Harbin, Vanguard Aviator: [needs:keyword-trigger] whenever you attack with five or more Soldiers.
+    // Feed the Pack: [needs:count] Wolves equal to the sacrificed creature's toughness.
+    // Ephara's Radiance: [needs:other] enchanted creature has an activated ability.
+    // Crovax, Ascendant Hero: [needs:other] colour-scoped lords (other white +1/+1, nonwhite -1/-1).
+    // Assimilation Aegis: [needs:copy] equipped creature becomes a copy of the exiled card.
+    // Fire Nation Sentinels: [needs:keyword-trigger] a nontoken creature an opponent controls dies.
+    // Silvanus's Invoker: [needs:other] untap target land you control; it becomes an 8/8 trample haste Elemental until end of turn.
+    // Bonds of Mortality: [needs:other] only creatures your opponents control lose hexproof and indestructible.
+    // Sardian Cliffstomper: [needs:count][needs:branch] +X/+0 by Mountains on your turn with four or more.
+    // Wirewood Savage: [needs:keyword-trigger] whenever any Beast enters.
+    // Conductive Machete: [needs:other] manifest dread, then attach to that creature.
+    // Pol Jamaar, Illusionist: [needs:other] draw per creature (not permanent) of the chosen type.
     // Mascot Exhibition: [needs:token=2/1 white and black Inkling creature with flying] (the grown inkling is 1/1; Spirit and Elemental are grown).
     for name in bolt_cards::scripts::W5_AE_SCRIPTED {
         supported(name);
