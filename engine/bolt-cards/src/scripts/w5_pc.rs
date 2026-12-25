@@ -203,6 +203,47 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![], vec![sac]);
             },
         ),
+        // ---- Round 3 ----
+        // "Reveal" isn't modelled; the land is optional (as lane S's Pick::Land looks).
+        "Nessian Wanderer" => s(
+            &["Constellation \u{2014} Whenever an enchantment you control enters, look at the top three cards of your library. You may reveal a land card from among them and put that card into your hand. Put the rest on the bottom of your library in a random order."],
+            |d, _| {
+                let look = Effect::LookAtTop { n: 3, pick: Pick::Land, chosen_to: LookTo::Hand, rest_to: LookRest::BottomRandom };
+                on(d, When::EnchantmentYouControlEnters, vec![], vec![look]);
+            },
+        ),
+        // `EquippedDealsCombatDamageToPlayer` fires for anything attached (an Aura too), with the
+        // damage as the amount ("that many", as The Reaver Cleaver).
+        "Pollenbright Wings" => s(
+            &[
+                "Enchant creature",
+                "Enchanted creature has flying.",
+                "Whenever enchanted creature deals combat damage to a player, create that many 1/1 green Saproling creature tokens.",
+            ],
+            |d, t| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 0, 0, Keywords::FLYING);
+                on(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![Effect::CreateTokensAmount { def: t.saproling }]);
+            },
+        ),
+        // The graveyard ability as Theoretical Necromancer's.
+        "Spectral Steel" => s(
+            &[
+                "Enchant creature",
+                "Enchanted creature gets +2/+2.",
+                "{1}{W}, Exile this card from your graveyard: Return another target Aura or Equipment card from your graveyard to your hand.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 2, 2, Keywords::NONE);
+                let card = Filter { other: true, subtypes_any: &["Aura", "Equipment"], ..graveyard_cards(false, Controller::You) };
+                let n = activated(d, "{1}{W}", false, vec![card], vec![Effect::Bounce(0)]);
+                d.activated[n].from_graveyard = true;
+                d.activated[n].exile_self = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -220,4 +261,7 @@ pub const W5_PC_SCRIPTED: &[&str] = &[
     "Crater Hellion",
     "Persistent Constrictor",
     "Court Hussar",
+    "Nessian Wanderer",
+    "Pollenbright Wings",
+    "Spectral Steel",
 ];

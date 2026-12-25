@@ -593,6 +593,80 @@ fn court_hussar_looks_at_three_and_is_sacrificed_unless_white_was_spent() {
     assert_eq!(zone(&g, w), Zone::Battlefield, "{{W}} spent");
 }
 
+// ---- Round 3 ----
+
+#[test]
+fn nessian_wanderer_may_take_a_land_when_an_enchantment_enters() {
+    let mut g = game2();
+    put(&mut g, 0, "Nessian Wanderer");
+    let forest = library(&mut g, 0, "Forest");
+    let bears = library(&mut g, 0, "Grizzly Bears");
+    let opt = library(&mut g, 0, "Opt");
+    let a = hand(&mut g, 0, "Glorious Anthem");
+    act(&mut g, Action::Cast(a));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(forest)) {
+            assert!(
+                !l.contains(&Action::Pick(bears)) && !l.contains(&Action::Pick(opt)),
+                "a land card"
+            );
+            return Action::Pick(forest);
+        }
+        l[0]
+    });
+    assert_eq!(zone(&g, forest), Zone::Hand);
+    let lib = &g.players[0].library;
+    for c in [bears, opt] {
+        assert_eq!(zone(&g, c), Zone::Library);
+        assert!(lib.iter().position(|&x| x == c).unwrap() < 2, "on the bottom");
+    }
+}
+
+#[test]
+fn pollenbright_wings_gives_flying_and_saprolings_for_the_damage() {
+    let mut g = multi(4);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let w = hand(&mut g, 0, "Pollenbright Wings");
+    act(&mut g, Action::Cast(w));
+    act(&mut g, Action::Target(obj(bears)));
+    settle(&mut g);
+    assert!(g.keywords(bears).has(Keywords::FLYING));
+    attack_through(&mut g, &[bears], 2, first);
+    assert_eq!(g.players[2].life, 38);
+    let saps = tokens(&g, 0, "Saproling");
+    assert_eq!(saps.len(), 2, "that many");
+    assert_eq!(g.def_of(saps[0]).colors, [false, false, false, false, true]);
+}
+
+#[test]
+fn spectral_steel_pumps_and_returns_another_aura_or_equipment_from_the_graveyard() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let s1 = hand(&mut g, 0, "Spectral Steel");
+    act(&mut g, Action::Cast(s1));
+    act(&mut g, Action::Target(obj(bears)));
+    settle(&mut g);
+    assert_eq!((g.power(bears), g.toughness(bears)), (4, 4));
+    let steel = graveyard(&mut g, 0, "Spectral Steel");
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    assert!(
+        !can(&g, Action::Activate(steel, 0)),
+        "no other Aura or Equipment card"
+    );
+    let boots = graveyard(&mut g, 0, "Swiftfoot Boots");
+    act(&mut g, Action::Activate(steel, 0));
+    run(&mut g, |g| {
+        let t = object_targets(g);
+        if !t.is_empty() {
+            assert!(!t.contains(&ring) && !t.contains(&steel));
+            return Action::Target(obj(boots));
+        }
+        first(g)
+    });
+    assert_eq!((zone(&g, steel), zone(&g, boots)), (Zone::Exile, Zone::Hand));
+}
+
 #[test]
 fn every_lane_w5_pc_card_is_supported() {
     for name in bolt_cards::scripts::W5_PC_SCRIPTED {
@@ -693,4 +767,62 @@ fn every_lane_w5_pc_card_is_supported() {
     // Promise of Power: [needs:count][needs:token=X/X black Demon creature token with flying] X the cards in your hand.
     // Xathrid Demon: [needs:branch] sacrifice another, else tap and lose 7.
     // Urza's Rage: [needs:other] kicked damage can't be prevented.
+    // Round 3:
+    // Investigator's Journal: [needs:count][needs:counters] suspect counters by the most creatures a player controls.
+    // Battle for Bretagard: [needs:copy][needs:choice] chapter III copies of differently named tokens.
+    // Battle at the Helvault: [needs:multiplayer][needs:token=Avacyn, legendary 8/8 white Angel with flying, vigilance, indestructible] exile until the Saga leaves, per player.
+    // Starfield of Nyx: [needs:count] enchantments become creatures with base P/T by mana value.
+    // The Binding of the Titans: [needs:count] chapter II life per creature card exiled.
+    // Cacophony Unleashed: [needs:other] becomes a 6/6 Nightmare God until end of turn.
+    // Calix, Destiny's Hand: [needs:other] -3 exile until target enchantment leaves.
+    // Nyxborn Behemoth: [needs:cost] {X} less for noncreature enchantments' mana value.
+    // Jaya's Phoenix: [needs:copy][needs:zone-cast] copy a loyalty ability; return on casting a planeswalker.
+    // Oath of Gideon: [needs:counters] planeswalkers enter with an additional loyalty counter.
+    // Guff Rewrites History: [needs:multiplayer][needs:zone-cast] per player shuffle and free cast.
+    // The Wanderer: [needs:other] prevent noncombat damage to you and your other permanents.
+    // Leori, Sparktouched Hunter: [needs:copy] copy planeswalker abilities of a chosen type.
+    // Teyo, Geometric Tactician: [needs:multiplayer] attack only the nearest opponent.
+    // Hatchery Sliver: [needs:copy][needs:cost] replicate for Sliver spells.
+    // Quick Sliver: [needs:other] any player may cast Slivers as though they had flash.
+    // Harsh Mercy: [needs:choice][needs:multiplayer] each player chooses a creature type.
+    // For the Ancestors: [needs:other] look at six and take any number of the chosen type.
+    // Synapse Sliver: [needs:keyword-trigger] any Sliver's combat damage, its controller draws.
+    // Nettling Nuisance: [needs:other][needs:token=4/2 red Pirate creature token that can't block] goaded for the rest of the game.
+    // Tegwyll's Scouring: [needs:cost] flash by tapping three fliers.
+    // Glen Elendra Liege: [needs:other] "other blue / other black creatures you control" (no color lord excluding the source).
+    // Shadow Puppeteers: [needs:other] attacking fliers become 4/4 red Dragons.
+    // Nymris, Oona's Trickster: [needs:keyword-trigger] first spell during each opponent's turn.
+    // Thrilling Encore: [needs:other] all creature cards put into graveyards from the battlefield this turn.
+    // Blightwing Bandit: [needs:keyword-trigger] first spell during each opponent's turn.
+    // Quickling: [needs:branch] sacrifice unless you return another creature.
+    // Ox Drover: [needs:token=2/4 white Ox creature token] for target opponent (only a 2/2 Ox is grown).
+    // Careful Cultivation: [needs:other] granted mana ability while a creature; channel token.
+    // Liberated Livestock: [needs:other][needs:token=2/4 white Ox creature token] Auras onto each token.
+    // Warbriar Blessing: [needs:other] the enchanted creature fights a target (fight is source or two slots only).
+    // Timber Paladin: [needs:count] base P/T by Auras attached.
+    // Knickknack Ouphe: [needs:other] put Auras from the top X onto the battlefield.
+    // The Caves of Androzani: [needs:counters] stun counters on two; add a counter of a chosen kind.
+    // Jo Grant: [needs:cost] granted cycling for historic cards.
+    // The First Doctor: [needs:other] search library and/or graveyard for TARDIS.
+    // The Third Doctor: [needs:count][needs:choice] noncreature tokens; choice of token.
+    // Exterminate!: [needs:cost][needs:copy] replicate by tapping a Dalek.
+    // The Valeyard: [needs:other] villainous choices and voting twice.
+    // Time Reaper: [needs:other] face-up exiled card to the library bottom.
+    // Vislor Turlough: [needs:branch][needs:count] give it away goaded; life by hand size.
+    // Clockwork Droid: [needs:other] exert as it attacks for unblockable and scry.
+    // The Master, Formed Anew: [needs:copy] takeover counter copy.
+    // Don't Blink: [needs:other] creatures entering from exile are shuffled away.
+    // The Rani: [needs:other] Mark of the Rani Aura token; goaded creature's damage trigger.
+    // Confession Dial: [needs:zone-cast] grant escape to a legendary creature card.
+    // Lunar Hatchling: [needs:cost] escape exiling a land you control.
+    // Impending Flux: [needs:count][needs:cost] paradox count; foretell.
+    // Frost Fair Lure Fish: [needs:cost][needs:other] foretell; Fish can't be blocked by Humans.
+    // Me, the Immortal: [needs:counters] counters kept between zones.
+    // Wibbly-wobbly, Timey-wimey: [needs:counters] time travel.
+    // As Foretold: [needs:cost] free cast by time counters.
+    // Sibylline Soothsayer: [needs:other] give suspend to the revealed card.
+    // The Parting of the Ways: [needs:counters] give suspend; time travel.
+    // The Eleventh Hour: [needs:copy] copy as a legendary Alien named Prisoner Zero.
+    // Sally Sparrow: [needs:keyword-trigger] other creatures leave, once each turn; flash for creatures.
+    // Out of Time: [needs:other] phase out until it leaves; vanishing.
 }
