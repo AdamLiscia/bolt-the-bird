@@ -940,3 +940,186 @@ fn kuldotha_rebirth_sacrifices_an_artifact_for_goblins_and_feeds_the_beetle() {
     assert_eq!(g.def_of(goblins[0]).colors, [false, false, false, true, false]);
     assert_eq!(g.obj(beetle).counters, 1, "a player sacrificed a creature");
 }
+
+// ---- Batch 5 ----
+
+#[test]
+fn bar_the_door_gives_your_creatures_four_toughness() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let s = hand(&mut g, 0, "Bar the Door");
+    cast_with(&mut g, s, first);
+    assert_eq!((g.power(b), g.toughness(b)), (2, 6));
+    assert_eq!(g.toughness(theirs), 2);
+}
+
+#[test]
+fn ezio_draws_when_an_assassin_connects() {
+    let mut g = game2();
+    put(&mut g, 0, "Ezio, Blade of Vengeance");
+    let a = put(&mut g, 0, "Merciless Harlequin");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let before = lib(&g, 0);
+    attack_with(&mut g, &[a, b], 1, first);
+    finish_combat(&mut g);
+    assert_eq!(lib(&g, 0), before - 1, "the Assassin, not the Bear");
+}
+
+#[test]
+fn flesh_burrower_lends_deathtouch() {
+    let mut g = game2();
+    let f = put(&mut g, 0, "Flesh Burrower");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    attack_with(&mut g, &[f], 1, pick(vec![obj(b)]));
+    assert!(g.keywords(b).has(Keywords::DEATHTOUCH));
+}
+
+#[test]
+fn battlegrace_angel_exalts_and_gives_the_lone_attacker_lifelink() {
+    let mut g = game2();
+    put(&mut g, 0, "Battlegrace Angel");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    attack_with(&mut g, &[b], 1, first);
+    assert_eq!(g.power(b), 3, "exalted");
+    assert!(g.keywords(b).has(Keywords::LIFELINK));
+    finish_combat(&mut g);
+    assert_eq!(g.players[0].life, 43);
+}
+
+#[test]
+fn angelic_benediction_exalts_and_taps_a_creature() {
+    let mut g = game2();
+    put(&mut g, 0, "Angelic Benediction");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    attack_with(&mut g, &[b], 1, |g: &Game| {
+        let l = g.legal_actions();
+        for a in [Action::Yes, Action::Target(obj(theirs))] {
+            if l.contains(&a) {
+                return a;
+            }
+        }
+        l[0]
+    });
+    assert_eq!(g.power(b), 3, "exalted");
+    assert!(g.obj(theirs).tapped);
+}
+
+#[test]
+fn deafening_clarion_sweeps_and_or_gives_lifelink() {
+    let mut g = game2();
+    let angel = put(&mut g, 0, "Serra Angel");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Deafening Clarion");
+    act(&mut g, Action::CastModal(c, 2));
+    settle(&mut g);
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert_eq!(g.obj(angel).damage, 3);
+    assert!(g.keywords(angel).has(Keywords::LIFELINK));
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Deafening Clarion");
+    act(&mut g, Action::CastModal(c, 1));
+    settle(&mut g);
+    assert_eq!(g.obj(bear).damage, 0);
+    assert!(g.keywords(bear).has(Keywords::LIFELINK));
+}
+
+#[test]
+fn vandalize_destroys_an_artifact_and_a_land() {
+    let mut g = game2();
+    let orn = put(&mut g, 1, "Ornithopter");
+    let land = put(&mut g, 1, "Forest");
+    let v = hand(&mut g, 0, "Vandalize");
+    act(&mut g, Action::CastModal(v, 2));
+    run(&mut g, pick(vec![obj(orn), obj(land)]));
+    assert_eq!(g.obj(orn).zone, Zone::Graveyard);
+    assert_eq!(g.obj(land).zone, Zone::Graveyard);
+}
+
+#[test]
+fn long_forgotten_gohei_pumps_spirits_and_discounts_arcane() {
+    let mut g = game_with(2, 0);
+    put(&mut g, 0, "Long-Forgotten Gohei");
+    let s = put(&mut g, 0, "Silent Observer");
+    assert_eq!((g.power(s), g.toughness(s)), (2, 6));
+    let k = hand(&mut g, 0, "Kodama's Reach");
+    put(&mut g, 0, "Forest");
+    put(&mut g, 0, "Plains");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(k)),
+        "{{2}}{{G}} for {{1}}{{G}}"
+    );
+}
+
+#[test]
+fn gnat_miser_shrinks_opponents_hands() {
+    let mut g = game2();
+    put(&mut g, 0, "Gnat Miser");
+    turn_of(&mut g, 5, 0);
+    assert_eq!(g.players[1].hand.len(), 6, "cleanup to six");
+}
+
+#[test]
+fn knight_captain_of_eos_makes_soldiers_and_fogs_with_one() {
+    let mut g = game2();
+    let k = hand(&mut g, 0, "Knight-Captain of Eos");
+    cast_with(&mut g, k, first);
+    let soldiers = tokens(&g, 0, "Soldier");
+    assert_eq!(soldiers.len(), 2);
+    assert_eq!(g.def_of(soldiers[0]).colors, [true, false, false, false, false]);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Plains");
+    let l = g.legal_actions();
+    let with = Action::ActivateWith(k, 0, soldiers[0]);
+    act(
+        &mut g,
+        if l.contains(&with) {
+            with
+        } else {
+            Action::Activate(k, 0)
+        },
+    );
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(soldiers[0])) {
+            Action::Pick(soldiers[0])
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(tokens(&g, 0, "Soldier").len(), 1, "one sacrificed");
+    attack_with(&mut g, &[bear], 1, first);
+    finish_combat(&mut g);
+    assert_eq!(g.players[1].life, 40, "prevented");
+}
+
+#[test]
+fn you_come_to_a_river_bounces_or_sneaks() {
+    let mut g = game2();
+    let orn = put(&mut g, 1, "Ornithopter");
+    let r = hand(&mut g, 0, "You Come to a River");
+    act(&mut g, Action::CastModal(r, 0));
+    run(&mut g, pick(vec![obj(orn)]));
+    assert_eq!(g.obj(orn).zone, Zone::Hand);
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let r = hand(&mut g, 0, "You Come to a River");
+    act(&mut g, Action::CastModal(r, 1));
+    run(&mut g, pick(vec![obj(b)]));
+    assert_eq!(g.power(b), 3);
+    assert!(g.keywords(b).has(Keywords::UNBLOCKABLE));
+}
+
+#[test]
+fn earthbending_student_animates_a_land_with_vigilance() {
+    let mut g = game2();
+    let land = put(&mut g, 0, "Forest");
+    let s = hand(&mut g, 0, "Earthbending Student");
+    cast_with(&mut g, s, pick(vec![obj(land)]));
+    assert!(g.types_of(land).creature);
+    assert_eq!(g.obj(land).counters, 2);
+    assert_eq!(g.power(land), 2);
+    assert!(g.keywords(land).has(Keywords::VIGILANCE));
+}

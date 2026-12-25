@@ -34,6 +34,12 @@ fn anthem(d: &mut CardDef, scope: Scope, power: i32, toughness: i32) {
     st.toughness = toughness;
 }
 
+/// "That creature": the trigger's creature (as w4_c_p910's).
+const IT: Filter = Filter {
+    triggering: true,
+    ..CREATURE
+};
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -404,6 +410,121 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("goblin_1_1_red"), n: 3 }]);
             },
         ),
+        // ---- Batch 5 ----
+        "Bar the Door" => s(&["Creatures you control get +0/+4 until end of turn."], |d, _| {
+            spell(d, vec![], vec![Effect::PumpAll { who: Who::You, power: 0, toughness: 4 }]);
+        }),
+        // As Curious Altisaur (wanted_d), once for each Assassin that connects.
+        "Ezio, Blade of Vengeance" => s(&["Whenever an Assassin you control deals combat damage to a player, draw a card."], |d, _| {
+            let when = When::YourCreatureOfSubtypesDealsCombatDamageToPlayer(&["Assassin"]);
+            on(d, when, vec![], vec![draw(1)]);
+        }),
+        // As Starry-Eyed Skyrider's (tdm_c).
+        "Flesh Burrower" => s(
+            &["Whenever this creature attacks, another target creature you control gains deathtouch until end of turn."],
+            |d, _| {
+                let other = Filter { other: true, ..YOUR_CREATURE };
+                on(d, When::Attacks, vec![other], vec![Effect::Grant { slot: 0, keywords: Keywords::DEATHTOUCH }]);
+            },
+        ),
+        // Exalted as Sovereigns of Lost Alara's; the lone attacker as Selfless Samurai's (w4_c_p910).
+        "Battlegrace Angel" => s(
+            &["Exalted", "Whenever a creature you control attacks alone, it gains lifelink until end of turn."],
+            |d, _| {
+                on(d, When::YouAttack, vec![], vec![Effect::Exalted]);
+                let alone = When::W4cP910(W4cP910When::AttacksAlone { what: W4cP910What::Any, or_this: false });
+                on(d, alone, vec![IT], vec![Effect::Grant { slot: 0, keywords: Keywords::LIFELINK }]);
+            },
+        ),
+        "Angelic Benediction" => s(
+            &["Exalted", "Whenever a creature you control attacks alone, you may tap target creature."],
+            |d, _| {
+                on(d, When::YouAttack, vec![], vec![Effect::Exalted]);
+                let alone = When::W4cP910(W4cP910When::AttacksAlone { what: W4cP910What::Any, or_this: false });
+                may(d, alone, vec![CREATURE], vec![Effect::Tap(0)]);
+            },
+        ),
+        // "One or both": a mode for each nonempty set (as Avengers Disassembled, w3_s3).
+        "Deafening Clarion" => s(
+            &[
+                "Choose one or both —",
+                "• Deafening Clarion deals 3 damage to each creature.",
+                "• Creatures you control gain lifelink until end of turn.",
+            ],
+            |d, _| {
+                let sweep = || damage(3, Recipient::EachCreature { without_flying: false });
+                let lifelink = || Effect::GrantAll { who: Who::You, keywords: Keywords::LIFELINK };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![], vec![sweep()]),
+                        Ability::new(vec![], vec![lifelink()]),
+                        Ability::new(vec![], vec![sweep(), lifelink()]),
+                    ],
+                );
+            },
+        ),
+        "Vandalize" => s(
+            &["Choose one or both —", "• Destroy target artifact.", "• Destroy target land."],
+            |d, _| {
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![ARTIFACT], vec![Effect::Destroy(0)]),
+                        Ability::new(vec![land], vec![Effect::Destroy(0)]),
+                        Ability::new(vec![ARTIFACT, land], vec![Effect::Destroy(0), Effect::Destroy(1)]),
+                    ],
+                );
+            },
+        ),
+        // The discount as Goblin Warchief's; an artifact, so every Spirit creature is another permanent.
+        "Long-Forgotten Gohei" => s(
+            &["Arcane spells you cast cost {1} less to cast.", "Spirit creatures you control get +1/+1."],
+            |d, _| {
+                d.mana_ext.subtype_spell_discount = Some(("Arcane", 1));
+                anthem(d, Scope::OtherYourSubtype("Spirit"), 1, 1);
+            },
+        ),
+        // As Jin-Gitaxias's.
+        "Gnat Miser" => s(&["Each opponent's maximum hand size is reduced by one."], |d, _| {
+            d.opponents_max_hand_minus = 1;
+        }),
+        // The Soldiers as Okoye's; the fog as Spore Frog's, paid with a Soldier.
+        "Knight-Captain of Eos" => s(
+            &[
+                "When this creature enters, create two 1/1 white Soldier creature tokens.",
+                "{W}, Sacrifice a Soldier: Prevent all combat damage that would be dealt this turn.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.soldier, n: 2 }]);
+                let n = activated(d, "{W}", false, vec![], vec![Effect::PreventAllCombatDamageThisTurn]);
+                d.activated[n].sacrifice_subtype = Some("Soldier");
+            },
+        ),
+        "You Come to a River" => s(
+            &[
+                "Choose one —",
+                "• Fight the Current — Return target nonland permanent to its owner's hand.",
+                "• Find a Crossing — Target creature gets +1/+0 until end of turn and can't be blocked this turn.",
+            ],
+            |d, _| {
+                let nonland = Filter { players: false, creatures: false, planeswalkers: false, nonland_permanents: true, ..Filter::ANY };
+                let cross = vec![Effect::Pump { slot: 0, power: 1, toughness: 0 }, Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }];
+                modes(d, vec![Ability::new(vec![nonland], vec![Effect::Bounce(0)]), Ability::new(vec![CREATURE], cross)]);
+            },
+        ),
+        // As Badgermole (w3_s11); the vigilance as Embodiment of Insight's.
+        "Earthbending Student" => s(
+            &["When this creature enters, earthbend 2.", "Land creatures you control have vigilance."],
+            |d, _| {
+                let your_land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, controller: Controller::You, ..Filter::ANY };
+                on(d, When::Enters, vec![your_land], vec![Effect::LaneLpPa(LpPaEffect::Earthbend { slot: 0, n: 2 })]);
+                d.lp_pa.earthbend_return_trigger = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![Effect::LaneLpPa(LpPaEffect::ReturnExtraTapped)]);
+                static_on(d, Scope::YourLandCreatures, false, Keywords::VIGILANCE);
+            },
+        ),
         _ => None,
     }
 }
@@ -459,4 +580,16 @@ pub const W5_V_SCRIPTED: &[&str] = &[
     "Scouting Hawk",
     "Mortician Beetle",
     "Kuldotha Rebirth",
+    "Bar the Door",
+    "Ezio, Blade of Vengeance",
+    "Flesh Burrower",
+    "Battlegrace Angel",
+    "Angelic Benediction",
+    "Deafening Clarion",
+    "Vandalize",
+    "Long-Forgotten Gohei",
+    "Gnat Miser",
+    "Knight-Captain of Eos",
+    "You Come to a River",
+    "Earthbending Student",
 ];
