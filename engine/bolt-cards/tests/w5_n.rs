@@ -462,6 +462,7 @@ fn every_lane_w5_n_card_is_supported() {
     // Tribute to Horobi // Echo of Death's Wail: [needs:other] Saga that exiles and returns transformed; back face gains control of Rat tokens.
     // Abundant Harvest: [needs:choice] choose land or nonland, reveal until one.
     // Hulking Metamorph: [needs:copy] copy that keeps the prototype's P/T and is an artifact.
+    // Retrofitted Transmogrant: [needs:counters] return this card tapped from graveyard, entering with two +1/+1 counters (only a target-slot untapped ReanimateWithCounters exists)
     for name in bolt_cards::scripts::W5_N_SCRIPTED {
         supported(name);
     }
@@ -998,6 +999,23 @@ fn enter_the_unknown_explores_and_gives_a_land_drop() {
         g.legal_actions().contains(&Action::PlayLand(b)),
         "a second land drop"
     );
+}
+
+#[test]
+fn enter_the_unknown_yes_puts_the_explored_card_into_the_graveyard() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let under = on_top(&mut g, 0, "Lightning Bolt");
+    let top = on_top(&mut g, 0, "Grizzly Bears");
+    let e = hand(&mut g, 0, "Enter the Unknown");
+    cast_with(
+        &mut g,
+        e,
+        answer(vec![Action::Target(Target::Object(bears)), Action::Yes]),
+    );
+    assert_eq!(g.obj(bears).counters, 1, "a nonland revealed: a counter");
+    assert_eq!(g.obj(top).zone, Zone::Graveyard, "Yes: into the graveyard");
+    assert_eq!(g.obj(under).zone, Zone::Library, "only the explored card");
 }
 
 #[test]
@@ -1787,17 +1805,57 @@ fn higure_tutors_a_ninja_on_combat_damage_to_a_far_opponent() {
     act(&mut g, Action::AttackPlayer(h, 2));
     act(&mut g, Action::FinishAttacks);
     let mut guard = 0;
+    let mut asked = false;
     while g.step != Step::Main2 {
         guard += 1;
         assert!(guard < 200);
-        if g.legal_actions().contains(&Action::Pick(ninja)) {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(ninja)) {
             act(&mut g, Action::Pick(ninja));
+        } else if l.contains(&Action::Yes) {
+            asked = true;
+            act(&mut g, Action::Yes);
         } else {
             step(&mut g);
         }
     }
+    assert!(asked, "you may search");
     assert_eq!(life(&g), vec![40, 40, 37, 40]);
     assert_eq!(g.obj(ninja).zone, Zone::Hand);
+}
+
+#[test]
+fn higure_may_decline_the_search() {
+    let mut g = multi(4);
+    let h = put(&mut g, 0, "Higure, the Still Wind");
+    let ninja = on_top(&mut g, 0, "Higure, the Still Wind");
+    for _ in 0..3 {
+        on_top(&mut g, 0, "Plains");
+    }
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::AttackPlayer(h, 2));
+    act(&mut g, Action::FinishAttacks);
+    let library = g.players[0].library.clone();
+    let mut declined = false;
+    let mut guard = 0;
+    while g.step != Step::Main2 {
+        guard += 1;
+        assert!(guard < 200);
+        let l = g.legal_actions();
+        assert!(!l.contains(&Action::Pick(ninja)), "declined: no search");
+        if l.contains(&Action::No) {
+            declined = true;
+            act(&mut g, Action::No);
+        } else {
+            step(&mut g);
+        }
+    }
+    assert!(declined, "you may search");
+    assert_eq!(life(&g), vec![40, 40, 37, 40]);
+    assert_eq!(g.obj(ninja).zone, Zone::Library);
+    assert_eq!(g.players[0].library, library, "no search, no shuffle");
 }
 
 #[test]
@@ -1929,17 +1987,6 @@ fn clout_of_the_dominus_by_colour() {
     let c = hand(&mut g, 0, "Clout of the Dominus");
     cast_with(&mut g, c, pick(vec![Target::Object(bears)]));
     assert_eq!(g.power(bears), 2, "green: nothing");
-}
-
-#[test]
-fn retrofitted_transmogrant_returns_tapped_with_two_counters() {
-    let mut g = game2();
-    let r = graveyard(&mut g, 0, "Retrofitted Transmogrant");
-    act(&mut g, Action::Activate(r, 0));
-    settle(&mut g);
-    assert_eq!(g.obj(r).zone, Zone::Battlefield);
-    assert!(g.obj(r).tapped);
-    assert_eq!(g.power(r), 3);
 }
 
 #[test]

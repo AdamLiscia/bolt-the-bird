@@ -320,10 +320,15 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{2}{W}", false, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::DOUBLE_STRIKE }]);
             },
         ),
-        // The extra land drop first: an explored land card ends the resolution (game.rs `Explore`).
+        // The extra land drop first: an explored land card, or a No, ends the resolution (game.rs
+        // `Explore`). Yes on a nonland card goes on to the Mill, Path of Discovery's recipe; known
+        // gap shared with it: that graveyard move is a mill, so mill triggers see it.
         "Enter the Unknown" => s(
             &["Target creature you control explores.", "You may play an additional land this turn."],
-            |d, _| spell(d, vec![YOUR_CREATURE], vec![Effect::ExtraLandThisTurn, Effect::Explore(0)]),
+            |d, _| {
+                let effects = vec![Effect::ExtraLandThisTurn, Effect::Explore(0), Effect::Mill { who: Who::You, n: 1 }];
+                spell(d, vec![YOUR_CREATURE], effects);
+            },
         ),
         // As Up the Beanstalk's cast trigger.
         "Thunderous Snapper" => s(&["Whenever you cast a spell with mana value 5 or greater, draw a card."], |d, _| {
@@ -714,7 +719,7 @@ pub fn script(name: &str) -> Option<Script> {
             let pump = run(N::Devotion([false, false, false, false, true]), Do::Pump { on: On::Slot(0), power: 1, toughness: 1 });
             spell(d, vec![CREATURE], vec![pump]);
         }),
-        // Ninjutsu as Ninja of the Deep Hours'; the tutor may find nothing (as Ratcatcher's).
+        // Ninjutsu as Ninja of the Deep Hours'. "You may search": a May, then a search that may find nothing.
         "Higure, the Still Wind" => s(
             &[
                 "Ninjutsu {2}{U}{U}",
@@ -723,7 +728,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 ninjutsu(d, "{2}{U}{U}");
-                on(d, When::DealsCombatDamageToPlayer, vec![], vec![search(SearchFor::Subtype("Ninja"), SearchTo::Hand)]);
+                may(d, When::DealsCombatDamageToPlayer, vec![], vec![search(SearchFor::Subtype("Ninja"), SearchTo::Hand)]);
                 let ninja = Filter { subtype: Some("Ninja"), ..CREATURE };
                 activated(d, "{2}", false, vec![ninja], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }]);
             },
@@ -781,14 +786,6 @@ pub fn script(name: &str) -> Option<Script> {
                 d.statics.last_mut().expect("just added").condition = Some(StaticCondition::AttachedIsColor(1));
                 attached(d, false, 1, 1, Keywords::HASTE);
                 d.statics.last_mut().expect("just added").condition = Some(StaticCondition::AttachedIsColor(3));
-            },
-        ),
-        // As Gallia, Tragic Host's.
-        "Retrofitted Transmogrant" => s(
-            &["{3}{B}: Return this card from your graveyard to the battlefield tapped with two +1/+1 counters on it."],
-            |d, _| {
-                let n = activated(d, "{3}{B}", false, vec![], vec![Effect::ReturnSelfTapped, Effect::CountersSelf { n: 2 }]);
-                d.activated[n].from_graveyard = true;
             },
         ),
         // One target word: three different cards.
@@ -1157,7 +1154,6 @@ pub const W5_N_SCRIPTED: &[&str] = &[
     "Green Goblin, Back for More",
     "Meteoric Mace",
     "Clout of the Dominus",
-    "Retrofitted Transmogrant",
     "Wondrous Revival",
     "Bohn, Beguiling Balladeer",
     "Wiccan, Young Avenger",
