@@ -4,10 +4,20 @@
 
 use super::*;
 use bolt_core::game::w3c_a::{
-    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cATo as To, W3cAWhat as What, W3cAWho as W,
+    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
+    W3cAWho as W,
 };
 use bolt_core::game::w3c_g::{Fx, W3cGEffect as G, W3cGPlus};
-use bolt_core::{LpPdEffect, W4cMassAct, W4cMassEffect, W4cMassKind, W4cMassTest, W4cMassWho};
+use bolt_core::{
+    LpClEffect, LpPdEffect, W3cBCond, W3cBEffect, W4cMassAct, W4cMassEffect, W4cMassKind, W4cMassTest,
+    W4cMassWho, W4cP910What as P9What, W4cP910When as P9When,
+};
+
+/// "It": the creature a trigger is about (w4_c_p910's).
+const IT: Filter = Filter {
+    triggering: true,
+    ..CREATURE
+};
 
 const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
 
@@ -66,6 +76,46 @@ fn make(def: usize, n: u8) -> Effect {
 /// `n` damage to the controller of the object in `slot` (as it last existed).
 fn damage_slot_controller(slot: u8, n: i32) -> Effect {
     run(N::Fixed(n), Do::Damage(To::Players(W::Slot(slot))))
+}
+
+/// "If `cond`, `then`", checked as it resolves (w3_c_b's `when`).
+fn when(cond: W3cBCond, then: Vec<Effect>) -> Effect {
+    Effect::LaneW3cB(W3cBEffect::If {
+        cond: Box::leak(Box::new(cond)),
+        then: then.leak(),
+        otherwise: &[],
+    })
+}
+
+/// "Ninjutsu {cost}" (CR 702.49), as Yuffie.
+fn ninjutsu(d: &mut CardDef, cost: &str) {
+    let n = activated(
+        d,
+        cost,
+        false,
+        vec![],
+        vec![Effect::LaneLpCl(LpClEffect::Ninjutsu)],
+    );
+    d.activated[n].lpcl_ninjutsu = true;
+}
+
+/// "Foretell {cost}", as pre_ra's.
+fn foretell(d: &mut CardDef, cost: &str) {
+    d.mana_ext.foretell = ManaCost::parse(cost);
+    let n = activated(d, "{2}", false, vec![], vec![]);
+    d.activated[n].foretell = true;
+    d.activated[n].your_turn_only = true;
+}
+
+/// "Replicate {cost}", as Pyromatics.
+fn replicate(d: &mut CardDef, cost: &str) {
+    d.mana_ext.multikicker = ManaCost::parse(cost);
+    on(
+        d,
+        When::YouCastThis,
+        vec![],
+        vec![Effect::CopySourceSpellPerReplicate],
+    );
 }
 
 pub fn script(name: &str) -> Option<Script> {
@@ -312,6 +362,169 @@ pub fn script(name: &str) -> Option<Script> {
             let n = activated(d, "{1}{G}", true, vec![], vec![draw(1)]);
             d.activated[n].sacrifice_self = true;
         }),
+        // The rooms as Bottomless Pool's; the lone attacker as Selfless Samurai's.
+        "Derelict Attic // Widow's Walk" => s(
+            &[
+                "When you unlock this door, you draw two cards and you lose 2 life.",
+                "Split: Whenever a creature you control attacks alone, it gets +1/+0 and gains deathtouch until end of turn.",
+            ],
+            |d, _| {
+                d.zones.room = true;
+                omen(d, Ability::new(vec![], vec![]));
+                let unlock = Ability::new(vec![], vec![draw(2), Effect::LoseLife { who: Who::You, n: 2 }]);
+                d.triggers.push(Trigger { when: When::UnlockThisDoor(0), ability: unlock });
+                let alone = When::W4cP910(P9When::AttacksAlone { what: P9What::Any, or_this: false });
+                let effects = vec![
+                    Effect::Pump { slot: 0, power: 1, toughness: 0 },
+                    Effect::Grant { slot: 0, keywords: Keywords::DEATHTOUCH },
+                ];
+                conditional(d, alone, Condition::LpBDoorUnlocked(1), vec![IT], effects);
+            },
+        ),
+        // Flying from its oracle keywords; the adventure as Curry Favor's.
+        "Frolicking Familiar // Blow Off Steam" => s(
+            &[
+                "Whenever you cast an instant or sorcery spell, this creature gets +1/+1 until end of turn.",
+                "Omen: Blow Off Steam deals 1 damage to any target.",
+            ],
+            |d, _| {
+                on(d, When::YouCastInstantOrSorcery, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
+                omen(d, Ability::new(vec![Filter::ANY], vec![damage(1, Recipient::Target(0))]));
+                d.adventure = true;
+            },
+        ),
+        "Azra Smokeshaper" => s(
+            &["Ninjutsu {1}{B}", "When this creature enters, target creature you control gains indestructible until end of turn."],
+            |d, _| {
+                ninjutsu(d, "{1}{B}");
+                on(d, When::Enters, vec![YOUR_CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::INDESTRUCTIBLE }]);
+            },
+        ),
+        // First strike from its oracle keywords; exalted as Sovereigns of Lost Alara's.
+        "Sigiled Paladin" => s(&["Exalted"], |d, _| on(d, When::YouAttack, vec![], vec![Effect::Exalted])),
+        "Garrison Cat" => s(&["When this creature dies, create a 1/1 white Human Soldier creature token."], |d, t| {
+            on(d, When::Dies, vec![], vec![make(t.grown("human_soldier_1_1_white"), 1)]);
+        }),
+        // As Midnight Angel Armor.
+        "Ancestral Blade" => s(
+            &[
+                "When this Equipment enters, create a 1/1 white Soldier creature token, then attach this Equipment to it.",
+                "Equipped creature gets +1/+1.",
+                "Equip {1}",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![make(t.grown("soldier_1_1_white"), 1), Effect::AttachToCreated]);
+                attached(d, false, 1, 1, Keywords::NONE);
+                equip(d, "{1}");
+            },
+        ),
+        "Sliver Queen" => s(&["{2}: Create a 1/1 colorless Sliver creature token."], |d, t| {
+            activated(d, "{2}", false, vec![], vec![make(t.grown("sliver_1_1_colorless"), 1)]);
+        }),
+        // The Villain watch as The Great Goblin's.
+        "Criminal Enterprise" => s(
+            &[
+                "When this enchantment enters, create a 2/1 black Villain creature token with menace.",
+                "Whenever a Villain you control dies, this enchantment deals 1 damage to each opponent and you gain 1 life.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![make(t.grown("villain_2_1_black_menace"), 1)]);
+                d.lp_pb.another_dies_subtypes = Some(&["Villain"]);
+                let effects = vec![damage(1, Recipient::EachOpponent), Effect::GainLife { who: Who::You, n: 1 }];
+                on(d, When::LpPbAnotherSubtypeDies, vec![], effects);
+            },
+        ),
+        "Illuminate History" => s(
+            &["Discard any number of cards, then draw that many cards. Then if there are seven or more cards in your graveyard, create a 3/2 red and white Spirit creature token."],
+            |d, t| {
+                let spirit = when(W3cBCond::Holds(Condition::Threshold), vec![make(t.grown("spirit_3_2_red_white"), 1)]);
+                spell(d, vec![], vec![Effect::DiscardUpToThenDrawThatMany(u8::MAX), spirit]);
+            },
+        ),
+        "Disentomb" => s(&["Return target creature card from your graveyard to your hand."], |d, _| {
+            spell(d, vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]);
+        }),
+        "Disperse" => s(&["Return target nonland permanent to its owner's hand."], |d, _| {
+            spell(d, vec![Filter { controller: Controller::Any, ..OPP_NONLAND }], vec![Effect::Bounce(0)]);
+        }),
+        "Depart the Realm" => s(&["Return target nonland permanent to its owner's hand.", "Foretell {U}"], |d, _| {
+            spell(d, vec![Filter { controller: Controller::Any, ..OPP_NONLAND }], vec![Effect::Bounce(0)]);
+            foretell(d, "{U}");
+        }),
+        "Painful Lesson" => s(&["Target player draws two cards and loses 2 life."], |d, _| {
+            let who = Who::TargetPlayer(0);
+            spell(d, vec![Filter::PLAYER], vec![Effect::Draw { who, n: 2 }, Effect::LoseLife { who, n: 2 }]);
+        }),
+        "Overflowing Insight" => s(&["Target player draws seven cards."], |d, _| {
+            spell(d, vec![Filter::PLAYER], vec![Effect::Draw { who: Who::TargetPlayer(0), n: 7 }]);
+        }),
+        // Defender from its oracle keywords.
+        "Wall of Runes" => s(&["When this creature enters, scry 1."], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::Scry { n: 1 }]);
+        }),
+        // Flash and flying from its oracle keywords.
+        "Holy Cow" => s(&["When this creature enters, you gain 2 life and scry 1."], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::GainLife { who: Who::You, n: 2 }, Effect::Scry { n: 1 }]);
+        }),
+        "Prodigal Pyromancer" => s(&["{T}: This creature deals 1 damage to any target."], |d, _| {
+            activated(d, "", true, vec![Filter::ANY], vec![damage(1, Recipient::Target(0))]);
+        }),
+        "Spikeshot Elder" => s(&["{1}{R}{R}: This creature deals damage equal to its power to any target."], |d, _| {
+            activated(d, "{1}{R}{R}", false, vec![Filter::ANY], vec![run(N::Source(Stat::Power), Do::Damage(To::Slot(0)))]);
+        }),
+        "Cathartic Adept" => s(&["{T}: Target player mills a card."], |d, _| {
+            activated(d, "", true, vec![Filter::PLAYER], vec![Effect::Mill { who: Who::TargetPlayer(0), n: 1 }]);
+        }),
+        "Rush of Adrenaline" => s(&["Target creature gets +2/+1 and gains trample until end of turn."], |d, _| {
+            let effects = vec![Effect::Pump { slot: 0, power: 2, toughness: 1 }, Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE }];
+            spell(d, vec![CREATURE], effects);
+        }),
+        "Expanded Anatomy" => s(&["Put two +1/+1 counters on target creature. It gains vigilance until end of turn."], |d, _| {
+            let effects = vec![Effect::Counters { slot: 0, n: 2 }, Effect::Grant { slot: 0, keywords: Keywords::VIGILANCE }];
+            spell(d, vec![CREATURE], effects);
+        }),
+        "Family Reunion" => s(
+            &[
+                "Choose one —",
+                "• Creatures you control get +1/+1 until end of turn.",
+                "• Creatures you control gain hexproof until end of turn.",
+            ],
+            |d, _| {
+                let pump = Effect::PumpAll { who: Who::You, power: 1, toughness: 1 };
+                let hexproof = Effect::GrantAll { who: Who::You, keywords: Keywords::HEXPROOF };
+                modes(d, vec![Ability::new(vec![], vec![pump]), Ability::new(vec![], vec![hexproof])]);
+            },
+        ),
+        "Shower of Arrows" => s(&["Destroy target artifact, enchantment, or creature with flying. Scry 1."], |d, _| {
+            let f = Filter { creature_needs_flying: true, ..ART_ENCH };
+            spell(d, vec![f], vec![Effect::Destroy(0), Effect::Scry { n: 1 }]);
+        }),
+        // The copies as Pyromatics's.
+        "Gigadrowse" => s(&["Replicate {U}", "Tap target permanent."], |d, _| {
+            replicate(d, "{U}");
+            let f = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, controller: Controller::Any, ..Filter::ANY };
+            spell(d, vec![f], vec![Effect::Tap(0)]);
+        }),
+        "Azorius Charm" => s(
+            &[
+                "Choose one —",
+                "• Creatures you control gain lifelink until end of turn.",
+                "• Draw a card.",
+                "• Put target attacking or blocking creature on top of its owner's library.",
+            ],
+            |d, _| {
+                let lifelink = Effect::GrantAll { who: Who::You, keywords: Keywords::LIFELINK };
+                let fighting = Filter { in_combat: true, ..CREATURE };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![], vec![lifelink]),
+                        Ability::new(vec![], vec![draw(1)]),
+                        Ability::new(vec![fighting], vec![Effect::ToLibrary(0, true)]),
+                    ],
+                );
+            },
+        ),
         _ => None,
     }
 }
@@ -347,4 +560,29 @@ pub const W5_W_SCRIPTED: &[&str] = &[
     "Hijack",
     "Water Wings",
     "The Hunter Maze",
+    "Derelict Attic // Widow's Walk",
+    "Frolicking Familiar // Blow Off Steam",
+    "Azra Smokeshaper",
+    "Sigiled Paladin",
+    "Garrison Cat",
+    "Ancestral Blade",
+    "Sliver Queen",
+    "Criminal Enterprise",
+    "Illuminate History",
+    "Disentomb",
+    "Disperse",
+    "Depart the Realm",
+    "Painful Lesson",
+    "Overflowing Insight",
+    "Wall of Runes",
+    "Holy Cow",
+    "Prodigal Pyromancer",
+    "Spikeshot Elder",
+    "Cathartic Adept",
+    "Rush of Adrenaline",
+    "Expanded Anatomy",
+    "Family Reunion",
+    "Shower of Arrows",
+    "Gigadrowse",
+    "Azorius Charm",
 ];
