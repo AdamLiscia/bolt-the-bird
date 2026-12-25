@@ -3,6 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::effect::{W3cCast, W3cKind, W3cWhen};
 use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
     W3cAWho as W,
@@ -70,12 +71,14 @@ pub fn script(name: &str) -> Option<Script> {
             let small = Filter { max_mana_value: Some(3), ..ARTIFACT };
             spell(d, vec![small], vec![Effect::Destroy(0), Effect::GainLife { who: Who::You, n: 3 }]);
         }),
-        // As Resculpt: the token goes to the exiled permanent's controller.
+        // Lane C_A's exile records the last-known controller, so `W::Slot(0)` gives the Angel to the
+        // player who controlled it (not its owner, whom the move to exile makes its controller).
         "Angelic Ascension" => s(
             &["Exile target creature or planeswalker. Its controller creates a 4/4 white Angel creature token with flying."],
             |d, t| {
-                let angel = Effect::CreateToken { who: Who::ControllerOf(0), def: t.angel_4, n: 1 };
-                spell(d, vec![CREATURE_OR_PLANESWALKER], vec![Effect::Exile(0), angel]);
+                let exile = W3cAEffect::Exile(On::Slot(0)).effect();
+                let angel = run(N::Fixed(1), Do::Tokens { who: W::Slot(0), def: t.angel_4 });
+                spell(d, vec![CREATURE_OR_PLANESWALKER], vec![exile, angel]);
             },
         ),
         "Drain the Well" => s(&["Destroy target land. You gain 2 life."], |d, _| {
@@ -144,15 +147,6 @@ pub fn script(name: &str) -> Option<Script> {
                 let pump = run(equipped, Do::Pump { on: On::Source, power: 1, toughness: 1 });
                 let big = W3cBCond::Holds(Condition::W3cHAtLeast(bolt_core::W3cHCount::SourcePower, 4));
                 on(d, When::Attacks, vec![], vec![pump, branch(big, vec![draw(1)], vec![])]);
-            },
-        ),
-        // The "pay {X}" as w3_c_b's Zombie return: only X equal to the target's mana value does
-        // anything, so that's the X offered. The corpse counter as pg_b's ReanimateWithCorpseCounter.
-        "Isareth the Awakener" => s(
-            &["Whenever Isareth attacks, you may pay {X}. When you do, return target creature card with mana value X from your graveyard to the battlefield with a corpse counter on it. If that creature would leave the battlefield, exile it instead of putting it anywhere else."],
-            |d, _| {
-                let pay = may_do(W3cBWho::You, W3cBAct::PayGenericSlotManaValue(0), vec![Effect::ReanimateWithCorpseCounter(0)]);
-                on(d, When::Attacks, vec![graveyard_cards(true, Controller::You)], vec![pay]);
             },
         ),
         // For Mirrodin! as Kemba's Banner (t.rebel is the red 2/2 Rebel).
@@ -272,8 +266,10 @@ pub fn script(name: &str) -> Option<Script> {
             d.activated[n].from_hand_discard = true;
             on(d, When::YouCycleThis, vec![YOUR_CREATURE], vec![Effect::KeywordCounter { slot: 0, keywords: Keywords::FLYING }]);
         }),
-        // "Another creature": its own sacrifice would put the counter on nothing (it's gone), so the
-        // creature trigger (w4_c_p910) is the same. The sacrificed creature is the player's pick.
+        // "Another creature": w4_c_p910's YouSacrifice trigger looks back, so its own sacrifice
+        // triggers it too, and the counter goes nowhere (it's off the battlefield), as live Lightless
+        // Evangel. Cap: if it comes back before that trigger resolves (Kaya's Ghostform), the new
+        // object gets the counter. The sacrificed creature is the player's pick.
         "Body Dropper" => s(
             &[
                 "Whenever you sacrifice another creature, put a +1/+1 counter on this creature.",
@@ -298,7 +294,9 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{1}{G}", false, vec![], vec![Effect::GrantSelf { keywords: Keywords::HEXPROOF }]);
             },
         ),
-        // As Champion of Wits, discarding that many (its power, read again as it resolves).
+        // As Champion of Wits, discarding that many. Cap (Champion of Wits'): "that many" is its power
+        // read again for the discard, not the number of cards drawn, so a power change in between
+        // (or drawing from a short library) makes the counts differ.
         "Horrid Shadowspinner" => s(
             &["Whenever this creature attacks, you may draw cards equal to its power. If you do, discard that many cards."],
             |d, _| {
@@ -307,7 +305,9 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         // As Falcon's Wing Harness; the granted attack trigger as the Equipment's own
-        // "whenever equipped creature attacks".
+        // "whenever equipped creature attacks". Cap (live White Mage's Staff, Bear Umbra): the
+        // Equipment's controller gains the life, so if the equipped creature is stolen the wrong
+        // player gains it.
         "Infinity Formula" => s(
             &[
                 "When this Equipment enters, attach it to target creature you control.",
@@ -459,11 +459,15 @@ pub fn script(name: &str) -> Option<Script> {
         "Jewel Thief" => s(&["When this creature enters, create a Treasure token."], |d, t| {
             on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 }]);
         }),
-        // "When you do" as w3_c_b's reflexive pay: the target is chosen with the trigger, then the
-        // player decides; declining does neither.
+        // "When you do" as Cavalier of Night / Skyfisher Spider: the may, then a reflexive trigger
+        // whose target is chosen only after the 2 damage is dealt; declining does neither.
         "Elektra, Femme Fatale" => s(
             &["When Elektra enters, you may have her deal 2 damage to you. When you do, she deals 4 damage to target creature."],
-            |d, _| may(d, When::Enters, vec![CREATURE], vec![damage(2, Recipient::You), damage(4, Recipient::Target(0))]),
+            |d, _| {
+                let hurt = may_do(W3cBWho::You, W3cBAct::Choose, vec![damage(2, Recipient::You), Effect::Reflexive(1)]);
+                on(d, When::Enters, vec![], vec![hurt]);
+                on(d, When::Never, vec![CREATURE], vec![damage(4, Recipient::Target(0))]); // trigger 1: "when you do"
+            },
         ),
         // Venture as Dungeon Map's.
         "Bar the Gate" => s(
@@ -663,6 +667,15 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{B}{G}", false, vec![], vec![animate]);
             },
         ),
+        // One "Spirit or Arcane" cast trigger (lane C's YouCast with two subtypes, as Double Down's
+        // outlaws), so a Spirit Arcane spell triggers it once. The land as Arboreal Grazer's.
+        "Loam Dweller" => s(
+            &["Whenever you cast a Spirit or Arcane spell, you may put a land card from your hand onto the battlefield tapped."],
+            |d, _| {
+                const SPIRIT_OR_ARCANE: W3cCast = W3cCast { subtypes: &["Spirit", "Arcane"], ..W3cCast::of(W3cKind::Any) };
+                on(d, When::W3cC(W3cWhen::YouCast(SPIRIT_OR_ARCANE)), vec![], vec![Effect::MayPutLandFromHandTapped]);
+            },
+        ),
         _ => None,
     }
 }
@@ -680,7 +693,6 @@ pub const W5_AI_SCRIPTED: &[&str] = &[
     "Searing Wind",
     "Temperamental Oozewagg",
     "Jor Kadeen, First Goldwarden",
-    "Isareth the Awakener",
     "Barbed Batterfist",
     "Fretwork Colony",
     "Scurrid Colony",
@@ -760,4 +772,5 @@ pub const W5_AI_SCRIPTED: &[&str] = &[
     "Siege Zombie",
     "Tumble Magnet",
     "Golgari Keyrune",
+    "Loam Dweller",
 ];

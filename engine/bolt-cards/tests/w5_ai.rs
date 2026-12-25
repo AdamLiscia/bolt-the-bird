@@ -328,6 +328,20 @@ fn angelic_ascension_gives_the_angel_to_the_exiled_creatures_controller() {
 }
 
 #[test]
+fn angelic_ascension_gives_the_angel_to_the_controller_not_the_owner() {
+    let mut g = game_n(4);
+    let bear = put(&mut g, 3, "Grizzly Bears");
+    g.objects[bear.0 as usize].controller = 2; // seat 3's, under seat 2's control
+    let c = hand(&mut g, 0, "Angelic Ascension");
+    cast_with(&mut g, c, want(vec![at(bear)]));
+    assert_eq!(zone(&g, bear), Zone::Exile);
+    assert_eq!(tokens(&g, 2, "Angel").len(), 1, "seat 2 controlled it");
+    for q in [0, 1, 3] {
+        assert!(tokens(&g, q, "Angel").is_empty(), "seat {q}");
+    }
+}
+
+#[test]
 fn drain_the_well_destroys_a_land_and_gains_two() {
     supported("Drain the Well");
     let mut g = game2();
@@ -479,40 +493,6 @@ fn jor_kadeen_pumps_per_equipped_creature_and_draws_at_four_power() {
     attack_with(&mut g, &[j], 1, first);
     assert_eq!(pt(&g, j), (5, 3));
     assert_eq!(hand_len(&g, 0), n + 1);
-}
-
-#[test]
-fn isareth_returns_a_creature_for_its_mana_value_with_a_corpse_counter() {
-    supported("Isareth the Awakener");
-    let mut g = game2();
-    let i = put(&mut g, 0, "Isareth the Awakener");
-    let bear = graveyard(&mut g, 0, "Grizzly Bears");
-    attack_with(&mut g, &[i], 1, |g: &Game| {
-        let l = g.legal_actions();
-        if l.contains(&at(bear)) {
-            at(bear)
-        } else {
-            yes_or_first(g)
-        }
-    });
-    let back = named(&g, 0, "Grizzly Bears");
-    assert_eq!(back.len(), 1, "paid {{2}} and returned it");
-    finish_combat(&mut g);
-    murder(&mut g, back[0], first);
-    assert_eq!(
-        g.players[0]
-            .graveyard
-            .iter()
-            .filter(|&&x| g.def_of(x).name == "Grizzly Bears")
-            .count(),
-        0
-    );
-    // Declining returns nothing.
-    let mut g = game2();
-    let i = put(&mut g, 0, "Isareth the Awakener");
-    graveyard(&mut g, 0, "Grizzly Bears");
-    attack_with(&mut g, &[i], 1, no_or_first);
-    assert!(named(&g, 0, "Grizzly Bears").is_empty());
 }
 
 #[test]
@@ -1189,18 +1169,32 @@ fn jewel_thief_makes_a_treasure() {
 }
 
 #[test]
-fn elektra_may_take_two_to_deal_four() {
+fn elektra_may_take_two_then_targets_for_four() {
     supported("Elektra, Femme Fatale");
     for yes in [true, false] {
         let mut g = game2();
         let angel = put(&mut g, 1, "Serra Angel");
         let c = hand(&mut g, 0, "Elektra, Femme Fatale");
         let l = life(&g)[0];
-        cast_with(
-            &mut g,
-            c,
-            want(vec![at(angel), if yes { Action::Yes } else { Action::No }]),
-        );
+        let mut seen = Vec::new();
+        cast_with(&mut g, c, |g: &Game| {
+            let legal = g.legal_actions();
+            if legal.contains(&Action::Yes) {
+                seen.push("may");
+                if yes {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            } else if legal.contains(&at(angel)) {
+                seen.push("target");
+                at(angel)
+            } else {
+                legal[0]
+            }
+        });
+        // The target is chosen only after the may is answered (a reflexive trigger).
+        assert_eq!(seen, if yes { vec!["may", "target"] } else { vec!["may"] });
         assert_eq!(life(&g)[0], if yes { l - 2 } else { l });
         assert_eq!(
             zone(&g, angel),
@@ -1642,6 +1636,52 @@ fn golgari_keyrune_becomes_a_deathtouch_insect() {
 }
 
 #[test]
+fn loam_dweller_may_drop_a_land_for_spirit_or_arcane_spells() {
+    supported("Loam Dweller");
+    let mut g = game2();
+    put(&mut g, 0, "Loam Dweller");
+    for (name, answer, lands) in [
+        ("Spectral Sailor", true, 1),
+        ("Spectral Sailor", false, 0),
+        ("Quiet Purity", true, 1),
+        ("Divination", true, 0),
+    ] {
+        put(&mut g, 1, "Glorious Anthem");
+        let forests: Vec<ObjId> = (0..2).map(|_| hand(&mut g, 0, "Forest")).collect();
+        for x in g.permanents(0).collect::<Vec<_>>() {
+            g.objects[x.0 as usize].tapped = false;
+        }
+        let c = hand(&mut g, 0, name);
+        let mut asked = 0;
+        cast_with(&mut g, c, |g: &Game| {
+            let l = g.legal_actions();
+            if let Some(&f) = forests.iter().find(|&&f| l.contains(&Action::Pick(f))) {
+                asked += 1;
+                if answer {
+                    Action::Pick(f)
+                } else {
+                    no_or_first(g)
+                }
+            } else {
+                yes_or_first(g)
+            }
+        });
+        let dropped: Vec<ObjId> = forests
+            .iter()
+            .copied()
+            .filter(|&f| zone(&g, f) == Zone::Battlefield)
+            .collect();
+        assert_eq!(dropped.len(), lands, "{name} {answer}");
+        assert!(dropped.iter().all(|&f| g.obj(f).tapped), "{name}");
+        assert_eq!(
+            asked,
+            if name == "Divination" { 0 } else { 1 },
+            "{name}: one trigger"
+        );
+    }
+}
+
+#[test]
 fn every_lane_w5_ai_card_is_supported() {
     for name in bolt_cards::scripts::W5_AI_SCRIPTED {
         supported(name);
@@ -1677,7 +1717,6 @@ fn every_lane_w5_ai_card_is_supported() {
     // Tomik, Distinguished Advokist: [needs:other] lands and graveyard land cards can't be targeted by opponents; opponents can't play lands from graveyards.
     // Mistway Spy: [needs:other] a turned-face-up trigger that creates "until end of turn, whenever a creature you control deals combat damage to a player, investigate".
     // Impetuous Devils: [needs:other] "blocks it this combat if able" from its own attack trigger (lane CL's lure reads the trigger's extra, which When::Attacks leaves empty).
-    // Loam Dweller: [needs:other] one "Spirit or Arcane spell" trigger (two triggers fire twice for a Spirit Arcane spell).
     // Dauthi Ghoul: [needs:other] "whenever a creature with shadow dies".
     // Vance's Blasting Cannons // Spitfire Bastion: [needs:zone-cast] cast the exiled nonland card this turn; third-spell transform.
     // Orbs of Warding: [needs:other] "if a creature would deal damage to you, prevent 1 of that damage".
@@ -1759,5 +1798,6 @@ fn every_lane_w5_ai_card_is_supported() {
     // Savage Summoning: [needs:other] next creature spell flash, uncounterable and an extra counter.
     // Arc Spitter: [needs:other] granted ability targeting a creature blocking it.
     // Weaver of Blossoms // Blossom-Clad Werewolf: [needs:other] daybound.
+    // Isareth the Awakener: [needs:other] reflexive pay {X} with a mana-value-X target chosen after paying.
     // Angel of Grace: [needs:other] "damage that would reduce your life total to less than 1 reduces it to 1 instead"; "Your life total becomes 10".
 }
