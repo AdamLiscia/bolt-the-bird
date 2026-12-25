@@ -1078,3 +1078,583 @@ fn if_bargained_takes_the_bargained_branch() {
         );
     }
 }
+
+// ---- lane small3 ----
+
+use bolt_core::game::w3c_a::W3cAOn;
+use bolt_core::game::w3c_a::W3cAWhat;
+use bolt_core::{Activated, SearchFor, SearchTo, StaticCondition, W5cSmallDiscard, W5cSmallKinds};
+
+const SNOW: W3cAWhat = W3cAWhat {
+    snow: true,
+    ..W3cAWhat::ANY
+};
+const SNOW_LAND: W3cAWhat = W3cAWhat {
+    snow: true,
+    land: true,
+    ..W3cAWhat::ANY
+};
+const NONSNOW_CREATURE: W3cAWhat = W3cAWhat {
+    nonsnow: true,
+    creature: true,
+    ..W3cAWhat::ANY
+};
+static SNOW_COUNT: W3cACount = W3cACount::Permanents(W3cAWho::You, SNOW);
+static OTHER_SNOW: W3cACount = W3cACount::Permanents(W3cAWho::You, SNOW.other());
+
+fn snowy(mut d: CardDef) -> CardDef {
+    d.types.snow = true;
+    d
+}
+
+fn snow_land(g: &mut Game) -> usize {
+    let mut d = CardDef::basic_land("Test Snow-Covered Forest", bolt_core::Color::Green);
+    d.types.snow = true;
+    made_up(g, d)
+}
+
+fn pick_object(id: ObjId) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        let want = Action::Target(Target::Object(id));
+        if l.contains(&want) {
+            want
+        } else {
+            l[0]
+        }
+    }
+}
+
+/// Dead of Winter: "All nonsnow creatures get -X/-X until end of turn, where X is the number of
+/// snow permanents you control." Priest of the Haunted Edge's "the number of snow lands you control".
+#[test]
+fn snow_counts_and_a_nonsnow_group() {
+    let mut g = game_n(2);
+    let forest = snow_land(&mut g);
+    let yeti = made_up(
+        &mut g,
+        snowy(creature("Test Yeti", "{2}", 3, 3, Keywords::NONE, &["Yeti"])),
+    );
+    put_def(&mut g, 0, forest);
+    put_def(&mut g, 0, forest);
+    let y = put_def(&mut g, 0, yeti);
+    put_def(&mut g, 1, forest); // not yours: not counted
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = made_up(&mut g, creature("Test Ox", "{3}", 4, 4, Keywords::NONE, &["Ox"]));
+    let ox = put_def(&mut g, 1, theirs);
+    let shrink = W3cAEffect::Run(
+        SNOW_COUNT,
+        W3cADo::Pump {
+            on: W3cAOn::Each(W3cAWho::Everyone, NONSNOW_CREATURE),
+            power: -1,
+            toughness: -1,
+        },
+    )
+    .effect();
+    let def = made_up(
+        &mut g,
+        CardDef::spell("Test Winter", "{0}", false, Ability::new(vec![], vec![shrink])),
+    );
+    cast_def(&mut g, def);
+    assert_eq!(g.obj(mine).zone, Zone::Graveyard, "2/2 gets -3/-3");
+    assert_eq!((g.power(ox), g.toughness(ox)), (1, 1));
+    assert_eq!((g.power(y), g.toughness(y)), (3, 3), "snow: untouched");
+
+    let lands = W3cAEffect::Run(
+        W3cACount::Permanents(W3cAWho::You, SNOW_LAND),
+        W3cADo::GainLife(W3cAWho::You),
+    )
+    .effect();
+    let def = made_up(
+        &mut g,
+        CardDef::spell("Test Priest", "{0}", false, Ability::new(vec![], vec![lands])),
+    );
+    let before = g.players[0].life;
+    cast_def(&mut g, def);
+    assert_eq!(g.players[0].life, before + 2);
+}
+
+/// Blizzard Brawl's "If you control three or more snow permanents": checked on resolution.
+#[test]
+fn a_count_condition_on_a_spell() {
+    for snow in [2, 3] {
+        let mut g = game_n(2);
+        let forest = snow_land(&mut g);
+        for _ in 0..snow {
+            put_def(&mut g, 0, forest);
+        }
+        let mut ability = Ability::new(vec![], vec![Effect::StopUnlessCondition, gain(5)]);
+        ability.condition = Some(Condition::W5cSmall(W5cSmallCond::CountAtLeast(&SNOW_COUNT, 3)));
+        let def = made_up(&mut g, CardDef::spell("Test Brawl", "{0}", false, ability));
+        cast_def(&mut g, def);
+        assert_eq!(g.players[0].life, if snow >= 3 { 45 } else { 40 }, "{snow}");
+    }
+}
+
+/// Ice-Fang Coatl: "This creature has deathtouch as long as you control at least three other snow
+/// permanents." (itself snow, not counted).
+#[test]
+fn a_static_count_condition_counts_other_snow_permanents() {
+    let mut g = game_n(2);
+    let forest = snow_land(&mut g);
+    let mut coatl = snowy(creature(
+        "Test Coatl",
+        "{G}{U}",
+        1,
+        1,
+        Keywords::FLYING,
+        &["Snake"],
+    ));
+    let mut s = lord(Scope::This);
+    s.power = 0;
+    s.toughness = 0;
+    s.keywords = Keywords::DEATHTOUCH;
+    s.condition = Some(StaticCondition::W5cSmallCountAtLeast(&OTHER_SNOW, 3));
+    coatl.statics.push(s);
+    let coatl = made_up(&mut g, coatl);
+    let c = put_def(&mut g, 0, coatl);
+    put_def(&mut g, 0, forest);
+    put_def(&mut g, 0, forest);
+    put_def(&mut g, 1, forest);
+    assert!(
+        !g.keywords(c).has(Keywords::DEATHTOUCH),
+        "two of yours plus itself"
+    );
+    put_def(&mut g, 0, forest);
+    assert!(g.keywords(c).has(Keywords::DEATHTOUCH));
+}
+
+fn hand_pick_offered(g: &mut Game, what: W5cSmallDiscard, victim: usize, take: ObjId) -> Option<Vec<Action>> {
+    let ability = Ability::new(
+        vec![Filter::PLAYER],
+        vec![small2(W5cSmallEffect::ChooseDiscard { slot: 0, what })],
+    );
+    let def = made_up(g, CardDef::spell("Test Inquisition", "{B}", false, ability));
+    let c = g.add_card(0, def, Zone::Hand);
+    act(g, Action::Cast(c));
+    let mut offered = None;
+    run(g, |g: &Game| {
+        let l = g.legal_actions();
+        let target = Action::Target(Target::Player(victim));
+        if l.contains(&target) {
+            return target;
+        }
+        if matches!(g.decision, Some(Decision::PickDiscard { .. })) {
+            offered = Some(l.clone());
+            if l.contains(&Action::Pick(take)) {
+                return Action::Pick(take);
+            }
+        }
+        l[0]
+    });
+    offered
+}
+
+/// Inquisition of Kozilek (nonland, mana value 3 or less), Mind Slash (any card, lands included),
+/// Divest (artifact or creature), Auntie's Sentence (nonland permanent). Four seats, the
+/// non-adjacent opponent.
+#[test]
+fn a_hand_pick_offers_only_its_kind_of_card() {
+    let kinds = W5cSmallKinds {
+        artifact: true,
+        creature: true,
+        ..W5cSmallKinds::default()
+    };
+    let cases: [(W5cSmallDiscard, [bool; 4]); 4] = [
+        // [Plains, Opt, Grizzly Bears, a 4-mana creature]
+        (
+            W5cSmallDiscard::NonlandManaValueAtMost(3),
+            [false, true, true, false],
+        ),
+        (W5cSmallDiscard::Any, [true, true, true, true]),
+        (W5cSmallDiscard::Kinds(kinds), [false, false, true, true]),
+        (W5cSmallDiscard::NonlandPermanent, [false, false, true, true]),
+    ];
+    for (what, want) in cases {
+        let mut g = game_n(4);
+        let big = made_up(
+            &mut g,
+            creature("Test Ogre", "{3}{R}", 4, 4, Keywords::NONE, &["Ogre"]),
+        );
+        for c in std::mem::take(&mut g.players[2].hand) {
+            g.objects[c.0 as usize].zone = Zone::Library;
+            g.players[2].library.push(c);
+        }
+        let cards = [
+            g.add_card(2, cid("Plains"), Zone::Hand),
+            g.add_card(2, cid("Opt"), Zone::Hand),
+            g.add_card(2, cid("Grizzly Bears"), Zone::Hand),
+            g.add_card(2, big, Zone::Hand),
+        ];
+        let take = cards[if want[0] { 0 } else { 2 }];
+        let offered = hand_pick_offered(&mut g, what, 2, take).expect("a pick");
+        let got = cards.map(|c| offered.contains(&Action::Pick(c)));
+        assert_eq!(got, want, "{what:?}");
+        assert_eq!(g.obj(take).zone, Zone::Graveyard, "{what:?}");
+        assert!(g.w5cs.discard_pick.is_none(), "cleared once answered");
+    }
+}
+
+/// With nothing of the kind in hand, nothing is asked; the core's own nonland pick is unchanged.
+#[test]
+fn a_hand_pick_with_nothing_to_choose_and_the_core_pick() {
+    let mut g = game_n(2);
+    for c in std::mem::take(&mut g.players[1].hand) {
+        g.objects[c.0 as usize].zone = Zone::Library;
+        g.players[1].library.push(c);
+    }
+    let land = g.add_card(1, cid("Plains"), Zone::Hand);
+    let big = made_up(
+        &mut g,
+        creature("Test Ogre", "{3}{R}", 4, 4, Keywords::NONE, &["Ogre"]),
+    );
+    let ogre = g.add_card(1, big, Zone::Hand);
+    let offered = hand_pick_offered(&mut g, W5cSmallDiscard::NonlandManaValueAtMost(3), 1, land);
+    assert!(offered.is_none());
+    assert_eq!(g.players[1].hand.len(), 2);
+    // The core's ChooseDiscard: every nonland card, as before.
+    let ability = Ability::new(vec![Filter::PLAYER], vec![Effect::ChooseDiscard { slot: 0 }]);
+    let def = made_up(&mut g, CardDef::spell("Test Core Pick", "{B}", false, ability));
+    let c = g.add_card(0, def, Zone::Hand);
+    act(&mut g, Action::Cast(c));
+    let mut offered = None;
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if matches!(g.decision, Some(Decision::PickDiscard { .. })) {
+            offered = Some(l.clone());
+        }
+        let target = Action::Target(Target::Player(1));
+        if l.contains(&target) {
+            target
+        } else {
+            l[0]
+        }
+    });
+    let offered = offered.expect("a pick");
+    assert!(offered.contains(&Action::Pick(ogre)));
+    assert!(!offered.contains(&Action::Pick(land)));
+}
+
+/// Commune with Spirits: "an enchantment or land card" (here from the graveyard).
+#[test]
+fn a_kinds_pick_offers_only_those_kinds() {
+    let mut g = game_n(2);
+    let mut ench = CardDef::creature("Test Charm", "{1}{G}", 0, 0, Keywords::NONE);
+    ench.types = Default::default();
+    ench.types.enchantment = true;
+    let ench = made_up(&mut g, ench);
+    let e = g.add_card(0, ench, Zone::Graveyard);
+    let land = g.add_card(0, cid("Plains"), Zone::Graveyard);
+    let bear = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+    let kinds = W5cSmallKinds {
+        enchantment: true,
+        land: true,
+        ..W5cSmallKinds::default()
+    };
+    let back = Effect::ReturnPickFromGraveyardToHand(Pick::W5cSmallAnyOf(kinds));
+    let def = made_up(
+        &mut g,
+        CardDef::spell("Test Commune", "{0}", false, Ability::new(vec![], vec![back])),
+    );
+    let c = g.add_card(0, def, Zone::Hand);
+    act(&mut g, Action::Cast(c));
+    let mut offered = None;
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if matches!(g.decision, Some(Decision::LookPick { .. })) && offered.is_none() {
+            offered = Some(l.clone());
+        }
+        if l.contains(&Action::Pick(e)) {
+            Action::Pick(e)
+        } else {
+            l[0]
+        }
+    });
+    let offered = offered.expect("a pick");
+    assert!(offered.contains(&Action::Pick(e)));
+    assert!(offered.contains(&Action::Pick(land)));
+    assert!(!offered.contains(&Action::Pick(bear)));
+    assert_eq!(g.obj(e).zone, Zone::Hand);
+}
+
+/// Ignite the Beacon: "Search your library for up to two planeswalker cards ... put them into your
+/// hand."
+#[test]
+fn a_search_for_up_to_two_planeswalker_cards() {
+    let mut g = game_n(2);
+    let mut pw = CardDef::creature("Test Walker", "{3}", 0, 0, Keywords::NONE);
+    pw.types = Default::default();
+    pw.types.planeswalker = true;
+    let pw = made_up(&mut g, pw);
+    let walkers: Vec<ObjId> = (0..3).map(|_| g.add_card(0, pw, Zone::Library)).collect();
+    let kinds = W5cSmallKinds {
+        planeswalker: true,
+        ..W5cSmallKinds::default()
+    };
+    let search = Effect::Search {
+        what: SearchFor::W5cSmallAnyOf(kinds),
+        to: SearchTo::Hand,
+        n: 2,
+        kicked_n: None,
+    };
+    let def = made_up(
+        &mut g,
+        CardDef::spell("Test Beacon", "{0}", true, Ability::new(vec![], vec![search])),
+    );
+    let c = g.add_card(0, def, Zone::Hand);
+    act(&mut g, Action::Cast(c));
+    let mut offered_other = false;
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if matches!(g.decision, Some(Decision::Search { .. })) {
+            offered_other |= l.iter().any(|a| match a {
+                Action::Pick(x) => !walkers.contains(x),
+                _ => false,
+            });
+        }
+        l.iter()
+            .copied()
+            .find(|a| matches!(a, Action::Pick(x) if walkers.contains(x)))
+            .unwrap_or(l[0])
+    });
+    assert!(!offered_other, "only planeswalker cards");
+    let in_hand = walkers.iter().filter(|&&w| g.obj(w).zone == Zone::Hand).count();
+    assert_eq!(in_hand, 2);
+}
+
+/// Netcaster Spider, Snarespinner: "Whenever this creature blocks a creature with flying".
+#[test]
+fn blocking_a_creature_with_flying_triggers() {
+    for block_flier in [true, false] {
+        let mut g = game_n(2);
+        let mut spider = creature("Test Spider", "{2}{G}", 2, 3, Keywords::REACH, &["Spider"]);
+        trigger(
+            &mut spider,
+            When::LaneW5cSmall(W5cSmallWhen::BlocksCreatureWithFlying),
+            None,
+            vec![Effect::GainLife { who: Who::You, n: 3 }],
+        );
+        let spider = made_up(&mut g, spider);
+        let bird = made_up(
+            &mut g,
+            creature("Test Bird", "{1}", 1, 1, Keywords::FLYING, &["Bird"]),
+        );
+        let s = put_def(&mut g, 1, spider);
+        assert!(g.w5cs.on);
+        let flier = put_def(&mut g, 0, bird);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        attack(&mut g, &[(flier, 1), (bear, 1)]);
+        blocks_offered(&mut g);
+        let attacker = if block_flier { flier } else { bear };
+        act(&mut g, Action::Block { blocker: s, attacker });
+        act(&mut g, Action::FinishBlocks);
+        run(&mut g, first);
+        assert_eq!(
+            g.players[1].life,
+            if block_flier { 43 } else { 40 },
+            "{block_flier}"
+        );
+    }
+}
+
+/// Sigil of Valor: "Whenever equipped creature attacks alone": it's the trigger's object.
+#[test]
+fn equipped_creature_attacks_alone_triggers_about_it() {
+    for alone in [true, false] {
+        let mut g = game_n(2);
+        let mut sigil = CardDef::creature("Test Sigil", "{2}", 0, 0, Keywords::NONE);
+        sigil.types = Default::default();
+        sigil.types.artifact = true;
+        sigil.subtypes = vec!["Equipment".to_string()];
+        let pump = W3cAEffect::Run(
+            W3cACount::Fixed(2),
+            W3cADo::Pump {
+                on: W3cAOn::Extra,
+                power: 1,
+                toughness: 1,
+            },
+        )
+        .effect();
+        trigger(
+            &mut sigil,
+            When::LaneW5cSmall(W5cSmallWhen::AttachedAttacksAlone),
+            None,
+            vec![pump],
+        );
+        let sigil = made_up(&mut g, sigil);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let other = put(&mut g, 0, "Grizzly Bears");
+        let eq = put_def(&mut g, 0, sigil);
+        let zcc = g.obj(bear).zcc;
+        g.objects[eq.0 as usize].attached_to = Some((bear, zcc));
+        let who: Vec<(ObjId, usize)> = if alone {
+            vec![(bear, 1)]
+        } else {
+            vec![(bear, 1), (other, 1)]
+        };
+        attack(&mut g, &who);
+        assert_eq!(g.power(bear), if alone { 4 } else { 2 }, "{alone}");
+        assert_eq!(g.power(other), 2);
+    }
+}
+
+/// "Whenever equipped creature attacks alone": the unequipped creature attacking alone doesn't.
+#[test]
+fn an_unequipped_creature_attacking_alone_doesnt_trigger_the_equipment() {
+    let mut g = game_n(2);
+    let mut sigil = CardDef::creature("Test Sigil", "{2}", 0, 0, Keywords::NONE);
+    sigil.types = Default::default();
+    sigil.types.artifact = true;
+    sigil.subtypes = vec!["Equipment".to_string()];
+    trigger(
+        &mut sigil,
+        When::LaneW5cSmall(W5cSmallWhen::AttachedAttacksAlone),
+        None,
+        vec![gain(1)],
+    );
+    let sigil = made_up(&mut g, sigil);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let other = put(&mut g, 0, "Grizzly Bears");
+    let eq = put_def(&mut g, 0, sigil);
+    let zcc = g.obj(other).zcc;
+    g.objects[eq.0 as usize].attached_to = Some((other, zcc));
+    attack(&mut g, &[(bear, 1)]);
+    assert_eq!(g.players[0].life, 40);
+}
+
+fn gremlin(g: &mut Game) -> usize {
+    let mut d = creature("Test Gremlin", "{1}{G}", 2, 2, Keywords::NONE, &["Gremlin"]);
+    d.activated.push(Activated {
+        ability: Ability::new(vec![], vec![gain(1)]),
+        ..Activated::default()
+    });
+    made_up(g, d)
+}
+
+fn can_activate(g: &Game, id: ObjId) -> bool {
+    g.legal_actions().contains(&Action::Activate(id, 0))
+}
+
+/// Azorius Arrester: "detain target creature an opponent controls" at four seats, the non-adjacent
+/// opponent's: until the detaining player's next turn it can't block, attack or activate.
+#[test]
+fn detain_lasts_until_your_next_turn() {
+    let mut g = game_n(4);
+    let def = gremlin(&mut g);
+    let gr = put_def(&mut g, 2, def);
+    let free = put(&mut g, 2, "Grizzly Bears"); // not detained: blockers are asked for
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let ability = Ability::new(vec![Filter::CREATURE], vec![small2(W5cSmallEffect::Detain(0))]);
+    let spell = made_up(&mut g, CardDef::spell("Test Arrest", "{W}", false, ability));
+    let c = g.add_card(0, spell, Zone::Hand);
+    act(&mut g, Action::Cast(c));
+    run(&mut g, pick_object(gr));
+    assert!(g.w5cs.on);
+    attack(&mut g, &[(mine, 2)]);
+    let offered = blocks_offered(&mut g);
+    assert!(!offered.iter().any(|b| b.0 == gr), "{offered:?}");
+    assert!(offered.iter().any(|b| b.0 == free));
+    turn_of(&mut g, 5, 2);
+    assert!(!can_activate(&g, gr), "no activations on its controller's turn");
+    let mut guard = 0;
+    while g.step != Step::Main2 {
+        guard += 1;
+        assert!(guard < 100);
+        let attacks_it = g
+            .legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::AttackPlayer(x, _) | Action::Attack(x) if *x == gr));
+        assert!(!attacks_it, "it can't attack");
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(&g),
+        };
+        act(&mut g, a);
+    }
+    turn_of(&mut g, 7, 0);
+    turn_of(&mut g, 9, 2);
+    assert!(
+        can_activate(&g, gr),
+        "the detain ended at the start of seat 0's next turn"
+    );
+}
+
+/// Lavinia of the Tenth: "detain each nonland permanent your opponents control with mana value 4
+/// or less" (all opponents; not yours, not lands, not mana value 5).
+#[test]
+fn detain_each_opponents_nonland_permanent_with_mana_value_4_or_less() {
+    let mut g = game_n(4);
+    let def = gremlin(&mut g);
+    let mut big = creature("Test Big Gremlin", "{4}{G}", 5, 5, Keywords::NONE, &["Gremlin"]);
+    big.activated.push(Activated {
+        ability: Ability::new(vec![], vec![gain(1)]),
+        ..Activated::default()
+    });
+    let big = made_up(&mut g, big);
+    let theirs1 = put_def(&mut g, 1, def);
+    let theirs3 = put_def(&mut g, 3, def);
+    let large = put_def(&mut g, 3, big);
+    let mine = put_def(&mut g, 0, def);
+    let ability = Ability::new(
+        vec![],
+        vec![small2(W5cSmallEffect::DetainOpponentsNonlandMvAtMost(4))],
+    );
+    let spell = made_up(&mut g, CardDef::spell("Test Lavinia", "{0}", false, ability));
+    cast_def(&mut g, spell);
+    assert!(can_activate(&g, mine));
+    turn_of(&mut g, 6, 3);
+    assert!(!can_activate(&g, theirs3));
+    assert!(can_activate(&g, large), "mana value 5");
+    turn_of(&mut g, 8, 1);
+    assert!(can_activate(&g, theirs1), "over after seat 0's turn 7 began");
+}
+
+/// Death-Priest of Myrkul: "Skeletons, Vampires, and Zombies you control get +1/+1", each once.
+#[test]
+fn three_subtypes_get_it_once() {
+    let mut g = game_n(2);
+    const SUBS: &[&str] = &["Skeleton", "Vampire", "Zombie"];
+    let priest = made_up(
+        &mut g,
+        enchantment("Test Priest", lord(Scope::W5cSmallYourAnyOf(SUBS))),
+    );
+    let both = made_up(
+        &mut g,
+        creature(
+            "Test Vampire Zombie",
+            "{B}",
+            1,
+            1,
+            Keywords::NONE,
+            &["Vampire", "Zombie"],
+        ),
+    );
+    let skel = made_up(
+        &mut g,
+        creature("Test Skeleton", "{B}", 1, 1, Keywords::NONE, &["Skeleton"]),
+    );
+    put_def(&mut g, 0, priest);
+    let b = put_def(&mut g, 0, both);
+    let s = put_def(&mut g, 0, skel);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put_def(&mut g, 1, skel);
+    assert_eq!([b, s, bear, theirs].map(|x| g.power(x)), [2, 2, 2, 1]);
+}
+
+/// Lane small3's gate stays off in a game of ordinary cards: no card uses its triggers.
+#[test]
+fn lane_small3_triggers_are_unused_by_existing_cards() {
+    let block = When::LaneW5cSmall(W5cSmallWhen::BlocksCreatureWithFlying);
+    let alone = When::LaneW5cSmall(W5cSmallWhen::AttachedAttacksAlone);
+    let used = set("CMD")
+        .unwrap()
+        .defs
+        .iter()
+        .filter(|d| d.triggers.iter().any(|t| t.when == block || t.when == alone))
+        .filter(|d| !bolt_cards::scripts::W5_Z3_SCRIPTED.contains(&d.name.as_str()))
+        .count();
+    assert_eq!(used, 0, "only card lane Z3 uses these triggers");
+    let g = game_n(4);
+    assert!(g.w5cs.detained.is_empty() && g.w5cs.discard_pick.is_none());
+}

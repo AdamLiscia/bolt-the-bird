@@ -37,8 +37,73 @@
 //!   abilities until end of turn; protection from a fixed color until end of turn; "creatures
 //!   can't block this turn" (every creature, including ones that enter later this turn, CR
 //!   611.2c: it changes no characteristic); and "if this spell was bargained" as a branch.
+//!
+//! Lane small3 (the same rules: each piece is read only by a card that opts in):
+//! - **Snow**: `W3cAWhat::snow` / `nonsnow` (counts and groups: "the number of snow lands you
+//!   control", "all nonsnow creatures"); a count condition, `W5cSmallCond::CountAtLeast` ("if you
+//!   control three or more snow permanents") and `StaticCondition::W5cSmallCountAtLeast` ("as long
+//!   as you control at least three other snow permanents"), for any `W3cACount`.
+//! - **Hand picks**: [`W5cSmallEffect::ChooseDiscard`], "You choose a [kind] card from it. That
+//!   player discards that card." with the kind fixed by the card ([`W5cSmallDiscard`]: any card,
+//!   lands included; nonland with mana value N or less; a nonland permanent card; artifact or
+//!   creature ...). It asks the existing `Decision::PickDiscard`, offering only those cards.
+//! - **Card kinds** ([`W5cSmallKinds`]): `Pick::W5cSmallAnyOf` (look-at-top and graveyard picks:
+//!   "an enchantment or land card") and `SearchFor::W5cSmallAnyOf` ("up to two planeswalker cards").
+//! - **Triggers**: "Whenever this creature blocks a creature with flying" (once for each such
+//!   creature it blocks, flying as blockers are declared), and "Whenever equipped creature attacks
+//!   alone" (the creature is `extra` and slot 0 if `triggering`).
+//! - **Detain** (CR 701.35): [`W5cSmallEffect::Detain`] and `DetainOpponentsNonlandMvAtMost`: until
+//!   the detaining player's next turn, it can't attack or block and its activated abilities (mana
+//!   abilities included) can't be activated. A permanent that leaves and returns is a new object.
+//! - `Scope::W5cSmallYourAnyOf`: "Skeletons, Vampires, and Zombies you control", each once.
 
 use super::*;
+use crate::game::w3c_a::W3cACount;
+
+/// Lane small3: card kinds a pick or search accepts, any of them ("an artifact, creature, or land
+/// card"; subtypes: "a Mutant, Ninja, Turtle, or land card").
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W5cSmallKinds {
+    pub land: bool,
+    pub creature: bool,
+    pub artifact: bool,
+    pub enchantment: bool,
+    pub planeswalker: bool,
+    pub instant: bool,
+    pub sorcery: bool,
+    /// A card with any of these subtypes also counts.
+    pub subtypes: &'static [&'static str],
+}
+
+impl W5cSmallKinds {
+    /// Whether card `d` is one of these kinds.
+    pub fn matches(&self, d: &CardDef) -> bool {
+        let t = &d.types;
+        (self.land && t.land)
+            || (self.creature && t.creature)
+            || (self.artifact && t.artifact)
+            || (self.enchantment && t.enchantment)
+            || (self.planeswalker && t.planeswalker)
+            || (self.instant && t.instant)
+            || (self.sorcery && t.sorcery)
+            || self.subtypes.iter().any(|&s| {
+                d.subtypes.iter().any(|x| x == s) || (d.changeling && !NONCREATURE_SUBTYPES.contains(&s))
+            })
+    }
+}
+
+/// Lane small3: which card [`W5cSmallEffect::ChooseDiscard`] lets you choose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W5cSmallDiscard {
+    /// Any card, lands included (Mind Slash).
+    Any,
+    /// A nonland card with mana value N or less (Inquisition of Kozilek: 3).
+    NonlandManaValueAtMost(u8),
+    /// A nonland permanent card (Auntie's Sentence).
+    NonlandPermanent,
+    /// A card of any of these kinds (Divest: artifact or creature).
+    Kinds(W5cSmallKinds),
+}
 
 /// The lane's text on a card (`LpPbExt::w5c_small`).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -75,6 +140,9 @@ pub enum W5cSmallCond {
     ControlPermanentManaValueAtLeast(u8),
     /// "You control a creature with power greater than its base power."
     ControlCreaturePowerAboveBase,
+    /// Lane small3: the count is at least N ("if you control three or more snow permanents"); taken
+    /// as the condition is checked, `other` meaning not the source.
+    CountAtLeast(&'static W3cACount, i32),
 }
 
 /// The lane's triggers ([`When::LaneW5cSmall`]).
@@ -84,6 +152,11 @@ pub enum W5cSmallWhen {
     CombatDamageToPlayerOrPlaneswalker,
     /// "Whenever you attack with one or more [A]s and/or [B]s."
     YouAttackWithEither(&'static str, &'static str),
+    /// Lane small3: "Whenever this creature blocks a creature with flying", once for each.
+    BlocksCreatureWithFlying,
+    /// Lane small3: "Whenever equipped creature attacks alone" (of an Equipment or Aura): the
+    /// creature is `extra`, and slot 0 if `triggering`.
+    AttachedAttacksAlone,
 }
 
 /// The lane's effects ([`Effect::LaneW5cSmall`]).
@@ -112,6 +185,14 @@ pub enum W5cSmallEffect {
         then: &'static [Effect],
         otherwise: &'static [Effect],
     },
+    /// Lane small3: "Target player reveals their hand. You choose a [kind] card from it. That
+    /// player discards that card." The player in `slot`; nothing if no such card.
+    ChooseDiscard { slot: u8, what: W5cSmallDiscard },
+    /// Lane small3: detain the permanent in `slot` (CR 701.35).
+    Detain(u8),
+    /// Lane small3: "detain each nonland permanent your opponents control with mana value N or
+    /// less" (Lavinia of the Tenth).
+    DetainOpponentsNonlandMvAtMost(u8),
 }
 
 /// The lane's state on [`Game`].
@@ -121,15 +202,24 @@ pub struct W5cSmallState {
     pub on: bool,
     /// Lane small2: the turn creatures can't block in ("Creatures can't block this turn").
     pub no_blocks_turn: Option<u32>,
+    /// Lane small3: the kind of card the `Decision::PickDiscard` being asked offers (`None`: the
+    /// core's nonland card).
+    pub discard_pick: Option<W5cSmallDiscard>,
+    /// Lane small3: detained permanents: (it, its zone-change count, the turn the detain ends).
+    pub detained: Vec<(ObjId, u32, u32)>,
 }
 
 impl Game {
     pub(super) fn w5cs_note_def(&mut self, def: usize) {
         let d = &self.defs[def];
-        let hit = When::LaneW5cSmall(W5cSmallWhen::CombatDamageToPlayerOrPlaneswalker);
+        let watched = [
+            When::LaneW5cSmall(W5cSmallWhen::CombatDamageToPlayerOrPlaneswalker),
+            When::LaneW5cSmall(W5cSmallWhen::BlocksCreatureWithFlying), // lane small3
+            When::LaneW5cSmall(W5cSmallWhen::AttachedAttacksAlone),     // lane small3
+        ];
         self.w5cs.on |= std::iter::once(d)
             .chain(d.back.as_deref())
-            .any(|f| f.lp_pb.w5c_small.any() || f.triggers.iter().any(|t| t.when == hit));
+            .any(|f| f.lp_pb.w5c_small.any() || f.triggers.iter().any(|t| watched.contains(&t.when)));
     }
 
     /// Whether this lane's texts stop `blocker` from blocking `attacker`.
@@ -137,6 +227,9 @@ impl Game {
         let ext = |x: ObjId| &self.def_of(x).lp_pb.w5c_small;
         if self.w5cs.no_blocks_turn == Some(self.turn) {
             return true; // Barrage of Boulders
+        }
+        if !self.w5cs.detained.is_empty() && self.w5cs_detained(blocker) {
+            return true; // detain (lane small3)
         }
         if ext(attacker)
             .unblockable_by_power_at_least
@@ -165,9 +258,16 @@ impl Game {
         })
     }
 
-    /// `cond` for `p`; `entering`: a permanent that isn't counted (it's still entering).
-    pub(super) fn w5cs_condition(&self, cond: W5cSmallCond, p: PlayerId, entering: Option<ObjId>) -> bool {
+    /// `cond` for `p`, of `source`; `entering`: a permanent that isn't counted (it's still entering).
+    pub(super) fn w5cs_condition(
+        &self,
+        cond: W5cSmallCond,
+        p: PlayerId,
+        source: ObjId,
+        entering: Option<ObjId>,
+    ) -> bool {
         match cond {
+            W5cSmallCond::CountAtLeast(c, n) => self.w3ca_count_now(c, p, source) >= n,
             W5cSmallCond::Delirium => self.graveyard_card_types(p) >= 4,
             W5cSmallCond::ControlGreatestToughness => {
                 let max = self
@@ -254,6 +354,38 @@ impl Game {
                     }
                 }
             }
+            W5cSmallEffect::ChooseDiscard { slot, what } => {
+                if let Some(victim) = self
+                    .players_for(item, legal, Who::TargetPlayer(slot))
+                    .into_iter()
+                    .next()
+                {
+                    let ok = |c: &ObjId| Game::w5cs_discard_kind(self, *c, what);
+                    if self.players[victim].hand.iter().any(ok) {
+                        self.w5cs.discard_pick = Some(what);
+                        self.ask(p, Decision::PickDiscard { victim });
+                    }
+                }
+            }
+            W5cSmallEffect::Detain(slot) => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    self.w5cs_detain(p, &[id]);
+                }
+            }
+            W5cSmallEffect::DetainOpponentsNonlandMvAtMost(n) => {
+                let ids: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| {
+                        let o = self.obj(x);
+                        o.controller != p
+                            && !self.types_of(x).land
+                            && self.def_of(x).cost.mana_value() <= u32::from(n)
+                    })
+                    .collect();
+                self.w5cs_detain(p, &ids);
+            }
             W5cSmallEffect::UntapAllYourTokens => {
                 let tokens: Vec<ObjId> = self.permanents(p).filter(|&x| self.is_token(x)).collect();
                 for x in tokens {
@@ -312,6 +444,105 @@ impl Game {
             for t in &mut self.triggered[before..] {
                 t.amount = amount;
                 t.about = about;
+            }
+        }
+    }
+
+    /// Lane small3: whether `c` may be chosen for the `Decision::PickDiscard` being asked.
+    pub(super) fn w5cs_discard_pickable(&self, c: ObjId) -> bool {
+        match self.w5cs.discard_pick {
+            None => !self.types_of(c).land,
+            Some(what) => self.w5cs_discard_kind(c, what),
+        }
+    }
+
+    fn w5cs_discard_kind(&self, c: ObjId, what: W5cSmallDiscard) -> bool {
+        let t = self.types_of(c);
+        match what {
+            W5cSmallDiscard::Any => true,
+            W5cSmallDiscard::NonlandManaValueAtMost(n) => {
+                !t.land && self.def_of(c).cost.mana_value() <= u32::from(n)
+            }
+            W5cSmallDiscard::NonlandPermanent => !t.land && t.is_permanent(),
+            W5cSmallDiscard::Kinds(k) => k.matches(self.def_of(c)),
+        }
+    }
+
+    /// Lane small3: `p` detains these permanents until `p`'s next turn (CR 701.35a).
+    fn w5cs_detain(&mut self, p: PlayerId, ids: &[ObjId]) {
+        let (turn, until) = (self.turn, self.next_turn_of(p));
+        self.w5cs.detained.retain(|e| e.2 > turn);
+        self.cant_attack_until.retain(|e| e.2 > turn);
+        for &id in ids {
+            if self.obj(id).zone != Zone::Battlefield {
+                continue;
+            }
+            let zcc = self.obj(id).zcc;
+            self.w5cs.detained.push((id, zcc, until));
+            self.cant_attack_until.push((id, zcc, until));
+        }
+        self.w5cs.on = true;
+    }
+
+    /// Lane small3: whether `id` is detained now.
+    pub(super) fn w5cs_detained(&self, id: ObjId) -> bool {
+        let zcc = self.obj(id).zcc;
+        self.w5cs
+            .detained
+            .iter()
+            .any(|&(x, z, until)| x == id && z == zcc && self.turn < until)
+    }
+
+    /// Lane small3: `b` was declared as a blocker: "whenever this creature blocks a creature with
+    /// flying", once for each such creature it blocks.
+    pub(super) fn w5cs_blocks(&mut self, b: ObjId) {
+        let when = When::LaneW5cSmall(W5cSmallWhen::BlocksCreatureWithFlying);
+        if !self.def_of(b).triggers.iter().any(|t| t.when == when) {
+            return;
+        }
+        let fliers = self.combat.as_ref().map_or(0, |c| {
+            c.blocks
+                .iter()
+                .filter(|e| e.0 == b && self.keywords(e.1).has(Keywords::FLYING))
+                .count()
+        });
+        for _ in 0..fliers {
+            self.fire_source(b, when);
+        }
+    }
+
+    /// Lane small3: attackers were declared: "whenever equipped creature attacks alone".
+    pub(super) fn w5cs_attacks_declared(&mut self) {
+        let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
+        let &[a] = attackers.as_slice() else {
+            return;
+        };
+        let zcc = self.obj(a).zcc;
+        let when = When::LaneW5cSmall(W5cSmallWhen::AttachedAttacksAlone);
+        let watchers: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.obj(x).attached_to == Some((a, zcc)) && !self.lost_abilities(x))
+            .collect();
+        for x in watchers {
+            let p = self.obj(x).controller;
+            let hits: Vec<usize> = self
+                .def_of(x)
+                .triggers
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.when == when)
+                .map(|(n, _)| n)
+                .collect();
+            for n in hits {
+                let before = self.triggered.len();
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    extra: Some(a),
+                    ..Game::casting(x, p)
+                });
+                self.fill_triggering(before, a);
             }
         }
     }

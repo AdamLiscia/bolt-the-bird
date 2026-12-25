@@ -1410,6 +1410,7 @@ mod tests {
             scripts::W5_SE_SCRIPTED,
             scripts::W5_SF_SCRIPTED,
             scripts::W5_SG_SCRIPTED,
+            scripts::W5_Z3_SCRIPTED,
             scripts::W4_C_P2_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,

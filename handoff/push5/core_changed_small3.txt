@@ -1,0 +1,10 @@
+# Push 5 core, lane small3: additive only (no live code removed or changed). Every piece is read only by a card that opts in
+# (W3cAWhat::snow / nonsnow, W5cSmallCond::CountAtLeast, StaticCondition::W5cSmallCountAtLeast, Pick::W5cSmallAnyOf,
+# SearchFor::W5cSmallAnyOf, Scope::W5cSmallYourAnyOf, W5cSmallWhen::BlocksCreatureWithFlying / AttachedAttacksAlone, and the new
+# W5cSmallEffect variants ChooseDiscard, Detain, DetainOpponentsNonlandMvAtMost), and no script uses one yet.
+# Hook lines in game.rs: PickDiscard's offered cards go through w5cs_discard_pickable (nonland, as before, unless lane small3's
+# ChooseDiscard set a kind; cleared when answered, and reset by the core ChooseDiscard); activation_stopped asks w5cs_detained
+# only while something is detained; blockers declared call w5cs_blocks and attackers declared call w5cs_attacks_declared behind
+# W5cSmallState::on; w5cs_condition now also takes the source (same results for the old conditions).
+# One helper added in w3c_a.rs (w3ca_count_now), read only by CountAtLeast.
+# No live card changes, so this file lists none. Names only.
