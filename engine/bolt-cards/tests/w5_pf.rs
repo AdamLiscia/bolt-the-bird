@@ -428,6 +428,64 @@ fn every_lane_w5_pf_card_is_supported() {
     // Stormtide Leviathan: [needs:other] all lands are Islands; creatures without flying or islandwalk can't attack
     // Shipbreaker Kraken: [needs:other] fixed monstrosity 4; doesn't untap while you control it
     // Miara, Thorn of the Glade: [needs:cost] may pay {1} and 1 life on another Elf dying
+    // Round 5 parks:
+    // Leonardo, the Balance: [needs:keyword-trigger] a token you control enters, once each turn, optional
+    // Shellshock: [needs:multiplayer][needs:count] per-opponent targets; Mutagens per creature dealt damage
+    // Donatello, the Brains: [needs:other] token replacement adding a Mutagen
+    // High Score: [needs:branch] draw if you control a creature with the greatest power on the battlefield
+    // Conspiracy Theorist: [needs:zone-cast][needs:cost] pay {1} and discard; exile a discarded nonland card and cast it this turn
+    // Lorehold Archivist: [needs:other] prepared
+    // Balefire Liege: [needs:other] "other red/white creatures you control" lords (no other-by-colour scope)
+    // Leitmotif Composer: [needs:copy][needs:other] token copy of itself; creatures named Leitmotif Composer unblockable
+    // Furygale Flocking: [needs:multiplayer][needs:token=3/3 blue and red Elemental creature with flying] tokens per opponent that attack that opponent
+    // Yavimaya Bloomsage: [needs:other] prepared
+    // Open the Way: [needs:count] X capped by players; reveal until X lands
+    // Primo, the Unbounded: [needs:keyword-trigger][needs:count] base-power-0 creatures deal combat damage; Fractal with that much
+    // Troyan, Gutsy Explorer: [needs:other] mana only for mana value 5+ or {X} spells
+    // Zimone, All-Questioning: [needs:count][needs:token=Primo, the Indivisible, legendary 0/0 green and blue Fractal] prime number of lands
+    // Unbound Flourishing: [needs:copy] double X; copy X spells and abilities
+    // Killian, Ink Duelist: [needs:cost] spells that target a creature cost {2} less
+    // Pearl-Ear, Imperial Advisor: [needs:cost][needs:keyword-trigger] affinity for Auras on enchantment spells; Aura targeting a modified permanent
+    // Eriette of the Charmed Apple: [needs:multiplayer] creatures enchanted by your Auras can't attack you
+    // Hateful Eidolon: [needs:count] cards per Aura you controlled attached to the dying creature
+    // Changing Loyalty: [needs:copy] replicate an Aura; return the dead creature under your control
+    // Screams from Within: [needs:zone-cast] return this Aura from the graveyard when the enchanted creature dies
+    // Feral Appetite: [needs:other] attacking-Pests scope (kept)
+    // Ominous Harvest: [needs:copy] gravestorm
+    // Merchant of Venom: [needs:keyword-trigger] whenever a player sacrifices a permanent
+    // Ribtruss Roaster: [needs:other] devour
+    // Eccentric Pestfinder: [needs:other] prepared
+    // Pest Rescuer: [needs:branch] intervening "if you don't control a Pest creature token" each upkeep
+    // Witherbloom Command: [needs:choice] choose two; "return a land card from your graveyard" (untargeted pick)
+    // Captain Marvel, Apex Avenger: [needs:counters] same number and kind of counters
+    // Hercules, Olympian Hero: [needs:keyword-trigger] dealt damage for the first time each turn
+    // Photon, Mighty Marvel: [needs:other] mana that doesn't empty until end of turn
+    // Jocasta, Automaton Avenger: [needs:keyword-trigger][needs:zone-cast] your commander deals combat damage; return from graveyard attacking
+    // Avengers Quinjet: [needs:choice] modal enters-or-attacks trigger; put a Hero from hand
+    // Mister Fantastic: [needs:copy] copy target triggered ability twice
+    // Ultimate Nullification: [needs:cost] sacrifice a legendary creature as an additional cost; exile all graveyards
+    // Human Torch: [needs:keyword-trigger] delayed combat damage to an opponent copied to each other opponent
+    // Annie Joins Up: [needs:other] legendary-creature trigger doubler
+    // Power Pack: [needs:random][needs:zone-cast] random graveyard card cast free next upkeep
+    // The Thing: [needs:counters] double each kind of counter on any number of targets (reflexive)
+    // Galactus, Devourer of Worlds: [needs:multiplayer] attacks an opponent with the most life each combat
+    // Dora Milaje Elite: [needs:token=Vibranium, colorless artifact with indestructible and "{T}: Add {C}. This mana can't be spent to cast a nonartifact spell."]
+    // Panther Habit: [needs:other] prevent damage to the equipped creature and put that many counters
+    // Wakanda Forever!: [needs:choice] a permanent onto the battlefield with an indestructible counter, one to hand, rest to graveyard
+    // King Solomon's Frogs: [needs:multiplayer] per-opponent targets; each controller draws
+    // Stilt-Man, Towering Terror: [needs:keyword-trigger] one or more Villains deal combat damage
+    // Extract Power: [needs:zone-cast] play each player's top card free
+    // Doom's Time Platform: [needs:zone-cast] give suspend to a graveyard card
+    // Loki's Scepter: [needs:other] threaten that also adds the Villain type
+    // Molecule Man: [needs:zone-cast] miracle {0}
+    // Kang Prime: [needs:zone-cast] give suspend to an exiled card
+    // Batroc the Leaper: [needs:count] damage to each of up to X targets, X times kicked
+    // Darksteel Angel: [needs:other] you can't lose and opponents can't win; no -1/-1 counters on your creatures
+    // Mass Polymorph: [needs:count] reveal until that many creature cards
+    // Tamiyo, Upriser Crowned: [needs:keyword-trigger][needs:counters] creatures deal combat damage to you while you're the monarch; stun counters
+    // Dack Fayden, Helping Hand: [needs:multiplayer][needs:choice] creatures per opponent, each given to a different opponent
+    // Proteus Staff: [needs:other] its controller reveals until a creature; rest on the bottom in any order
+    // Omnath, Locus of the Void: [needs:other] unspent mana scale and conversion
     let missing: Vec<&&str> = bolt_cards::scripts::W5_PF_SCRIPTED
         .iter()
         .filter(|n| !set("CMD").unwrap().supported[cid(n)])
@@ -918,17 +976,6 @@ fn cultivator_of_blades_fabricates_and_pumps_other_attackers_by_its_power() {
     assert_eq!(g.power(c), 3, "others only");
 }
 
-// Old park: undaunted at 4 seats, {6}{W} less {3}.
-#[test]
-fn sublime_exhalation_destroys_all_creatures_for_less() {
-    let mut g = bare(4, &["Plains", "Plains", "Plains", "Plains"]);
-    let a = put(&mut g, 0, "Grizzly Bears");
-    let b = put(&mut g, 3, "Grizzly Bears");
-    let c = hand(&mut g, 0, "Sublime Exhalation");
-    cast_with(&mut g, c, first);
-    assert_eq!((zone(&g, a), zone(&g, b)), (Zone::Graveyard, Zone::Graveyard));
-}
-
 // Old park.
 #[test]
 fn mistveil_plains_tucks_a_card_with_two_white_permanents() {
@@ -946,4 +993,59 @@ fn mistveil_plains_tucks_a_card_with_two_white_permanents() {
     run(&mut g, pick(vec![Target::Object(card)]));
     assert_eq!(zone(&g, card), Zone::Library);
     assert_eq!(g.players[0].library.first(), Some(&card), "the bottom");
+}
+
+// ---- Round 5 ----
+
+#[test]
+fn invisible_force_field_protects_different_permanents_and_rebounds() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Mayael's Aria");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Invisible Force Field");
+    act(&mut g, Action::Cast(c));
+    assert!(!object_targets(&g).contains(&theirs), "yours only");
+    act(&mut g, Action::Target(Target::Object(a)));
+    assert!(!object_targets(&g).contains(&a), "another permanent");
+    act(&mut g, Action::Target(Target::Object(b)));
+    settle(&mut g);
+    assert!(g.keywords(a).has(Keywords::INDESTRUCTIBLE));
+    assert_eq!(zone(&g, c), Zone::Exile, "rebound");
+}
+
+#[test]
+fn franklin_richards_discovers_after_a_noncreature_spell() {
+    let mut g = game2();
+    put(&mut g, 0, "Franklin Richards, Ascendant");
+    let top = g.add_card(0, cid("Doom Blade"), Zone::Library);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(zone(&g, top), Zone::Library, "no noncreature spell: no discover");
+    let mut g = game2();
+    put(&mut g, 0, "Franklin Richards, Ascendant");
+    let top = g.add_card(0, cid("Doom Blade"), Zone::Library);
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let m = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, m, pick(vec![Target::Object(bears)]));
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_ne!(zone(&g, top), Zone::Library, "discover 6 found it");
+}
+
+#[test]
+fn iron_man_counters_on_draw_and_flies_modified_attackers() {
+    let mut g = game2();
+    let im = put(&mut g, 0, "Iron Man, Armored Avenger");
+    turn_of(&mut g, 5, 0);
+    assert_eq!(g.obj(im).counters, 1, "the draw step's card");
+    let modded = put(&mut g, 0, "Grizzly Bears");
+    g.objects[modded.0 as usize].counters = 1;
+    let plain = put(&mut g, 0, "Grizzly Bears");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    for x in [im, modded, plain] {
+        act(&mut g, Action::Attack(x));
+    }
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g);
+    assert!(g.keywords(modded).has(Keywords::FLYING));
+    assert!(!g.keywords(plain).has(Keywords::FLYING), "not modified");
 }

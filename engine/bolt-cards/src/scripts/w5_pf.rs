@@ -3,6 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::effect::W3cIf;
 use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
     W3cAWho as W,
@@ -370,11 +371,6 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         // Old parks now card-only.
-        // Undaunted as Curtains' Call.
-        "Sublime Exhalation" => s(&["Undaunted", "Destroy all creatures."], |d, _| {
-            d.mana_ext.w3c_d.reduction = Some(W3cDAmount::Per(W3cDCount::Opponents, 1));
-            spell(d, vec![], vec![W3cAEffect::Destroy(On::Each(W::Everyone, What::CREATURE)).effect()]);
-        }),
         // As Sapseep Forest; the tuck as Vessel of Endless Rest's.
         "Mistveil Plains" => s(
             &[
@@ -388,6 +384,52 @@ pub fn script(name: &str) -> Option<Script> {
                 let i = activated(d, "{W}", true, vec![card], vec![Effect::ToLibrary(0, false)]);
                 let two = W3cHCount::Size(W3cHSet::Filter(&YOUR_WHITE_PERMANENTS));
                 d.activated[i].lpa_only_if = Some(Condition::W3cHAtLeast(two, 2));
+            },
+        ),
+        // Round 5.
+        // Four slots of one "target" word: different permanents. Rebound as w3_l4's.
+        "Invisible Force Field" => s(
+            &["Up to four target permanents you control gain indestructible until end of turn.", "Rebound"],
+            |d, _| {
+                let yours = Filter {
+                    players: false,
+                    any_permanent: true,
+                    controller: Controller::You,
+                    ..Filter::ANY
+                };
+                let mut effects: Vec<Effect> = (0..4)
+                    .map(|slot| Effect::Grant {
+                        slot,
+                        keywords: Keywords::INDESTRUCTIBLE,
+                    })
+                    .collect();
+                effects.push(Effect::Rebound);
+                d.spell = Some(up_to(vec![yours; 4], effects));
+            },
+        ),
+        // The condition as Mirrorwing's begin-combat copy (w3_c_c).
+        "Franklin Richards, Ascendant" => s(
+            &["At the beginning of combat on your turn, if you've cast a noncreature spell this turn, discover 6."],
+            |d, _| {
+                let cast = Condition::W3cC(W3cIf::CastNoncreatureThisTurn);
+                conditional(d, When::BeginCombatYourTurn, cast, vec![], vec![Effect::Discover(6)]);
+            },
+        ),
+        "Iron Man, Armored Avenger" => s(
+            &[
+                "Whenever you draw a card, put a +1/+1 counter on target creature.",
+                "Whenever Iron Man attacks, other attacking modified creatures gain flying until end of turn.",
+            ],
+            |d, _| {
+                on(d, When::YouDraw, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
+                let modified = What {
+                    creature: true,
+                    attacking: true,
+                    other: true,
+                    modified: true,
+                    ..What::ANY
+                };
+                on(d, When::Attacks, vec![], vec![W3cAEffect::Grant(On::Each(W::Everyone, modified), Keywords::FLYING).effect()]);
             },
         ),
         _ => None,
@@ -415,6 +457,8 @@ pub const W5_PF_SCRIPTED: &[&str] = &[
     "Mayael's Aria",
     "Cavalry Pegasus",
     "Cultivator of Blades",
-    "Sublime Exhalation",
     "Mistveil Plains",
+    "Invisible Force Field",
+    "Franklin Richards, Ascendant",
+    "Iron Man, Armored Avenger",
 ];
