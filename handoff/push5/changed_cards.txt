@@ -1034,6 +1034,48 @@ Bebop & Rocksteady	w5_h
 Jailbreak Scheme	w5_h
 Lluwen, Exchange Student // Pest Friend	w5_h
 Nazg\u{fb}l Battle-Mace // Nazg\u{fb}l Battle-Mace	w5_h
+Jiang Yanggu, Never Alone	w5_ha
+Solve for Disappointment	w5_ha
+S.H.I.E.L.D. Spy Kit	w5_ha
+April O'Neil, Kunoichi Trainee	w5_ha
+Skystinger	w5_ha
+Poison the Waters	w5_ha
+Thornfist Striker	w5_ha
+Tenured Concocter	w5_ha
+Ulna Alley Shopkeep	w5_ha
+Messenger Hawk	w5_ha
+Foggy Swamp Hunters	w5_ha
+June, Bounty Hunter	w5_ha
+Lake-town Toymaker	w5_ha
+First-Time Flyer	w5_ha
+Walltop Sentries	w5_ha
+Dragonfly Swarm	w5_ha
+Illvoi Infiltrator	w5_ha
+Brightspear Zealot	w5_ha
+Ghitu Lavarunner	w5_ha
+Emeritus of Woe // Demonic Tutor	w5_ha
+Bloodline Recollector // Ancestral Craving	w5_ha
+Killmonger, Scourge of Wakanda	w5_ha
+Dawnstrike Vanguard	w5_ha
+Sami, Ship's Engineer	w5_ha
+Emeritus of Truce // Swords to Plowshares	w5_ha
+Edgar, Moonlit Sovereign	w5_ha
+Invasive Maneuvers	w5_ha
+Burrog Barrage	w5_ha
+Flight-Deck Coordinator	w5_ha
+Frontline War-Rager	w5_ha
+Obsessive Skinner	w5_hb
+Descend upon the Sinful	w5_hb
+Demolisher Spawn	w5_hb
+Order // Chaos	w5_hb
+Aragorn, King of Gondor	w5_hb
+Kinsbaile Cavalier	w5_hb
+Cloudshredder Sliver	w5_hb
+Chandra, Flamecaller	w5_hb
+High Score	w5_hb
+Furnace Celebration	w5_hb
+Merchant of Venom	w5_hb
+Sea Gate Wreckage	w5_hb
 Urza's Command	w5_i
 Portable Hole	w5_i
 Kabira Takedown // Kabira Plateau	w5_i
@@ -1329,6 +1371,17 @@ Explore the Underdark	w5_m
 Tolarian Kraken	w5_m
 Terror of Towashi	w5_m
 Unseal the Necropolis	w5_m
+Birthing Ritual	w5_meta2
+Salt Vampire	w5_meta2
+Chalice of the Void	w5_meta2
+Devourer of Destiny	w5_meta2
+Wrath of the Skies	w5_meta2
+Overlord of the Balemurk	w5_meta2
+Unholy Heat	w5_meta2
+Splinter Twin	w5_meta2
+Enlightened Confidant	w5_meta2
+Prismatic Ending	w5_meta2
+Phelia, Exuberant Shepherd	w5_meta2
 Fight Rigging	w5_mm
 Galvanic Discharge	w5_mm
 Hooting Mandrills	w5_mm
@@ -1696,6 +1749,148 @@ Boil	w5_p
 Displacement Wave	w5_p
 Meltdown	w5_p
 Vengeful Possession	w5_p
+Stitch Together	w5_pa
+Overseer of the Damned	w5_pa
+Devastation Tide	w5_pa
+Cloud's Limit Break	w5_pa
+Phantom Nantuko	w5_pa
+Drana, Kalastria Bloodchief	w5_pa
+Bloodspore Thrinax	w5_pa
+Kaseto, Orochi Archmage	w5_pa
+Novijen, Heart of Progress	w5_pa
+Loaming Shaman	w5_pa
+Victory's Herald	w5_pa
+Hamletback Goliath	w5_pa
+Sublime Exhalation	w5_pa
+Clan Defiance	w5_pa
+Realm Seekers	w5_pa
+Consuming Vapors	w5_pa
+Heliod's Intervention	w5_pa
+Day of Destiny	w5_pa
+Vengeful Dead	w5_pa
+Mindless Automaton	w5_pa
+Thunderwolf Cavalry	w5_pa
+World Shaper	w5_pa
+Weatherlight	w5_pa
+Scepter of Celebration	w5_pa
+Burakos, Party Leader	w5_pa
+Wingspan Mentor	w5_pa
+Sins of the Father	w5_pa
+Glory to the Empire!	w5_pa
+Deliver from Chaos	w5_pa
+Co-Option Adjutant	w5_pa
+Supplementation Node	w5_pa
+Locutus of Borg	w5_pa
+Noxious Ghoul	w5_pa
+Headless Rider	w5_pa
+McCoy, Not a Bricklayer	w5_pa
+Boggart Shenanigans	w5_pa
+Undead Butler	w5_pa
+Spreading Insurrection	w5_pa
+Lavalanche	w5_pb
+Stalking Vengeance	w5_pb
+Death's Presence	w5_pb
+Lord of the Accursed	w5_pb
+Eater of Hope	w5_pb
+Joraga Warcaller	w5_pb
+Dread Summons	w5_pb
+Llanowar Reborn	w5_pb
+Chromeshell Crab	w5_pb
+Essence Pulse	w5_pb
+Heron's Grace Champion	w5_pb
+Arashi, the Sky Asunder	w5_pb
+Gisa and Geralf	w5_pb
+Imperial Recovery Unit	w5_pb
+Crawling Sensation	w5_pb
+Deep Analysis	w5_pc
+Trygon Predator	w5_pc
+Dream Pillager	w5_pc
+Thelonite Hermit	w5_pc
+Sublime Epiphany	w5_pc
+Primal Empathy	w5_pc
+Sulfurous Blast	w5_pc
+Oros, the Avenger	w5_pc
+Rampaging Ferocidon	w5_pc
+Crater Hellion	w5_pc
+Persistent Constrictor	w5_pc
+Court Hussar	w5_pc
+Nessian Wanderer	w5_pc
+Pollenbright Wings	w5_pc
+Spectral Steel	w5_pc
+Radical Idea	w5_pc
+Fury	w5_pc
+Fertilid	w5_pd
+Wickerbough Elder	w5_pd
+Wolfbriar Elemental	w5_pd
+Helitrooper	w5_pd
+Barret, Avalanche Leader	w5_pd
+Drown in Dreams	w5_pd
+Restore	w5_pd
+Gleaming Overseer	w5_pd
+Aethersquall Ancient	w5_pd
+Sun Droplet	w5_pd
+Bone Miser	w5_pd
+Burning Vengeance	w5_pd
+Palace Siege	w5_pd
+Godo, Bandit Warlord	w5_pd
+Coralhelm Commander	w5_pd
+Bellowing Aegisaur	w5_pd
+Vault 75: Middle School	w5_pd
+Otepec Huntmaster	w5_pd
+Null Elemental Blast	w5_pd
+Starnheim Courser	w5_pd
+Aegis Angel	w5_pd
+Fleeting Spirit	w5_pd
+Putrid Imp	w5_pd
+Oona's Prowler	w5_pd
+Surrak, the Hunt Caller	w5_pd
+Cemetery Recruitment	w5_pd
+Dire Tactics	w5_pd
+Shroofus Sproutsire	w5_pd
+Trickster Mage	w5_pd
+Scaretiller	w5_pe
+Orim's Thunder	w5_pe
+Ancient Excavation	w5_pe
+Celestial Archon	w5_pe
+Sever the Bloodline	w5_pe
+Sai, Master Thopterist	w5_pe
+Phoenix Down	w5_pe
+Phthisis	w5_pe
+Path of the Enigma	w5_pe
+Vodalian Wave-Knight	w5_pe
+Steel-Plume Marshal	w5_pe
+Gimli of the Glittering Caves	w5_pe
+New Horizons	w5_pe
+Sam Kirk, Xenoanthropologist	w5_pe
+Master of Death	w5_pe
+Nesting Dovehawk	w5_pe
+Dina, Essence Brewer	w5_pe
+Alicia Masters, Skilled Sculptor	w5_pe
+Squall, SeeD Mercenary	w5_pe
+Treacherous Terrain	w5_pf
+Curtains' Call	w5_pf
+Life Insurance	w5_pf
+Selesnya Evangel	w5_pf
+Deathbringer Regent	w5_pf
+Deadwood Treefolk	w5_pf
+Summon: Kujata	w5_pf
+Hunting Triad	w5_pf
+Nullmage Shepherd	w5_pf
+Gravespawn Sovereign	w5_pf
+Sapseep Forest	w5_pf
+Planar Outburst	w5_pf
+Leechridden Swamp	w5_pf
+Cryptbreaker	w5_pf
+Gleeful Arsonist	w5_pf
+Mothdust Changeling	w5_pf
+Helix Pinnacle	w5_pf
+Mayael's Aria	w5_pf
+Cavalry Pegasus	w5_pf
+Cultivator of Blades	w5_pf
+Mistveil Plains	w5_pf
+Invisible Force Field	w5_pf
+Franklin Richards, Ascendant	w5_pf
+Iron Man, Armored Avenger	w5_pf
 Leap	w5_q
 Cloak of Feathers	w5_q
 Hamato Ninpō	w5_q
@@ -2054,6 +2249,50 @@ Turn Inside Out	w5_sm
 Case of the Uneaten Feast	w5_sm
 Ardyn, the Usurper	w5_sm
 Enduring Curiosity	w5_sm
+Together as One	w5_std1
+Arcane Omens	w5_std1
+Radiant Flames	w5_std1
+Crystalline Crawler	w5_std1
+Magmablood Archaic	w5_std1
+Wildgrowth Archaic	w5_std1
+Rancorous Archaic	w5_std1
+Snarl Song	w5_std1
+Fractal Anomaly	w5_std1
+Wild Hypothesis	w5_std1
+Emil, Vastlands Roamer	w5_std1
+Berta, Wise Extrapolator	w5_std1
+Captain Marvel, Earth's Protector	w5_std1
+Quicksilver, Brash Blur	w5_std1
+Human Torch, Johnny Storm	w5_std1
+Hercules, Prince of Power	w5_std1
+She-Hulk, Jade Defender	w5_std1
+Viv Vision, Teen Synthezoid	w5_std1
+Brave Brawler	w5_std1
+Aerial Doombot	w5_std1
+Bold Biochemist	w5_std1
+Ninja of the Hand	w5_std1
+Unliving Legionnaire	w5_std1
+Volcanic Villain	w5_std1
+Pet Avengers	w5_std1
+Serpent Specialist	w5_std1
+Ultron Drone	w5_std1
+Hulk, Gamma Goliath	w5_std1
+Wonder Man, Hollywood Hero	w5_std1
+Black Panther, Most Dangerous	w5_std1
+Shang-Chi, Martial Mentor	w5_std1
+Goliath, Mass Manipulator	w5_std1
+Iron Fist, Hero for Hire	w5_std1
+Abomination, Terrifying Titan	w5_std1
+Team Tactics	w5_std1
+Too Evil to Stay Dead	w5_std1
+Helicarrier Strike	w5_std1
+We Say Thee Nay!	w5_std1
+Cruel Alliance	w5_std1
+Widow's Bite	w5_std1
+HULK SMASH!	w5_std1
+Repulsor Blast	w5_std1
+Go Nuts!	w5_std1
+Crossover Collaboration	w5_std1
 Rinoa Heartilly	w5_t
 Eager Glyphmage	w5_t
 Mutant Chain Reaction	w5_t
@@ -2117,6 +2356,12 @@ Akroan Crusader	w5_t
 Sliversmith	w5_t
 Forbidden Friendship	w5_t
 Hellion Crucible	w5_t
+Pinnacle Emissary	w5_tk
+Station Monitor	w5_tk
+Phantom Interference	w5_tk
+Ox Drover	w5_tk
+Transmogrifying Wand	w5_tk
+Fable of the Mirror-Breaker // Reflection of Kiki-Jiki	w5_tk
 Sokka's Charge	w5_u
 Wild Guess	w5_u
 Lullmage Mentor	w5_u
