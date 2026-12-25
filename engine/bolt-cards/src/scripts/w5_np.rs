@@ -545,6 +545,128 @@ pub fn script(name: &str) -> Option<Script> {
                 d.zones.lpg_dredge = 4;
             },
         ),
+        // ---- Batch 3 ----
+        // The land count as Gond Gate-style "Activate only if" gates (`lpa_only_if`).
+        "Kelpie Guide" => s(
+            &[
+                "{T}: Untap another target permanent you control.",
+                "{T}: Tap target permanent. Activate only if you control eight or more lands.",
+            ],
+            |d, _| {
+                let perm = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    any_permanent: true,
+                    controller: Controller::Any,
+                    ..Filter::ANY
+                };
+                let yours = Filter { other: true, controller: Controller::You, ..perm };
+                activated(d, "", true, vec![yours], vec![Effect::UntapTarget(0)]);
+                let n = activated(d, "", true, vec![perm], vec![Effect::Tap(0)]);
+                d.activated[n].lpa_only_if = Some(Condition::ControlLandsAtLeast(8));
+            },
+        ),
+        // Outlast as Abzan Falconer's; the scope as lane LP-H's modified creatures.
+        "Envoy of the Ancestors" => s(&["Outlast {W}", "Modified creatures you control have lifelink."], |d, _| {
+            let n = activated(d, "{W}", true, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            d.activated[n].sorcery = true;
+            static_on(d, Scope::LpHModifiedYourCreatures, false, Keywords::LIFELINK);
+        }),
+        "Heartless Summoning" => s(
+            &["Creature spells you cast cost {2} less to cast.", "Creatures you control get -1/-1."],
+            |d, _| {
+                d.creature_spell_discount = 2;
+                static_on(d, Scope::YourCreatures, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                st.power = -1;
+                st.toughness = -1;
+            },
+        ),
+        "Mindwhisker" => s(
+            &[
+                "At the beginning of your upkeep, surveil 1.",
+                "Threshold — As long as there are seven or more cards in your graveyard, creatures your opponents control get -1/-0.",
+            ],
+            |d, _| {
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::Surveil { n: 1 }]);
+                static_on(d, Scope::OpponentsCreatures, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                st.power = -1;
+                st.condition = Some(StaticCondition::Threshold);
+            },
+        ),
+        // Hexproof from its keywords; the color as Thriving lands' chosen color.
+        "Valgavoth's Lair" => s(
+            &["This land enters tapped. As it enters, choose a color.", "{T}: Add one mana of the chosen color."],
+            |d, _| {
+                d.enters_tapped = true;
+                d.choose_color = true;
+                d.mana_of_chosen_color = true;
+            },
+        ),
+        // Lane A's "each ... with [stat] at most n", n the Islands you control.
+        "Engulf the Shore" => s(
+            &["Return to their owners' hands all creatures with toughness less than or equal to the number of Islands you control."],
+            |d, _| {
+                let islands = N::Permanents(W::You, What::sub(&["Island"]));
+                spell(d, vec![], vec![run(islands, Do::ReturnToHandAtMost(Stat::Toughness, W::Everyone, What::CREATURE))]);
+            },
+        ),
+        "Vraan, Executioner Thane" => s(
+            &["Whenever one or more other creatures you control die, each opponent loses 2 life and you gain 2 life. This ability triggers only once each turn."],
+            |d, _| {
+                let drain = vec![Effect::OnlyOnceEachTurn, Effect::LoseLife { who: Who::EachOpponent, n: 2 }, gain(2)];
+                on(d, When::AnotherCreatureYouControlDies, vec![], drain);
+            },
+        ),
+        // The scale as a lane A count of artifact tokens.
+        "Thorin, King of Durin's Folk" => s(
+            &[
+                "Whenever Thorin or another Dwarf you control enters, create a Treasure token.",
+                "Other Dwarves you control get +1/+0 for each artifact token you control.",
+            ],
+            |d, t| {
+                let treasure = Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 };
+                on(d, When::Enters, vec![], vec![treasure]);
+                on(d, When::AnotherYouControlEntersWithSubtype("Dwarf"), vec![], vec![treasure]);
+                lord(d, "Dwarf");
+                let st = d.statics.last_mut().expect("just added");
+                st.toughness = 0;
+                st.scale = Some(N::Permanents(W::You, What { artifact: true, token: true, ..What::ANY }).scale());
+            },
+        ),
+        // Overload as Vandalblast's: an optional {3}{G} on top of {1}{G}, "each" instead of "target".
+        "Fangs of Kalonia" => s(
+            &[
+                "Put a +1/+1 counter on target creature you control, then double the number of +1/+1 counters on each creature that had a +1/+1 counter put on it this way.",
+                "Overload {4}{G}{G}",
+            ],
+            |d, _| {
+                spell(d, vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 1 }, Effect::DoubleCounters(0)]);
+                d.kicker = ManaCost::parse("{3}{G}");
+                d.kicked_spell = Some(Ability::new(
+                    vec![],
+                    vec![Effect::CountersAll { who: Who::You, n: 1 }, Effect::DoubleCountersEachYours],
+                ));
+            },
+        ),
+        // The Saga as Befriending the Moths; the back's Vehicles as a lord's scope.
+        "Okiba Reckoner Raid // Nezumi Road Captain" => s(
+            &[
+                "I, II — Each opponent loses 1 life and you gain 1 life.",
+                "III — Exile this Saga, then return it to the battlefield transformed under your control.",
+                "Back: Vehicles you control have menace.",
+            ],
+            |d, _| {
+                for n in [1, 2] {
+                    chapter(d, n, Ability::new(vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 1 }, gain(1)]));
+                }
+                chapter(d, 3, Ability::new(vec![], vec![Effect::ExileSelfReturn { transformed: true }]));
+                let b = d.back.as_mut().expect("Nezumi Road Captain");
+                static_on(b, Scope::OtherYourSubtype("Vehicle"), false, Keywords::MENACE);
+            },
+        ),
         _ => None,
     }
 }
@@ -607,4 +729,14 @@ pub const W5_NP_SCRIPTED: &[&str] = &[
     "Your Temple Is Under Attack",
     "Luminate Primordial",
     "Golgari Thug",
+    "Kelpie Guide",
+    "Envoy of the Ancestors",
+    "Heartless Summoning",
+    "Mindwhisker",
+    "Valgavoth's Lair",
+    "Engulf the Shore",
+    "Vraan, Executioner Thane",
+    "Thorin, King of Durin's Folk",
+    "Fangs of Kalonia",
+    "Okiba Reckoner Raid // Nezumi Road Captain",
 ];

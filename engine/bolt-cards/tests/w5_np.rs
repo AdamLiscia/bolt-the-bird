@@ -1004,6 +1004,163 @@ fn golgari_thug_tops_a_creature_card_and_dredges() {
     assert_eq!(g.def_of(t).zones.lpg_dredge, 4);
 }
 
+// ---- Batch 3 ----
+
+#[test]
+fn kelpie_guide_untaps_yours_and_taps_with_eight_lands() {
+    let mut g = game_with(2, 1);
+    let k = put(&mut g, 0, "Kelpie Guide");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    assert!(!g.legal_actions().contains(&Action::Activate(k, 1)), "five lands");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    tap(&mut g, bears);
+    act(&mut g, Action::Activate(k, 0));
+    let mut offered = Vec::new();
+    run(&mut g, |g| {
+        offered = object_targets(g);
+        at(bears)
+    });
+    assert!(!offered.contains(&theirs) && !offered.contains(&k));
+    assert!(!g.obj(bears).tapped);
+    for _ in 0..3 {
+        put(&mut g, 0, "Island");
+    }
+    g.objects[k.0 as usize].tapped = false;
+    act(&mut g, Action::Activate(k, 1));
+    run(&mut g, pick(vec![obj(theirs)]));
+    assert!(g.obj(theirs).tapped);
+}
+
+#[test]
+fn envoy_of_the_ancestors_gives_modified_creatures_lifelink() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Envoy of the Ancestors");
+    let plain = put(&mut g, 0, "Grizzly Bears");
+    let modified = put(&mut g, 0, "Grizzly Bears");
+    g.objects[modified.0 as usize].counters = 1;
+    assert!(g.keywords(modified).has(Keywords::LIFELINK));
+    assert!(!g.keywords(plain).has(Keywords::LIFELINK));
+    act(&mut g, Action::Activate(e, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(e).counters, 1, "outlast");
+    assert!(g.keywords(e).has(Keywords::LIFELINK));
+}
+
+#[test]
+fn heartless_summoning_discounts_and_shrinks_your_creatures() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Heartless Summoning");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    assert_eq!((g.power(bears), g.toughness(bears)), (1, 1));
+    assert_eq!(g.power(theirs), 2);
+    assert_eq!(g.def_of(h).creature_spell_discount, 2);
+}
+
+#[test]
+fn mindwhisker_shrinks_opponents_creatures_at_threshold() {
+    let mut g = game2();
+    put(&mut g, 0, "Mindwhisker");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!(g.power(theirs), 2);
+    for _ in 0..7 {
+        graveyard(&mut g, 0, "Plains");
+    }
+    assert_eq!((g.power(theirs), g.toughness(theirs)), (1, 2));
+    assert_eq!(g.power(mine), 2);
+}
+
+#[test]
+fn valgavoths_lair_enters_tapped_with_a_chosen_color() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Valgavoth's Lair");
+    let d = g.def_of(l);
+    assert!(d.enters_tapped && d.choose_color && d.mana_of_chosen_color);
+    assert!(g.keywords(l).has(Keywords::HEXPROOF));
+}
+
+#[test]
+fn engulf_the_shore_bounces_by_toughness_up_to_your_islands() {
+    let mut g = game_with(2, 1);
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let mine = put(&mut g, 0, "Llanowar Elves");
+    let c = hand(&mut g, 0, "Engulf the Shore");
+    cast_with(&mut g, c, first);
+    assert_eq!(zone(&g, elf), Zone::Hand);
+    assert_eq!(zone(&g, mine), Zone::Hand);
+    assert_eq!(
+        zone(&g, bears),
+        Zone::Battlefield,
+        "one Island: toughness 2 stays"
+    );
+}
+
+#[test]
+fn vraan_drains_once_a_turn() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Vraan, Executioner Thane");
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Llanowar Elves");
+    for x in [a, b] {
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_with(&mut g, bolt, pick(vec![obj(x)]));
+    }
+    assert_eq!(life(&g), vec![42, 38, 38, 38]);
+}
+
+#[test]
+fn thorin_makes_treasure_and_pumps_other_dwarves() {
+    let mut g = game2();
+    let gl = put(&mut g, 0, "Glóin, Dwarf Emissary");
+    let c = hand(&mut g, 0, "Thorin, King of Durin's Folk");
+    cast_with(&mut g, c, first);
+    assert_eq!(
+        tokens(&g, 0, "Treasure").len(),
+        2,
+        "Thorin itself, and Glóin's historic Treasure"
+    );
+    assert_eq!(
+        (g.power(gl), g.toughness(gl)),
+        (5, 3),
+        "+1/+0 per artifact token: two Treasures"
+    );
+    assert_eq!(g.power(c), 4, "other Dwarves");
+    let d = hand(&mut g, 0, "Glóin, Dwarf Emissary");
+    cast_with(&mut g, d, first);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 3, "another Dwarf");
+}
+
+#[test]
+fn fangs_of_kalonia_overloaded_doubles_each_of_yours() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    g.objects[b.0 as usize].counters = 1;
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Fangs of Kalonia");
+    act(&mut g, Action::CastKicked(c));
+    settle(&mut g);
+    assert_eq!(g.obj(a).counters, 2);
+    assert_eq!(g.obj(b).counters, 4);
+    assert_eq!(g.obj(theirs).counters, 0);
+    let c = hand(&mut g, 0, "Fangs of Kalonia");
+    cast_with(&mut g, c, pick(vec![obj(a)]));
+    assert_eq!(g.obj(a).counters, 6);
+    assert_eq!(g.obj(b).counters, 4);
+}
+
+#[test]
+fn okiba_reckoner_raid_drains_then_becomes_a_rat() {
+    let mut g = multi(4);
+    let c = hand(&mut g, 0, "Okiba Reckoner Raid // Nezumi Road Captain");
+    cast_with(&mut g, c, first);
+    assert_eq!(life(&g), vec![41, 39, 39, 39]);
+    let b = g.def_of(c).back.as_ref().unwrap();
+    assert_eq!(b.statics.len(), 1);
+}
+
 #[test]
 fn every_lane_w5_np_card_is_supported() {
     for name in bolt_cards::scripts::W5_NP_SCRIPTED {
