@@ -13,6 +13,7 @@ use bolt_core::W4cMassKind as Kind;
 use bolt_core::W4cMassTest::{NoneOf, NotSource, OneOf};
 use bolt_core::W4cMassWho::Everyone;
 use bolt_core::{LpBEffect, LpClEffect, LpPaEffect, LpPdEffect, LpUEffect, LpWEffect};
+use bolt_core::{W3cEEffect, W3cEN, W3cEPlay, W3cEUntil, W3cEWho};
 
 /// Counts and effects of lane w3_c_a (game/w3c_a.rs).
 fn run(n: N, what: Do) -> Effect {
@@ -732,6 +733,243 @@ pub fn script(name: &str) -> Option<Script> {
             &["Exile target creature. At the beginning of the next end step, return that card to the battlefield under its owner's control with a +1/+1 counter on it."],
             |d, _| spell(d, vec![CREATURE], vec![Effect::ExileReturnNextEndStepWithCounter(0)]),
         ),
+        // As Snapcaster Mage's grant, on any Human spell.
+        "Katilda and Lier" => s(
+            &["Whenever you cast a Human spell, target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost."],
+            |d, _| {
+                let card = Filter { instant_or_sorcery: true, ..graveyard_cards(false, Controller::You) };
+                on(d, When::YouCastSubtype("Human"), vec![card], vec![Effect::GrantFlashback(0)]);
+            },
+        ),
+        // As Diviner Spirit's draws; every player hit is an opponent.
+        "Black Widow, Intel Expert" => s(
+            &["Whenever Black Widow deals combat damage to an opponent, you and that player each draw two cards."],
+            |d, _| {
+                let both = vec![run(N::Fixed(2), Do::Draw(W::You)), run(N::Fixed(2), Do::Draw(W::About))];
+                on(d, When::DealsCombatDamageToPlayer, vec![], both);
+            },
+        ),
+        // As Azra Oddsmaker's discard; mayhem as Prison Break's.
+        "Green Goblin, Back for More" => s(
+            &[
+                "At the beginning of combat on your turn, you may discard a card. If you do, each opponent discards a card.",
+                "Mayhem {3}{B}{B}",
+            ],
+            |d, _| {
+                let each = Effect::Discard { who: Who::EachOpponent, n: 1 };
+                on(d, When::BeginCombatYourTurn, vec![], vec![Effect::MayDiscardThen, each]);
+                d.lp_pb.mayhem = ManaCost::parse("{3}{B}{B}");
+            },
+        ),
+        // Cascade as Bloodbraid Elf's.
+        "Meteoric Mace" => s(&["Equipped creature gets +4/+0 and has trample.", "Equip {4}", "Cascade"], |d, _| {
+            attached(d, false, 4, 0, Keywords::TRAMPLE);
+            equip(d, "{4}");
+            on(d, When::CastThisSpell, vec![], vec![Effect::Cascade]);
+        }),
+        // As Favor of the Overbeing.
+        "Clout of the Dominus" => s(
+            &[
+                "Enchant creature",
+                "As long as enchanted creature is blue, it gets +1/+1 and has shroud.",
+                "As long as enchanted creature is red, it gets +1/+1 and has haste.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 1, 1, Keywords::SHROUD);
+                d.statics.last_mut().expect("just added").condition = Some(StaticCondition::AttachedIsColor(1));
+                attached(d, false, 1, 1, Keywords::HASTE);
+                d.statics.last_mut().expect("just added").condition = Some(StaticCondition::AttachedIsColor(3));
+            },
+        ),
+        // As Gallia, Tragic Host's.
+        "Retrofitted Transmogrant" => s(
+            &["{3}{B}: Return this card from your graveyard to the battlefield tapped with two +1/+1 counters on it."],
+            |d, _| {
+                let n = activated(d, "{3}{B}", false, vec![], vec![Effect::ReturnSelfTapped, Effect::CountersSelf { n: 2 }]);
+                d.activated[n].from_graveyard = true;
+            },
+        ),
+        // One target word: three different cards.
+        "Wondrous Revival" => s(&["Return up to three target Hero creature cards from your graveyard to the battlefield."], |d, _| {
+            let hero = Filter { subtype: Some("Hero"), ..graveyard_cards(true, Controller::You) };
+            d.spell = Some(up_to(vec![hero; 3], (0..3).map(Effect::Reanimate).collect()));
+        }),
+        // Foretell as Dream Devourer's; the goad as Bothersome Quasit's.
+        "Bohn, Beguiling Balladeer" => s(
+            &[
+                "Each nonland card in your hand without foretell has foretell. Its foretell cost is equal to its mana cost reduced by {2}.",
+                "Whenever you cast your second spell each turn, goad target creature an opponent controls.",
+            ],
+            |d, _| {
+                d.lp_dk.grants_foretell = true;
+                on(d, When::YouCastSecondSpell, vec![OPP_CREATURE], vec![Effect::Goad(0)]);
+            },
+        ),
+        // As Stella Lee's exile, until your next end step.
+        "Wiccan, Young Avenger" => s(
+            &["Whenever you cast a noncreature spell, exile the top card of your library. Until your next end step, you may play that card."],
+            |d, _| {
+                let exile = Effect::LaneW3cE(W3cEEffect::ExileTop {
+                    who: W3cEWho::Who(Who::You),
+                    n: W3cEN::Fixed(1),
+                    play: Some(W3cEPlay::play(W3cEUntil::YourNextEndStep)),
+                    link: false,
+                    face_down: false,
+                });
+                on(d, When::YouCastNoncreature, vec![], vec![exile]);
+            },
+        ),
+        // Worldly Tutor's search; the bottom as Banishing Stroke's.
+        "Brutalizer Exarch" => s(
+            &[
+                "When this creature enters, choose one \u{2014}",
+                "\u{2022} Search your library for a creature card, reveal it, then shuffle and put that card on top.",
+                "\u{2022} Put target noncreature permanent on the bottom of its owner's library.",
+            ],
+            |d, _| {
+                let tutor = search(SearchFor::CreatureMvAtLeast(0), SearchTo::Top);
+                let noncreature = Filter { noncreature: true, ..PERMANENT };
+                on_modal(
+                    d,
+                    When::Enters,
+                    None,
+                    vec![Ability::new(vec![], vec![tutor]), Ability::new(vec![noncreature], vec![Effect::ToLibrary(0, false)])],
+                );
+            },
+        ),
+        // The cost removes any counter, as Reconnaissance Partition's.
+        "The Duke, Rebel Sentry" => s(
+            &[
+                "The Duke enters with a +1/+1 counter on him.",
+                "{T}, Remove a counter from The Duke: Put a +1/+1 counter on another target creature you control. It gains hexproof until end of turn.",
+            ],
+            |d, _| {
+                d.enters_counters = Some((1, Condition::Always));
+                let other = Filter { other: true, ..YOUR_CREATURE };
+                let effects = vec![Effect::Counters { slot: 0, n: 1 }, Effect::Grant { slot: 0, keywords: Keywords::HEXPROOF }];
+                let n = activated(d, "", true, vec![other], effects);
+                d.activated[n].remove_counters_self = 1;
+            },
+        ),
+        // As Earth-Cult Elemental's sacrifice.
+        "Silverclad Ferocidons" => s(
+            &["Enrage \u{2014} Whenever this creature is dealt damage, each opponent sacrifices a permanent of their choice."],
+            |d, _| on(d, When::DealtDamage, vec![], vec![Effect::SacrificePermanents { who: Who::EachOpponent, n: 1 }]),
+        ),
+        // "+4/+4 instead" as +2/+2 twice, as You're Not Alone.
+        "Might of Old Krosa" => s(
+            &["Target creature gets +2/+2 until end of turn. If you cast this spell during your main phase, that creature gets +4/+4 until end of turn instead."],
+            |d, _| {
+                let pump = Effect::Pump { slot: 0, power: 2, toughness: 2 };
+                let mut a = Ability::new(vec![CREATURE], vec![pump, Effect::StopUnlessCondition, pump]);
+                a.condition = Some(Condition::YourMainPhase);
+                d.spell = Some(a);
+            },
+        ),
+        // The cost as Urza, Lord High Artificer's (Seton itself is a Druid).
+        "Seton, Krosan Protector" => s(&["Tap an untapped Druid you control: Add {G}."], |d, _| {
+            let druid = Filter { subtype: Some("Druid"), ..Filter::CREATURE }.controlled_by(Controller::You);
+            let n = activated(d, "", false, vec![], vec![Effect::AddMana { color: Color::Green, n: 1 }]);
+            d.activated[n].tap_named_permanent = Some(druid);
+        }),
+        // Galvanic Iteration's delayed copy; raid arms a second one for the same spell.
+        "Howl of the Horde" => s(
+            &[
+                "When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.",
+                "Raid \u{2014} If you attacked this turn, when you next cast an instant or sorcery spell this turn, copy that spell an additional time. You may choose new targets for the copy.",
+            ],
+            |d, _| {
+                on(d, When::Never, vec![], vec![Effect::CopySpellNewTargets]);
+                let copy = Effect::CopyNextInstantOrSorceryThisTurn(0);
+                let mut a = Ability::new(vec![], vec![copy, Effect::StopUnlessCondition, copy]);
+                a.condition = Some(Condition::Attacked);
+                d.spell = Some(a);
+            },
+        ),
+        // The discount as Dwarven Mauler's.
+        "Fervent Champion" => s(
+            &[
+                "Whenever this creature attacks, another target attacking Knight you control gets +1/+0 until end of turn.",
+                "Equip abilities you activate that target this creature cost {3} less to activate.",
+            ],
+            |d, _| {
+                let knight = Filter { other: true, attacking: true, subtype: Some("Knight"), ..YOUR_CREATURE };
+                on(d, When::Attacks, vec![knight], vec![Effect::Pump { slot: 0, power: 1, toughness: 0 }]);
+                d.lp_f.equip_discount_targeting_self = 3;
+            },
+        ),
+        "Flensing Raptor" => s(
+            &[
+                "Toxic 1",
+                "When this creature enters, another target creature you control with toxic gets +1/+1 and gains flying until end of turn.",
+            ],
+            |d, _| {
+                d.toxic = 1;
+                let toxic = Filter { grpd_with_toxic: true, other: true, ..YOUR_CREATURE };
+                let effects = vec![Effect::Pump { slot: 0, power: 1, toughness: 1 }, Effect::Grant { slot: 0, keywords: Keywords::FLYING }];
+                on(d, When::Enters, vec![toxic], effects);
+            },
+        ),
+        // As Glasspool Mimic; plot as Outcaster Trailblazer's.
+        "Visage Bandit" => s(
+            &[
+                "You may have this creature enter as a copy of a creature you control, except it's a Shapeshifter Rogue in addition to its other types.",
+                "Plot {2}{U}",
+            ],
+            |d, _| {
+                d.enter_as_copy = true;
+                d.copy_only_yours = true;
+                d.zones.copy_adds_subtypes = &["Shapeshifter", "Rogue"];
+                let n = activated(d, "{2}{U}", false, vec![], vec![]);
+                d.activated[n].plot = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        // Charge counters as Spawning Pit's; the draw counts them by last-known information.
+        "Culling Dais" => s(
+            &["{T}, Sacrifice a creature: Put a charge counter on this artifact.", "{1}, Sacrifice this artifact: Draw a card for each charge counter on this artifact."],
+            |d, _| {
+                let n = activated(d, "", true, vec![], vec![Effect::KindCounterSelf(1)]);
+                d.activated[n].sacrifice_creature = true;
+                let n = activated(d, "{1}", false, vec![], vec![run(N::Source(Stat::KindCounters), Do::Draw(W::You))]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // As Cartouche of Knowledge; the return as two abilities, one per zone.
+        "Skyblade's Boon" => s(
+            &[
+                "Enchant creature",
+                "Enchanted creature gets +1/+1 and has flying.",
+                "{2}{W}: Return Skyblade's Boon to its owner's hand. Activate only if Skyblade's Boon is on the battlefield or in your graveyard.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 1, 1, Keywords::FLYING);
+                activated(d, "{2}{W}", false, vec![], vec![Effect::BounceSelf]);
+                let n = activated(d, "{2}{W}", false, vec![], vec![Effect::ReturnSelfToHand]);
+                d.activated[n].from_graveyard = true;
+            },
+        ),
+        // Two slots of one "target" word, of different card types, as Finale of Promise.
+        "Shreds of Sanity" => s(
+            &["Return up to one target instant card and up to one target sorcery card from your graveyard to your hand, then discard a card. Exile Shreds of Sanity."],
+            |d, _| {
+                let card = Filter { instant_or_sorcery: true, grpc_other_spell_type: true, ..graveyard_cards(false, Controller::You) };
+                let effects = vec![Effect::Bounce(0), Effect::Bounce(1), discard(1), Effect::ExileSourceSpell];
+                d.spell = Some(up_to(vec![card, card], effects));
+            },
+        ),
+        // As Demonic Consultation, behind a Spellshaper's cost.
+        "Divining Witch" => s(
+            &["{1}{B}, {T}, Discard a card: Choose a card name. Exile the top six cards of your library, then reveal cards from the top of your library until you reveal a card with the chosen name. Put that card into your hand and exile all other cards revealed this way."],
+            |d, _| {
+                let n = activated(d, "{1}{B}", true, vec![], vec![Effect::DemonicConsultation]);
+                d.activated[n].discard_any_card = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -834,4 +1072,26 @@ pub const W5_N_SCRIPTED: &[&str] = &[
     "Aspect of Hydra",
     "Higure, the Still Wind",
     "Otherworldly Journey",
+    "Katilda and Lier",
+    "Black Widow, Intel Expert",
+    "Green Goblin, Back for More",
+    "Meteoric Mace",
+    "Clout of the Dominus",
+    "Retrofitted Transmogrant",
+    "Wondrous Revival",
+    "Bohn, Beguiling Balladeer",
+    "Wiccan, Young Avenger",
+    "Brutalizer Exarch",
+    "The Duke, Rebel Sentry",
+    "Silverclad Ferocidons",
+    "Might of Old Krosa",
+    "Seton, Krosan Protector",
+    "Howl of the Horde",
+    "Fervent Champion",
+    "Flensing Raptor",
+    "Visage Bandit",
+    "Culling Dais",
+    "Skyblade's Boon",
+    "Shreds of Sanity",
+    "Divining Witch",
 ];
