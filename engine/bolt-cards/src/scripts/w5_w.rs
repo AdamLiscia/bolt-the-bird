@@ -4,8 +4,10 @@
 
 use super::*;
 use bolt_core::game::w3c_a::{
-    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAWhat as What, W3cAWho as W,
+    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cATo as To, W3cAWhat as What, W3cAWho as W,
 };
+use bolt_core::game::w3c_g::{Fx, W3cGEffect as G, W3cGPlus};
+use bolt_core::{LpPdEffect, W4cMassAct, W4cMassEffect, W4cMassKind, W4cMassTest, W4cMassWho};
 
 const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
 
@@ -37,6 +39,33 @@ fn chosen_color_anthem(d: &mut CardDef, scope: Scope) {
 fn madness(d: &mut CardDef, cost: &str) {
     d.mana_ext.madness = ManaCost::parse(cost);
     on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+}
+
+/// A d`sides` results table: the lowest total each row covers and what happens (w3_c_g's).
+fn table(sides: u32, rows: Vec<(u32, Vec<Effect>)>) -> Effect {
+    let rows: Vec<(u32, Fx)> = rows
+        .into_iter()
+        .map(|(n, v)| (n, &*Box::leak(v.into_boxed_slice())))
+        .collect();
+    Effect::LaneW3cG(G::RollTable {
+        sides,
+        plus: W3cGPlus::Nothing,
+        rows: Box::leak(rows.into_boxed_slice()),
+    })
+}
+
+/// The ability's controller creates `n` of `def`.
+fn make(def: usize, n: u8) -> Effect {
+    Effect::CreateToken {
+        who: Who::You,
+        def,
+        n,
+    }
+}
+
+/// `n` damage to the controller of the object in `slot` (as it last existed).
+fn damage_slot_controller(slot: u8, n: i32) -> Effect {
+    run(N::Fixed(n), Do::Damage(To::Players(W::Slot(slot))))
 }
 
 pub fn script(name: &str) -> Option<Script> {
@@ -152,6 +181,137 @@ pub fn script(name: &str) -> Option<Script> {
                 may(d, When::Enters, vec![], vec![search(SearchFor::Subtype("Merfolk"), SearchTo::Top)]);
             },
         ),
+        "Swarming Goblins" => s(
+            &[
+                "When this creature enters, roll a d20.",
+                "1—9 | Create a 1/1 red Goblin creature token.",
+                "10—19 | Create two of those tokens.",
+                "20 | Create three of those tokens.",
+            ],
+            |d, t| {
+                let g = t.grown("goblin_1_1_red");
+                let rows = vec![(1, vec![make(g, 1)]), (10, vec![make(g, 2)]), (20, vec![make(g, 3)])];
+                on(d, When::Enters, vec![], vec![table(20, rows)]);
+            },
+        ),
+        "Burn the Accursed" => s(
+            &["Burn the Accursed deals 5 damage to target creature and 2 damage to that creature's controller. If that creature would die this turn, exile it instead."],
+            |d, _| {
+                let effects = vec![Effect::ExileIfDiesThisTurn(0), damage(5, Recipient::Target(0)), damage_slot_controller(0, 2)];
+                spell(d, vec![CREATURE], effects);
+            },
+        ),
+        "Chandra's Outrage" => s(
+            &["Chandra's Outrage deals 4 damage to target creature and 2 damage to that creature's controller."],
+            |d, _| spell(d, vec![CREATURE], vec![damage(4, Recipient::Target(0)), damage_slot_controller(0, 2)]),
+        ),
+        // Haste from its oracle keywords.
+        "Ash, Party Crasher" => s(
+            &["Celebration — Whenever Ash attacks, if two or more nonland permanents entered the battlefield under your control this turn, put a +1/+1 counter on Ash."],
+            |d, _| {
+                conditional(d, When::Attacks, Condition::W3cFCelebration, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        "You See a Guard Approach" => s(
+            &[
+                "Choose one —",
+                "• Distract the Guard — Tap target creature.",
+                "• Hide — Target creature you control gains hexproof until end of turn.",
+            ],
+            |d, _| {
+                let hide = Effect::Grant { slot: 0, keywords: Keywords::HEXPROOF };
+                modes(d, vec![Ability::new(vec![CREATURE], vec![Effect::Tap(0)]), Ability::new(vec![YOUR_CREATURE], vec![hide])]);
+            },
+        ),
+        "Professor's Warning" => s(
+            &[
+                "Choose one —",
+                "• Put a +1/+1 counter on target creature.",
+                "• Target creature gains indestructible until end of turn.",
+            ],
+            |d, _| {
+                let grant = Effect::Grant { slot: 0, keywords: Keywords::INDESTRUCTIBLE };
+                modes(
+                    d,
+                    vec![Ability::new(vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]), Ability::new(vec![CREATURE], vec![grant])],
+                );
+            },
+        ),
+        "Setessan Training" => s(
+            &[
+                "Enchant creature you control",
+                "When this Aura enters, draw a card.",
+                "Enchanted creature gets +1/+0 and has trample.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![YOUR_CREATURE], vec![]));
+                on(d, When::Enters, vec![], vec![draw(1)]);
+                attached(d, false, 1, 0, Keywords::TRAMPLE);
+            },
+        ),
+        "Ajani's Mantra" => s(&["At the beginning of your upkeep, you may gain 1 life."], |d, _| {
+            may(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
+        }),
+        "Bronze Walrus" => s(&["When this creature enters, scry 2.", "{T}: Add one mana of any color."], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::Scry { n: 2 }]);
+            d.mana = Some(ManaSource::of(&Color::ALL));
+        }),
+        "Opaline Unicorn" => s(&["{T}: Add one mana of any color."], |d, _| d.mana = Some(ManaSource::of(&Color::ALL))),
+        // As Kefnet's Monument's skip, on an opponent's creature.
+        "Skyline Cascade" => s(
+            &[
+                "This land enters tapped.",
+                "When this land enters, target creature an opponent controls doesn't untap during its controller's next untap step.",
+                "{T}: Add {U}.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Blue]));
+                on(d, When::Enters, vec![OPP_CREATURE], vec![Effect::LaneLpPd(LpPdEffect::SkipNextUntap(0))]);
+            },
+        ),
+        // As Wave of Reckoning.
+        "Solar Blaze" => s(&["Each creature deals damage to itself equal to its power."], |d, _| {
+            let all = W4cMassEffect::All {
+                who: W4cMassWho::Everyone,
+                tests: &[W4cMassTest::OneOf(&[W4cMassKind::Creature])],
+                acts: &[W4cMassAct::DamageItselfByPower],
+            };
+            spell(d, vec![], vec![Effect::LaneW4cMass(all)]);
+        }),
+        "Nature's Spiral" => s(&["Return target permanent card from your graveyard to your hand."], |d, _| {
+            let card = Filter { permanent_cards: true, ..graveyard_cards(false, Controller::You) };
+            spell(d, vec![card], vec![Effect::Bounce(0)]);
+        }),
+        "Hijack" => s(
+            &["Gain control of target artifact or creature until end of turn. Untap it. It gains haste until end of turn."],
+            |d, _| {
+                let f = Filter { artifacts: true, ..CREATURE };
+                let effects = vec![
+                    Effect::GainControlUntilEot(0),
+                    Effect::UntapTarget(0),
+                    Effect::Grant { slot: 0, keywords: Keywords::HASTE },
+                ];
+                spell(d, vec![f], effects);
+            },
+        ),
+        "Water Wings" => s(
+            &["Until end of turn, target creature you control has base power and toughness 4/4 and gains flying and hexproof."],
+            |d, _| {
+                let effects = vec![
+                    Effect::BasePtEot { slot: 0, power: 4, toughness: 4 },
+                    Effect::Grant { slot: 0, keywords: Keywords::FLYING.with(Keywords::HEXPROOF) },
+                ];
+                spell(d, vec![YOUR_CREATURE], effects);
+            },
+        ),
+        "The Hunter Maze" => s(&["This land enters tapped.", "{T}: Add {G}.", "{1}{G}, {T}, Sacrifice this land: Draw a card."], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::Green]));
+            let n = activated(d, "{1}{G}", true, vec![], vec![draw(1)]);
+            d.activated[n].sacrifice_self = true;
+        }),
         _ => None,
     }
 }
@@ -171,4 +331,20 @@ pub const W5_W_SCRIPTED: &[&str] = &[
     "Restless Reef",
     "Bloodmad Vampire",
     "Merrow Harbinger",
+    "Swarming Goblins",
+    "Burn the Accursed",
+    "Chandra's Outrage",
+    "Ash, Party Crasher",
+    "You See a Guard Approach",
+    "Professor's Warning",
+    "Setessan Training",
+    "Ajani's Mantra",
+    "Bronze Walrus",
+    "Opaline Unicorn",
+    "Skyline Cascade",
+    "Solar Blaze",
+    "Nature's Spiral",
+    "Hijack",
+    "Water Wings",
+    "The Hunter Maze",
 ];

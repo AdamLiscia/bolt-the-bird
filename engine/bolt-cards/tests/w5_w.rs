@@ -477,6 +477,213 @@ fn merrow_harbinger_may_put_a_merfolk_on_top() {
     assert_eq!(g.players[0].library.last(), Some(&m));
 }
 
+/// Seat `q`'s turn `turn`, at its first main phase with priority, answering decisions with `f`.
+fn turn_of_with(g: &mut Game, turn: u32, q: usize, f: impl Fn(&Game) -> Action) {
+    let mut guard = 0;
+    while !((g.turn, g.active, g.step) == (turn, q, Step::Main1)
+        && g.items.is_empty()
+        && g.pending == Pending::Priority(q))
+    {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+const RED: [bool; 5] = [false, false, false, true, false];
+
+// ---- Batch 2 ----
+
+#[test]
+fn swarming_goblins_rolls_for_red_goblins() {
+    let mut g = game2();
+    let x = hand(&mut g, 0, "Swarming Goblins");
+    cast_with(&mut g, x, first);
+    let gobs = tokens(&g, 0, "Goblin");
+    assert!((1..=3).contains(&gobs.len()), "{}", gobs.len());
+    for t in gobs {
+        assert_eq!(g.colors_of(t), RED);
+        assert_eq!((g.power(t), g.toughness(t)), (1, 1));
+    }
+}
+
+#[test]
+fn burn_the_accursed_hits_the_creatures_controller_and_exiles_it() {
+    let mut g = multi(4);
+    let b = put(&mut g, 2, "Grizzly Bears");
+    let x = hand(&mut g, 0, "Burn the Accursed");
+    cast_with(&mut g, x, pick(vec![obj(b)]));
+    assert_eq!(zone(&g, b), Zone::Exile);
+    assert_eq!(life(&g), vec![40, 40, 38, 40]);
+}
+
+#[test]
+fn chandras_outrage_hits_the_creatures_controller() {
+    let mut g = multi(4);
+    let b = put(&mut g, 2, "Grizzly Bears");
+    let x = hand(&mut g, 0, "Chandra's Outrage");
+    cast_with(&mut g, x, pick(vec![obj(b)]));
+    assert_eq!(zone(&g, b), Zone::Graveyard);
+    assert_eq!(life(&g), vec![40, 40, 38, 40]);
+}
+
+#[test]
+fn ash_party_crasher_celebrates() {
+    for celebrate in [false, true] {
+        let mut g = game2();
+        let ash = put(&mut g, 0, "Ash, Party Crasher");
+        let n = if celebrate { 2 } else { 1 };
+        for _ in 0..n {
+            let m = hand(&mut g, 0, "Memnite");
+            cast_with(&mut g, m, first);
+        }
+        attack_with(&mut g, &[ash], 1, first);
+        assert_eq!(g.obj(ash).counters == 1, celebrate, "{celebrate}");
+    }
+}
+
+#[test]
+fn you_see_a_guard_approach_taps_or_hides() {
+    let mut g = game2();
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let x = hand(&mut g, 0, "You See a Guard Approach");
+    act(&mut g, Action::CastModal(x, 0));
+    run(&mut g, pick(vec![obj(b)]));
+    assert!(g.obj(b).tapped);
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let x = hand(&mut g, 0, "You See a Guard Approach");
+    act(&mut g, Action::CastModal(x, 1));
+    assert!(!object_targets(&g).contains(&b), "yours only");
+    run(&mut g, pick(vec![obj(mine)]));
+    assert!(g.keywords(mine).has(Keywords::HEXPROOF));
+}
+
+#[test]
+fn professors_warning_counters_or_protects() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let x = hand(&mut g, 0, "Professor's Warning");
+    act(&mut g, Action::CastModal(x, 0));
+    run(&mut g, pick(vec![obj(b)]));
+    assert_eq!(g.obj(b).counters, 1);
+    let x = hand(&mut g, 0, "Professor's Warning");
+    act(&mut g, Action::CastModal(x, 1));
+    run(&mut g, pick(vec![obj(b)]));
+    assert!(g.keywords(b).has(Keywords::INDESTRUCTIBLE));
+}
+
+#[test]
+fn setessan_training_draws_and_pumps() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let foe = put(&mut g, 1, "Grizzly Bears");
+    let x = hand(&mut g, 0, "Setessan Training");
+    let cards = g.players[0].hand.len();
+    act(&mut g, Action::Cast(x));
+    assert!(!object_targets(&g).contains(&foe), "your creature only");
+    run(&mut g, pick(vec![obj(b)]));
+    assert_eq!(g.players[0].hand.len(), cards);
+    assert_eq!((g.power(b), g.toughness(b)), (3, 2));
+    assert!(g.keywords(b).has(Keywords::TRAMPLE));
+}
+
+#[test]
+fn ajanis_mantra_may_gain_one() {
+    let mut g = game2();
+    put(&mut g, 0, "Ajani's Mantra");
+    turn_of_with(&mut g, 5, 0, yes_or_first);
+    assert_eq!(life(&g)[0], 41);
+    turn_of_with(&mut g, 7, 0, no_or_first);
+    assert_eq!(life(&g)[0], 41);
+}
+
+#[test]
+fn bronze_walrus_scries_and_taps_for_any_color() {
+    let mut g = game2();
+    let x = hand(&mut g, 0, "Bronze Walrus");
+    cast_with(&mut g, x, first);
+    assert_eq!(zone(&g, x), Zone::Battlefield);
+    assert_eq!(g.def_of(x).mana, Some(ManaSource::of(&Color::ALL)));
+    let y = put(&mut g, 0, "Opaline Unicorn");
+    assert_eq!(g.def_of(y).mana, Some(ManaSource::of(&Color::ALL)));
+}
+
+#[test]
+fn skyline_cascade_freezes_an_opponents_creature() {
+    let mut g = multi(4);
+    let frozen = put(&mut g, 2, "Grizzly Bears");
+    let other = put(&mut g, 2, "Grizzly Bears");
+    g.objects[frozen.0 as usize].tapped = true;
+    g.objects[other.0 as usize].tapped = true;
+    let x = hand(&mut g, 0, "Skyline Cascade");
+    act(&mut g, Action::PlayLand(x));
+    run(&mut g, pick(vec![obj(frozen)]));
+    assert!(g.obj(x).tapped);
+    turn_of(&mut g, 5, 2);
+    assert!(g.obj(frozen).tapped, "skipped its untap");
+    assert!(!g.obj(other).tapped);
+}
+
+#[test]
+fn solar_blaze_makes_each_creature_hit_itself() {
+    let mut g = game2();
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let wall = put(&mut g, 0, "Sunscape Familiar");
+    let x = hand(&mut g, 0, "Solar Blaze");
+    cast_with(&mut g, x, first);
+    assert_eq!(zone(&g, b), Zone::Graveyard);
+    assert_eq!(zone(&g, wall), Zone::Battlefield);
+}
+
+#[test]
+fn natures_spiral_returns_a_permanent_card() {
+    let mut g = game2();
+    let b = graveyard(&mut g, 0, "Bonesplitter");
+    let x = hand(&mut g, 0, "Nature's Spiral");
+    cast_with(&mut g, x, pick(vec![obj(b)]));
+    assert_eq!(zone(&g, b), Zone::Hand);
+}
+
+#[test]
+fn hijack_steals_untaps_and_hastes() {
+    let mut g = game2();
+    let b = put(&mut g, 1, "Grizzly Bears");
+    g.objects[b.0 as usize].tapped = true;
+    let x = hand(&mut g, 0, "Hijack");
+    cast_with(&mut g, x, pick(vec![obj(b)]));
+    assert_eq!(g.obj(b).controller, 0);
+    assert!(!g.obj(b).tapped);
+    assert!(g.keywords(b).has(Keywords::HASTE));
+}
+
+#[test]
+fn water_wings_makes_a_4_4_flier() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let x = hand(&mut g, 0, "Water Wings");
+    cast_with(&mut g, x, pick(vec![obj(b)]));
+    assert_eq!((g.power(b), g.toughness(b)), (4, 4));
+    assert!(g.keywords(b).has(Keywords::FLYING.with(Keywords::HEXPROOF)));
+}
+
+#[test]
+fn the_hunter_maze_cycles_itself() {
+    let mut g = game2();
+    let x = put(&mut g, 0, "The Hunter Maze");
+    let cards = g.players[0].hand.len();
+    act(&mut g, Action::Activate(x, 0));
+    settle(&mut g);
+    assert_eq!(zone(&g, x), Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), cards + 1);
+}
+
 // ---- Every card ----
 
 #[test]
