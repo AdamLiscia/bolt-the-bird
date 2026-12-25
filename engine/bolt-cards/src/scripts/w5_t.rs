@@ -498,21 +498,6 @@ pub fn script(name: &str) -> Option<Script> {
             let each = W3cHEffect::Repeat { count: W3cHCount::X, e: Box::leak(Box::new(ooze)) };
             spell(d, vec![], vec![Effect::LaneW3cH(each)]);
         }),
-        // "That creature" as Gruul Ragebeast's (not a target); the fight's target is optional.
-        "Tolsimir, Friend to Wolves" => s(
-            &[
-                "When Tolsimir enters, create Voja, Friend to Elves, a legendary 3/3 green and white Wolf creature token.",
-                "Whenever a Wolf you control enters, you gain 3 life and that creature fights up to one target creature you don't control.",
-            ],
-            |d, t| {
-                on(d, When::Enters, vec![], vec![one(t.grown("voja_friend_to_elves"))]);
-                let wolf = Filter { triggering: true, ..CREATURE };
-                let gain = Effect::GainLife { who: Who::You, n: 3 };
-                let mut ability = Ability::new(vec![wolf, OPP_CREATURE], vec![gain, Effect::FightBetween { a: 0, b: 1 }]);
-                ability.min_targets = Some(1);
-                d.triggers.push(Trigger { when: When::AnotherYouControlEntersWithAnySubtype(&["Wolf"]), ability });
-            },
-        ),
         "Rakka Mar" => s(&["{R}, {T}: Create a 3/1 red Elemental creature token with haste."], |d, t| {
             activated(d, "{R}", true, vec![], vec![one(t.grown("elemental_3_1_red_haste"))]);
         }),
@@ -721,7 +706,6 @@ pub const W5_T_SCRIPTED: &[&str] = &[
     "Kura, the Boundless Sky",
     "Master of Waves",
     "Gelatinous Genesis",
-    "Tolsimir, Friend to Wolves",
     "Rakka Mar",
     "Hellspur Posse Boss",
     "Sprouting Renewal",

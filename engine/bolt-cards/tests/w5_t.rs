@@ -1818,6 +1818,7 @@ fn every_lane_w5_t_card_is_supported() {
     // Marit Lage's Slumber: [needs:count] ten or more snow permanents (marit_lage grown).
     // Selvala, Eager Trailblazer: [needs:count] mana per different power (mercenary_1_1_red_pump grown).
     // Builder's Talent: [needs:other] Class levels (wall_0_4_white_defender grown).
+    // Tolsimir, Friend to Wolves: [needs:other] with its one fight target gone the trigger should not resolve (CR 608.2b: "that creature" isn't a target), but the engine counts the triggering slot and still gains the 3 life (voja_friend_to_elves grown).
     // Jiang Yanggu, Never Alone: mowu grown for a later lane (f3); not scripted here.
     // Drone (1/1 colorless artifact, flying, can block only fliers): not grown, needs core-w5-small's block_only_fliers.
     // Kiora Bests the Sea God: [needs:other] chapter II taps all nonland permanents of target opponent and skips their untap (kraken_8_8_blue_hexproof grown).
@@ -2130,42 +2131,6 @@ fn gelatinous_genesis_makes_x_oozes_of_size_x() {
             assert_eq!(g.colors_of(o), G);
         }
     }
-}
-
-#[test]
-fn tolsimir_brings_voja_who_gains_life_and_fights_a_creature_of_seat_two() {
-    supported("Tolsimir, Friend to Wolves");
-    let mut g = multi(4);
-    let mine = put(&mut g, 0, "Grizzly Bears");
-    let theirs: Vec<ObjId> = (1..4).map(|q| put(&mut g, q, "Grizzly Bears")).collect();
-    let c = hand(&mut g, 0, "Tolsimir, Friend to Wolves");
-    act(&mut g, Action::Cast(c));
-    let mut offered = Vec::new();
-    run(&mut g, |g| {
-        if matches!(g.pending, Pending::ChooseTarget(_)) {
-            offered = object_targets(g);
-        }
-        pick(vec![obj(theirs[1])])(g)
-    });
-    assert!(
-        theirs.iter().all(|x| offered.contains(x)),
-        "any creature you don't control"
-    );
-    assert!(!offered.contains(&mine) && !offered.contains(&c));
-    let voja = tokens(&g, 0, "Voja, Friend to Elves");
-    assert_eq!(voja.len(), 1);
-    assert_eq!(g.obj(voja[0]).def, grown("voja_friend_to_elves"));
-    assert!(g.types_of(voja[0]).legendary && g.has_subtype(voja[0], "Wolf"));
-    assert_eq!(life(&g), [43, 40, 40, 40]);
-    assert_eq!(g.obj(theirs[1]).zone, Zone::Graveyard, "seat 2's Bears");
-    assert!([0, 2].iter().all(|&i| g.obj(theirs[i]).zone == Zone::Battlefield));
-    assert_eq!(g.obj(voja[0]).damage, 2);
-    // No creature you don't control: the life, no fight.
-    let mut g = game2();
-    let c = hand(&mut g, 0, "Tolsimir, Friend to Wolves");
-    cast_with(&mut g, c, first);
-    assert_eq!(life(&g), [43, 40]);
-    assert_eq!(g.obj(tokens(&g, 0, "Voja, Friend to Elves")[0]).damage, 0);
 }
 
 #[test]
