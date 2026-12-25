@@ -1260,6 +1260,130 @@ fn every_lane_w5_ac_card_is_supported() {
         supported(name);
     }
     // Parked, one line per card:
+    // The Fall of Lord Konda // Fragment of Konda: [needs:other] chapter II "each player gains control of all permanents they own" (only creatures exist).
+    // Apocalypse Demon: [needs:other] "tap this creature unless you sacrifice another creature" in the upkeep.
+    // Nimrodel Watcher: [needs:keyword-trigger] "whenever you scry" (only scry-or-surveil exists).
+    // Archmage's Newt: [needs:other] flashback {0} instead while it's saddled.
+    // Hoarder's Overflow: [needs:counters][needs:keyword-trigger] stash counters; "enters or you expend 4".
+    // Curse of Obsession: [needs:keyword-trigger] the enchanted player's draw step and end step.
+    // Blackbloom Rogue // Blackbloom Bog: [needs:other] +3/+0 while an opponent has eight or more cards in their graveyard.
+    // Giant Ox: [needs:other] crews using its toughness rather than its power.
+    // Lovisa Coldeyes: [needs:other] a lord for Barbarians, Warriors and Berserkers of every player.
+    // MACH-1, Swooping Scoundrel: [needs:keyword-trigger] once-each-turn trigger on entering and on life gain.
+    // Rakdos's Return: [needs:other] X damage to target opponent or planeswalker, then that player or its controller discards X.
+    // Cloudpiercer: [needs:other] mutate.
+    // Porcuparrot: [needs:other] mutate and its mutate count.
+    // Careful Consideration: [needs:branch] casting it during your main phase changes the discard.
+    // Scepter of Empires: [needs:branch] "if you control artifacts named ..." changes the damage.
+    // Rally for the Throne: [needs:branch] adamant on an instant (mana spent to cast a spell).
+    // Mythos of Brokkos: [needs:branch] "if {U}{B} was spent to cast this spell" on a sorcery.
+    // Casey Jones, Asphalt Hooligan: [needs:other] an ability any player may activate.
+    // Diregraf Rebirth: [needs:cost] {1} less for each creature that died this turn.
+    // Sonar Strike: [needs:other] "attacking, blocking, or tapped creature" target; [needs:branch] "if you control a Bat".
+    // Back for More: [needs:other] reflexive "when you do, it fights up to one target creature".
+    // Grunn, the Lonely King: [needs:keyword-trigger] "attacks alone".
+    // Sway of the Stars: [needs:other] each player shuffles hand, graveyard and permanents into their library, draws seven, life becomes 7.
+    // Heedless One: [needs:other] its Elf count must include changelings (the CDA count reads printed subtypes).
+    // Act of Heroism: [needs:other] "can block an additional creature this turn".
+    // Liar's Pendulum: [needs:other] naming a card and an opponent guessing.
+    // Feldon, Ronom Excavator: [needs:other] "whenever it's dealt damage, exile that many cards, play them".
+    // Icefall Regent: [needs:other] "doesn't untap for as long as you control this" and its spell tax.
+    // Lathnu Hellion: [needs:cost] "sacrifice it unless you pay {E}{E}".
+    // Paragon of Open Graves: [needs:other] "other black creatures you control" lord.
+    // Trailblazer's Torch: [needs:keyword-trigger] "whenever equipped creature becomes blocked", damage to each blocker.
+    // Disintegrate: [needs:other] "can't be regenerated this turn" and exile-instead.
+    // Chronozoa: [needs:copy] two token copies when it dies.
+    // Thorn Elemental: [needs:other] assigns combat damage as though it weren't blocked.
+    // Detritivore: [needs:zone-cast][needs:keyword-trigger] suspend X and "whenever a time counter is removed".
+    // Arena: [needs:choice] a creature of an opponent's choice it fights.
+    // Soulcatcher: [needs:keyword-trigger] "whenever a creature with flying you control dies".
+    // Brain Gorgers: [needs:other][needs:madness] "any player may sacrifice a creature" to counter it.
+    // Shimmering Mirage: [needs:other] "becomes the basic land type of your choice".
+    // Rebbec, Architect of Ascension: [needs:other] protection from each mana value among artifacts you control.
+    // Iconic Shield: [needs:other] grants an attack trigger to the equipped creature.
+    // High Ground: [needs:other] "each creature you control can block an additional creature".
+    // Imperial Subduer: [needs:keyword-trigger] "a Samurai or Warrior you control attacks alone".
+    // Master of the Wild Hunt: [needs:other] Wolves deal damage divided by the target's controller.
+    // Three Tree Scribe: [needs:keyword-trigger] "leaves the battlefield without dying".
+    // Crush Underfoot: [needs:choice] an untargeted Giant you choose deals damage by its power.
+    // Dollhouse of Horrors: [needs:copy] a token copy of a Construct card from your graveyard.
+    // Oko, the Ringleader: [needs:copy] becomes a copy of a creature.
+    // Snag: [needs:cost] alternative cost "discard a Forest card".
+    // Expose the Culprit: [needs:other] turning face-down creatures face up and cloak.
+    // Chandra, Pyromaster: [needs:choice][needs:multiplayer] the +1's second target is controlled by the first target player.
+    // Harbinger of Spring: [needs:other] protection from non-Spirit creatures and soulshift.
+    // Grudge Keeper: [needs:other] voting.
+    // Fateful Handoff: [needs:choice] which opponent gains control.
+    // Case of the Shattered Pact: [needs:count] five colors among permanents you control.
+    // Ordeal of Thassa: [needs:keyword-trigger] "when you sacrifice this Aura".
+    // Gearbane Orangutan: [needs:branch] "you may sacrifice an artifact; if you do".
+    // Leech Bonder: [needs:cost] {Q}; [needs:choice] its two target slots can be the same creature.
+    // Aspirant's Ascent: [needs:other] toxic until end of turn.
+    // Fear of Abduction: [needs:cost] "exile a creature you control" additional cost, returned when this leaves.
+    // Triumph of Gerrard: [needs:other] "creature you control with the greatest power" target.
+    // Psemilla, Meletian Poet: [needs:keyword-trigger] "your first enchantment spell each turn"; [needs:token=2/2 white Nymph enchantment creature token].
+    // Iron Mastiff: [needs:random] a d20 for each player being attacked, keeping only the highest.
+    // The Pride of Hull Clade: [needs:cost] {X} less for the total toughness; [needs:other] its granted toughness draw and attacking as though it lacked defender.
+    // Krenko's Buzzcrusher: [needs:multiplayer] up to one nonbasic land per player, each controller may search.
+    // Guild Globe: [needs:other] "add two mana of different colors".
+    // Niv-Mizzet, Supreme: [needs:other] hexproof from monocolored; [needs:zone-cast] jump-start for two-colour graveyard cards.
+    // Hyperion, Supreme Hero: [needs:other] "prevent all but 1 of that damage" to you or a Hero.
+    // In Bolas's Clutches: [needs:other] controlling any enchanted permanent, which becomes legendary.
+    // Priest of the Haunted Edge: [needs:count] the number of snow lands you control.
+    // Gaea's Touch: [needs:other] put a basic Forest card from your hand onto the battlefield, once each turn.
+    // Discontinuity: [needs:cost] {2}{U}{U} less during your turn.
+    // Knacksaw Clique: [needs:cost] {Q}; [needs:zone-cast] playing the card it exiles from an opponent's library.
+    // Loki, God of Lies: [needs:keyword-trigger] "cast a spell that targets only a single creature".
+    // Eivor, Wolf-Kissed: [needs:other] mill that many and put a Saga and/or a land from among them onto the battlefield.
+    // Sonic the Hedgehog: [needs:other] creatures "with flash or haste"; [needs:keyword-trigger] one of them is dealt damage.
+    // Rimefeather Owl: [needs:count] snow permanents; [needs:counters] ice counters that make permanents snow.
+    // Flourishing Fox: [needs:keyword-trigger] "whenever you cycle another card".
+    // Zagras, Thief of Heartbeats: [needs:keyword-trigger] "a creature you control deals combat damage to a planeswalker".
+    // Collective Restraint: [needs:cost] attack tax of {X} per creature, X by domain.
+    // Ignite the Beacon: [needs:other] searching for up to two planeswalker cards.
+    // Spore Cloud: [needs:other] tap all blockers, prevent combat damage, no untap next untap step.
+    // Fade Away: [needs:choice] for each creature its controller sacrifices a permanent of their choice unless they pay {1}.
+    // Lodestone Myr: [needs:cost] "tap an untapped artifact you control".
+    // Sculptor of Winter: [needs:other] a "target snow land" filter.
+    // Simic Manipulator: [needs:other] evolve and "remove one or more +1/+1 counters" with control by that count.
+    // Valor Made Real: [needs:other] "can block any number of creatures this turn".
+    // The Trickster-God's Heist: [needs:other] exchanging control of two targets.
+    // Johann, Apprentice Sorcerer: [needs:zone-cast] an instant or sorcery from the top of your library once each turn.
+    // Rune of Speed: [needs:other] enchant permanent with creature and Equipment branches.
+    // Elsewhere Flask: [needs:choice] a basic land type every land you control becomes.
+    // Undermountain Adventurer: [needs:other] "add six {G} instead" after completing a dungeon.
+    // Barroom Brawl: [needs:multiplayer] "the opponent to your left"; [needs:copy] that player may copy it.
+    // Hazoret the Fervent: [needs:other] can't attack or block unless you have one or fewer cards in hand.
+    // Sporogenic Infection: [needs:other] "a creature of their choice other than enchanted creature" and the dealt-damage destroy trigger.
+    // Spinning Wheel Kick: [needs:other] damage by its power to each of X targets.
+    // Speedway Fanatic: [needs:keyword-trigger] "whenever this creature crews a Vehicle".
+    // Chancellor of the Forge: [needs:other] revealing it from the opening hand; [needs:token=1/1 red Phyrexian Goblin creature token with haste].
+    // Compelled Duel: [needs:other] "must be blocked this turn if able".
+    // Wild Defiance: [needs:keyword-trigger] "a creature you control becomes the target of an instant or sorcery spell".
+    // Flourishing Bloom-Kin: [needs:other] disguise and its turned-face-up trigger.
+    // Consulate Crackdown: [needs:other] exile all artifacts your opponents control until this leaves.
+    // Commune with Spirits: [needs:other] a look-at-top pick of an enchantment or land card.
+    // Chandra, Flame's Catalyst: [needs:zone-cast] casting a red instant or sorcery from your graveyard, and the −8's free casts.
+    // Tempered in Solitude: [needs:keyword-trigger] "a creature you control attacks alone".
+    // Intrude on the Mind: [needs:choice] an opponent chooses one of two piles.
+    // Blinding Angel: [needs:other] "that player skips their next combat phase".
+    // Calamity's Wake: [needs:other] "players can't cast noncreature spells this turn".
+    // Stunning Reversal: [needs:other] "the next time you would lose the game this turn".
+    // Stream of Thought: [needs:other] shuffling up to four graveyard cards into your library, and replicate.
+    // Volatile Rig: [needs:random] coin flips when it's dealt damage and when it dies.
+    // Corrupted Resolve: [needs:other] "if its controller is poisoned".
+    // Halana, Kessig Ranger: [needs:other] reflexive "you may pay {2}. When you do" from an entering creature.
+    // Burning Anger: [needs:other] a granted ability dealing damage equal to the enchanted creature's power.
+    // Cathartic Parting: [needs:other] its owner shuffles the target into their library, and up to four graveyard cards shuffled back.
+    // Azorius Arrester: [needs:other] detain.
+    // Puresight Merrow: [needs:cost] {Q}.
+    // Intervene: [needs:other] a "spell that targets a creature" filter.
+    // Grasping Shadows // Shadows' Lair: [needs:keyword-trigger] "a creature you control attacks alone"; dread counters and transform.
+    // Mogg Infestation: [needs:other] "for each creature that died this way, that player creates two Goblins".
+    // Hellion Crucible: [needs:token=4/4 red Hellion creature token with haste].
+    // Mikey & Mona, Mutant Sitters: [needs:multiplayer] each mode targets a different player; [needs:choice] the target player chooses.
+    // Nashi, Searcher in the Dark: [needs:other] mill that many, put legendary and/or enchantment cards into your hand, else a +1/+1 counter.
+    // Elderscale Wurm: [needs:other] "damage that would reduce your life total to less than 7 reduces it to 7 instead".
     for name in bolt_cards::scripts::W5_AC_SCRIPTED {
         supported(name);
     }
