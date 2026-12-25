@@ -630,3 +630,159 @@ fn dreamshackle_geist_taps_or_freezes() {
     turn_of(&mut g, 4, 1);
     assert!(g.obj(b).tapped, "didn't untap");
 }
+
+// ---- Batch 3 ----
+
+#[test]
+fn razzle_dazzler_grows_and_slips_past_on_the_second_spell() {
+    let mut g = game2();
+    let r = put(&mut g, 0, "Razzle-Dazzler");
+    for _ in 0..2 {
+        let o = hand(&mut g, 0, "Opt");
+        cast_with(&mut g, o, first);
+    }
+    assert_eq!(g.obj(r).counters, 1);
+    assert!(g.keywords(r).has(Keywords::UNBLOCKABLE));
+    turn_of(&mut g, 4, 1);
+    assert!(!g.keywords(r).has(Keywords::UNBLOCKABLE), "this turn only");
+}
+
+#[test]
+fn fateful_showdown_hits_for_your_hand_then_wheels() {
+    let mut g = game_n(4);
+    let f = hand(&mut g, 0, "Fateful Showdown");
+    let held: Vec<ObjId> = (0..3).map(|_| hand(&mut g, 0, "Grizzly Bears")).collect();
+    let n = g.players[0].hand.len() as i32 - 1;
+    let before = lib(&g, 0);
+    cast_with(&mut g, f, pick(vec![Target::Player(2)]));
+    assert_eq!(life(&g), vec![40, 40, 40 - n, 40]);
+    assert!(held.iter().all(|&c| g.obj(c).zone == Zone::Graveyard));
+    assert_eq!(before - lib(&g, 0), n as usize, "drew that many");
+}
+
+#[test]
+fn kitchen_imp_is_cast_for_its_madness_cost() {
+    let mut g = game2();
+    let bait = put(&mut g, 1, "Grizzly Bears");
+    let imp = hand(&mut g, 0, "Kitchen Imp");
+    let bt = hand(&mut g, 0, "Bitter Triumph");
+    act(&mut g, Action::CastWith(bt, imp));
+    act(&mut g, Action::Target(Target::Object(bait)));
+    while !g.items.is_empty() && !matches!(g.pending, Pending::FreeCast(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(matches!(g.pending, Pending::FreeCast(0)), "the madness window");
+    let lands = g.permanents(0).filter(|&x| g.obj(x).tapped).count();
+    act(&mut g, Action::CastAlternative(imp));
+    let paid = g.permanents(0).filter(|&x| g.obj(x).tapped).count() - lands;
+    assert_eq!(paid, 1, "madness {{B}}");
+    settle(&mut g);
+    assert_eq!(g.obj(imp).zone, Zone::Battlefield);
+}
+
+#[test]
+fn cho_manno_takes_no_damage() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Cho-Manno, Revolutionary");
+    let s = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, s, pick(vec![obj(c)]));
+    assert_eq!(g.obj(c).damage, 0);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+}
+
+/// Seat 0's next upkeep at `n` seats with Netherese Puzzle-Ward out: one d4 roll.
+fn roll_once(n: usize, card: &str) -> (Game, ObjId) {
+    let mut g = game_n(n);
+    put(&mut g, 0, "Netherese Puzzle-Ward");
+    let c = put(&mut g, 0, card);
+    let next = 3 + n as u32;
+    turn_of(&mut g, next, 0);
+    (g, c)
+}
+
+#[test]
+fn wyll_grows_when_you_roll() {
+    let (g, w) = roll_once(2, "Wyll, Blade of Frontiers");
+    assert_eq!(g.obj(w).counters, 1);
+}
+
+#[test]
+fn brazen_dwarf_pings_each_opponent_on_a_roll_at_four_seats() {
+    let (g, _) = roll_once(4, "Brazen Dwarf");
+    assert_eq!(life(&g), vec![40, 39, 39, 39]);
+}
+
+#[test]
+fn sunspring_expedition_quests_to_eight_life() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Sunspring Expedition");
+    for turn in [3, 5, 7] {
+        if turn > 3 {
+            turn_of(&mut g, turn, 0);
+        }
+        let f = hand(&mut g, 0, "Forest");
+        act(&mut g, Action::PlayLand(f));
+        run(&mut g, yes_or_first);
+    }
+    act(&mut g, Action::Activate(s, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(s).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].life, 48);
+}
+
+#[test]
+fn emancipation_angel_and_kor_skyfisher_return_a_permanent() {
+    for card in ["Emancipation Angel", "Kor Skyfisher"] {
+        let mut g = game2();
+        let b = put(&mut g, 0, "Grizzly Bears");
+        let c = hand(&mut g, 0, card);
+        cast_with(&mut g, c, |g: &Game| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Pick(b)) {
+                Action::Pick(b)
+            } else if l.contains(&Action::Target(obj(b))) {
+                Action::Target(obj(b))
+            } else {
+                l[0]
+            }
+        });
+        assert_eq!(g.obj(b).zone, Zone::Hand, "{card}");
+        assert_eq!(g.obj(c).zone, Zone::Battlefield, "{card}");
+    }
+}
+
+#[test]
+fn truefire_captain_redirects_its_damage_to_a_player_at_four_seats() {
+    let mut g = game_n(4);
+    let c = put(&mut g, 0, "Truefire Captain");
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(b));
+    act(&mut g, Action::Target(obj(c)));
+    run(&mut g, pick(vec![Target::Player(2)]));
+    assert_eq!(life(&g), vec![40, 40, 37, 40]);
+}
+
+#[test]
+fn brute_strength_pumps_and_tramples() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let s = hand(&mut g, 0, "Brute Strength");
+    cast_with(&mut g, s, pick(vec![obj(b)]));
+    assert_eq!((g.power(b), g.toughness(b)), (5, 3));
+    assert!(g.keywords(b).has(Keywords::TRAMPLE));
+}
+
+#[test]
+fn eye_collector_mills_every_player_at_four_seats() {
+    let mut g = multi(4);
+    let e = put(&mut g, 0, "Eye Collector");
+    let before: Vec<usize> = (0..4).map(|p| lib(&g, p)).collect();
+    attack_with(&mut g, &[e], 2, first);
+    finish_combat(&mut g);
+    let after: Vec<usize> = (0..4).map(|p| lib(&g, p)).collect();
+    assert_eq!(
+        before.iter().zip(&after).map(|(b, a)| b - a).collect::<Vec<_>>(),
+        vec![1, 1, 1, 1]
+    );
+    assert_eq!(life(&g), vec![40, 40, 39, 40]);
+}

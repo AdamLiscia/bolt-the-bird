@@ -3,7 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::effect::{LpPaEffect, LpPdEffect, W3cBCond, W3cBEffect, W3cIf};
+use bolt_core::effect::{LpPaEffect, LpPdEffect, LpUEffect, W3cBCond, W3cBEffect, W3cIf};
 use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To,
 };
@@ -235,6 +235,88 @@ pub fn script(name: &str) -> Option<Script> {
                 );
             },
         ),
+        // ---- Batch 3 ----
+        // As Illvoi Operative, with "can't be blocked this turn" on itself.
+        "Razzle-Dazzler" => s(
+            &["Whenever you cast your second spell each turn, put a +1/+1 counter on this creature. It can't be blocked this turn."],
+            |d, _| {
+                let unblockable = Effect::GrantSelf { keywords: Keywords::UNBLOCKABLE };
+                on(d, When::YouCastSecondSpell, vec![], vec![Effect::CountersSelf { n: 1 }, unblockable]);
+            },
+        ),
+        // The hand counted as it resolves (the spell has left it); the wheel as Tolarian Winds'.
+        "Fateful Showdown" => s(
+            &["Fateful Showdown deals damage to any target equal to the number of cards in your hand. Discard all the cards in your hand, then draw that many cards."],
+            |d, _| {
+                let wheel = Effect::LaneLpPa(LpPaEffect::HandAwayDrawThatMany { shuffle: false, each: false });
+                spell(d, vec![Filter::ANY], vec![run(N::Hand(W::You), Do::Damage(To::Slot(0))), wheel]);
+            },
+        ),
+        // Madness as Dark Withering's (w3_d2).
+        "Kitchen Imp" => s(&["Madness {B}"], |d, _| {
+            d.mana_ext.madness = Some(ManaCost::parse("{B}").expect("cost"));
+            on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+        }),
+        // As Sevinne's (w3_c_c).
+        "Cho-Manno, Revolutionary" => s(&["Prevent all damage that would be dealt to Cho-Manno."], |d, _| {
+            d.gr_pd.prevent_all_damage_to_self = true;
+        }),
+        // The extra die as Barbarian Class's; "Choose a Background" is deck construction (pg_b).
+        "Wyll, Blade of Frontiers" => s(
+            &[
+                "If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll.",
+                "Whenever you roll one or more dice, put a +1/+1 counter on Wyll.",
+                "Choose a Background",
+            ],
+            |d, _| {
+                d.lp_pb.w3c_g.extra_die = true;
+                on(d, When::W3cG(W3cGWhen::YouRollDice), vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        "Brazen Dwarf" => s(&["Whenever you roll one or more dice, this creature deals 1 damage to each opponent."], |d, _| {
+            on(d, When::W3cG(W3cGWhen::YouRollDice), vec![], vec![damage(1, Recipient::EachOpponent)]);
+        }),
+        // As Ior Ruin Expedition (pre_qa): quest counters are its own kind.
+        "Sunspring Expedition" => s(
+            &[
+                "Landfall — Whenever a land you control enters, you may put a quest counter on this enchantment.",
+                "Remove three quest counters from this enchantment and sacrifice it: You gain 8 life.",
+            ],
+            |d, _| {
+                may(d, When::LandYouControlEnters, vec![], vec![Effect::KindCounterSelf(1)]);
+                let n = activated(d, "", false, vec![], vec![Effect::GainLife { who: Who::You, n: 8 }]);
+                d.activated[n].remove_kind_counters = 3;
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // As Dream Stalker (pg_d3).
+        "Emancipation Angel" => s(&["When this creature enters, return a permanent you control to its owner's hand."], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::ReturnPermanentYouControl { nonland: false }]);
+        }),
+        "Kor Skyfisher" => s(&["When this creature enters, return a permanent you control to its owner's hand."], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::ReturnPermanentYouControl { nonland: false }]);
+        }),
+        // Mentor as Tributary Instructor's (week_wa); the damage as Brash Taunter's, at any player.
+        "Truefire Captain" => s(
+            &["Mentor", "Whenever this creature is dealt damage, it deals that much damage to target player."],
+            |d, _| {
+                let lesser = Filter { attacking: true, power_less_than_source: true, ..CREATURE };
+                on(d, When::Attacks, vec![lesser], vec![Effect::Counters { slot: 0, n: 1 }]);
+                on(d, When::DealtDamage, vec![Filter::PLAYER], vec![Effect::DamageAmountToAny(0)]);
+            },
+        ),
+        "Brute Strength" => s(&["Target creature gets +3/+1 and gains trample until end of turn."], |d, _| {
+            let pump = Effect::Pump { slot: 0, power: 3, toughness: 1 };
+            spell(d, vec![CREATURE], vec![pump, Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE }]);
+        }),
+        // You first, then each opponent (as Mindwrack Harpy).
+        "Eye Collector" => s(
+            &["Whenever this creature deals combat damage to a player, each player mills a card."],
+            |d, _| {
+                let mills = vec![Effect::Mill { who: Who::You, n: 1 }, Effect::Mill { who: Who::EachOpponent, n: 1 }];
+                on(d, When::DealsCombatDamageToPlayer, vec![], mills);
+            },
+        ),
         _ => None,
     }
 }
@@ -264,4 +346,16 @@ pub const W5_V_SCRIPTED: &[&str] = &[
     "Opposition",
     "Stinging Cave Crawler",
     "Dreamshackle Geist",
+    "Razzle-Dazzler",
+    "Fateful Showdown",
+    "Kitchen Imp",
+    "Cho-Manno, Revolutionary",
+    "Wyll, Blade of Frontiers",
+    "Brazen Dwarf",
+    "Sunspring Expedition",
+    "Emancipation Angel",
+    "Kor Skyfisher",
+    "Truefire Captain",
+    "Brute Strength",
+    "Eye Collector",
 ];
