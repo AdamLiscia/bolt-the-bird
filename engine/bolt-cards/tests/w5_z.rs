@@ -660,14 +660,353 @@ fn rise_of_the_deathbringer_gives_all_creatures_minus_three() {
     assert_eq!(life(&g), vec![40; 4]);
 }
 
+// ---- Signal Pest, Canopy Cover ----
+
+/// Passes until blockers are asked for; the blocks offered then.
+fn blocks_offered(g: &mut Game) -> Vec<(ObjId, ObjId)> {
+    advance(g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Block { blocker, attacker } => Some((blocker, attacker)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn signal_pest_is_blocked_only_by_flying_or_reach_and_has_battle_cry() {
+    let mut g = game2();
+    let pest = put(&mut g, 0, "Signal Pest");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let ground = put(&mut g, 1, "Wall of Roots");
+    let angel = put(&mut g, 1, "Serra Angel");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::Attack(pest));
+    act(&mut g, Action::Attack(bear));
+    act(&mut g, Action::FinishAttacks);
+    let offered = blocks_offered(&mut g);
+    assert!(!offered.contains(&(ground, pest)), "{offered:?}");
+    assert!(offered.contains(&(angel, pest)));
+    assert!(offered.contains(&(ground, bear)));
+    assert_eq!(g.power(bear), 3, "battle cry");
+    assert_eq!(g.power(pest), 0, "each other attacking creature");
+}
+
+#[test]
+fn canopy_cover_makes_its_creature_hard_to_block_and_hexproof_from_opponents() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let aura = hand(&mut g, 0, "Canopy Cover");
+    cast_with(&mut g, aura, pick(vec![obj(bear)]));
+    assert_eq!(g.obj(aura).zone, Zone::Battlefield);
+    assert!(g.keywords(bear).has(Keywords::HEXPROOF));
+    let ground = put(&mut g, 1, "Wall of Roots");
+    let angel = put(&mut g, 1, "Serra Angel");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::Attack(bear));
+    act(&mut g, Action::FinishAttacks);
+    let offered = blocks_offered(&mut g);
+    assert!(!offered.contains(&(ground, bear)), "{offered:?}");
+    assert!(offered.contains(&(angel, bear)));
+}
+
+// ---- lane Z2: shared helpers ----
+
+fn grown(key: &str) -> usize {
+    let set = set("CMD").unwrap();
+    let keys = bolt_cards::scripts::GROWN_TOKENS;
+    assert_eq!(set.grown_tokens.len(), keys.len(), "a row for each");
+    let k = keys.iter().position(|&x| x == key);
+    set.grown_tokens[k.unwrap_or_else(|| panic!("{key}"))]
+}
+
+fn finish_combat(g: &mut Game) {
+    advance(g, |g| {
+        g.step == Step::Main2 && g.items.is_empty() && g.triggered.is_empty()
+    });
+}
+
+const W: [bool; 5] = [true, false, false, false, false];
+const U: [bool; 5] = [false, true, false, false, false];
+const B: [bool; 5] = [false, false, true, false, false];
+const R: [bool; 5] = [false, false, false, true, false];
+const G: [bool; 5] = [false, false, false, false, true];
+
+fn either(a: [bool; 5], b: [bool; 5]) -> [bool; 5] {
+    let mut c = [false; 5];
+    for i in 0..5 {
+        c[i] = a[i] || b[i];
+    }
+    c
+}
+
+// ---- The 13-or-less lands ----
+
+#[test]
+fn the_13_or_less_lands_enter_tapped_unless_a_player_has_13_or_less_life() {
+    let lands = [
+        ("Abandoned Campground", either(W, U)),
+        ("Bleeding Woods", either(R, G)),
+        ("Etched Cornfield", either(G, W)),
+        ("Murky Sewer", either(U, B)),
+        ("Peculiar Lighthouse", either(U, R)),
+        ("Raucous Carnival", either(R, W)),
+        ("Razortrap Gorge", either(B, R)),
+        ("Strangled Cemetery", either(B, G)),
+    ];
+    for (name, colors) in lands {
+        supported(name);
+        // Four seats; the low player is seat 2, not next to seat 0.
+        for (low, tapped) in [(14, true), (13, false)] {
+            let mut g = game_n(4);
+            g.players[2].life = low;
+            let land = hand(&mut g, 0, name);
+            act(&mut g, Action::PlayLand(land));
+            assert_eq!(o(&g, land).zone, Zone::Battlefield, "{name}");
+            assert_eq!(o(&g, land).tapped, tapped, "{name} at {low}");
+            let mana = g.def_of(land).mana.expect("a mana ability");
+            assert_eq!((mana.colors, mana.colorless), (colors, false), "{name}");
+        }
+    }
+}
+
+// ---- Goldmeadow Dodger, Beloved Princess ----
+
+#[test]
+fn goldmeadow_dodger_cant_be_blocked_by_power_4_or_greater() {
+    supported("Goldmeadow Dodger");
+    let mut g = game2();
+    let dodger = put(&mut g, 0, "Goldmeadow Dodger");
+    let four = put(&mut g, 1, "Alpine Grizzly");
+    let three = put(&mut g, 1, "Jibbirik Omnivore");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::Attack(dodger));
+    act(&mut g, Action::FinishAttacks);
+    let offered = blocks_offered(&mut g);
+    assert!(!offered.contains(&(four, dodger)), "{offered:?}");
+    assert!(offered.contains(&(three, dodger)));
+}
+
+#[test]
+fn beloved_princess_cant_be_blocked_by_power_3_or_greater_and_has_lifelink() {
+    supported("Beloved Princess");
+    let mut g = game2();
+    let princess = put(&mut g, 0, "Beloved Princess");
+    assert!(g.keywords(princess).has(Keywords::LIFELINK));
+    let three = put(&mut g, 1, "Jibbirik Omnivore");
+    let two = put(&mut g, 1, "Grizzly Bears");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::Attack(princess));
+    act(&mut g, Action::FinishAttacks);
+    let offered = blocks_offered(&mut g);
+    assert!(!offered.contains(&(three, princess)), "{offered:?}");
+    assert!(offered.contains(&(two, princess)));
+}
+
+// ---- Kavaron Harrier, Mordor Trebuchet ----
+
+/// Answers a "may" with `pay`, and the new attacker's target with seat 2 (not next to seat 0).
+fn may_then_seat_two(pay: bool, asked: &mut bool) -> impl FnMut(&Game) -> Action + '_ {
+    move |g: &Game| {
+        if matches!(g.decision, Some(Decision::LpPaReselectAttack { .. })) {
+            *asked = true;
+            return Action::ChoosePlayer(2);
+        }
+        if pay {
+            yes_or_first(g)
+        } else {
+            no_or_first(g)
+        }
+    }
+}
+
+#[test]
+fn kavaron_harrier_may_pay_two_for_a_robot_attacking_whom_you_choose() {
+    supported("Kavaron Harrier");
+    for pay in [true, false] {
+        let mut g = multi(4);
+        let harrier = put(&mut g, 0, "Kavaron Harrier");
+        advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+        act(&mut g, Action::AttackPlayer(harrier, 1));
+        act(&mut g, Action::FinishAttacks);
+        let mut asked = false;
+        run(&mut g, may_then_seat_two(pay, &mut asked));
+        let robots = tokens(&g, 0, "Robot");
+        if !pay {
+            assert!(robots.is_empty() && !asked);
+            finish_combat(&mut g);
+            assert_eq!(life(&g), [40, 38, 40, 40]);
+            continue;
+        }
+        assert_eq!(robots.len(), 1);
+        let robot = robots[0];
+        assert_eq!(g.obj(robot).def, grown("robot_2_2_artifact"));
+        assert!(g.obj(robot).tapped && g.types_of(robot).artifact);
+        assert!(asked, "you choose what it attacks");
+        assert_eq!(g.defending_player(robot), 2);
+        finish_combat(&mut g);
+        assert_eq!(life(&g), [40, 38, 38, 40]);
+        assert_ne!(
+            o(&g, robot).zone,
+            Zone::Battlefield,
+            "sacrificed at end of combat"
+        );
+        assert_eq!(o(&g, harrier).zone, Zone::Battlefield);
+    }
+}
+
+#[test]
+fn mordor_trebuchet_lobs_a_boulder_when_goblins_or_orcs_attack() {
+    supported("Mordor Trebuchet");
+    let mut g = multi(4);
+    let wall = put(&mut g, 0, "Mordor Trebuchet");
+    let goblin = put(&mut g, 0, "Swab Goblin");
+    let orc = put(&mut g, 0, "Strongbox Raider");
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    assert!(
+        !g.legal_actions().contains(&Action::AttackPlayer(wall, 1)),
+        "defender"
+    );
+    act(&mut g, Action::AttackPlayer(goblin, 1));
+    act(&mut g, Action::AttackPlayer(orc, 3));
+    act(&mut g, Action::FinishAttacks);
+    let mut asked = false;
+    run(&mut g, may_then_seat_two(true, &mut asked));
+    let boulders = tokens(&g, 0, "Ballistic Boulder");
+    assert_eq!(boulders.len(), 1, "once, however many attack");
+    let boulder = boulders[0];
+    assert_eq!(g.obj(boulder).def, grown("ballistic_boulder"));
+    assert!(g.obj(boulder).tapped && g.keywords(boulder).has(Keywords::FLYING));
+    assert!(asked);
+    assert_eq!(g.defending_player(boulder), 2);
+    finish_combat(&mut g);
+    assert_eq!(life(&g), [40, 38, 38, 35]);
+    assert_ne!(
+        o(&g, boulder).zone,
+        Zone::Battlefield,
+        "sacrificed at end of combat"
+    );
+}
+
+#[test]
+fn mordor_trebuchet_ignores_other_attackers() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Mordor Trebuchet");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    act(&mut g, Action::AttackPlayer(bears, 2));
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g);
+    assert!(tokens(&g, 0, "Ballistic Boulder").is_empty());
+}
+
+// ---- Merfolk Trickster ----
+
+#[test]
+fn merfolk_trickster_taps_an_opponents_creature_and_strips_its_abilities_this_turn() {
+    supported("Merfolk Trickster");
+    let mut g = game_n(4);
+    let mine = put(&mut g, 0, "Serra Angel");
+    let near = put(&mut g, 1, "Serra Angel");
+    let far = put(&mut g, 2, "Serra Angel");
+    let c = hand(&mut g, 0, "Merfolk Trickster");
+    act(&mut g, Action::Cast(c));
+    let mut offered = vec![];
+    run(&mut g, |g| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            offered = object_targets(g);
+        }
+        pick(vec![Target::Object(far)])(g)
+    });
+    assert!(!offered.contains(&mine) && offered.contains(&near), "{offered:?}");
+    assert!(o(&g, far).tapped);
+    assert!(!g.keywords(far).has(Keywords::FLYING), "lost this turn");
+    assert!(g.keywords(near).has(Keywords::FLYING) && !o(&g, near).tapped);
+    turn_of(&mut g, 4, 1);
+    assert!(g.keywords(far).has(Keywords::FLYING), "back next turn");
+}
+
+// ---- Keeper of Kookus ----
+
+#[test]
+fn keeper_of_kookus_gains_protection_from_red() {
+    supported("Keeper of Kookus");
+    let mut g = game2();
+    let keeper = put(&mut g, 0, "Keeper of Kookus");
+    let red = put(&mut g, 1, "Swab Goblin");
+    let green = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(keeper, 0));
+    settle(&mut g);
+    let turn = g.turn;
+    assert!(g
+        .protection_grants
+        .iter()
+        .any(|x| x.0 == keeper && x.2 == R && x.3 == turn));
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::Attack(keeper));
+    act(&mut g, Action::FinishAttacks);
+    let offered = blocks_offered(&mut g);
+    assert!(!offered.contains(&(red, keeper)), "{offered:?}");
+    assert!(offered.contains(&(green, keeper)));
+}
+
+// ---- Barrage of Boulders ----
+
+/// Attacks seat 2 with `attacker` and plays out combat; whether any block was offered.
+fn blocks_were_offered(g: &mut Game, attacker: ObjId) -> bool {
+    advance(g, |g| g.pending == Pending::DeclareAttackers(0));
+    act(g, Action::AttackPlayer(attacker, 2));
+    act(g, Action::FinishAttacks);
+    let mut any = false;
+    let mut guard = 0;
+    while g.step != Step::Main2 {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareBlockers(_) => {
+                any |= g
+                    .legal_actions()
+                    .iter()
+                    .any(|a| matches!(a, Action::Block { .. }));
+                Action::FinishBlocks
+            }
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+    any
+}
+
+#[test]
+fn barrage_of_boulders_pings_every_opponents_creature_and_with_ferocious_stops_blocks() {
+    supported("Barrage of Boulders");
+    for ferocious in [true, false] {
+        let mut g = multi(4);
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        if ferocious {
+            put(&mut g, 0, "Alpine Grizzly");
+        }
+        let theirs: Vec<ObjId> = (1..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+        let c = hand(&mut g, 0, "Barrage of Boulders");
+        cast_with(&mut g, c, first);
+        assert_eq!(o(&g, mine).damage, 0);
+        for &x in &theirs {
+            assert_eq!(o(&g, x).damage, 1);
+        }
+        assert_eq!(life(&g), vec![40; 4], "creatures only");
+        assert_eq!(blocks_were_offered(&mut g, mine), !ferocious, "{ferocious}");
+    }
+}
+
 #[test]
 fn every_lane_w5_z_card_is_supported() {
     // Parked, one line per card:
-    // Signal Pest: [needs:other] card-only with W5cSmallExt::unblockable_except_fly_reach, but tests/w5_core_small.rs `the_gate_stays_off_without_the_lanes_texts` asserts no CMD card opts in; script ready in the lane Z handoff once f3 relaxes that test.
-    // Canopy Cover: [needs:other] same as Signal Pest (attached_unblockable_except_fly_reach + hexproof via attached()); blocked only by that core-small test.
-    // Mordor Trebuchet: [needs:other] no way to sacrifice a freshly created (non-copy) token at end of combat: SacrificeCreatedAtEnd is the next end step, W3cThen only rides on W3cC token copies.
-    // Kavaron Harrier: [needs:other] as Mordor Trebuchet: no "sacrifice that (created) token at end of combat"; robot_2_2_artifact is grown and W3cB May pay {2} exists.
-    // Daring Piracy: [needs:other][needs:token=1/1 R Pirate, menace, haste] no "exile the created token at the beginning of the next end step" for a non-copy token (W3cThen::ExileAtEnd rides only on W3cC copies); the token isn't grown either.
+    // Daring Piracy: [needs:token=1/1 red Pirate creature token with menace and haste] W5cSmallEffect::ExileCreatedAtEnd now exists; only the token is missing (pirate_2_2_black_menace differs).
+    // Valduk, Keeper of the Flame: [needs:token=3/1 red Elemental creature token with trample and haste] the count exists (Lane F: Auras and Equipment attached to the source) and ExileCreatedAtEnd exists, but elemental_3_1_red_trample_haste is grown on lane T2, not in this base.
+    // Torch the Tower: [needs:other] "If a permanent dealt damage by Torch the Tower would die this turn, exile it instead": ExileIfDiesThisTurn (exile_if_dies in move_to) applies to creatures only, so a planeswalker target would still go to the graveyard.
+    // Rowan's Grim Search: [needs:other] IfBargained exists, but no "look at the top four cards, put up to two of them back on top in any order and the rest into your graveyard" effect.
     for name in bolt_cards::scripts::W5_Z_SCRIPTED {
         supported(name);
     }

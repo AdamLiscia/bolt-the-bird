@@ -742,7 +742,8 @@ fn a_creature_card_pick_offers_only_creature_cards() {
 fn the_gate_stays_off_without_the_lanes_texts() {
     let g = game_n(4);
     assert!(!g.w5cs.on);
-    let opted = set("CMD")
+    // Only lane Z's scripted cards opt in.
+    let opted: Vec<&str> = set("CMD")
         .unwrap()
         .defs
         .iter()
@@ -754,8 +755,14 @@ fn the_gate_stays_off_without_the_lanes_texts() {
                 || e.enters_tapped_unless_life_at_most.is_some()
                 || e.unblockable_by_power_at_least.is_some()
         })
-        .count();
-    assert_eq!(opted, 0);
+        .map(|d| d.name.as_str())
+        .collect();
+    for name in &opted {
+        assert!(
+            bolt_cards::scripts::W5_Z_SCRIPTED.contains(name),
+            "{name} opts in outside lane Z"
+        );
+    }
 }
 
 // ---- lane small2 ----

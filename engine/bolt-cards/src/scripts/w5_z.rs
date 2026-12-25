@@ -3,8 +3,11 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::effect::{W3cBAct, W3cBWho};
 use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAOn, W3cAStat, W3cAWhat, W3cAWho};
-use bolt_core::{W3cBCond, W3cBEffect, W5cSmallCond, W5cSmallWhen};
+use bolt_core::{
+    LpPaEffect, W3cBCond, W3cBEffect, W4cP910Effect, W5cSmallCond, W5cSmallEffect, W5cSmallWhen,
+};
 
 /// "If `cond`, `then`", checked as it resolves (w3_c_b's `when`).
 fn when(cond: W3cBCond, then: Vec<Effect>) -> Effect {
@@ -14,6 +17,29 @@ fn when(cond: W3cBCond, then: Vec<Effect>) -> Effect {
         otherwise: &[],
     })
 }
+
+/// "You may pay `cost`. If you do, `then`." (w3_c_b's `may`).
+fn may_pay(cost: &str, then: Vec<Effect>) -> Effect {
+    Effect::LaneW3cB(W3cBEffect::May {
+        who: W3cBWho::You,
+        act: W3cBAct::PayMana(ManaCost::parse(cost).expect("a mana cost")),
+        then: then.leak(),
+        otherwise: &[],
+    })
+}
+
+fn small2(e: W5cSmallEffect) -> Effect {
+    Effect::LaneW5cSmall(e)
+}
+
+/// A Duskmourn / Murders land: "This land enters tapped unless a player has 13 or less life.
+/// {T}: Add {A} or {B}."
+fn thirteen_land(d: &mut CardDef, a: Color, b: Color) {
+    d.lp_pb.w5c_small.enters_tapped_unless_life_at_most = Some(13);
+    d.mana = Some(ManaSource::of(&[a, b]));
+}
+
+const THIRTEEN: &str = "This land enters tapped unless a player has 13 or less life.";
 
 fn small(c: W5cSmallCond) -> Condition {
     Condition::W5cSmall(c)
@@ -159,6 +185,104 @@ pub fn script(name: &str) -> Option<Script> {
                 modes(d, vec![Ability::new(vec![], vec![before, draw, lose]), Ability::new(vec![], shrink)]);
             },
         ),
+        // Battle cry as Ria Ivor's (LpPaEffect::BattleCry).
+        "Signal Pest" => s(
+            &["Battle cry", "This creature can't be blocked except by creatures with flying or reach."],
+            |d, _| {
+                on(d, When::Attacks, vec![], vec![Effect::LaneLpPa(LpPaEffect::BattleCry)]);
+                d.lp_pb.w5c_small.unblockable_except_fly_reach = true;
+            },
+        ),
+        // The Aura as Brilliant Wings'; "can't be the target of spells or abilities your opponents
+        // control" is hexproof (CR 702.11b).
+        "Canopy Cover" => s(
+            &[
+                "Enchant creature",
+                "Enchanted creature can't be blocked except by creatures with flying or reach.",
+                "Enchanted creature can't be the target of spells or abilities your opponents control.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 0, 0, Keywords::HEXPROOF);
+                d.lp_pb.w5c_small.attached_unblockable_except_fly_reach = true;
+            },
+        ),
+        "Abandoned Campground" => s(&[THIRTEEN, "{T}: Add {W} or {U}."], |d, _| {
+            thirteen_land(d, Color::White, Color::Blue)
+        }),
+        "Bleeding Woods" => s(&[THIRTEEN, "{T}: Add {R} or {G}."], |d, _| {
+            thirteen_land(d, Color::Red, Color::Green)
+        }),
+        "Etched Cornfield" => s(&[THIRTEEN, "{T}: Add {G} or {W}."], |d, _| {
+            thirteen_land(d, Color::Green, Color::White)
+        }),
+        "Murky Sewer" => s(&[THIRTEEN, "{T}: Add {U} or {B}."], |d, _| {
+            thirteen_land(d, Color::Blue, Color::Black)
+        }),
+        "Peculiar Lighthouse" => s(&[THIRTEEN, "{T}: Add {U} or {R}."], |d, _| {
+            thirteen_land(d, Color::Blue, Color::Red)
+        }),
+        "Raucous Carnival" => s(&[THIRTEEN, "{T}: Add {R} or {W}."], |d, _| {
+            thirteen_land(d, Color::Red, Color::White)
+        }),
+        "Razortrap Gorge" => s(&[THIRTEEN, "{T}: Add {B} or {R}."], |d, _| {
+            thirteen_land(d, Color::Black, Color::Red)
+        }),
+        "Strangled Cemetery" => s(&[THIRTEEN, "{T}: Add {B} or {G}."], |d, _| {
+            thirteen_land(d, Color::Black, Color::Green)
+        }),
+        "Goldmeadow Dodger" => s(&["This creature can't be blocked by creatures with power 4 or greater."], |d, _| {
+            d.lp_pb.w5c_small.unblockable_by_power_at_least = Some(4);
+        }),
+        // Lifelink: its keyword line.
+        "Beloved Princess" => s(&["This creature can't be blocked by creatures with power 3 or greater."], |d, _| {
+            d.lp_pb.w5c_small.unblockable_by_power_at_least = Some(3);
+        }),
+        // The attacking token as Fire Navy Trebuchet's (you choose what it attacks, CR 508.4).
+        "Kavaron Harrier" => s(
+            &["Whenever this creature attacks, you may pay {2}. If you do, create a 2/2 colorless Robot artifact creature token that's tapped and attacking. Sacrifice that token at end of combat."],
+            |d, t| {
+                let robot = W4cP910Effect::TokenAttackingYourChoice { def: t.grown("robot_2_2_artifact") };
+                let then = vec![Effect::LaneW4cP910(robot), small2(W5cSmallEffect::SacrificeCreatedAtEndOfCombat)];
+                on(d, When::Attacks, vec![], vec![may_pay("{2}", then)]);
+            },
+        ),
+        // Defender: its keyword line. The Boulder as Fire Navy Trebuchet's.
+        "Mordor Trebuchet" => s(
+            &["Whenever you attack with one or more Goblins and/or Orcs, create a 2/1 colorless Construct artifact creature token with flying named Ballistic Boulder that's tapped and attacking. Sacrifice that token at end of combat."],
+            |d, t| {
+                let boulder = W4cP910Effect::TokenAttackingYourChoice { def: t.grown("ballistic_boulder") };
+                let fx = vec![Effect::LaneW4cP910(boulder), small2(W5cSmallEffect::SacrificeCreatedAtEndOfCombat)];
+                on(d, When::LaneW5cSmall(W5cSmallWhen::YouAttackWithEither("Goblin", "Orc")), vec![], fx);
+            },
+        ),
+        // Flash: its keyword line.
+        "Merfolk Trickster" => s(
+            &["When this creature enters, tap target creature an opponent controls. It loses all abilities until end of turn."],
+            |d, _| {
+                let fx = vec![Effect::Tap(0), small2(W5cSmallEffect::LoseAllAbilitiesEot(0))];
+                on(d, When::Enters, vec![OPP_CREATURE], fx);
+            },
+        ),
+        "Keeper of Kookus" => s(&["{R}: This creature gains protection from red until end of turn."], |d, _| {
+            let red = W5cSmallEffect::ProtectionFromColorEot { slot: None, color: 3 };
+            activated(d, "{R}", false, vec![], vec![small2(red)]);
+        }),
+        // "Each creature you don't control": every creature an opponent controls (as Artistic
+        // Process). Ferocious is checked as it resolves.
+        "Barrage of Boulders" => s(
+            &[
+                "Barrage of Boulders deals 1 damage to each creature you don't control.",
+                "Ferocious \u{2014} If you control a creature with power 4 or greater, creatures can't block this turn.",
+            ],
+            |d, _| {
+                let sweep = Effect::DamageEachOpponentAndTheirs { amount: 1, player: false, planeswalkers: false };
+                let ferocious = W3cBCond::Holds(Condition::ControlPowerAtLeast(4));
+                let no_blocks = when(ferocious, vec![small2(W5cSmallEffect::CreaturesCantBlockThisTurn)]);
+                spell(d, vec![], vec![sweep, no_blocks]);
+            },
+        ),
         _ => None,
     }
 }
@@ -174,4 +298,21 @@ pub const W5_Z_SCRIPTED: &[&str] = &[
     "The Weatherseed Treaty",
     "Harried Dronesmith",
     "Rise of the Deathbringer",
+    "Signal Pest",
+    "Canopy Cover",
+    "Abandoned Campground",
+    "Bleeding Woods",
+    "Etched Cornfield",
+    "Murky Sewer",
+    "Peculiar Lighthouse",
+    "Raucous Carnival",
+    "Razortrap Gorge",
+    "Strangled Cemetery",
+    "Goldmeadow Dodger",
+    "Beloved Princess",
+    "Kavaron Harrier",
+    "Mordor Trebuchet",
+    "Merfolk Trickster",
+    "Keeper of Kookus",
+    "Barrage of Boulders",
 ];
