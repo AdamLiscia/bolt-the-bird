@@ -126,6 +126,8 @@ pub enum W5cMeta5Target {
     MvAtMost(&'static W3cACount),
     /// Mana value at most the number of cards in its controller's graveyard.
     MvAtMostItsControllersGraveyard,
+    /// "Target creature, planeswalker, or Vehicle": a noncreature artifact must be a Vehicle.
+    CreaturePlaneswalkerOrVehicle,
 }
 
 /// The lane's effects ([`Effect::LaneW5cMeta5`]).
@@ -171,6 +173,8 @@ pub struct W5cMeta5State {
     pub sacrificed: Seats<(u32, i32)>,
     /// Creatures that left the battlefield under their control: (turn, how many) per player.
     pub creatures_left: Seats<(u32, i32)>,
+    /// Creatures leaving the battlefield right now (last-known types, read on the move).
+    pub left_creatures: Vec<ObjId>,
     /// Cards put into their graveyard from their library: (turn, how many) per owner.
     pub milled: Seats<(u32, i32)>,
     /// Discards during a resolution: (resolution, turn, owner, nonland).
@@ -228,16 +232,38 @@ impl Game {
         bump(&mut self.w5cm5.sacrificed[p], turn);
     }
 
+    /// `id` is about to leave the battlefield (`Game::move_to`): remember whether it was a
+    /// creature there (a crewed Vehicle or an animated land is one only on the battlefield).
+    pub(super) fn w5cm5_leaving(&mut self, id: ObjId) {
+        self.w5cm5.left_creatures.retain(|&x| x != id);
+        if self.types_of(id).creature {
+            self.w5cm5.left_creatures.push(id);
+        }
+    }
+
     /// `id` moved from `from` to `to` (`Game::zone_triggers_once`).
     pub(super) fn w5cm5_moved(&mut self, id: ObjId, from: Zone, to: Zone, last_controller: PlayerId) {
         let turn = self.turn;
-        if from == Zone::Battlefield && to != Zone::Battlefield && self.types_of(id).creature {
-            bump(&mut self.w5cm5.creatures_left[last_controller], turn);
+        if from == Zone::Battlefield && to != Zone::Battlefield {
+            // Last-known information: its types as it last existed on the battlefield.
+            let was = self.w5cm5.left_creatures.iter().position(|&x| x == id);
+            if let Some(i) = was {
+                self.w5cm5.left_creatures.swap_remove(i);
+                bump(&mut self.w5cm5.creatures_left[last_controller], turn);
+            }
         }
         if from == Zone::Library && to == Zone::Graveyard {
             let owner = self.obj(id).owner;
             bump(&mut self.w5cm5.milled[owner], turn);
         }
+    }
+
+    /// `id` was taken into a hand from among cards milled this way (the `GraveyardElseCounter`
+    /// look-and-mill recipe moves it straight from the library, but it was milled first).
+    pub(super) fn w5cm5_milled_taken(&mut self, id: ObjId) {
+        let turn = self.turn;
+        let owner = self.obj(id).owner;
+        bump(&mut self.w5cm5.milled[owner], turn);
     }
 
     /// `owner` discarded `id` (`Game::zone_triggers_once`): kept for this resolution's
@@ -302,6 +328,10 @@ impl Game {
             W5cMeta5Target::MvAtMostItsControllersGraveyard => {
                 let q = self.obj(x).controller;
                 self.w5cm5_mv(x) <= self.players[q].graveyard.len() as i32
+            }
+            W5cMeta5Target::CreaturePlaneswalkerOrVehicle => {
+                let t = self.types_of(x);
+                t.creature || t.planeswalker || self.has_subtype(x, "Vehicle")
             }
         }
     }

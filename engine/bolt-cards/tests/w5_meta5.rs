@@ -392,6 +392,22 @@ fn quag_feast_destroys_if_mana_value_at_most_graveyard() {
 }
 
 #[test]
+fn quag_feast_targets_creatures_planeswalkers_and_vehicles_only() {
+    let mut g = with_lands(2, &["Swamp", "Swamp"]);
+    let jace = put(&mut g, 1, "Jace, the Mind Sculptor");
+    let copter = put(&mut g, 1, "Smuggler's Copter");
+    let stone = put(&mut g, 1, "Mind Stone");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Quag Feast");
+    act(&mut g, Action::Cast(c));
+    let t = object_targets(&g);
+    assert!(t.contains(&jace), "a planeswalker: {t:?}");
+    assert!(t.contains(&copter), "an uncrewed Vehicle");
+    assert!(t.contains(&bear));
+    assert!(!t.contains(&stone), "a non-Vehicle artifact isn't a legal target");
+}
+
+#[test]
 fn cut_propulsion_twice_with_flying() {
     let mut g = with_lands(
         2,
@@ -652,6 +668,48 @@ fn kutzils_flanker_counters_for_creatures_that_left() {
     }
     cast(&mut g, k, prefer(vec![Action::Mode(0)]));
     assert_eq!(counters(&g, k), 2);
+}
+
+#[test]
+fn kutzils_flanker_counts_a_crewed_vehicle_that_left() {
+    let mut g = with_lands(2, &["Island", "Plains", "Plains", "Plains"]);
+    let k = hand(&mut g, 0, "Kutzil's Flanker");
+    let copter = put(&mut g, 0, "Smuggler's Copter");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(copter, 0, bears));
+    run(&mut g, first);
+    assert!(g.types_of(copter).creature, "crewed");
+    let c = hand(&mut g, 0, "Boomerang Basics");
+    cast(&mut g, c, prefer(vec![obj(copter)]));
+    assert_eq!(zone(&g, copter), Zone::Hand);
+    // A creature as it last existed on the battlefield, though only an artifact in hand.
+    cast(&mut g, k, prefer(vec![Action::Mode(0)]));
+    assert_eq!(counters(&g, k), 1);
+}
+
+#[test]
+fn fallaji_archaeologist_card_taken_counts_as_milled() {
+    // "Mill three cards. You may put ... from among the cards milled this way into your hand":
+    // all three were put into the graveyard from the library, the one taken included.
+    let mut g = with_lands(2, &["Island", "Island", "Island", "Forest", "Forest"]);
+    let calc = hand(&mut g, 0, "Cruel Calculations");
+    for n in ["Grizzly Bears", "Opt", "Forest"] {
+        top(&mut g, 0, n);
+    }
+    let f = hand(&mut g, 0, "Fallaji Archaeologist");
+    act(&mut g, Action::Cast(f));
+    advance(&mut g, |g| matches!(g.decision, Some(Decision::LookPick { .. })));
+    let opt = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Pick(x) if g.def_of(*x).name == "Opt"))
+        .expect("Opt offered");
+    act(&mut g, opt);
+    run(&mut g, first);
+    assert_eq!(g.players[0].graveyard.len(), 2);
+    let before = hand_len(&g, 0);
+    cast(&mut g, calc, prefer(vec![player(0)]));
+    assert_eq!(hand_len(&g, 0), before - 1 + 3);
 }
 
 #[test]

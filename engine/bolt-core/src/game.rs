@@ -8927,6 +8927,9 @@ impl Game {
             if self.w4cs.on && to != Zone::Battlefield {
                 self.w4cs_leaving(id); // Narci, Fable Singer (game/w4c_small.rs)
             }
+            if self.w5cm5.on && to != Zone::Battlefield {
+                self.w5cm5_leaving(id); // last-known creature type (game/w5c_meta5.rs)
+            }
         }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
@@ -26399,6 +26402,12 @@ impl Game {
                         },
                     );
                     return;
+                }
+                if rest == Some(LookRest::GraveyardElseCounter) && self.w5cm5.on {
+                    // Every user says "mill three": the card taken was milled too (game/w5c_meta5.rs).
+                    if let Some(c) = chosen {
+                        self.w5cm5_milled_taken(c);
+                    }
                 }
                 if rest == Some(LookRest::GraveyardElseCounter) && chosen.is_none() {
                     // Ainok Wayfarer: "If you don't, put a +1/+1 counter on this creature."

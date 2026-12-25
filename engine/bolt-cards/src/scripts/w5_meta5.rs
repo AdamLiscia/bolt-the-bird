@@ -70,7 +70,7 @@ const NONLAND_PERMANENT: Filter = Filter {
 const CREATURE_PLANESWALKER_OR_VEHICLE: Filter = Filter {
     artifacts: true,
     planeswalkers: true,
-    grpc_creature_or_vehicle: true,
+    w5c_meta5: W5cMeta5Target::CreaturePlaneswalkerOrVehicle,
     ..CREATURE
 };
 
