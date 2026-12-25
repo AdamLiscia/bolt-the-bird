@@ -116,6 +116,61 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![CREATURE_OR_PLANESWALKER], vec![Effect::ExileIfDiesThisTurn(0), damage(4, Recipient::Target(0))]);
             },
         ),
+        "Hyrax Tower Scout" => s(&["When this creature enters, untap target creature."], |d, _| {
+            on(d, When::Enters, vec![CREATURE], vec![Effect::UntapTarget(0)]);
+        }),
+        "Breaching Hippocamp" => s(&["When this creature enters, untap another target creature you control."], |d, _| {
+            let another = Filter { other: true, ..YOUR_CREATURE };
+            on(d, When::Enters, vec![another], vec![Effect::UntapTarget(0)]);
+        }),
+        "Utopia Tree" => s(&["{T}: Add one mana of any color."], |d, _| d.mana = Some(ManaSource::of(&Color::ALL))),
+        "Abzan Banner" => s(&["{T}: Add {W}, {B}, or {G}.", "{W}{B}{G}, {T}, Sacrifice this artifact: Draw a card."], |d, _| {
+            d.mana = Some(ManaSource::of(&[Color::White, Color::Black, Color::Green]));
+            let n = activated(d, "{W}{B}{G}", true, vec![], vec![draw(1)]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        "Boltwing Marauder" => s(&["Whenever another creature you control enters, target creature gets +2/+0 until end of turn."], |d, _| {
+            on(d, When::AnotherCreatureYouControlEnters, vec![CREATURE], vec![Effect::Pump { slot: 0, power: 2, toughness: 0 }]);
+        }),
+        "Astarion, the Decadent" => s(
+            &[
+                "At the beginning of your end step, choose one —",
+                "• Feed — Target opponent loses life equal to the amount of life they lost this turn.",
+                "• Friends — You gain life equal to the amount of life you gained this turn.",
+            ],
+            |d, _| {
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                let feed = run(N::LifeLost(W::Slot(0)), Do::LoseLife(W::Slot(0)));
+                let friends = run(N::LifeGained(W::You), Do::GainLife(W::You));
+                on_modal(
+                    d,
+                    When::EndStep { your_turn_only: true },
+                    None,
+                    vec![Ability::new(vec![opponent], vec![feed]), Ability::new(vec![], vec![friends])],
+                );
+            },
+        ),
+        "Braulios of Pheres Band" => s(
+            &[
+                "Braulios's power and toughness are each equal to the number of lands you control.",
+                "Whenever Braulios attacks, draw a card, then you may put a land card from your hand onto the battlefield.",
+            ],
+            |d, _| {
+                d.pt_lands = true;
+                on(d, When::Attacks, vec![], vec![draw(1), Effect::MayPutLandFromHand]);
+            },
+        ),
+        "Fume Spitter" => s(&["Sacrifice this creature: Put a -1/-1 counter on target creature."], |d, _| {
+            let n = activated(d, "", false, vec![CREATURE], vec![Effect::MinusCounter(0)]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        "Unspeakable Symbol" => s(&["Pay 3 life: Put a +1/+1 counter on target creature."], |d, _| {
+            let n = activated(d, "", false, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
+            d.activated[n].life = 3;
+        }),
+        "Undying Evil" => s(&["Target creature gains undying until end of turn."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::UNDYING }]);
+        }),
         _ => None,
     }
 }
@@ -138,4 +193,14 @@ pub const W5_B_SCRIPTED: &[&str] = &[
     "Refocus",
     "Crushing Disappointment",
     "Obliterating Bolt",
+    "Hyrax Tower Scout",
+    "Breaching Hippocamp",
+    "Utopia Tree",
+    "Abzan Banner",
+    "Boltwing Marauder",
+    "Astarion, the Decadent",
+    "Braulios of Pheres Band",
+    "Fume Spitter",
+    "Unspeakable Symbol",
+    "Undying Evil",
 ];

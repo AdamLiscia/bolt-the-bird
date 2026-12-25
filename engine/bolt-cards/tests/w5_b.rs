@@ -519,6 +519,156 @@ fn obliterating_bolt_exiles_what_it_kills() {
     assert_eq!(g.obj(b).zone, Zone::Exile);
 }
 
+/// `advance`, answering everything that isn't priority, attacks or blocks with `f`.
+fn advance_with(g: &mut Game, done: impl Fn(&Game) -> bool, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+fn mode_then(m: u8, want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    let mut p = pick(want);
+    move |g: &Game| {
+        if can(g, Action::Mode(m)) {
+            Action::Mode(m)
+        } else {
+            p(g)
+        }
+    }
+}
+
+fn after_end_step(g: &Game) -> bool {
+    g.step == Step::End
+        && g.items.is_empty()
+        && g.triggered.is_empty()
+        && matches!(g.pending, Pending::Priority(_))
+}
+
+#[test]
+fn hyrax_tower_scout_untaps_any_creature() {
+    let mut g = game2();
+    let b = put(&mut g, 1, "Grizzly Bears");
+    g.objects[b.0 as usize].tapped = true;
+    let h = hand(&mut g, 0, "Hyrax Tower Scout");
+    cast_with(&mut g, h, pick(t(b)));
+    assert!(!g.obj(b).tapped);
+}
+
+#[test]
+fn breaching_hippocamp_untaps_another_creature_of_yours() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    g.objects[b.0 as usize].tapped = true;
+    let h = hand(&mut g, 0, "Breaching Hippocamp");
+    act(&mut g, Action::Cast(h));
+    run(&mut g, |g: &Game| {
+        let o = object_targets(g);
+        assert!(o.contains(&b) && !o.contains(&theirs) && !o.contains(&h));
+        Action::Target(Target::Object(b))
+    });
+    assert!(!g.obj(b).tapped);
+}
+
+#[test]
+fn utopia_tree_and_abzan_banner_make_mana_and_the_banner_draws() {
+    let mut g = game2();
+    let tree = put(&mut g, 0, "Utopia Tree");
+    let banner = put(&mut g, 0, "Abzan Banner");
+    assert!(g.def_of(tree).mana.is_some() && g.def_of(banner).mana.is_some());
+    let n = hand_len(&g, 0);
+    act(&mut g, Action::Activate(banner, 0));
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), n + 1);
+    assert_eq!(g.obj(banner).zone, Zone::Graveyard);
+}
+
+#[test]
+fn boltwing_marauder_pumps_a_target_when_another_creature_enters() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Boltwing Marauder");
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, pick(t(m)));
+    assert_eq!(pt(&g, m), (7, 4));
+    turn_of(&mut g, 4, 1);
+    assert_eq!(pt(&g, m), (5, 4));
+}
+
+#[test]
+fn astarion_feeds_on_a_far_opponent_at_four_seats() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Astarion, the Decadent");
+    let c = hand(&mut g, 0, "Crushing Disappointment");
+    cast_with(&mut g, c, first);
+    advance_with(&mut g, after_end_step, mode_then(0, pl(2)));
+    assert_eq!(life(&g), vec![38, 38, 36, 38]);
+}
+
+#[test]
+fn astarion_friends_gains_the_life_gained_this_turn() {
+    let mut g = game2();
+    put(&mut g, 0, "Astarion, the Decadent");
+    put(&mut g, 0, "Lifegift");
+    play_land(&mut g, 0, "Forest", yes_or_first);
+    assert_eq!(life(&g), vec![41, 40]);
+    advance_with(&mut g, after_end_step, mode_then(1, vec![]));
+    assert_eq!(life(&g), vec![42, 40]);
+}
+
+#[test]
+fn braulios_counts_lands_and_puts_one_in_when_attacking() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Braulios of Pheres Band");
+    assert_eq!(pt(&g, b), (25, 25));
+    hand(&mut g, 0, "Forest");
+    attack(&mut g, &[(b, 1)], yes_or_first);
+    assert_eq!(pt(&g, b), (26, 26));
+}
+
+#[test]
+fn fume_spitter_puts_a_minus_counter() {
+    let mut g = game2();
+    let f = put(&mut g, 0, "Fume Spitter");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(f, 0));
+    run(&mut g, pick(t(b)));
+    assert_eq!(pt(&g, b), (1, 1));
+    assert_eq!(g.obj(f).zone, Zone::Graveyard);
+}
+
+#[test]
+fn unspeakable_symbol_pays_three_life_for_a_counter() {
+    let mut g = game2();
+    let u = put(&mut g, 0, "Unspeakable Symbol");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(u, 0));
+    run(&mut g, pick(t(b)));
+    assert_eq!(life(&g), vec![37, 40]);
+    assert_eq!(counters(&g, b), 1);
+}
+
+#[test]
+fn undying_evil_returns_the_creature_with_a_counter() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let u = hand(&mut g, 0, "Undying Evil");
+    cast_with(&mut g, u, pick(t(b)));
+    let m = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, m, pick(t(b)));
+    let back = named(&g, 0, "Grizzly Bears");
+    assert_eq!(back.len(), 1, "returned");
+    assert_eq!(counters(&g, back[0]), 1);
+}
+
 #[test]
 fn every_lane_w5_b_card_is_supported() {
     // Parked, one line per card:
