@@ -124,6 +124,7 @@ pub use game::w4c_zonecast2::{
 pub use game::w5c_small::{
     W5cSmallCond, W5cSmallDiscard, W5cSmallEffect, W5cSmallExt, W5cSmallKinds, W5cSmallWhen,
 };
+pub use game::w5c_meta2::{W5cMeta2Ask, W5cMeta2Effect, W5cMeta2Ext};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

@@ -215,6 +215,7 @@ pub mod w4c_trigcond;
 pub mod w4c_small;
 // Push 5 core, lane small: small additive pieces (game/w5c_small.rs).
 pub mod w5c_small;
+pub mod w5c_meta2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2766,6 +2767,8 @@ pub enum LpPbWhy {
     W4cZonecast2(w4c_zonecast2::W4zc2Why),
     /// Push 4 core, lane small (game/w4c_small.rs): the question named by `W4cSmallAsk`.
     W4cSmall(w4c_small::W4cSmallAsk),
+    /// Push 5 core, lane meta2 (game/w5c_meta2.rs): the question named by `W5cMeta2Ask`.
+    W5cMeta2(w5c_meta2::W5cMeta2Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3759,6 +3762,8 @@ pub struct Game {
     pub w4cs: w4c_small::W4cSmallState,
     /// Push 5 core, lane small's state (game/w5c_small.rs).
     pub w5cs: w5c_small::W5cSmallState,
+    /// Push 5 core, lane meta2's state (game/w5c_meta2.rs).
+    pub w5cm2: w5c_meta2::W5cMeta2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4288,6 +4293,7 @@ impl Game {
             w4ctc: w4c_trigcond::W4cTrigcondState::default(),
             w4cs: w4c_small::W4cSmallState::default(),
             w5cs: w5c_small::W5cSmallState::default(),
+            w5cm2: w5c_meta2::W5cMeta2State::default(),
         }
     }
 
@@ -4503,6 +4509,7 @@ impl Game {
         self.w4ctc_note_def(def); // game/w4c_trigcond.rs
         self.w4cs_note_def(def); // game/w4c_small.rs
         self.w5cs_note_def(def); // game/w5c_small.rs
+        self.w5cm2_note_def(def); // game/w5c_meta2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8548,6 +8555,9 @@ impl Game {
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w4zc2_pinned(viewer)); // a hand looked at (game/w4c_zonecast2.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
+        if self.w5cm2.on {
+            pinned.extend(self.w5cm2_pinned(viewer)); // revealed or looked at (game/w5c_meta2.rs)
+        }
         pinned.extend(self.w4cp3.cards()); // revealed or exiled face up (game/w4c_p3.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
@@ -20148,6 +20158,9 @@ impl Game {
     /// The pregame actions that are choices (CR 103.6): Gemstone Caverns, for the non-starting
     /// player, one copy at a time (`Decision::GemstoneCaverns`); then the first turn begins.
     fn pregame_actions(&mut self) {
+        if self.w5cm2_pregame() {
+            return; // an opening-hand reveal (game/w5c_meta2.rs)
+        }
         // Each player but the starting player, in turn order.
         let next = self.opponents(self.first).find_map(|q| {
             self.players[q]
@@ -21256,7 +21269,10 @@ impl Game {
             self.w4zc2_spell_cast(p, card, !noncreature, types, spell_mv); // game/w4c_zonecast2.rs
         }
         self.lppb_spell_cast(p, card, spell_mv); // lane PB: Vial Smasher
-                                                 // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
+        if self.w5cm2.on {
+            self.w5cm2_spell_cast(p, card, spell_mv); // Chalice of the Void (game/w5c_meta2.rs)
+        }
+        // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
         let spent = self.obj(card).mana_spent;
         let mut i = before;
         while i < self.triggered.len() {
@@ -22928,6 +22944,11 @@ impl Game {
             Pick::LpPaSubtypeCreature(sub) => d.types.creature && d.subtypes.iter().any(|s| s == sub), // Ureni
             Pick::W5cSmallCreature => d.types.creature, // game/w5c_small.rs
             Pick::W5cSmallAnyOf(k) => k.matches(d),     // game/w5c_small.rs
+            // A changeling card is every creature type, Avatar included (CR 702.73a; game/w5c_meta2.rs).
+            Pick::W5cMeta2NonAvatarCreatureOrPlaneswalker => {
+                (d.types.creature && !d.changeling && !d.subtypes.iter().any(|s| s == "Avatar"))
+                    || d.types.planeswalker
+            }
         }
     }
 
@@ -25306,6 +25327,16 @@ impl Game {
         {
             if Game::w4cs_outside_resolution(k) {
                 return self.w4cs_decide(source, player, k, a); // game/w4c_small.rs
+            }
+        }
+        if let Decision::LpPbAsk {
+            source,
+            player,
+            why: LpPbWhy::W5cMeta2(k),
+        } = d
+        {
+            if Game::w5cm2_outside_resolution(k) {
+                return self.w5cm2_decide(source, player, k, a); // game/w5c_meta2.rs
             }
         }
         if let Decision::W3cE { cost: true, .. } = d {
@@ -36320,6 +36351,7 @@ impl Game {
             Effect::LaneW4cTrigcond(e) => self.w4ctc_effect(item, legal, e),  // game/w4c_trigcond.rs
             Effect::LaneW4cSmall(e) => self.w4cs_effect(item, legal, e),      // game/w4c_small.rs
             Effect::LaneW5cSmall(e) => self.w5cs_effect(item, legal, e),      // game/w5c_small.rs
+            Effect::LaneW5cMeta2(e) => self.w5cm2_effect(item, legal, e),     // game/w5c_meta2.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -41832,6 +41864,9 @@ impl Game {
                     }
                 }
                 self.delayed_end_step_exiled_due(a); // Dragonhawk (game/zones.rs)
+                if !self.w5cm2.returns.is_empty() {
+                    self.w5cm2_end_step(); // Phelia (game/w5c_meta2.rs)
+                }
                 self.lpt_flickerform_returns(); // Flickerform (game/lp_t.rs)
                 self.lph_end_step_counters(); // Protean Hydra (game/lp_h.rs)
                 self.lpr_end_step_returns(); // Grave Betrayal (game/lp_r.rs)

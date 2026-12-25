@@ -4209,6 +4209,8 @@ pub enum Effect {
     LaneW4cSmall(crate::game::w4c_small::W4cSmallEffect),
     /// Push 5 core, lane small: small additive pieces (game/w5c_small.rs).
     LaneW5cSmall(crate::game::w5c_small::W5cSmallEffect),
+    /// Push 5 core, lane meta2: Modern meta pieces (game/w5c_meta2.rs).
+    LaneW5cMeta2(crate::game::w5c_meta2::W5cMeta2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5302,6 +5304,9 @@ pub enum Pick {
     W5cSmallCreature,
     /// Push 5 core, lane small3: a card of any of these kinds ("an enchantment or land card").
     W5cSmallAnyOf(crate::game::w5c_small::W5cSmallKinds),
+    /// Push 5 core, lane meta2: a non-Avatar creature card or a planeswalker card (Overlord of the
+    /// Balemurk).
+    W5cMeta2NonAvatarCreatureOrPlaneswalker,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
