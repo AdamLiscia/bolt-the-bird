@@ -67,7 +67,8 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, when, vec![], vec![Effect::SacrificeCreatures { who: Who::You, n: 1 }]);
             }
         }),
-        // As Ashroot Animist's, any player's attacking creature.
+        // As Ashroot Animist's, any player's attacking creature. Cap (Ashroot's recipe): X is Syr Faren's power as the
+        // trigger resolves; if Syr Faren has left the battlefield by then, it isn't its last known power.
         "Syr Faren, the Hengehammer" => s(
             &["Whenever Syr Faren attacks, another target attacking creature gets +X/+X until end of turn, where X is Syr Faren's power."],
             |d, _| {
@@ -158,7 +159,8 @@ pub fn script(name: &str) -> Option<Script> {
                 may(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
             },
         ),
-        // Flying from its oracle keywords; the Adventure as Glóin's omen half.
+        // Flying from its oracle keywords. Bathe in Gold is an Adventure, not an Omen (d.adventure = true), built with
+        // the omen helper as Glóin's Adventure is; "Omen:" is only the label lib.rs claims a second half's lines with.
         "Young Red Dragon // Bathe in Gold" => s(&["This creature can't block.", "Omen: Create a Treasure token."], |d, t| {
             d.cant_block = true;
             omen(d, Ability::new(vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 }]));
@@ -212,7 +214,8 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         // Fear from its oracle keywords; affinity as Spire Golem's.
         "Dross Golem" => s(&["Affinity for Swamps"], |d, _| d.reduction = Some(Reduction::PerYouControl("Swamp"))),
-        // The tap cost as Baylen's (the player names each Elf); morph as Imperial Hellkite's.
+        // The tap cost as Baylen's (the player names each Elf); morph as Imperial Hellkite's. Cap (Heritage Druid's):
+        // it isn't an auto-pay mana source, so the player activates it before casting rather than while paying.
         "Birchlore Rangers" => s(&["Tap two untapped Elves you control: Add one mana of any color.", "Morph {G}"], |d, _| {
             let elf = Filter { creatures: false, any_permanent: true, subtype: Some("Elf"), ..YOUR_CREATURE };
             let n = activated(d, "", false, vec![], vec![Effect::AddManaAnyColor]);
@@ -260,9 +263,10 @@ pub fn script(name: &str) -> Option<Script> {
         "Bellowing Crier" => s(&["When this creature enters, draw a card, then discard a card."], |d, _| {
             on(d, When::Enters, vec![], vec![draw(1), discard(1)]);
         }),
-        // "You may tap or untap" as Retreat to Coralhelm's.
+        // "You may tap or untap" as Elite Interceptor's: the player is asked as it resolves.
         "Puppet Strings" => s(&["{2}, {T}: You may tap or untap target creature."], |d, _| {
-            activated(d, "{2}", true, vec![CREATURE], vec![Effect::TapOrUntap(0)]);
+            d.gr_pc.round11 = true; // turns on the hook that answers the question
+            activated(d, "{2}", true, vec![CREATURE], vec![Effect::GrowPc(GrowPcEffect::MayTapOrUntap(0))]);
         }),
         // Venture as w2_l6's.
         "You Find a Cursed Idol" => s(
@@ -488,15 +492,13 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![YOUR_CREATURE, OPP_CREATURE], vec![Effect::Counters { slot: 0, n: 1 }, Effect::FightBetween { a: 0, b: 1 }]);
             },
         ),
-        // As Hidden Strings' taps; the second target paired to differ from the first (lane PD's pair,
-        // relation 0xF: any two different permanents).
+        // As Hidden Strings' taps (the same text): two identical PERMANENT slots, which the engine keeps
+        // distinct as one target word ("another target permanent").
         "Toils of Night and Day" => s(
             &["You may tap or untap target permanent, then you may tap or untap another target permanent."],
             |d, _| {
-                let first = Filter { lp_pd_pair: 0x1f, ..PERMANENT };
-                let second = Filter { lp_pd_pair: 0x0f, ..PERMANENT };
                 let effects = vec![Effect::GrowPc(GrowPcEffect::MayTapOrUntap(0)), Effect::GrowPc(GrowPcEffect::MayTapOrUntap(1))];
-                spell(d, vec![first, second], effects);
+                spell(d, vec![PERMANENT, PERMANENT], effects);
                 d.gr_pc.round11 = true; // turns on the game/gr_pc11.rs hooks (as Hidden Strings)
             },
         ),
@@ -534,7 +536,13 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{1}{R}", false, vec![], vec![pump(N::Fixed(1), named, 1, 0)]);
             },
         ),
-        // The lifelink counter as the Renew cards'.
+        // The lifelink counter as the Renew cards'. Cap (the Renew recipe): the +1/+1 counter and the lifelink counter
+        // go on as two counter events, not one (only "one or more counters" triggers can tell).
+        // Delve as Treasure Cruise's: the player picks the graveyard cards exiled.
+        "Become Immense" => s(&["Delve", "Target creature gets +6/+6 until end of turn."], |d, _| {
+            d.mana_ext.delve = true;
+            spell(d, vec![CREATURE], vec![Effect::Pump { slot: 0, power: 6, toughness: 6 }]);
+        }),
         "Unexpected Fangs" => s(&["Put a +1/+1 counter and a lifelink counter on target creature."], |d, _| {
             let effects = vec![Effect::Counters { slot: 0, n: 1 }, Effect::KeywordCounter { slot: 0, keywords: Keywords::LIFELINK }];
             spell(d, vec![CREATURE], effects);
@@ -627,6 +635,7 @@ pub const W5_AE_SCRIPTED: &[&str] = &[
     "Brimstone Roundup",
     "Sphinx of Lost Truths",
     "Genasi Enforcers",
+    "Become Immense",
     "Unexpected Fangs",
     "Courier Bat",
     "Liberated Dwarf",

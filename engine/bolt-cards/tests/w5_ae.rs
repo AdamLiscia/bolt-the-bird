@@ -747,6 +747,33 @@ fn birchlore_rangers_taps_two_elves_for_mana() {
 }
 
 #[test]
+fn birchlore_rangers_may_tap_a_summoning_sick_elf() {
+    // The cost isn't the Elf's own {T} ability, so an Elf that entered this turn can pay it.
+    let mut g = game2();
+    let r = put(&mut g, 0, "Birchlore Rangers");
+    let elf = g.add_card(0, cid("Llanowar Elves"), Zone::Battlefield);
+    g.objects[elf.0 as usize].since_turn = g.turn;
+    let other = g.add_card(0, cid("Llanowar Elves"), Zone::Battlefield);
+    g.objects[other.0 as usize].since_turn = g.turn;
+    let pool = g.players[0].pool.len();
+    assert!(g.legal_actions().contains(&Action::ActivateWith(r, 0, elf)));
+    act(&mut g, Action::ActivateWith(r, 0, elf));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(other)) {
+            Action::Pick(other)
+        } else {
+            l[0]
+        }
+    });
+    assert!(
+        g.obj(elf).tapped && g.obj(other).tapped && !g.obj(r).tapped,
+        "two sick Elves, not the Rangers"
+    );
+    assert_eq!(g.players[0].pool.len(), pool + 1);
+}
+
+#[test]
 fn dynacharge_pumps_one_or_overloads_all() {
     supported("Dynacharge");
     let mut g = game2();
@@ -879,8 +906,39 @@ fn puppet_strings_taps_or_untaps() {
     let bears = put(&mut g, 1, "Grizzly Bears");
     act(&mut g, Action::Activate(p, 0));
     act(&mut g, Action::Target(obj(bears)));
-    settle(&mut g);
+    run(&mut g, yes_or_first);
     assert!(g.obj(bears).tapped);
+}
+
+#[test]
+fn puppet_strings_may_leave_the_creature_as_it_is() {
+    // The "may" is asked as it resolves: the opponent taps the target in response, and the player declines to
+    // untap it.
+    let mut g = game2();
+    let p = put(&mut g, 0, "Puppet Strings");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(p, 0));
+    act(&mut g, Action::Target(obj(bears)));
+    g.objects[bears.0 as usize].tapped = true; // tapped in response
+    let mut asked = false;
+    run(&mut g, |g| {
+        if matches!(g.decision, Some(Decision::May)) {
+            asked = true;
+            Action::No
+        } else {
+            first(g)
+        }
+    });
+    assert!(asked, "the player is asked");
+    assert!(g.obj(bears).tapped, "declined: still tapped");
+    // An untapped one, declined, stays untapped.
+    let mut g = game2();
+    let p = put(&mut g, 0, "Puppet Strings");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(p, 0));
+    act(&mut g, Action::Target(obj(bears)));
+    run(&mut g, no_or_first);
+    assert!(!g.obj(bears).tapped && g.obj(p).tapped);
 }
 
 #[test]
@@ -1259,6 +1317,28 @@ fn immolating_souleater_pumps_for_red_or_life() {
 }
 
 #[test]
+fn immolating_souleater_may_pay_two_life_instead_of_red() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Immolating Souleater");
+    let life = g.players[0].life;
+    act(&mut g, Action::Activate(s, 0));
+    assert!(
+        matches!(g.decision, Some(Decision::LpEcPipsAsLife { phyrexian: true, .. })),
+        "{:?}",
+        g.decision
+    );
+    act(&mut g, Action::Amount(1));
+    settle(&mut g);
+    assert_eq!((g.power(s), g.players[0].life), (2, life - 2));
+    assert!(
+        g.permanents(0)
+            .filter(|&x| g.def_of(x).name == "Mountain")
+            .all(|x| !g.obj(x).tapped),
+        "no Mountain tapped"
+    );
+}
+
+#[test]
 fn winter_soldier_enters_tapped() {
     supported("Winter Soldier, Bucky Barnes");
     let mut g = game2();
@@ -1345,6 +1425,32 @@ fn toils_of_night_and_day_taps_two_different_permanents() {
 }
 
 #[test]
+fn toils_of_night_and_day_may_decline_one_of_the_two() {
+    let mut g = game2();
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Serra Angel");
+    let t = hand(&mut g, 0, "Toils of Night and Day");
+    act(&mut g, Action::Cast(t));
+    act(&mut g, Action::Target(obj(a)));
+    act(&mut g, Action::Target(obj(b)));
+    let mut answers = vec![Action::No, Action::Yes].into_iter();
+    let mut asked = 0;
+    run(&mut g, |g| {
+        if matches!(g.decision, Some(Decision::May)) {
+            asked += 1;
+            answers.next().expect("two questions")
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!(asked, 2, "one question per target");
+    assert!(
+        !g.obj(a).tapped && g.obj(b).tapped,
+        "No to the first, Yes to the second"
+    );
+}
+
+#[test]
 fn brimstone_roundup_makes_a_mercenary_on_the_second_spell() {
     supported("Brimstone Roundup");
     let mut g = game2();
@@ -1394,6 +1500,65 @@ fn genasi_enforcers_pumps_only_its_namesakes() {
             .myriad,
         1
     );
+}
+
+#[test]
+fn genasi_enforcers_myriad_attacks_each_other_opponent_at_four_seats() {
+    // Attacking seat 2 (not adjacent): myriad's copies attack seats 1 and 3, never seat 2 or its controller.
+    let mut g = multi(4);
+    let a = put(&mut g, 0, "Genasi Enforcers");
+    let mut asked = Vec::new();
+    attack_with(&mut g, &[a], 2, |g| {
+        if let Some(Decision::MyriadCopy { to, .. }) = &g.decision {
+            asked.push(*to);
+        }
+        yes_or_first(g)
+    });
+    asked.sort();
+    assert_eq!(asked, vec![1, 3], "asked once per other opponent");
+    let combat = g.combat.as_ref().expect("in combat");
+    let on = |q: usize| combat.attacked.iter().filter(|e| e.1 == q && e.0 != a).count();
+    assert_eq!(
+        (on(0), on(1), on(2), on(3)),
+        (0, 1, 0, 1),
+        "{:?}",
+        combat.attacked
+    );
+    assert_eq!(g.defending_player(a), 2);
+    let copies = tokens(&g, 0, "Genasi Enforcers");
+    assert_eq!(copies.len(), 2);
+    // The copies are named Genasi Enforcers, so the pump reaches them.
+    act(&mut g, Action::Activate(a, 0));
+    settle(&mut g);
+    assert!(copies.iter().all(|&c| g.power(c) == 2) && g.power(a) == 2);
+}
+
+#[test]
+fn become_immense_delves_the_cards_the_player_picks() {
+    supported("Become Immense");
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let gy: Vec<ObjId> = (0..6).map(|_| graveyard(&mut g, 0, "Plains")).collect();
+    let c = hand(&mut g, 0, "Become Immense");
+    act(&mut g, Action::Cast(c));
+    assert!(
+        matches!(g.decision, Some(Decision::ChooseDelve { .. })),
+        "{:?}",
+        g.decision
+    );
+    act(&mut g, Action::Amount(5));
+    assert!(
+        matches!(g.decision, Some(Decision::EscapeExile { need: 5, .. })),
+        "{:?}",
+        g.decision
+    );
+    for k in 1..6 {
+        act(&mut g, Action::Pick(gy[k]));
+    }
+    run(&mut g, pick(vec![obj(bears)]));
+    assert_eq!(g.obj(gy[0]).zone, Zone::Graveyard, "the one not picked stays");
+    assert!(gy[1..].iter().all(|&x| g.obj(x).zone == Zone::Exile));
+    assert_eq!((g.power(bears), g.toughness(bears)), (8, 8));
 }
 
 #[test]
@@ -1454,7 +1619,6 @@ fn every_lane_w5_ae_card_is_supported() {
     // Reap the Past: [needs:random][needs:count] X cards at random from your graveyard.
     // Mystic Skull // Mystic Monstrosity: [needs:other] back face's lands-have-"{T}: Add one mana of any color".
     // Lightmine Field: [needs:count] damage to each attacker equal to the number of attacking creatures.
-    // Become Immense: [needs:choice] delve exiles engine-chosen graveyard cards.
     // Aura Thief: [needs:other] gain control of all enchantments.
     // Mysterious Limousine: [needs:other] exile until it leaves, returning each other card exiled with it, on enters or attacks.
     // Madblind Mountain: [needs:branch] activate only if you control two or more red permanents.
