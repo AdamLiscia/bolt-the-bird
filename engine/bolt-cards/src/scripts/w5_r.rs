@@ -570,6 +570,13 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouCastSubtype("Merfolk"), vec![], vec![pay, merfolk]);
             },
         ),
+        // Wipe Away's bounce (pg_b) with Tendrils of Agony's storm (w5_j); put_pending_copies asks
+        // each copy for a new target.
+        "Temporal Fissure" => s(&["Return target permanent to its owner's hand.", "Storm"], |d, _| {
+            let any = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, ..Filter::ANY };
+            spell(d, vec![any], vec![Effect::Bounce(0)]);
+            on(d, When::YouCastThis, vec![], vec![Effect::CopySourceSpell { storm: true }]);
+        }),
         _ => None,
     }
 }
@@ -631,4 +638,5 @@ pub const W5_R_SCRIPTED: &[&str] = &[
     "Goblin-town Flunkies",
     "Age of Ultron",
     "Emperor Mihail II",
+    "Temporal Fissure",
 ];
