@@ -3,9 +3,310 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::RestrictedManaUse;
+use bolt_core::W3cFEffect;
 
-pub fn script(_name: &str) -> Option<Script> {
-    None
+const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
+
+fn gain(n: i32) -> Effect {
+    Effect::GainLife { who: Who::You, n }
 }
 
-pub const W5_D_SCRIPTED: &[&str] = &[];
+/// "Evoke {cost}" (CR 702.74), as pg_d1's.
+fn evoke(d: &mut CardDef, cost: &str) {
+    d.alt_cost = Some((ManaCost::parse(cost).expect("cost"), 0));
+    d.mana_ext.evoke = true;
+    on(d, When::Enters, vec![], vec![Effect::SacrificeIfEvoked]);
+}
+
+/// Exploit, as w3_c_f's.
+fn exploit(d: &mut CardDef) {
+    on(
+        d,
+        When::W3cFExploitEnters,
+        vec![],
+        vec![Effect::LaneW3cF(W3cFEffect::Exploit)],
+    );
+}
+
+pub fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
+    match name {
+        // Front as Bogwater Lumaret; the sacrifice as Tavern Scoundrel's; back as Vengeful Bloodwitch.
+        "Pious Evangel // Wayward Disciple" => s(
+            &[
+                "Whenever this creature or another creature you control enters, you gain 1 life.",
+                "{2}, {T}, Sacrifice another permanent: Transform this creature.",
+                "Back: Whenever this creature or another creature you control dies, target opponent loses 1 life and you gain 1 life.",
+            ],
+            |d, _| {
+                for when in [When::Enters, When::AnotherCreatureYouControlEnters] {
+                    on(d, when, vec![], vec![gain(1)]);
+                }
+                let n = activated(d, "{2}", true, vec![], vec![Effect::TransformSelf]);
+                d.activated[n].sacrifice_artifact_or_creature = true;
+                d.activated[n].lppa_sacrifice_any_permanent = true;
+                d.activated[n].sacrifice_another = true;
+                let b = d.back.as_mut().expect("Wayward Disciple");
+                let drain = vec![Effect::LoseLife { who: Who::TargetPlayer(0), n: 1 }, gain(1)];
+                on(b, When::CreatureYouControlDies, vec![OPPONENT], drain);
+            },
+        ),
+        // The end step as Y'shtola's.
+        "Knight of the Ebon Legion" => s(
+            &[
+                "{2}{B}: This creature gets +3/+3 and gains deathtouch until end of turn.",
+                "At the beginning of your end step, if a player lost 4 or more life this turn, put a +1/+1 counter on this creature.",
+            ],
+            |d, _| {
+                let grow = vec![
+                    Effect::PumpSelf { power: 3, toughness: 3 },
+                    Effect::GrantSelf { keywords: Keywords::DEATHTOUCH },
+                ];
+                activated(d, "{2}{B}", false, vec![], grow);
+                let lost = Condition::PlayerLostLifeThisTurnAtLeast(4);
+                let grow = vec![Effect::CountersSelf { n: 1 }];
+                conditional(d, When::EndStep { your_turn_only: true }, lost, vec![], grow);
+            },
+        ),
+        // Afterlife as Tithe Taker's.
+        "Seraph of the Scales" => s(
+            &[
+                "{W}: This creature gains vigilance until end of turn.",
+                "{B}: This creature gains deathtouch until end of turn.",
+                "Afterlife 2",
+            ],
+            |d, t| {
+                activated(d, "{W}", false, vec![], vec![Effect::GrantSelf { keywords: Keywords::VIGILANCE }]);
+                activated(d, "{B}", false, vec![], vec![Effect::GrantSelf { keywords: Keywords::DEATHTOUCH }]);
+                let spirits = Effect::CreateToken { who: Who::You, def: t.spirit_wb, n: 2 };
+                on(d, When::Dies, vec![], vec![spirits]);
+            },
+        ),
+        "Drana's Emissary" => s(
+            &["At the beginning of your upkeep, each opponent loses 1 life and you gain 1 life."],
+            |d, _| {
+                let drain = vec![Effect::LoseLife { who: Who::EachOpponent, n: 1 }, gain(1)];
+                on(d, When::Upkeep { your_turn_only: true }, vec![], drain);
+            },
+        ),
+        // As Lumbering Falls.
+        "Treetop Village" => s(
+            &[
+                "This land enters tapped.",
+                "{T}: Add {G}.",
+                "{1}{G}: This land becomes a 3/3 green Ape creature with trample until end of turn. It's still a land.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Green]));
+                let animate = Effect::BecomeCreatureUntilEotWith {
+                    power: 3,
+                    toughness: 3,
+                    subtypes: &["Ape"],
+                    keywords: Keywords::TRAMPLE,
+                    colors: Some([false, false, false, false, true]),
+                    artifact: false,
+                    all_creature_types: false,
+                };
+                activated(d, "{1}{G}", false, vec![], vec![animate]);
+            },
+        ),
+        // As Deny Reality's.
+        "Shardless Agent" => s(&["Cascade"], |d, _| {
+            on(d, When::CastThisSpell, vec![], vec![Effect::Cascade]);
+        }),
+        "Surgical Skullbomb" => s(
+            &[
+                "{1}, Sacrifice this artifact: Draw a card.",
+                "{2}{U}, Sacrifice this artifact: Return target creature to its owner's hand. Draw a card. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                let n = activated(d, "{1}", false, vec![], vec![draw(1)]);
+                d.activated[n].sacrifice_self = true;
+                let n = activated(d, "{2}{U}", false, vec![CREATURE], vec![Effect::Bounce(0), draw(1)]);
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        // As Moan of the Unhallowed's flashback; the return as w2_l5's.
+        "Dryad's Revival" => s(
+            &["Return target card from your graveyard to your hand.", "Flashback {4}{G}"],
+            |d, _| {
+                spell(d, vec![graveyard_cards(false, Controller::You)], vec![Effect::Bounce(0)]);
+                d.flashback = ManaCost::parse("{4}{G}");
+            },
+        ),
+        // As Soul's Attendant's "may", for any other creature dying.
+        "Deathgreeter" => s(&["Whenever another creature dies, you may gain 1 life."], |d, _| {
+            may(d, When::AnotherCreatureDies, vec![], vec![gain(1)]);
+        }),
+        // As Barrin, Master Wizard's "Sacrifice a permanent".
+        "Claws of Gix" => s(&["{1}, Sacrifice a permanent: You gain 1 life."], |d, _| {
+            let n = activated(d, "{1}", false, vec![], vec![gain(1)]);
+            d.activated[n].sacrifice_artifact_or_creature = true;
+            d.activated[n].lppa_sacrifice_any_permanent = true;
+        }),
+        // As Angel of Invention's.
+        "Weaponcraft Enthusiast" => s(&["Fabricate 2"], |d, t| {
+            on(d, When::Enters, vec![], vec![Effect::Fabricate { n: 2, servo: t.servo }]);
+        }),
+        // As Sidisi, Undead Vizier's.
+        "Fell Stinger" => s(
+            &["Exploit", "When this creature exploits a creature, target player draws two cards and loses 2 life."],
+            |d, _| {
+                exploit(d);
+                let hit = vec![
+                    Effect::Draw { who: Who::TargetPlayer(0), n: 2 },
+                    Effect::LoseLife { who: Who::TargetPlayer(0), n: 2 },
+                ];
+                on(d, When::W3cFExploits, vec![Filter::PLAYER], hit);
+            },
+        ),
+        // The damage as Plague Spitter's.
+        "Pestilence" => s(
+            &[
+                "At the beginning of the end step, if no creatures are on the battlefield, sacrifice this enchantment.",
+                "{B}: This enchantment deals 1 damage to each creature and each player.",
+            ],
+            |d, _| {
+                let none = Condition::NoCreaturesOnBattlefield;
+                conditional(d, When::EndStep { your_turn_only: false }, none, vec![], vec![Effect::SacrificeSource]);
+                let each = vec![
+                    damage(1, Recipient::EachCreature { without_flying: false }),
+                    damage(1, Recipient::EachPlayer),
+                ];
+                activated(d, "{B}", false, vec![], each);
+            },
+        ),
+        // The rider as an intervening "if" on the spell (`StopUnlessCondition`), as w3_s6's Infusion.
+        "Liliana's Triumph" => s(
+            &["Each opponent sacrifices a creature of their choice. If you control a Liliana planeswalker, each opponent also discards a card."],
+            |d, _| {
+                let edict = Effect::SacrificeCreatures { who: Who::EachOpponent, n: 1 };
+                let discard = Effect::Discard { who: Who::EachOpponent, n: 1 };
+                let mut a = Ability::new(vec![], vec![edict, Effect::StopUnlessCondition, discard]);
+                a.condition = Some(Condition::ControlSubtypeAtLeast("Liliana", 1));
+                d.spell = Some(a);
+            },
+        ),
+        // The blessing static as Radiant Destiny's.
+        "Illustrious Wanderglyph" => s(
+            &[
+                "Ascend",
+                "Other artifact creatures you control get +2/+2 as long as you have the city's blessing.",
+                "At the beginning of each upkeep, create a 1/1 colorless Gnome artifact creature token.",
+            ],
+            |d, t| {
+                d.ascend = true;
+                static_on(d, Scope::OtherYourArtifactCreatures, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                (st.power, st.toughness) = (2, 2);
+                st.condition = Some(StaticCondition::CitysBlessing);
+                let gnome = Effect::CreateToken { who: Who::You, def: t.gnome, n: 1 };
+                on(d, When::Upkeep { your_turn_only: false }, vec![], vec![gnome]);
+            },
+        ),
+        // Annihilator as Ulamog's Crusher's; evoke as Mulldrifter's.
+        "Nulldrifter" => s(
+            &["When you cast this spell, draw two cards.", "Annihilator 1", "Evoke {2}{U}"],
+            |d, _| {
+                on(d, When::CastThisSpell, vec![], vec![draw(2)]);
+                d.mp_pc.role = bolt_core::MpPcRole::ThatPlayer; // multiplayer: game/mp_pc.rs
+                on(d, When::Attacks, vec![], vec![Effect::SacrificePermanents { who: Who::EachOpponent, n: 1 }]);
+                evoke(d, "{2}{U}");
+            },
+        ),
+        // The 1/1 filter as Sorcerer's Wand's (`lppa_one_one`).
+        "Pendelhaven" => s(&["{T}: Add {G}.", "{T}: Target 1/1 creature gets +1/+2 until end of turn."], |d, _| {
+            d.mana = Some(ManaSource::of(&[Color::Green]));
+            let one_one = Filter { lppa_one_one: true, ..CREATURE };
+            activated(d, "", true, vec![one_one], vec![Effect::Pump { slot: 0, power: 1, toughness: 2 }]);
+        }),
+        // As Truck Toss.
+        "Wizard's Lightning" => s(
+            &["This spell costs {2} less to cast if you control a Wizard.", "Wizard's Lightning deals 3 damage to any target."],
+            |d, _| {
+                d.reduction = Some(Reduction::IfYouControl("Wizard".into(), 2));
+                spell(d, vec![Filter::ANY], vec![damage(3, Recipient::Target(0))]);
+            },
+        ),
+        // Its controller is known while the spell is on the stack: the loss first, as Ertai Resurrected's draw.
+        "Countersquall" => s(&["Counter target noncreature spell. Its controller loses 2 life."], |d, _| {
+            let noncreature = Filter { spell_creature: Some(false), ..SPELL };
+            let lose = Effect::LoseLife { who: Who::ControllerOf(0), n: 2 };
+            spell(d, vec![noncreature], vec![lose, Effect::Counter(0)]);
+        }),
+        // As Old Thrush's search to the top.
+        "Flamekin Harbinger" => s(
+            &["When this creature enters, you may search your library for an Elemental card, reveal it, then shuffle and put that card on top."],
+            |d, _| may(d, When::Enters, vec![], vec![search(SearchFor::Subtype("Elemental"), SearchTo::Top)]),
+        ),
+        // The Dragon mana as Desolation of Smaug's; the tokens as Lathliss's.
+        "Sarkhan, Fireblood" => s(
+            &[
+                "+1: You may discard a card. If you do, draw a card.",
+                "+1: Add two mana in any combination of colors. Spend this mana only to cast Dragon spells.",
+                "\u{2212}7: Create four 5/5 red Dragon creature tokens with flying.",
+            ],
+            |d, t| {
+                loyalty(d, 1, Ability::new(vec![], vec![Effect::MayDiscardToDraw]));
+                let mana = Effect::AddRestrictedMana { n: 2, use_: RestrictedManaUse::DragonSpell };
+                loyalty(d, 1, Ability::new(vec![], vec![mana]));
+                let dragons = Effect::CreateToken { who: Who::You, def: t.red_dragon_5, n: 4 };
+                loyalty(d, -7, Ability::new(vec![], vec![dragons]));
+            },
+        ),
+        // The exile as Aggressive Negotiations'.
+        "Thought-Knot Seer" => s(
+            &[
+                "When this creature enters, target opponent reveals their hand. You choose a nonland card from it and exile that card.",
+                "When this creature leaves the battlefield, target opponent draws a card.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![OPPONENT], vec![Effect::ChooseExileFromHand { slot: 0 }]);
+                let draws = Effect::Draw { who: Who::TargetPlayer(0), n: 1 };
+                on(d, When::LeavesBattlefield, vec![OPPONENT], vec![draws]);
+            },
+        ),
+        // Ward as Evin's; "a creature dies" as Goblin Sharpshooter's, plus its own death.
+        "Vein Ripper" => s(
+            &["Ward\u{2014}Sacrifice a creature.", "Whenever a creature dies, target opponent loses 2 life and you gain 2 life."],
+            |d, _| {
+                d.ward_sacrifice = 1;
+                d.ward_sacrifice_creature = true;
+                for when in [When::Dies, When::AnotherCreatureDies] {
+                    let drain = vec![Effect::LoseLife { who: Who::TargetPlayer(0), n: 2 }, gain(2)];
+                    on(d, when, vec![OPPONENT], drain);
+                }
+            },
+        ),
+        _ => None,
+    }
+}
+
+pub const W5_D_SCRIPTED: &[&str] = &[
+    "Pious Evangel // Wayward Disciple",
+    "Knight of the Ebon Legion",
+    "Seraph of the Scales",
+    "Drana's Emissary",
+    "Treetop Village",
+    "Shardless Agent",
+    "Surgical Skullbomb",
+    "Dryad's Revival",
+    "Deathgreeter",
+    "Claws of Gix",
+    "Weaponcraft Enthusiast",
+    "Fell Stinger",
+    "Pestilence",
+    "Liliana's Triumph",
+    "Illustrious Wanderglyph",
+    "Nulldrifter",
+    "Pendelhaven",
+    "Wizard's Lightning",
+    "Countersquall",
+    "Flamekin Harbinger",
+    "Sarkhan, Fireblood",
+    "Thought-Knot Seer",
+    "Vein Ripper",
+];
