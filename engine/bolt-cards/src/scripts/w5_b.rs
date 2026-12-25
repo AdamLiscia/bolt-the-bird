@@ -3,6 +3,15 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::game::w3c_a::{
+    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
+    W3cAWho as W,
+};
+
+/// Count on resolution, then do it (lane C_A's counts, game/w3c_a.rs).
+fn run(n: N, what: Do) -> Effect {
+    W3cAEffect::Run(n, what).effect()
+}
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -65,6 +74,48 @@ pub fn script(name: &str) -> Option<Script> {
                 may(d, when, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
             }
         }),
+        "Children of Korlis" => s(&["Sacrifice this creature: You gain life equal to the life you've lost this turn."], |d, _| {
+            let n = activated(d, "", false, vec![], vec![run(N::LifeLost(W::You), Do::GainLife(W::You))]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        "Dáin of the Ancient Halls" => s(
+            &["Whenever Dáin attacks, he deals damage equal to the number of Dwarves you control to each opponent."],
+            |d, _| {
+                let dwarves = N::Permanents(W::You, What::sub(&["Dwarf"]));
+                on(d, When::Attacks, vec![], vec![run(dwarves, Do::Damage(To::Players(W::Opponents)))]);
+            },
+        ),
+        "Blood Divination" => s(&["As an additional cost to cast this spell, sacrifice a creature.", "Draw three cards."], |d, _| {
+            d.extra_cost = Some(ExtraCost::SacrificeCreature);
+            spell(d, vec![], vec![draw(3)]);
+        }),
+        "Grasp of Darkness" => s(&["Target creature gets -4/-4 until end of turn."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::Pump { slot: 0, power: -4, toughness: -4 }]);
+        }),
+        "Festering Gulch" => s(
+            &["This land enters tapped.", "When this land enters, it deals 1 damage to target opponent.", "{T}: Add {B} or {G}."],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Black, Color::Green]));
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                on(d, When::Enters, vec![opponent], vec![damage(1, Recipient::Target(0))]);
+            },
+        ),
+        "Sultai Ascendancy" => s(&["At the beginning of your upkeep, surveil 2."], |d, _| {
+            on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::Surveil { n: 2 }]);
+        }),
+        "Refocus" => s(&["Untap target creature.", "Draw a card."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::UntapTarget(0), draw(1)]);
+        }),
+        "Crushing Disappointment" => s(&["Each player loses 2 life. You draw two cards."], |d, _| {
+            spell(d, vec![], vec![run(N::Fixed(2), Do::LoseLife(W::Everyone)), draw(2)]);
+        }),
+        "Obliterating Bolt" => s(
+            &["Obliterating Bolt deals 4 damage to target creature or planeswalker. If that creature or planeswalker would die this turn, exile it instead."],
+            |d, _| {
+                spell(d, vec![CREATURE_OR_PLANESWALKER], vec![Effect::ExileIfDiesThisTurn(0), damage(4, Recipient::Target(0))]);
+            },
+        ),
         _ => None,
     }
 }
@@ -78,4 +129,13 @@ pub const W5_B_SCRIPTED: &[&str] = &[
     "Petrified Field",
     "Dark Prophecy",
     "Lifegift",
+    "Children of Korlis",
+    "Dáin of the Ancient Halls",
+    "Blood Divination",
+    "Grasp of Darkness",
+    "Festering Gulch",
+    "Sultai Ascendancy",
+    "Refocus",
+    "Crushing Disappointment",
+    "Obliterating Bolt",
 ];

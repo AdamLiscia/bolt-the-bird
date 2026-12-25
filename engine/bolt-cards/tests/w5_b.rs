@@ -395,6 +395,130 @@ fn lifegift_gains_for_any_land_entering() {
     assert_eq!(life(&g), vec![42, 40]);
 }
 
+/// `advance`, answering decisions with Yes when it's offered.
+fn advance_yes(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => yes_or_first(g),
+        };
+        act(g, a);
+    }
+}
+
+fn in_graveyard(g: &Game, p: usize, name: &str) -> usize {
+    g.players[p]
+        .graveyard
+        .iter()
+        .filter(|&&c| g.def_of(c).name == name)
+        .count()
+}
+
+#[test]
+fn children_of_korlis_gains_back_the_life_lost_this_turn() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Children of Korlis");
+    let cd = hand(&mut g, 0, "Crushing Disappointment");
+    cast_with(&mut g, cd, first);
+    assert_eq!(life(&g), vec![38, 38]);
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![40, 38]);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}
+
+#[test]
+fn dain_deals_damage_per_dwarf_to_each_opponent_at_four_seats() {
+    let mut g = multi(4);
+    let d = put(&mut g, 0, "Dáin of the Ancient Halls");
+    put(&mut g, 0, "Dwarven Trader");
+    put(&mut g, 2, "Dwarven Trader");
+    attack(&mut g, &[(d, 2)], first);
+    // 2 Dwarves you control (Dáin and the Trader): 2 to each opponent, plus Dáin's 4 combat damage to seat 2.
+    assert_eq!(life(&g), vec![40, 38, 34, 38]);
+}
+
+#[test]
+fn blood_divination_sacrifices_a_creature_and_draws_three() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let bd = hand(&mut g, 0, "Blood Divination");
+    let n = hand_len(&g, 0);
+    act(&mut g, Action::CastWith(bd, b));
+    settle(&mut g);
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+    assert_eq!(hand_len(&g, 0), n - 1 + 3);
+}
+
+#[test]
+fn grasp_of_darkness_kills_a_four_toughness_creature() {
+    let mut g = game2();
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let gr = hand(&mut g, 0, "Grasp of Darkness");
+    cast_with(&mut g, gr, pick(t(b)));
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+}
+
+#[test]
+fn festering_gulch_pings_a_far_opponent_at_four_seats() {
+    let mut g = multi(4);
+    let l = play_land(&mut g, 0, "Festering Gulch", |g: &Game| {
+        assert!(!can(g, Action::Target(Target::Player(0))), "an opponent");
+        Action::Target(Target::Player(2))
+    });
+    assert_eq!(life(&g), vec![40, 40, 39, 40]);
+    assert!(g.obj(l).tapped);
+}
+
+#[test]
+fn sultai_ascendancy_surveils_two_in_your_upkeep() {
+    let mut g = game2();
+    put(&mut g, 0, "Sultai Ascendancy");
+    top(&mut g, 0, "Grizzly Bears");
+    top(&mut g, 0, "Grizzly Bears");
+    top(&mut g, 1, "Grizzly Bears");
+    advance_yes(&mut g, |g| (g.turn, g.step) == (5, Step::Main1));
+    assert_eq!(in_graveyard(&g, 0, "Grizzly Bears"), 2);
+    assert_eq!(in_graveyard(&g, 1, "Grizzly Bears"), 0, "your upkeep only");
+}
+
+#[test]
+fn refocus_untaps_and_draws() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    g.objects[b.0 as usize].tapped = true;
+    let r = hand(&mut g, 0, "Refocus");
+    let n = hand_len(&g, 0);
+    cast_with(&mut g, r, pick(t(b)));
+    assert!(!g.obj(b).tapped);
+    assert_eq!(hand_len(&g, 0), n);
+}
+
+#[test]
+fn crushing_disappointment_drains_every_player_at_four_seats() {
+    let mut g = multi(4);
+    let c = hand(&mut g, 0, "Crushing Disappointment");
+    let n: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+    cast_with(&mut g, c, first);
+    assert_eq!(life(&g), vec![38, 38, 38, 38]);
+    let after: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+    assert_eq!(after, vec![n[0] + 1, n[1], n[2], n[3]]);
+}
+
+#[test]
+fn obliterating_bolt_exiles_what_it_kills() {
+    let mut g = game2();
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let o = hand(&mut g, 0, "Obliterating Bolt");
+    cast_with(&mut g, o, pick(t(b)));
+    assert_eq!(g.obj(b).zone, Zone::Exile);
+}
+
 #[test]
 fn every_lane_w5_b_card_is_supported() {
     // Parked, one line per card:
