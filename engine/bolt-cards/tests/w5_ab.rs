@@ -1331,3 +1331,143 @@ fn neverwinter_dryad_fetches_a_basic_forest_tapped() {
     assert_eq!(g.obj(f).zone, Zone::Battlefield);
     assert!(g.obj(f).tapped);
 }
+
+#[test]
+fn cinder_pyromancer_pings_a_far_player_and_untaps_on_red() {
+    let mut g = game_n(4);
+    let c = put(&mut g, 0, "Cinder Pyromancer");
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, pick(vec![Target::Player(2)]));
+    assert_eq!(life(&g), vec![40, 40, 39, 40]);
+    assert!(g.obj(c).tapped);
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, b, |g: &Game| match g.pending {
+        Pending::ChooseTarget(_) => Action::Target(Target::Player(2)),
+        _ => yes_or_first(g),
+    });
+    assert!(!g.obj(c).tapped, "a red spell untapped it");
+}
+
+#[test]
+fn raiders_spoils_pumps_and_warriors_draw() {
+    let mut g = game2();
+    put(&mut g, 0, "Raiders' Spoils");
+    let w = put(&mut g, 0, "Plasma Jockey");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!(g.power(bears), 3);
+    let n = hand_len(&g, 0);
+    declare(&mut g, &[w]);
+    while g.step != Step::Main2 {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => yes_or_first(&g),
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(hand_len(&g, 0), n + 1);
+    assert_eq!(life(&g)[0], 39, "paid 1 life");
+}
+
+#[test]
+fn murder_investigation_makes_soldiers_by_power() {
+    let mut g = game2();
+    let angel = put(&mut g, 0, "Serra Angel");
+    let m = hand(&mut g, 0, "Murder Investigation");
+    cast_with(&mut g, m, pick(vec![Target::Object(angel)]));
+    g.objects[angel.0 as usize].tapped = true;
+    let s = hand(&mut g, 0, "Swift Response");
+    cast_with(&mut g, s, pick(vec![Target::Object(angel)]));
+    let t = tokens(&g, 0, "Soldier");
+    assert_eq!(t.len(), 4);
+    assert!(g.def_of(t[0]).colors[0]);
+}
+
+#[test]
+fn fleetwheel_cruiser_animates_on_entering() {
+    let mut g = game2();
+    let f = hand(&mut g, 0, "Fleetwheel Cruiser");
+    cast_with(&mut g, f, first);
+    assert!(g.types_of(f).creature);
+    turn_of(&mut g, 4, 1);
+    assert!(!g.types_of(f).creature, "until end of turn");
+}
+
+#[test]
+fn grindclock_mills_a_far_player_by_counters() {
+    let mut g = game_n(4);
+    let c = put(&mut g, 0, "Grindclock");
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    turn_of(&mut g, 7, 0);
+    let before: Vec<usize> = (0..4).map(|p| gy(&g, p)).collect();
+    act(&mut g, Action::Activate(c, 1));
+    run(&mut g, pick(vec![Target::Player(2)]));
+    let after: Vec<usize> = (0..4).map(|p| gy(&g, p)).collect();
+    assert_eq!(after, vec![before[0], before[1], before[2] + 1, before[3]]);
+}
+
+#[test]
+fn tel_jilad_stylus_bottoms_your_own_permanent() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Tel-Jilad Stylus");
+    let mine = put(&mut g, 0, "Sol Ring");
+    let theirs = put(&mut g, 1, "Sol Ring");
+    act(&mut g, Action::Activate(s, 0));
+    let t = object_targets(&g);
+    assert!(t.contains(&mine) && !t.contains(&theirs));
+    run(&mut g, pick(vec![Target::Object(mine)]));
+    assert_eq!(g.obj(mine).zone, Zone::Library);
+    assert_eq!(g.players[0].library[0], mine, "the bottom");
+}
+
+#[test]
+fn primal_order_burns_each_player_by_nonbasics() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Primal Order");
+    put(&mut g, 2, "Tramway Station");
+    put(&mut g, 2, "Terminal Moraine");
+    put(&mut g, 1, "Terminal Moraine");
+    turn_of(&mut g, 5, 2);
+    assert_eq!(life(&g), vec![40, 39, 38, 40]);
+}
+
+#[test]
+fn twinblade_geist_disturbs_into_an_aura() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let tg = graveyard(&mut g, 0, "Twinblade Geist // Twinblade Invocation");
+    let cast = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::CastFromGraveyard(x) | Action::CastAlternative(x) | Action::CastFromGraveyardAs(x, _) if *x == tg))
+        .expect("disturb from the graveyard");
+    act(&mut g, cast);
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert!(g.keywords(bears).has(Keywords::DOUBLE_STRIKE));
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, b, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.obj(tg).zone, Zone::Exile);
+}
+
+#[test]
+fn ajanis_presence_strives() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Llanowar Elves");
+    let p = hand(&mut g, 0, "Ajani's Presence");
+    act(&mut g, Action::CastModal(p, 1));
+    run(&mut g, pick(vec![Target::Object(a), Target::Object(b)]));
+    assert_eq!((g.power(a), g.power(b)), (3, 2));
+    assert!(g.keywords(b).has(Keywords::INDESTRUCTIBLE));
+}
+
+#[test]
+fn bottle_golems_gain_its_last_power() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Bottle Golems");
+    let s = hand(&mut g, 0, "Swift Response");
+    g.objects[b.0 as usize].tapped = true;
+    cast_with(&mut g, s, pick(vec![Target::Object(b)]));
+    assert_eq!(life(&g)[0], 43);
+}

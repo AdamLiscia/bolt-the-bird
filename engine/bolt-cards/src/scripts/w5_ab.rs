@@ -669,6 +669,109 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_self = true;
             },
         ),
+        "Cinder Pyromancer" => s(
+            &["{T}: This creature deals 1 damage to target player or planeswalker.", "Whenever you cast a red spell, you may untap this creature."],
+            |d, _| {
+                let f = Filter { creatures: false, ..Filter::ANY };
+                activated(d, "", true, vec![f], vec![damage(1, Recipient::Target(0))]);
+                may(d, When::YouCastColor(3), vec![], vec![Effect::UntapSelf]);
+            },
+        ),
+        // As War Effort's anthem and Moria Marauder's per-creature trigger, with Savra's MayPayLife.
+        "Raiders' Spoils" => s(
+            &[
+                "Creatures you control get +1/+0.",
+                "Whenever a Warrior you control deals combat damage to a player, you may pay 1 life. If you do, draw a card.",
+            ],
+            |d, _| {
+                static_on(d, Scope::YourCreatures, false, Keywords::NONE);
+                d.statics.last_mut().expect("just added").power = 1;
+                let when = When::YourCreatureOfSubtypesDealsCombatDamageToPlayer(&["Warrior"]);
+                on(d, when, vec![], vec![Effect::MayPayLife(1), draw(1)]);
+            },
+        ),
+        // Pattern of Rebirth's trigger; X is the creature's last-known power.
+        "Murder Investigation" => s(
+            &["Enchant creature you control", "When enchanted creature dies, create X 1/1 white Soldier creature tokens, where X is its power."],
+            |d, t| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![YOUR_CREATURE], vec![]));
+                let them = run(N::Extra(Stat::Power), Do::Tokens { who: W::You, def: t.grown("soldier_1_1_white") });
+                on(d, When::EnchantedCreatureDies, vec![], vec![them]);
+            },
+        ),
+        // As Bespoke Battlewagon's CrewedSelf; trample and haste from the keywords.
+        "Fleetwheel Cruiser" => s(&["When this Vehicle enters, it becomes an artifact creature until end of turn.", "Crew 2"], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::CrewedSelf]);
+            let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+            d.activated[n].crew = 2;
+        }),
+        // As Otherworld Atlas's counter.
+        "Grindclock" => s(
+            &["{T}: Put a charge counter on this artifact.", "{T}: Target player mills X cards, where X is the number of charge counters on this artifact."],
+            |d, _| {
+                activated(d, "", true, vec![], vec![Effect::KindCounterSelf(1)]);
+                activated(d, "", true, vec![Filter::PLAYER], vec![run(N::Source(Stat::KindCounters), Do::Mill(W::Slot(0)))]);
+            },
+        ),
+        // As Banishing Stroke's.
+        "Tel-Jilad Stylus" => s(&["{T}: Put target permanent you own on the bottom of your library."], |d, _| {
+            let yours = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, owned_by_you: true, ..Filter::ANY };
+            activated(d, "", true, vec![yours], vec![Effect::ToLibrary(0, false)]);
+        }),
+        "Primal Order" => s(
+            &["At the beginning of each player's upkeep, this enchantment deals damage to that player equal to the number of nonbasic lands they control."],
+            |d, _| {
+                const NONBASICS: N = N::Permanents(W::Active, What { nonbasic: true, ..What::LAND });
+                on(d, When::Upkeep { your_turn_only: false }, vec![], vec![run(NONBASICS, Do::Damage(To::Players(W::Active)))]);
+            },
+        ),
+        // Disturb as Katilda's; double strike from the keywords.
+        "Twinblade Geist // Twinblade Invocation" => s(
+            &[
+                "Disturb {2}{W}",
+                "Back: Enchant creature",
+                "Back: Enchanted creature has double strike.",
+                "Back: If Twinblade Invocation would be put into a graveyard from anywhere, exile it instead.",
+            ],
+            |d, _| {
+                d.lp_dk.disturb = ManaCost::parse("{2}{W}");
+                let b = d.back.as_mut().expect("Twinblade Invocation");
+                b.aura = true;
+                b.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(b, false, 0, 0, Keywords::DOUBLE_STRIKE);
+                b.lp_dk.exile_instead_of_graveyard = true;
+            },
+        ),
+        // Strive as Solidarity of Heroes (capped at five targets).
+        "Ajani's Presence" => s(
+            &[
+                "Strive \u{2014} This spell costs {2}{W} more to cast for each target beyond the first.",
+                "Any number of target creatures each get +1/+1 and gain indestructible until end of turn.",
+            ],
+            |d, _| {
+                d.modes = (1..=5u8)
+                    .map(|k| {
+                        let effects = (0..k)
+                            .flat_map(|i| {
+                                [
+                                    Effect::Pump { slot: i, power: 1, toughness: 1 },
+                                    Effect::Grant { slot: i, keywords: Keywords::INDESTRUCTIBLE },
+                                ]
+                            })
+                            .collect();
+                        Ability::new(vec![CREATURE; k as usize], effects)
+                    })
+                    .collect();
+                d.mode_costs = ["{0}", "{2}{W}", "{4}{W}{W}", "{6}{W}{W}{W}", "{8}{W}{W}{W}{W}"]
+                    .map(|c| ManaCost::parse(c).expect("cost"))
+                    .to_vec();
+            },
+        ),
+        // Its last-known power; trample from the keywords.
+        "Bottle Golems" => s(&["When this creature dies, you gain life equal to its power."], |d, _| {
+            on(d, When::Dies, vec![], vec![run(N::Source(Stat::Power), Do::GainLife(W::You))]);
+        }),
         _ => None,
     }
 }
@@ -756,4 +859,14 @@ pub const W5_AB_SCRIPTED: &[&str] = &[
     "Mantle of the Wolf",
     "Bitter Chill",
     "Neverwinter Dryad",
+    "Cinder Pyromancer",
+    "Raiders' Spoils",
+    "Murder Investigation",
+    "Fleetwheel Cruiser",
+    "Grindclock",
+    "Tel-Jilad Stylus",
+    "Primal Order",
+    "Twinblade Geist // Twinblade Invocation",
+    "Ajani's Presence",
+    "Bottle Golems",
 ];
