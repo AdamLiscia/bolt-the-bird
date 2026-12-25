@@ -849,6 +849,24 @@ fn kami_of_the_waning_moon_gives_fear_on_a_spirit_spell() {
 }
 
 #[test]
+fn kami_of_the_waning_moon_counts_a_changeling_spell_as_a_spirit() {
+    supported("Changeling Outcast");
+    let mut g = game2();
+    put(&mut g, 0, "Kami of the Waning Moon");
+    let v = put(&mut g, 0, "Omenspeaker");
+    let c = hand(&mut g, 0, "Changeling Outcast");
+    let mut asked = 0;
+    cast_with(&mut g, c, |g| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            asked += 1;
+        }
+        pick(vec![obj(v)])(g)
+    });
+    assert_eq!(asked, 1, "one trigger");
+    assert!(g.keywords(v).has(Keywords::FEAR));
+}
+
+#[test]
 fn serene_steward_pays_w_for_a_counter_when_you_gain_life() {
     let mut g = game2();
     put(&mut g, 0, "Serene Steward");
@@ -972,6 +990,86 @@ fn wretched_anurid_costs_a_life_for_any_creature() {
     let b = hand(&mut g, 1, "Orochi Sustainer");
     cast_with(&mut g, b, first);
     assert_eq!(life(&g)[0], 38);
+}
+
+#[test]
+fn wretched_anurid_costs_a_life_for_a_far_opponents_creature_at_four_seats() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Wretched Anurid");
+    turn_of(&mut g, 5, 2);
+    let b = hand(&mut g, 2, "Orochi Sustainer");
+    cast_with(&mut g, b, first);
+    assert_eq!(
+        life(&g),
+        vec![39, 40, 40, 40],
+        "only the Anurid's controller loses life"
+    );
+}
+
+#[test]
+fn feeling_of_dread_taps_up_to_two_different_creatures_and_flashes_back() {
+    supported("Feeling of Dread");
+    let mut g = game2();
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Serra Angel");
+    let c = hand(&mut g, 0, "Feeling of Dread");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(obj(a)));
+    assert!(!object_targets(&g).contains(&a), "not the same creature twice");
+    act(&mut g, Action::Target(obj(b)));
+    settle(&mut g);
+    assert!(g.obj(a).tapped && g.obj(b).tapped);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    // Flashback, choosing only one.
+    let d = put(&mut g, 1, "Grizzly Bears");
+    let e = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::CastFlashback(c));
+    act(&mut g, Action::Target(obj(d)));
+    run(&mut g, no_or_first); // "up to": stop after one
+    assert!(g.obj(d).tapped && !g.obj(e).tapped);
+    assert_eq!(g.obj(c).zone, Zone::Exile);
+}
+
+#[test]
+fn grand_entryway_makes_a_glimmer_and_the_rotunda_counters_two_creatures() {
+    supported("Grand Entryway // Elegant Rotunda");
+    let mut g = game2();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let room = hand(&mut g, 0, "Grand Entryway // Elegant Rotunda");
+    cast_with(&mut g, room, first);
+    assert_eq!(g.obj(room).zone, Zone::Battlefield);
+    let glimmer = tokens(&g, 0, "Glimmer");
+    assert_eq!(glimmer.len(), 1);
+    assert_eq!((g.power(glimmer[0]), g.toughness(glimmer[0])), (1, 1));
+    assert_eq!(
+        (g.obj(a).counters, g.obj(b).counters),
+        (0, 0),
+        "the Rotunda is locked"
+    );
+    act(&mut g, Action::Activate(room, bolt_core::ROOM_UNLOCK + 1));
+    let mut offered_again = false;
+    let mut picked = Vec::new();
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        for x in [a, b] {
+            if !picked.contains(&x) && l.contains(&Action::Target(obj(x))) {
+                picked.push(x);
+                return Action::Target(obj(x));
+            }
+        }
+        if picked.len() == 1 && l.contains(&Action::Target(obj(picked[0]))) {
+            offered_again = true;
+        }
+        l[0]
+    });
+    assert!(!offered_again, "not the same creature twice");
+    assert_eq!((g.obj(a).counters, g.obj(b).counters), (1, 1));
+    assert_eq!(
+        tokens(&g, 0, "Glimmer").len(),
+        1,
+        "unlocking the Rotunda makes no Glimmer"
+    );
 }
 
 #[test]
@@ -1505,9 +1603,7 @@ fn every_lane_w5_ad_card_is_supported() {
     // Chalk Outline: [needs:other] no "creature cards leave your graveyard" trigger outside your turn (only Thran Vigil's).
     // Soul Enervation: [needs:other] no "creature cards leave your graveyard" trigger outside your turn (only Thran Vigil's).
     // Goblin Bangchuckers: [needs:other] the coin flip exists, but no "deals 2 damage to itself".
-    // Feeling of Dread: [needs:other] two "target creature" slots can pick the same creature.
     // Narnam Renegade: [needs:keyword-trigger] revolt as an "enters with a counter" condition (enters_counters ignores W3cFRevolt).
-    // Grand Entryway // Elegant Rotunda: [needs:other] "each of up to two target creatures" slots can pick the same creature.
     // Livaan, Cultist of Tiamat: [needs:count] no pump by the triggering spell's mana value.
     // Cavern Stomper: [needs:other] "can't be blocked by power 2 or less" exists only for a targeted creature, not the source.
     // Tranquilize: [needs:counters] three stun counters in one event (only TapAndStun's one at a time).

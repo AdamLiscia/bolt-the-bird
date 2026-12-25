@@ -3,6 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::effect::{W3cCast, W3cKind, W3cWhen};
 use bolt_core::LpPaEffect;
 
 /// Extort (CR 702.101), as week_wa's: "Whenever you cast a spell, you may pay {W/B}. If you do,
@@ -190,6 +191,8 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{6}", true, vec![], vec![search(SearchFor::Any, SearchTo::Hand)]);
             },
         ),
+        // Cap (the existing effect's): "can't block" applies to the creatures without flying as it resolves, so a
+        // creature that enters later, or loses flying later, this turn can still block.
         "Fire of Orthanc" => s(
             &["Destroy target artifact or land. Creatures without flying can't block this turn."],
             |d, _| {
@@ -276,13 +279,13 @@ pub fn script(name: &str) -> Option<Script> {
                 chapter(d, 3, Ability::new(vec![], vec![pump]));
             },
         ),
-        // Spirit or Arcane as Kiri-Onna's: one trigger for each.
+        // Spirit or Arcane as Double Down's outlaw spells: one trigger, and changeling spells are Spirits.
         "Kami of the Waning Moon" => s(
             &["Whenever you cast a Spirit or Arcane spell, target creature gains fear until end of turn."],
             |d, _| {
-                for sub in ["Spirit", "Arcane"] {
-                    on(d, When::YouCastSubtype(sub), vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::FEAR }]);
-                }
+                let which = W3cCast { subtypes: &["Spirit", "Arcane"], ..W3cCast::of(W3cKind::Any) };
+                let fear = Effect::Grant { slot: 0, keywords: Keywords::FEAR };
+                on(d, When::W3cC(W3cWhen::YouCast(which)), vec![CREATURE], vec![fear]);
             },
         ),
         "Serene Steward" => s(
@@ -310,7 +313,8 @@ pub fn script(name: &str) -> Option<Script> {
         "Solidarity" => s(&["Creatures you control get +0/+5 until end of turn."], |d, _| {
             spell(d, vec![], vec![Effect::PumpAll { who: Who::You, power: 0, toughness: 5 }]);
         }),
-        // As Captain Kathryn Janeway's "that creature explores".
+        // As Captain Kathryn Janeway's "that creature explores". Cap (Janeway's recipe): if the Scout has left the
+        // battlefield before the trigger resolves, it doesn't explore (the rules still reveal, and a land goes to hand).
         "Cenote Scout" => s(&["When this creature enters, it explores."], |d, _| {
             let it = Filter { triggering: true, ..CREATURE };
             on(d, When::Enters, vec![it], vec![Effect::Explore(0)]);
@@ -457,7 +461,8 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana = Some(ManaSource::of(&[Color::White]));
             },
         ),
-        // Addendum as Unbreakable Formation's.
+        // Addendum as Unbreakable Formation's. Cap (that recipe): "your main phase" is checked as it resolves, not as
+        // it was cast (the same in practice, except for a copy).
         "Arrester's Zeal" => s(
             &[
                 "Target creature gets +2/+2 until end of turn.",
@@ -474,6 +479,26 @@ pub fn script(name: &str) -> Option<Script> {
                 );
                 a.condition = Some(Condition::YourMainPhase);
                 d.spell = Some(a);
+            },
+        ),
+        // "Up to two target creatures" is one target word: the two identical slots can't pick the same creature.
+        "Feeling of Dread" => s(&["Tap up to two target creatures.", "Flashback {1}{U}"], |d, _| {
+            d.flashback = ManaCost::parse("{1}{U}");
+            d.spell = Some(up_to(vec![CREATURE; 2], vec![Effect::Tap(0), Effect::Tap(1)]));
+        }),
+        // A Room (CR 709.5), as Bottomless Pool // Locker Room.
+        "Grand Entryway // Elegant Rotunda" => s(
+            &[
+                "When you unlock this door, create a 1/1 white Glimmer enchantment creature token.",
+                "Split: When you unlock this door, put a +1/+1 counter on each of up to two target creatures.",
+            ],
+            |d, t| {
+                d.zones.room = true;
+                omen(d, Ability::new(vec![], vec![]));
+                let glimmer = Effect::CreateToken { who: Who::You, def: t.glimmer, n: 1 };
+                d.triggers.push(Trigger { when: When::UnlockThisDoor(0), ability: Ability::new(vec![], vec![glimmer]) });
+                let counters = up_to(vec![CREATURE; 2], vec![Effect::Counters { slot: 0, n: 1 }, Effect::Counters { slot: 1, n: 1 }]);
+                d.triggers.push(Trigger { when: When::UnlockThisDoor(1), ability: counters });
             },
         ),
         "Aether Tradewinds" => s(
@@ -612,7 +637,8 @@ pub fn script(name: &str) -> Option<Script> {
             let with_counter = Filter { plus_counter: true, ..CREATURE };
             activated(d, "{1}{G}", false, vec![with_counter], vec![Effect::Regenerate(0)]);
         }),
-        // Suspend as Glimpse of Tomorrow's.
+        // Suspend as Glimpse of Tomorrow's. Cap (Glimpse's recipe): suspending it is an activated ability that uses the
+        // stack, not a special action.
         "Rift Bolt" => s(&["Rift Bolt deals 3 damage to any target.", "Suspend 1—{R}"], |d, _| {
             spell(d, vec![Filter::ANY], vec![damage(3, Recipient::Target(0))]);
             let n = activated(d, "{R}", false, vec![], vec![Effect::SuspendSource(1)]);
@@ -674,6 +700,8 @@ pub fn script(name: &str) -> Option<Script> {
 
 pub const W5_AD_SCRIPTED: &[&str] = &[
     "Benthic Infiltrator",
+    "Feeling of Dread",
+    "Grand Entryway // Elegant Rotunda",
     "Omenspeaker",
     "Fade into Antiquity",
     "Uktabi Orangutan",
