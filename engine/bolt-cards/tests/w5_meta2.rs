@@ -702,6 +702,155 @@ fn phelia_blinking_your_own_permanent_grows_phelia() {
     assert_eq!(g.obj(phelia).counters, 1, "a +1/+1 counter");
 }
 
+// ---- review fixes: free casts, converge, resolution checks, Phelia edges ----
+
+/// Casts Bloodbraid Elf for seat 0 and casts the cascaded `hit` (on top of the library) free,
+/// targeting `target` if it asks.
+fn cascade_into(g: &mut Game, hit: ObjId, target: Option<ObjId>) {
+    put(g, 0, "Mountain");
+    let elf = hand(g, 0, "Bloodbraid Elf");
+    act(g, Action::Cast(elf));
+    let mut guard = 0;
+    while !g.items.is_empty() || !g.triggered.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(guard < 300, "stuck at {:?}", g.pending);
+        let l = g.legal_actions();
+        let a = if l.contains(&Action::Cast(hit)) {
+            Action::Cast(hit)
+        } else if let Some(t) = target.filter(|&t| l.contains(&Action::Target(Target::Object(t)))) {
+            Action::Target(Target::Object(t))
+        } else if l.contains(&Action::CastX(hit, 0)) {
+            Action::CastX(hit, 0)
+        } else if l.contains(&Action::PassPriority) {
+            Action::PassPriority
+        } else {
+            no_or_first(g)
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn chalice_of_the_void_counters_a_cascaded_spell_at_its_mana_value_with_x_zero() {
+    let mut g = game2();
+    let c = put(&mut g, 1, "Chalice of the Void");
+    g.objects[c.0 as usize].kind_counters = 2;
+    let thopter = put(&mut g, 1, "Ornithopter");
+    let w = top(&mut g, 0, "Wrath of the Skies");
+    cascade_into(&mut g, w, None);
+    assert_eq!(
+        g.obj(w).zone,
+        Zone::Graveyard,
+        "cast free (X = 0, mana value 2) and countered"
+    );
+    assert_eq!(g.obj(thopter).zone, Zone::Battlefield, "it never resolved");
+}
+
+#[test]
+fn chalice_of_the_void_cast_for_x_zero_counters_mana_value_zero() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Chalice of the Void");
+    let a = cast_x0(&g, c);
+    act(&mut g, a);
+    settle(&mut g);
+    assert_eq!((g.obj(c).zone, g.obj(c).kind_counters), (Zone::Battlefield, 0));
+    let o = hand(&mut g, 0, "Ornithopter");
+    cast_with(&mut g, o, first);
+    assert_eq!(g.obj(o).zone, Zone::Graveyard, "mana value 0, countered");
+}
+
+#[test]
+fn free_prismatic_ending_has_converge_zero() {
+    let mut g = game2();
+    let thopter = put(&mut g, 1, "Ornithopter");
+    let pe = top(&mut g, 0, "Prismatic Ending");
+    cascade_into(&mut g, pe, Some(thopter));
+    assert_eq!(g.obj(thopter).zone, Zone::Exile, "mana value 0 at converge 0");
+
+    let mut g = game2();
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let pe = top(&mut g, 0, "Prismatic Ending");
+    cascade_into(&mut g, pe, Some(elves));
+    assert_eq!(
+        g.obj(elves).zone,
+        Zone::Battlefield,
+        "no mana spent: mana value 1 stays"
+    );
+}
+
+#[test]
+fn prismatic_ending_counts_each_color_spent() {
+    let mut g = game_with(2, 0);
+    put(&mut g, 0, "Plains");
+    put(&mut g, 0, "Island");
+    let stone = put(&mut g, 1, "Mind Stone");
+    let pe = hand(&mut g, 0, "Prismatic Ending");
+    act(&mut g, Action::CastX(pe, 1));
+    run(&mut g, pick(vec![Target::Object(stone)]));
+    assert_eq!(g.obj(stone).zone, Zone::Exile, "white and blue: converge 2");
+}
+
+#[test]
+fn unholy_heat_checks_delirium_as_it_resolves() {
+    let mut g = game2();
+    for n in ["Plains", "Llanowar Elves", "Sol Ring"] {
+        graveyard(&mut g, 0, n);
+    }
+    let hoof = put(&mut g, 1, "Craterhoof Behemoth");
+    let h = hand(&mut g, 0, "Unholy Heat");
+    act(&mut g, Action::Cast(h));
+    act(&mut g, Action::Target(Target::Object(hoof)));
+    graveyard(&mut g, 0, "Lightning Bolt"); // the fourth type arrives before it resolves
+    settle(&mut g);
+    assert_eq!(g.obj(hoof).zone, Zone::Graveyard, "6 damage");
+}
+
+fn phelia_attacks_exiling(g: &mut Game, phelia: ObjId, x: ObjId) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(g, Action::Attack(phelia));
+    act(g, Action::FinishAttacks);
+    run(g, pick(vec![Target::Object(x)]));
+}
+
+#[test]
+fn phelia_gone_before_the_end_step_the_card_still_returns_without_a_counter() {
+    let mut g = game2();
+    let phelia = put(&mut g, 0, "Phelia, Exuberant Shepherd");
+    let ring = put(&mut g, 0, "Sol Ring");
+    phelia_attacks_exiling(&mut g, phelia, ring);
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    let bolt = hand(&mut g, 1, "Lightning Bolt");
+    advance(&mut g, |g| g.pending == Pending::Priority(1));
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Object(phelia)));
+    settle(&mut g);
+    assert_eq!(g.obj(phelia).zone, Zone::Graveyard);
+    advance(&mut g, |g| g.active == 1);
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield, "returns anyway");
+    assert_eq!(g.obj(phelia).counters, 0);
+}
+
+#[test]
+fn phelia_exiling_a_token_returns_nothing_and_adds_no_counter() {
+    let mut g = game2();
+    let phelia = put(&mut g, 0, "Phelia, Exuberant Shepherd");
+    let def = g
+        .defs
+        .iter()
+        .position(|d| d.token && d.types.creature)
+        .expect("a creature token");
+    let soldier = g.add_card(0, def, Zone::Battlefield);
+    assert!(g.is_token(soldier));
+    phelia_attacks_exiling(&mut g, phelia, soldier);
+    advance(&mut g, |g| g.active == 1);
+    assert_ne!(
+        g.obj(soldier).zone,
+        Zone::Battlefield,
+        "a token in exile ceases to exist"
+    );
+    assert_eq!(g.obj(phelia).counters, 0);
+}
+
 #[test]
 fn every_lane_w5_meta2_card_is_supported() {
     for &name in bolt_cards::scripts::W5_META2_SCRIPTED {

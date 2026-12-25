@@ -8529,6 +8529,9 @@ impl Game {
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w4zc2_pinned(viewer)); // a hand looked at (game/w4c_zonecast2.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
+        if self.w5cm2.on {
+            pinned.extend(self.w5cm2_pinned(viewer)); // revealed or looked at (game/w5c_meta2.rs)
+        }
         pinned.extend(self.w4cp3.cards()); // revealed or exiled face up (game/w4c_p3.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));

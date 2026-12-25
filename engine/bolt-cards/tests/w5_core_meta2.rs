@@ -422,6 +422,152 @@ fn energy_paid_wrath_destroys_on_every_side_and_spares_lands_and_planeswalkers()
     assert_eq!(g.players[0].energy, 0);
 }
 
+// ---- review fixes: mana value, determinize, pregame ----
+
+const FABLE: &str = "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki";
+
+/// A transformed Fable (Reflection of Kiki-Jiki: its front face's mana value 3, CR 712.8e).
+fn flipped_fable(g: &mut Game, p: usize) -> ObjId {
+    let f = put(g, p, FABLE);
+    g.objects[f.0 as usize].transformed = true;
+    assert!(g.types_of(f).creature, "the back face, a creature");
+    f
+}
+
+#[test]
+fn transformed_permanent_survives_a_wrath_paid_below_its_front_mana_value() {
+    let mut g = game2();
+    let f = flipped_fable(&mut g, 1);
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let w = hand(&mut g, 0, "Wrath of the Skies");
+    act(&mut g, Action::CastX(w, 2));
+    advance(&mut g, decide_now);
+    act(&mut g, Action::Mode(2));
+    settle(&mut g);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard, "mana value 2");
+    assert_eq!(g.obj(f).zone, Zone::Battlefield, "mana value 3, not 0");
+}
+
+#[test]
+fn prismatic_ending_at_converge_one_cant_exile_a_flipped_fable() {
+    let mut g = game2();
+    let f = flipped_fable(&mut g, 1);
+    let pe = hand(&mut g, 0, "Prismatic Ending");
+    let l = g.legal_actions();
+    let a = if l.contains(&Action::CastX(pe, 0)) {
+        Action::CastX(pe, 0)
+    } else {
+        Action::Cast(pe)
+    };
+    act(&mut g, a);
+    run(&mut g, pick(vec![Target::Object(f)]));
+    assert_eq!(g.obj(f).zone, Zone::Battlefield);
+}
+
+#[test]
+fn birthing_ritual_reads_a_transformed_sacrifices_front_mana_value() {
+    let mut g = game2();
+    put(&mut g, 0, "Birthing Ritual");
+    let f = flipped_fable(&mut g, 0);
+    let hoof = top(&mut g, 0, "Craterhoof Behemoth");
+    let elder = top(&mut g, 0, "Sakura-Tribe Elder");
+    let bears = top(&mut g, 0, "Grizzly Bears");
+    advance(&mut g, decide_now);
+    act(&mut g, Action::Pick(f));
+    let offered = picks(&g);
+    assert!(
+        offered.contains(&bears) && offered.contains(&elder),
+        "up to 4: {offered:?}"
+    );
+    assert!(!offered.contains(&hoof));
+}
+
+#[test]
+fn a_revealed_card_keeps_its_identity_in_search_and_its_trigger_runs() {
+    let mut g = opening(60);
+    let d = g.add_card(1, cid("Devourer of Destiny"), Zone::Hand);
+    act(&mut g, Action::Keep);
+    act(&mut g, Action::Keep);
+    act(&mut g, Action::Yes);
+    for seed in 0..8 {
+        let mut h = g.clone();
+        h.determinize(0, seed);
+        assert_eq!(h.def_of(d).name, "Devourer of Destiny", "seed {seed}");
+    }
+    g.determinize(0, 3);
+    advance(&mut g, decide_now);
+    assert_eq!((g.turn, g.active, g.step), (2, 1, Step::Upkeep));
+    assert_eq!(picks(&g).len(), 4, "the Devourer's look at four");
+}
+
+#[test]
+fn birthing_rituals_looked_cards_keep_their_identity_for_the_looker() {
+    let mut g = game2();
+    put(&mut g, 0, "Birthing Ritual");
+    put(&mut g, 0, "Llanowar Elves");
+    let bears = top(&mut g, 0, "Grizzly Bears");
+    advance(&mut g, decide_now);
+    for seed in 0..8 {
+        let mut h = g.clone();
+        h.determinize(0, seed);
+        assert_eq!(h.def_of(bears).name, "Grizzly Bears", "seed {seed}");
+    }
+}
+
+#[test]
+fn opening_hand_reveals_at_four_seats_go_in_turn_order_around_caverns() {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = (0..4).map(|_| plains.as_slice()).collect();
+    let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
+    let cmd: Vec<Vec<usize>> = (0..4).map(|p| vec![cid(names[p % 2])]).collect();
+    let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    g.auto_pass = false;
+    let d0 = g.add_card(0, cid("Devourer of Destiny"), Zone::Hand);
+    g.add_card(2, cid("Gemstone Caverns"), Zone::Hand);
+    let d3 = g.add_card(3, cid("Devourer of Destiny"), Zone::Hand);
+    while matches!(g.pending, Pending::Mulligan(_)) {
+        act(&mut g, Action::Keep);
+    }
+    let asked = |g: &Game| match &g.decision {
+        Some(Decision::LpPbAsk { source, .. }) => format!("reveal {source:?}"),
+        Some(Decision::GemstoneCaverns { .. }) => "caverns".to_string(),
+        d => format!("{d:?}"),
+    };
+    assert_eq!(
+        (g.pending, asked(&g)),
+        (Pending::Decide(0), format!("reveal {d0:?}"))
+    );
+    act(&mut g, Action::No);
+    assert_eq!(
+        (g.pending, asked(&g)),
+        (Pending::Decide(2), "caverns".to_string()),
+        "seat 2 before seat 3"
+    );
+    act(&mut g, Action::No);
+    assert_eq!(
+        (g.pending, asked(&g)),
+        (Pending::Decide(3), format!("reveal {d3:?}"))
+    );
+    act(&mut g, Action::No);
+    assert_eq!((g.turn, g.active), (1, 0));
+}
+
+#[test]
+fn no_pregame_question_without_a_reveal_card() {
+    let mut g = opening(60);
+    g.add_card(0, cid("Chalice of the Void"), Zone::Hand);
+    act(&mut g, Action::Keep);
+    act(&mut g, Action::Keep);
+    assert!(g.w5cm2.on, "the lane is on");
+    assert!(!decide_now(&g), "no question");
+    assert_eq!((g.turn, g.active), (1, 0));
+}
+
 // ---- guard ----
 
 #[test]

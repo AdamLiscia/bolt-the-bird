@@ -129,8 +129,12 @@ pub struct W5cMeta2State {
     pub on: bool,
     /// The cards whose opening-hand reveal has been asked.
     asked: Vec<ObjId>,
-    /// The cards being looked at (still in the looking player's library).
+    /// The cards being looked at (still in the looking player's library), and who looks.
     looked: Vec<ObjId>,
+    looker: Option<PlayerId>,
+    /// The cards revealed from an opening hand, with their zcc (public while they stay in that
+    /// hand: they keep their identity in search).
+    revealed: Vec<(ObjId, u32)>,
     /// Birthing Ritual: the greatest mana value that may be put onto the battlefield.
     up_to: u32,
     /// [`W5cMeta2Effect::NoteTopCard`]'s card and its zone-change count then.
@@ -230,9 +234,12 @@ impl Game {
 
     pub(super) fn w5cm2_effect(&mut self, item: &StackItem, legal: &[bool], e: W5cMeta2Effect) {
         let (src, p) = (item.source, item.controller);
+        // Only this lane's cards run these effects: their looks and returns are tracked from here.
+        self.w5cm2.on = true;
         match e {
             W5cMeta2Effect::BirthingLook(n) => {
                 self.w5cm2.looked = self.w5cm2_top(p, n);
+                self.w5cm2.looker = Some(p);
                 if self.w5cm2_sacrifice_options(p).is_empty() {
                     return self.w5cm2_bottom_rest(p);
                 }
@@ -243,6 +250,7 @@ impl Game {
             }
             W5cMeta2Effect::LookOneBackExileRest(n) => {
                 self.w5cm2.looked = self.w5cm2_top(p, n);
+                self.w5cm2.looker = Some(p);
                 if self.w5cm2.looked.is_empty() {
                     return;
                 }
@@ -286,7 +294,13 @@ impl Game {
             }
             W5cMeta2Effect::ExileSlotIfMvAtMostConverge(slot) => {
                 if let Some(x) = Game::slot_object(item, legal, slot) {
-                    if self.def_of(x).cost.mana_value() <= self.lppa_converge(src) {
+                    // A copy of the spell had no mana spent on it (CR 707.10).
+                    let converge = if item.kind == StackKind::SpellCopy {
+                        0
+                    } else {
+                        self.lppa_converge(src) as i32
+                    };
+                    if self.w4cmass_mana_value(x) <= converge {
                         self.move_to(x, Zone::Exile);
                     }
                 }
@@ -338,15 +352,14 @@ impl Game {
                 }
             }
             W5cMeta2Effect::DestroyEachArtifactCreatureEnchantmentMvAtMostEnergyPaid => {
-                let paid = self.w3ch.removed.max(0) as u32;
+                let paid = self.w3ch.removed.max(0);
                 let doomed: Vec<ObjId> = self
                     .battlefield
                     .iter()
                     .copied()
                     .filter(|&x| {
                         let t = self.types_of(x);
-                        (t.artifact || t.creature || t.enchantment)
-                            && self.def_of(x).cost.mana_value() <= paid
+                        (t.artifact || t.creature || t.enchantment) && self.w4cmass_mana_value(x) <= paid
                     })
                     .collect();
                 for x in doomed {
@@ -396,6 +409,22 @@ impl Game {
         hand.filter(|&c| !self.def_of(c).types.land).collect()
     }
 
+    /// The cards `viewer` knows (`Game::determinize`): those revealed from an opening hand, and the
+    /// cards being looked at if `viewer` is looking.
+    pub(super) fn w5cm2_pinned(&self, viewer: PlayerId) -> Vec<ObjId> {
+        let mut v: Vec<ObjId> = self
+            .w5cm2
+            .revealed
+            .iter()
+            .filter(|&&(c, zcc)| self.obj(c).zone == Zone::Hand && self.obj(c).zcc == zcc)
+            .map(|e| e.0)
+            .collect();
+        if self.w5cm2.looker == Some(viewer) {
+            v.extend(&self.w5cm2.looked);
+        }
+        v
+    }
+
     /// The top `n` cards of `p`'s library, top first.
     fn w5cm2_top(&self, p: PlayerId, n: u8) -> Vec<ObjId> {
         self.players[p]
@@ -439,6 +468,7 @@ impl Game {
     fn w5cm2_bottom_rest(&mut self, p: PlayerId) {
         let mut rest = self.w5cm2_still_looked(p);
         self.w5cm2.looked.clear();
+        self.w5cm2.looker = None;
         self.rng.shuffle(&mut rest);
         let lib = &mut self.players[p].library;
         lib.retain(|x| !rest.contains(x));
@@ -451,6 +481,7 @@ impl Game {
     fn w5cm2_exile_rest(&mut self, p: PlayerId, keep: Option<ObjId>) {
         let rest = self.w5cm2_still_looked(p);
         self.w5cm2.looked.clear();
+        self.w5cm2.looker = None;
         for c in rest {
             if Some(c) != keep {
                 self.move_to(c, Zone::Exile);
@@ -478,6 +509,8 @@ impl Game {
                     if let Some(n) = self.def_of(c).lp_pb.w5c_meta2.opening_hand_reveal {
                         // Set up before turn 1: due at the first upkeep of `p`'s (CR 603.7).
                         self.delayed_next_upkeep.push((c, n as usize, p, 0));
+                        let zcc = self.obj(c).zcc;
+                        self.w5cm2.revealed.push((c, zcc));
                     }
                 }
                 self.pregame_actions();
@@ -485,7 +518,8 @@ impl Game {
             (W5cMeta2Ask::BirthingSacrifice, Action::Pick(c)) => {
                 if self.obj(c).zone == Zone::Battlefield && self.obj(c).controller == p {
                     // Its mana value as it last existed on the battlefield (CR 608.2h).
-                    self.w5cm2.up_to = self.def_of(c).cost.mana_value() + 1;
+                    // Front face's for a transformed one, the prototype's (CR 712.8e, 719.3b).
+                    self.w5cm2.up_to = self.w4cmass_mana_value(c).max(0) as u32 + 1;
                     self.move_to(c, Zone::Graveyard);
                     self.sacrificed(c, p);
                     if !self.w5cm2_put_options(p).is_empty() {
