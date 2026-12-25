@@ -4,9 +4,10 @@
 
 use super::*;
 use bolt_core::game::w3c_a::{
-    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cATo as To, W3cAWhat as What, W3cAWho as W,
+    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
+    W3cAWho as W,
 };
-use bolt_core::{GrowPcEffect, W3cFEffect};
+use bolt_core::{GrowPcEffect, LpPaEffect, W3cFEffect};
 
 const ENCHANTMENT: Filter = Filter {
     players: false,
@@ -229,6 +230,93 @@ pub fn script(name: &str) -> Option<Script> {
             spell(d, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
             cycling(d, "{2}");
         }),
+        // ---- batch 3 ----
+        // Battle cry as Goblin Wardriver's (w2_l6); heroic as pg_lp_t's; the token is Kher Keep's.
+        "Rosnakht, Heir of Rohgahh" => s(
+            &[
+                "Battle cry",
+                "Heroic — Whenever you cast a spell that targets Rosnakht, create a 0/1 red Kobold creature token named Kobolds of Kher Keep.",
+            ],
+            |d, t| {
+                on(d, When::Attacks, vec![], vec![Effect::LaneLpPa(LpPaEffect::BattleCry)]);
+                let kobold = Effect::CreateToken { who: Who::You, def: t.kobold, n: 1 };
+                on(d, When::YouCastSpellTargetingThis, vec![], vec![kobold]);
+            },
+        ),
+        // "Sacrifice a creature" can be this one (the player picks, as Ghave's).
+        "Dross Hopper" => s(&["Sacrifice a creature: This creature gains flying until end of turn."], |d, _| {
+            let n = activated(d, "", false, vec![], vec![Effect::GrantSelf { keywords: Keywords::FLYING }]);
+            d.activated[n].sacrifice_creature = true;
+        }),
+        "Leeching Sliver" => s(&["Whenever a Sliver you control attacks, defending player loses 1 life."], |d, _| {
+            on(d, When::SubtypeYouControlAttacks("Sliver"), vec![], vec![Effect::LoseLife { who: Who::DefendingPlayer, n: 1 }]);
+        }),
+        // "If it's your turn" as Unbreakable Formation's addendum (pg_lp_gu): checked as it resolves.
+        "Feed the Cauldron" => s(
+            &["Destroy target creature with mana value 3 or less. If it's your turn, create a Food token."],
+            |d, t| {
+                let food = Effect::CreateToken { who: Who::You, def: t.food, n: 1 };
+                let target = Filter { max_mana_value: Some(3), ..CREATURE };
+                let mut a = Ability::new(vec![target], vec![Effect::Destroy(0), Effect::StopUnlessCondition, food]);
+                a.condition = Some(Condition::YourTurn);
+                d.spell = Some(a);
+            },
+        ),
+        // "One or both" as Pinecone Strike's (w3_s6); Human and non-Human can't be the same creature.
+        "Fight as One" => s(
+            &[
+                "Choose one or both —",
+                "• Target Human creature you control gets +1/+1 and gains indestructible until end of turn.",
+                "• Target non-Human creature you control gets +1/+1 and gains indestructible until end of turn.",
+            ],
+            |d, _| {
+                let human = Filter { subtype: Some("Human"), ..YOUR_CREATURE };
+                let other = Filter { not_subtype: Some("Human"), ..YOUR_CREATURE };
+                let buff = |s: u8| [pump(s, 1, 1), grant(s, Keywords::INDESTRUCTIBLE)];
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![human], buff(0).to_vec()),
+                        Ability::new(vec![other], buff(0).to_vec()),
+                        Ability::new(vec![human, other], [buff(0), buff(1)].concat()),
+                    ],
+                );
+            },
+        ),
+        // Yours and not yours can't overlap.
+        "Clear Shot" => s(
+            &["Target creature you control gets +1/+1 until end of turn. It deals damage equal to its power to target creature you don't control."],
+            |d, _| {
+                let theirs = Filter { controller: Controller::Opponent, ..CREATURE };
+                spell(d, vec![YOUR_CREATURE, theirs], vec![pump(0, 1, 1), Effect::Bite { from: 0, to: 1 }]);
+            },
+        ),
+        // Chapter I as Amok Time's (w3_s6).
+        "Arni Slays the Troll" => s(
+            &[
+                "I — Target creature you control fights up to one target creature you don't control.",
+                "II — Add {R}. Put two +1/+1 counters on up to one target creature you control.",
+                "III — You gain life equal to the greatest power among creatures you control.",
+            ],
+            |d, _| {
+                let theirs = Filter { controller: Controller::Opponent, ..CREATURE };
+                let mut fight = Ability::new(vec![YOUR_CREATURE, theirs], vec![Effect::FightBetween { a: 0, b: 1 }]);
+                fight.min_targets = Some(1);
+                chapter(d, 1, fight);
+                let red = Effect::AddMana { color: Color::Red, n: 1 };
+                chapter(d, 2, up_to(vec![YOUR_CREATURE], vec![red, Effect::Counters { slot: 0, n: 2 }]));
+                let creatures = What { creature: true, ..What::ANY };
+                let life = run(N::Greatest(Stat::Power, W::You, creatures), Do::GainLife(W::You));
+                chapter(d, 3, Ability::new(vec![], vec![life]));
+            },
+        ),
+        "Head of the Homestead" => s(&["When this creature enters, create two 1/1 white Rabbit creature tokens."], |d, t| {
+            on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.rabbit, n: 2 }]);
+        }),
+        "Soulreaper of Mogis" => s(&["{2}{B}, Sacrifice a creature: Draw a card."], |d, _| {
+            let n = activated(d, "{2}{B}", false, vec![], vec![draw(1)]);
+            d.activated[n].sacrifice_creature = true;
+        }),
         _ => None,
     }
 }
@@ -256,4 +344,13 @@ pub const W5_Y_SCRIPTED: &[&str] = &[
     "Raking Claws",
     "Pyroclasm",
     "Wilt",
+    "Rosnakht, Heir of Rohgahh",
+    "Dross Hopper",
+    "Leeching Sliver",
+    "Feed the Cauldron",
+    "Fight as One",
+    "Clear Shot",
+    "Arni Slays the Troll",
+    "Head of the Homestead",
+    "Soulreaper of Mogis",
 ];
