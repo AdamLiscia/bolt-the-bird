@@ -1264,3 +1264,189 @@ fn every_lane_w5_ac_card_is_supported() {
         supported(name);
     }
 }
+
+// ---- Batch 4 ----
+
+#[test]
+fn soul_read_draws_two_in_its_second_mode() {
+    supported("Soul Read");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Soul Read");
+    let before = hand_len(&g, 0);
+    act(&mut g, Action::CastModal(c, 1));
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), before - 1 + 2);
+}
+
+#[test]
+fn salvage_scout_returns_only_an_artifact_card() {
+    supported("Salvage Scout");
+    let mut g = game2();
+    let c = put(&mut g, 0, "Salvage Scout");
+    let pendant = graveyard(&mut g, 0, "Darksteel Pendant");
+    let bear = graveyard(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(c, 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&pendant) && !offered.contains(&bear));
+    run(&mut g, want(vec![at(pendant)]));
+    assert_eq!(zone(&g, pendant), Zone::Hand);
+    assert_eq!(zone(&g, c), Zone::Graveyard);
+}
+
+#[test]
+fn goblin_fireslinger_pings_any_player() {
+    supported("Goblin Fireslinger");
+    let mut g = multi(4);
+    let c = put(&mut g, 0, "Goblin Fireslinger");
+    let before = life(&g);
+    act(&mut g, Action::Activate(c, 0));
+    assert!(g.legal_actions().contains(&face(2)), "the non-adjacent opponent");
+    run(&mut g, want(vec![face(2)]));
+    let after = life(&g);
+    assert_eq!(after[2], before[2] - 1);
+    assert_eq!((after[1], after[3]), (before[1], before[3]));
+}
+
+#[test]
+fn sugar_rush_pumps_and_draws() {
+    supported("Sugar Rush");
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Sugar Rush");
+    let before = hand_len(&g, 0);
+    cast_with(&mut g, c, want(vec![at(bear)]));
+    assert_eq!(pt(&g, bear), (5, 2));
+    assert_eq!(hand_len(&g, 0), before);
+}
+
+#[test]
+fn darksteel_pendant_scries_one() {
+    supported("Darksteel Pendant");
+    let mut g = game2();
+    let c = put(&mut g, 0, "Darksteel Pendant");
+    act(&mut g, Action::Activate(c, 0));
+    let mut asked = false;
+    run(&mut g, |g| {
+        if matches!(g.decision, Some(Decision::Scry { .. })) {
+            asked = true;
+        }
+        first(g)
+    });
+    assert!(asked && g.obj(c).tapped);
+}
+
+#[test]
+fn thermal_navigator_sacrifices_an_artifact_for_flying() {
+    supported("Thermal Navigator");
+    let mut g = game2();
+    let c = put(&mut g, 0, "Thermal Navigator");
+    let pendant = put(&mut g, 0, "Darksteel Pendant");
+    assert!(!g.keywords(c).has(Keywords::FLYING));
+    act(&mut g, Action::ActivateWith(c, 0, pendant));
+    settle(&mut g);
+    assert_eq!(zone(&g, pendant), Zone::Graveyard);
+    assert!(g.keywords(c).has(Keywords::FLYING));
+}
+
+#[test]
+fn study_enters_tapped_and_investigates() {
+    supported("Study");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Study");
+    act(&mut g, Action::PlayLand(c));
+    settle(&mut g);
+    assert!(g.obj(c).tapped);
+    g.objects[c.0 as usize].tapped = false;
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Clue").len(), 1);
+}
+
+#[test]
+fn sphere_of_the_suns_enters_tapped_with_three_charge_counters() {
+    supported("Sphere of the Suns");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Sphere of the Suns");
+    cast_with(&mut g, c, first);
+    assert_eq!(zone(&g, c), Zone::Battlefield);
+    assert!(g.obj(c).tapped);
+    assert_eq!(g.obj(c).kind_counters, 3);
+}
+
+#[test]
+fn rishadan_port_taps_a_land() {
+    supported("Rishadan Port");
+    let mut g = game2();
+    let c = put(&mut g, 0, "Rishadan Port");
+    let forest = put(&mut g, 1, "Forest");
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, want(vec![at(forest)]));
+    assert!(g.obj(forest).tapped);
+}
+
+#[test]
+fn blossom_dryad_untaps_a_land() {
+    supported("Blossom Dryad");
+    let mut g = game2();
+    let c = put(&mut g, 0, "Blossom Dryad");
+    let forest = put(&mut g, 0, "Forest");
+    g.objects[forest.0 as usize].tapped = true;
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, want(vec![at(forest)]));
+    assert!(!g.obj(forest).tapped);
+}
+
+#[test]
+fn madame_hydra_grows_with_creature_cards_and_mills_two() {
+    supported("Madame Hydra, Reanimated");
+    let mut g = game2();
+    graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Madame Hydra, Reanimated");
+    let before = g.players[0].graveyard.len();
+    cast_with(&mut g, c, first);
+    assert_eq!(g.players[0].graveyard.len(), before + 2);
+    assert_eq!(pt(&g, c), (4, 4));
+}
+
+#[test]
+fn sylvok_replica_destroys_an_enchantment() {
+    supported("Sylvok Replica");
+    let mut g = game2();
+    let c = put(&mut g, 0, "Sylvok Replica");
+    let grounds = put(&mut g, 1, "Hunting Grounds");
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, want(vec![at(grounds)]));
+    assert_eq!(zone(&g, grounds), Zone::Graveyard);
+    assert_eq!(zone(&g, c), Zone::Graveyard);
+}
+
+#[test]
+fn big_bertha_enters_with_x_counters_and_grows() {
+    supported("Big Bertha");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Big Bertha");
+    act(&mut g, Action::CastX(c, 3));
+    settle(&mut g);
+    assert_eq!(g.obj(c).counters, 3);
+    g.objects[c.0 as usize].since_turn = 0;
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(c).counters, 4);
+}
+
+#[test]
+fn join_the_dance_makes_two_white_humans_and_flashes_back() {
+    supported("Join the Dance");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Join the Dance");
+    cast_with(&mut g, c, first);
+    let humans = tokens(&g, 0, "Human");
+    assert_eq!(humans.len(), 2);
+    assert_eq!(pt(&g, humans[0]), (1, 1));
+    assert_eq!(g.colors_of(humans[0]), [true, false, false, false, false]);
+    act(&mut g, Action::CastFlashback(c));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Human").len(), 4);
+    assert_eq!(zone(&g, c), Zone::Exile);
+}

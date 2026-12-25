@@ -491,6 +491,100 @@ pub fn script(name: &str) -> Option<Script> {
         "Deluge" => s(&["Tap all creatures without flying."], |d, _| {
             spell(d, vec![], vec![mass(&[OneOf(&[Creature]), OneOf(&[NonFlier])], &[Act::Tap])]);
         }),
+        // ---- Batch 4 ----
+        "Soul Read" => s(
+            &["Choose one —", "• Counter target spell unless its controller pays {4}.", "• Draw two cards."],
+            |d, _| {
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![SPELL], vec![Effect::CounterUnlessPays(0, 4, 4)]),
+                        Ability::new(vec![], vec![draw(2)]),
+                    ],
+                );
+            },
+        ),
+        // As Buried Ruin's.
+        "Salvage Scout" => s(
+            &["{W}, Sacrifice this creature: Return target artifact card from your graveyard to your hand."],
+            |d, _| {
+                let artifact_card = Filter { artifact_cards: true, ..graveyard_cards(false, Controller::You) };
+                let n = activated(d, "{W}", false, vec![artifact_card], vec![Effect::Bounce(0)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // As Stensia Bloodhall's.
+        "Goblin Fireslinger" => s(&["{T}: This creature deals 1 damage to target player or planeswalker."], |d, _| {
+            let player_or_pw = Filter { creatures: false, ..Filter::ANY };
+            activated(d, "", true, vec![player_or_pw], vec![damage(1, Recipient::Target(0))]);
+        }),
+        "Sugar Rush" => s(&["Target creature gets +3/+0 until end of turn.", "Draw a card."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::Pump { slot: 0, power: 3, toughness: 0 }, draw(1)]);
+        }),
+        "Darksteel Pendant" => s(&["{1}, {T}: Scry 1."], |d, _| {
+            activated(d, "{1}", true, vec![], vec![Effect::Scry { n: 1 }]);
+        }),
+        // As Slobad's cost, with Afterthought Sentry's effect.
+        "Thermal Navigator" => s(&["Sacrifice an artifact: This creature gains flying until end of turn."], |d, _| {
+            let n = activated(d, "", false, vec![], vec![Effect::GrantSelf { keywords: Keywords::FLYING }]);
+            d.activated[n].sacrifice_artifact = true;
+        }),
+        "Study" => s(&["This land enters tapped.", "{T}: Add {W} or {U}.", "{4}, {T}: Investigate."], |d, t| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::White, Color::Blue]));
+            activated(d, "{4}", true, vec![], vec![Effect::Investigate { def: t.clue, n: 1 }]);
+        }),
+        // Vivid lands' charge counters, with no free colour.
+        "Sphere of the Suns" => s(
+            &[
+                "This artifact enters tapped and with three charge counters on it.",
+                "{T}, Remove a charge counter from this artifact: Add one mana of any color.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.zones.enters_with_kind_counters = 3;
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                d.mana_ext.colored_removes_kind_counter = true;
+            },
+        ),
+        "Rishadan Port" => s(&["{T}: Add {C}.", "{1}, {T}: Tap target land."], |d, _| {
+            d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+            let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+            activated(d, "{1}", true, vec![land], vec![Effect::Tap(0)]);
+        }),
+        // As Voyaging Satyr.
+        "Blossom Dryad" => s(&["{T}: Untap target land."], |d, _| {
+            let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+            activated(d, "", true, vec![land], vec![Effect::UntapTarget(0)]);
+        }),
+        "Madame Hydra, Reanimated" => s(
+            &[
+                "Madame Hydra gets +1/+1 for each creature card in your graveyard.",
+                "Whenever Madame Hydra enters or attacks, mill two cards.",
+            ],
+            |d, _| {
+                d.pt_per_graveyard_creature = true;
+                on(d, When::Enters, vec![], vec![Effect::Mill { who: Who::You, n: 2 }]);
+                on(d, When::Attacks, vec![], vec![Effect::Mill { who: Who::You, n: 2 }]);
+            },
+        ),
+        // As Seal of Primordium.
+        "Sylvok Replica" => s(&["{G}, Sacrifice this creature: Destroy target artifact or enchantment."], |d, _| {
+            let n = activated(d, "{G}", false, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        // As Mikaeus, the Lunarch.
+        "Big Bertha" => s(
+            &["Big Bertha enters with X +1/+1 counters on her.", "{1}{G}, {T}: Put a +1/+1 counter on Big Bertha."],
+            |d, _| {
+                d.enters_with_x_counters = true;
+                activated(d, "{1}{G}", true, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        "Join the Dance" => s(&["Create two 1/1 white Human creature tokens.", "Flashback {3}{G}{W}"], |d, t| {
+            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.human, n: 2 }]);
+            d.flashback = ManaCost::parse("{3}{G}{W}");
+        }),
         _ => None,
     }
 }
@@ -558,4 +652,18 @@ pub const W5_AC_SCRIPTED: &[&str] = &[
     "Mandibular Kite",
     "Hunting Grounds",
     "Deluge",
+    "Soul Read",
+    "Salvage Scout",
+    "Goblin Fireslinger",
+    "Sugar Rush",
+    "Darksteel Pendant",
+    "Thermal Navigator",
+    "Study",
+    "Sphere of the Suns",
+    "Rishadan Port",
+    "Blossom Dryad",
+    "Madame Hydra, Reanimated",
+    "Sylvok Replica",
+    "Big Bertha",
+    "Join the Dance",
 ];
