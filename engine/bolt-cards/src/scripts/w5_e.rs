@@ -9,6 +9,7 @@ use bolt_core::game::w3c_a::{
     W3cAWho as W,
 };
 use bolt_core::{LpPaEffect, LpPdEffect, W3cEEffect, W3cHCount, W4cP910Effect as P9Effect};
+use bolt_core::{W3cDAmount, W3cDEffect, W3cDSpells, W3cHEffect, W3cHFrom, W3cHKinds, W3cHSet};
 use bolt_core::{W4cP2Effect, W4cP2Gives, W4cP2To, W4cP2Until, W4cP2Who};
 
 const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
@@ -291,6 +292,85 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].remove_counters_self = 2;
             },
         ),
+        // Chapter II as Rowan's turn-long reduction (lane D); "if you do" as a lane-B choice.
+        "Armor Wars" => s(
+            &[
+                "I — You may draw a card for each artifact you control. If you do, each opponent draws a card.",
+                "II — Artifact spells you cast this turn cost {1} less to cast.",
+                "III — This Saga deals X damage to target opponent, where X is the greatest mana value among artifacts you control.",
+            ],
+            |d, _| {
+                let yours = W3cAEffect::Run(N::Permanents(W::You, What::ARTIFACT), Do::Draw(W::You)).effect();
+                let theirs = Effect::Draw { who: Who::EachOpponent, n: 1 };
+                let one = may_act(W3cBWho::You, W3cBAct::Choose, vec![yours, theirs], vec![]);
+                chapter(d, 1, Ability::new(vec![], vec![one]));
+                let less = W3cDEffect::SpellsThisTurnLess {
+                    spells: W3cDSpells::Artifact,
+                    amount: W3cDAmount::Flat(1),
+                    next: false,
+                    fixed: true,
+                };
+                chapter(d, 2, Ability::new(vec![], vec![Effect::LaneW3cD(less)]));
+                let x = N::Greatest(Stat::ManaValue, W::You, What::ARTIFACT);
+                let hit = W3cAEffect::Run(x, Do::Damage(To::Slot(0))).effect();
+                chapter(d, 3, Ability::new(vec![OPPONENT], vec![hit]));
+            },
+        ),
+        // The threshold check is a lane-B branch after the surveil, as the trigger resolves.
+        "Eye of Jace" => s(
+            &["At the beginning of your upkeep, surveil 1. Then if there are seven or more cards in your graveyard, sacrifice this artifact, it deals 2 damage to each opponent, and you gain 2 life."],
+            |d, _| {
+                let then = vec![Effect::SacrificeSource, damage(2, Recipient::EachOpponent), gain(2)];
+                let seven = when(W3cBCond::Holds(Condition::Threshold), then, vec![]);
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::Surveil { n: 1 }, seven]);
+            },
+        ),
+        // Lane H's "remove a counter from" one of a set, the player's choice, then "if you do".
+        "Mister Hyde, Monster Within" => s(
+            &[
+                "At the beginning of your upkeep, choose one —",
+                "• Put a +1/+1 counter on Mister Hyde.",
+                "• Remove a counter from a creature you control. If you do, draw a card.",
+            ],
+            |d, _| {
+                d.lp_pb.w3c_h.on = true;
+                let yours: &'static Filter = Box::leak(Box::new(YOUR_CREATURE));
+                let remove = Effect::LaneW3cH(W3cHEffect::Remove {
+                    from: W3cHFrom::Among(W3cHSet::Filter(yours)),
+                    kinds: W3cHKinds::Any,
+                    n: 1,
+                    up_to: false,
+                });
+                let then = Effect::LaneW3cH(W3cHEffect::If {
+                    count: W3cHCount::Removed,
+                    at_least: 1,
+                    then: fx(vec![draw(1)]),
+                    otherwise: &[],
+                });
+                let grow = Effect::LaneW3cH(W3cHEffect::Put { on: W3cHFrom::Source, kind: W3cHKinds::PLUS, n: 1 });
+                let modes = vec![Ability::new(vec![], vec![grow]), Ability::new(vec![], vec![remove, then])];
+                on_modal(d, When::Upkeep { your_turn_only: true }, None, modes);
+            },
+        ),
+        // Persist as Cauldron of Souls' gift; "any number" of counters as lane H's up-to removal.
+        "Rhys, the Evermore" => s(
+            &[
+                "When Rhys enters, another target creature you control gains persist until end of turn.",
+                "{W}, {T}: Remove any number of counters from target creature you control. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                d.lp_pb.w3c_h.on = true;
+                let persist = W4cP2Gives::trigger(When::Dies, vec![], vec![Effect::Persist]);
+                d.mana_ext.w4c_p2.gifts.push(("Rhys, the Evermore", persist));
+                let to = W4cP2To::Slot(0);
+                let gains = Effect::LaneW4cP2(W4cP2Effect::Give { to, gift: "Rhys, the Evermore", until: W4cP2Until::EndOfTurn });
+                on(d, When::Enters, vec![Filter { other: true, ..YOUR_CREATURE }], vec![gains]);
+                // Cap: 255 counters (lane H's count is a u8), far beyond any board.
+                let strip = Effect::LaneW3cH(W3cHEffect::Remove { from: W3cHFrom::Slot(0), kinds: W3cHKinds::Any, n: u8::MAX, up_to: true });
+                let n = activated(d, "{W}", true, vec![YOUR_CREATURE], vec![strip]);
+                d.activated[n].sorcery = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -312,4 +392,8 @@ pub const W5_E_SCRIPTED: &[&str] = &[
     "Hapatra, the Desert Fang",
     "Tonberry",
     "Loch Mare",
+    "Armor Wars",
+    "Eye of Jace",
+    "Mister Hyde, Monster Within",
+    "Rhys, the Evermore",
 ];

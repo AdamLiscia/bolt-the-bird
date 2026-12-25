@@ -293,6 +293,118 @@ fn permanents(g: &Game, p: usize) -> usize {
 #[test]
 fn every_lane_w5_e_card_is_supported() {
     // Parked, one line per card:
+    // Elegy Acolyte: [needs:keyword-trigger] void — no "a nonland permanent left the battlefield this turn or a spell was warped this turn" condition (its 2/2 colorless Robot artifact token exists)
+    // Rubble Rouser: [needs:cost] a mana ability with "Exile a card from your graveyard" in its cost and a reflexive 1 damage to each opponent
+    // Vision Quest: [needs:counters] the searched card enters with X additional +1/+1 counters, haste if X is 4 or greater
+    // Steal the Show: [needs:choice] target player discards any number of cards, then draws that many — core has it only for you
+    // Namor the Sub-Mariner: [needs:count][needs:token=1/1 U Merfolk] tokens for each blue mana symbol in the cast spell's cost (power by Merfolk is lane A's cda)
+    // Gutsplitter Gang: [needs:branch][needs:counters] "you may blight 2. If you don't, you lose 3 life" — lane B's May has no blight act
+    // Gandalf, Wandering Wizard: [needs:other] its owner shuffles it from the battlefield into their library and draws three
+    // Head of the Hunt: [needs:other] a dies-to-exile replacement with a reflexive "when you do" 2/2 green Wolf token
+    // Clive's Hideaway: [needs:zone-cast] hideaway's free play only if you control four or more legendary creatures
+    // Scolding Administrator: [needs:counters] repartee exists (W4cP910When::YouCastSpellTargetingCreature), but "put those counters" on death moves only +1/+1, stun and keyword counters (PutDeadCountersOn)
+    // Noctis, Prince of Lucis: [needs:zone-cast] artifact spells from your graveyard for 3 more life, entering with a finality counter
+    // Spellbook Vendor: [needs:branch][needs:token=Sorcerer Role: colorless Aura Role token, "Enchanted creature gets +1/+1 and has 'Whenever this creature attacks, scry 1.'"] pay {1}, when you do create it attached to target creature you control
+    // Northampton Farm: [needs:other] linked exile — return the creature card exiled with this land, the rest to hand
+    // Dream Harvest: [needs:zone-cast] each opponent exiles until total mana value 5, castable free this turn
+    // Along the Crooked Way: [needs:token=0/0 black Goblin Army creature token] amass Goblins (the Army choice exists now: Decision::W3cPAmassArmy); "Goblins and Orcs you control gain menace" untried
+    // Leatherhead, Swamp Stalker: [needs:counters][needs:branch] enters with a hexproof counter; "remove a counter from her. When you do" a reflexive destroy targeting after the removal
+    // Namazu Trader: [needs:choice] "may sacrifice another creature or artifact" — core's may-sacrifice offers the source itself
+    // Combustion Man: [needs:branch] "unless its controller has Combustion Man deal damage to them" — no Decision for the target's controller
+    // Rhino, Barreling Brute: [needs:branch] "if you've cast a spell with mana value 4 or greater this turn" — no such condition
+    // Esper Origins // Summon: Esper Maduin: [needs:zone-cast] if cast from a graveyard, exile it and return it transformed with a finality counter
+    // Hylderblade: [needs:keyword-trigger] void condition (as Elegy Acolyte)
+    // Curious Colossus: [needs:other] each creature target opponent controls loses all abilities, becomes a Coward and is base 1/1
+    // Way of the Paradox: [needs:keyword-trigger] "whenever you activate a loyalty ability"
+    // Crystal Fragments // Summon: Alexander: [needs:other] prevent all damage to your creatures this turn (back's I, II)
+    // Entrust the Spark: [needs:branch] "you may sacrifice a planeswalker. If you do" — lane B's acts have no planeswalker sacrifice
+    // Karn Liberated: [needs:other] −14 restarts the game; +4's "target player exiles a card from their hand"
+    // Lwaxana Troi, Charming Guest: [needs:copy] another creature's triggers doubled while this stays tapped (may-not-untap)
+    // Morlun, Devourer of Spiders: [needs:count] its enters trigger deals the X it was cast with (the trigger's own X is 0)
+    // Sorcerous Spyglass: [needs:choice] look at an opponent's hand, then choose any card name (Revoker's choice is among cards in the game)
+    // Seedship Impact: [needs:branch] "if its mana value was 2 or less" on the destroyed card — W3cHCount::ManaValueOfSlot reads no item as a Condition
+    // Aziza, Mage Tower Captain: [needs:copy][needs:cost] "you may tap three untapped creatures you control. If you do, copy that spell"
+    // Yuriko, Blade of the Mighty: [needs:other] no casting or activating during combat; "attacks a player alone"
+    // The Scarlet Witch: [needs:cost] instants and sorceries with mana value 4 or greater cost X less, X her power
+    // Emet-Selch, Unsundered // Hades, Sorcerer of Eld: [needs:zone-cast] the back plays cards from your graveyard during your turn
+    // Chorale of the Void: [needs:keyword-trigger] void condition (as Elegy Acolyte)
+    // Graft Surgeon: [needs:counters] "put its counters" on death moves only +1/+1, stun and keyword counters (PutDeadCountersOn)
+    // Decode Transmissions: [needs:keyword-trigger] void condition (as Elegy Acolyte)
+    // Borg Cube: [needs:other] assimilate
+    // Dropkick Bomber: [needs:other] no "When this creature deals combat damage" (to anything) trigger to grant
+    // Hexhaven Dueling Arena: [needs:other] a target creature becomes prepared — core prepares only the source
+    // Fractal Tender: [needs:counters] "if you put a counter on this creature this turn" — W3cHCount::CounterPutOnSourceThisTurn counts anyone's counters
+    // Erebos's Intervention: [needs:count] "up to twice X target cards from graveyards" — `up_to_x` is X only
+    // Variable Chaser // Arc of Fortune: [needs:other] its prepare spell — each player may discard their hand and draw seven
+    // Bre of Clan Stoutarm: [needs:zone-cast] exile until a nonland card, cast free if its mana value is at most the life you gained this turn
+    // Pit Automaton: [needs:copy] mana only for activating abilities, and copying the next exhaust ability
+    // Radioactive Spider: [needs:other] search for a card that's both a Spider and a Hero
+    // Platinum Emperion: [needs:other] your life total can't change
+    // Brightglass Gearhulk: [needs:other] search for up to two artifact, creature and/or enchantment cards by mana value
+    // Captain America, Super-Soldier: [needs:counters] enters with a shield counter; hexproof for you and other Heroes while it has one
+    // Daredevil, Man Without Fear: [needs:branch] exile the top card on attack: +2/+1 only if it's a Hero, playable this turn
+    // Hawkeye, Master Marksman: [needs:cost] "pay {1} up to three times. When you do, choose up to that many"
+    // Engineered Explosives: [needs:counters] sunburst
+    // Judgment of Alexander: [needs:other] prevention with "whenever damage from a creature is prevented this way" commander damage back
+    // Miles Morales // Ultimate Spider-Man: [needs:counters] double each kind of counter on each Spider and legendary creature you control; becoming colorless
+    // Spider-Woman, Secret Agent: [needs:other] a target that can't become untapped while you control the source
+    // Kyoshi Island Plaza: [needs:count] up to X basic lands, X the Shrines you control (LpPaCount has no subtype count)
+    // Ninja's Blades: [needs:count] the damaged player loses life equal to the discarded card's mana value, in a granted ability
+    // Infinite Guideline Station: [needs:count] "for each multicolored permanent you control" — W3cAWhat has no multicolored test
+    // Cowabunga!: [needs:other] a look pick of "a Mutant, Ninja, Turtle, or land card" — Pick::SubtypesAny has no card type
+    // Memorial Vault: [needs:zone-cast] exile the top X, X one plus the sacrificed artifact's mana value, playable this turn
+    // Surveillance Phantasm: [needs:branch] "as long as you've scried or surveilled this turn" attacking despite defender
+    // Guidelight Pathmaker: [needs:branch] searched artifact onto the battlefield if its mana value is 2 or less, otherwise to hand
+    // Spider-Man 2099: [needs:branch] can't cast during your first three turns; "played a land or cast a spell from anywhere other than your hand this turn"
+    // Cemetery Prowler: [needs:cost] {1} less for each card type shared with cards exiled with it
+    // Dr. McCoy, Surly Surgeon: [needs:other] destroy replacement: remove +1/+1 counters and heal instead
+    // Command the Stage: [needs:branch] "if an opponent was dealt noncombat damage last turn"; a counter on each other Wizard token
+    // Retrieve the Esper: [needs:token=3/3 blue Robot Warrior artifact creature][needs:branch] counters if cast from a graveyard
+    // Magitek Scythe: [needs:other] "must be blocked this turn if able" on a target
+    // Rune of Mortality: [needs:other] enchant permanent: deathtouch if a creature, "Equipped creature has deathtouch" if an Equipment
+    // Rover Blades: [needs:other] an Equipment that becomes a creature comes unattached
+    // Nighthowl Pursuer: [needs:branch] "attacks while" checked only as it attacks — core rechecks a trigger's condition on resolution
+    // Lake-town Toymaker: [needs:branch] "if you've drawn two or more cards this turn" — no such condition
+    // K'un-Lun Warrior: [needs:branch] "you may sacrifice an artifact or discard a card. If you do" — no such act
+    // Knight of Malice: [needs:other] hexproof from white; +1/+0 while any player controls a white permanent
+    // Peace in Our Time: [needs:branch][needs:multiplayer] each player's beginning of combat: may draw, then can't attack, and a peace counter
+    // Quantum Riddler: [needs:other] draw replacement with one or fewer cards in hand
+    // Bitter Work: [needs:other] "whenever you attack a player with one or more creatures with power 4 or greater"; earthbend on exhaust
+    // Gate Colossus: [needs:other] a trigger from the graveyard on a Gate entering (affinity for Gates is lane D's)
+    // Elemental Teachings: [needs:other] opponent-splits land search onto the battlefield — Realms Uncharted's goes to hand
+    // Repurposed Enforcer: [needs:count] empower Jace X, X the creatures you control
+    // Commune with Beavers: [needs:other] a look pick of "an artifact, creature, or land card"
+    // The Legend of Roku // Avatar Roku: [needs:token=4/4 red Dragon creature token with flying and firebending 4] the back's {8}; chapters I-III are card-only now (ExileTopPlayableUntilYourNextTurn three times)
+    // Solstice Revelations: [needs:zone-cast] free cast if mana value is less than the Mountains you control
+    // Summon: Brynhildr: [needs:zone-cast] play permission "during any turn you put a lore counter on this Saga"
+    // Triceraton Commander: [needs:other][needs:token=2/2 W Dinosaur Soldier] X tokens for {X}{X}; other Dinosaurs +1/+1 and flying
+    // Daretti, Rocketeer Engineer: [needs:branch][needs:count] optional artifact sacrifice returning the chosen card
+    // Prehistoric Pet: [needs:other] "can't be blocked by creatures with greater power"
+    // Loot, the Anomaly: [needs:other] negative power assigns combat damage as though positive
+    // March of Wretched Sorrow: [needs:cost] exile any number of black cards from hand, {2} less each
+    // Emergency Eject: [needs:branch] "its controller creates a Lander" — Who::ControllerOf reads the destroyed card's controller in the graveyard (its owner)
+    // The Legend of Kyoshi // Avatar Kyoshi: [needs:count] earthbend X by cards in hand, the land also an Island
+    // Skycoach Waypoint: [needs:other] a target creature becomes prepared
+    // Fractal Anomaly: [needs:count] a Fractal with X counters, X cards drawn this turn (GrowPc's counts library; lane A's TokenXx sets base P/T)
+    // Cerebral Download: [needs:count] surveil X, X the artifacts you control (W3cADo has Scry, not Surveil)
+    // Abigale, Poet Laureate // Heroic Stanza: [needs:keyword-trigger] the copied spell half is cast as a creature spell, so she prepares again
+    // Goblin Plate Mail: [needs:token=0/0 black Goblin Army creature token][needs:other] then attach this Equipment to the amassed Army
+    // Down, Down to Goblin-town: [needs:token=0/0 black Goblin Army creature token] chapters otherwise card-only (Pilfer's discard, 4-chapter saga as G.F. Ifrit)
+    // Quintessential Katana: [needs:other] granted "deals combat damage" (to anything) trigger
+    // Toph, the First Metalbender: [needs:other] nontoken artifacts you control are lands
+    // Dai Li Indoctrination: [needs:choice] a hand choice of a nonland permanent card — ChooseDiscard offers every nonland card
+    // Bumi, King of Three Trials: [needs:count] "choose up to X" modes, X the Lesson cards in your graveyard
+    // Wisecrack: [needs:branch] "if that creature is attacking" damage to its controller
+    // Killian's Confidence: [needs:other] a combat damage trigger from the graveyard
+    // Red Guardian, Super-Soldier: [needs:other] target creature that dealt damage this turn
+    // Teyo, Lightshield Expert: [needs:counters] a loyalty counter on the target if it's a planeswalker (no slot-is-planeswalker branch)
+    // Taster of Wares: [needs:count][needs:zone-cast] reveal X cards from hand for each Goblin; cast the exiled card while you control this
+    // Uneasy Partings: [needs:cost] {1} less if it targets an attacking nontoken creature
+    // Mental Modulation: [needs:cost] {1} less during your turn — no W3cDCond for it
+    // Kaito, Dancing Shadow: [needs:other][needs:token=2/2 colorless Drone artifact creature with deathtouch and "When this token leaves the battlefield, each opponent loses 2 life and you gain 2 life."] return one of the creatures; loyalty abilities twice
+    // Exchange of Words: [needs:other] exchange text boxes
+    // Mondo Gecko: [needs:choice] becomes the color of your choice with hexproof from it
+    // Poison the Waters: [needs:choice] a hand choice of an artifact or creature card
     for name in bolt_cards::scripts::W5_E_SCRIPTED {
         supported(name);
     }
@@ -576,4 +688,115 @@ fn loch_mare_removes_counters_to_draw_and_stun() {
     assert_eq!(pt(&g, x), (4, 5));
     assert!(g.obj(bears).tapped);
     assert_eq!(g.obj(bears).stun, 1);
+}
+
+#[test]
+fn armor_wars_draws_discounts_and_burns_at_four_seats() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Memnite");
+    put(&mut g, 0, "Thran Dynamo");
+    let hands: Vec<usize> = (0..4).map(|q| hand_size(&g, q)).collect();
+    cast(&mut g, 0, "Armor Wars", &[]);
+    assert_eq!(hand_size(&g, 0), hands[0] + 2, "one for each artifact");
+    for q in 1..4 {
+        assert_eq!(hand_size(&g, q), hands[q] + 1, "each opponent");
+    }
+    // Chapter II: an artifact spell costs {1} less this turn.
+    turn_of(&mut g, 7, 0);
+    let mine: Vec<ObjId> = g.permanents(0).collect();
+    for x in mine {
+        g.objects[x.0 as usize].tapped = true;
+    }
+    let ring = hand(&mut g, 0, "Sol Ring");
+    assert!(can(&g, Action::Cast(ring)), "{{1}} less: free");
+    // Chapter III at a non-adjacent opponent: X is Thran Dynamo's 4.
+    advance(&mut g, |g| {
+        g.turn == 11 && matches!(g.pending, Pending::ChooseTarget(_))
+    });
+    act(&mut g, Action::Target(Target::Player(2)));
+    run(&mut g, first);
+    assert_eq!(life(&g), [40, 40, 36, 40]);
+}
+
+#[test]
+fn eye_of_jace_surveils_then_checks_threshold_at_four_seats() {
+    for to_graveyard in [false, true] {
+        let mut g = game_n(4);
+        let eye = put(&mut g, 0, "Eye of Jace");
+        // Turn 7's upkeep: six cards in the graveyard as the surveil asks.
+        advance(&mut g, |g| {
+            g.turn == 7 && matches!(g.decision, Some(Decision::Surveil { .. }))
+        });
+        let k = g.players[0].graveyard.len();
+        assert!(k <= 6, "{k}");
+        for _ in k..6 {
+            graveyard(&mut g, 0, "Shock");
+        }
+        act(&mut g, if to_graveyard { Action::Yes } else { Action::No });
+        run(&mut g, first);
+        if to_graveyard {
+            assert_eq!(zone(&g, eye), Zone::Graveyard, "seven, after the surveil");
+            assert_eq!(life(&g), [42, 38, 38, 38]);
+        } else {
+            assert_eq!(zone(&g, eye), Zone::Battlefield);
+            assert_eq!(life(&g), [40, 40, 40, 40]);
+        }
+    }
+}
+
+/// Answers anything but "stop" (`No`) while there's another choice.
+fn not_no(g: &Game) -> Action {
+    let l = g.legal_actions();
+    l.iter().copied().find(|&a| a != Action::No).unwrap_or(l[0])
+}
+
+#[test]
+fn mister_hyde_grows_or_trades_a_counter_for_a_card() {
+    let mut g = game2();
+    let x = put(&mut g, 0, "Mister Hyde, Monster Within");
+    advance(&mut g, |g| {
+        g.turn == 5 && g.decision == Some(Decision::ChooseMode)
+    });
+    act(&mut g, Action::Mode(0));
+    run(&mut g, first);
+    assert_eq!(counters(&g, x), 1);
+    advance(&mut g, |g| {
+        g.turn == 7 && g.decision == Some(Decision::ChooseMode)
+    });
+    let n = hand_size(&g, 0);
+    act(&mut g, Action::Mode(1));
+    run(&mut g, not_no);
+    assert_eq!((counters(&g, x), hand_size(&g, 0)), (0, n + 1));
+    // With no counter to remove, no card.
+    let mut g = game2();
+    put(&mut g, 0, "Mister Hyde, Monster Within");
+    advance(&mut g, |g| {
+        g.turn == 5 && g.decision == Some(Decision::ChooseMode)
+    });
+    let n = hand_size(&g, 0);
+    act(&mut g, Action::Mode(1));
+    run(&mut g, not_no);
+    assert_eq!(hand_size(&g, 0), n);
+}
+
+#[test]
+fn rhys_grants_persist_and_strips_counters() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    cast(&mut g, 0, "Rhys, the Evermore", &[bears]);
+    cast(&mut g, 0, "Murder", &[bears]);
+    let back = named(&g, 0, "Grizzly Bears");
+    assert_eq!(back.len(), 1, "persisted");
+    assert_eq!(pt(&g, back[0]), (1, 1));
+    // Next turn: {W}, {T} takes every counter off.
+    turn_of(&mut g, 5, 0);
+    let rhys = named(&g, 0, "Rhys, the Evermore")[0];
+    act(&mut g, Action::Activate(rhys, 0));
+    run(&mut g, |g| {
+        if let Pending::ChooseTarget(_) = g.pending {
+            return Action::Target(o(back[0]));
+        }
+        not_no(g)
+    });
+    assert_eq!(pt(&g, back[0]), (2, 2));
 }
