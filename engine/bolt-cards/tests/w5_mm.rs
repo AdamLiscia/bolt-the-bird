@@ -563,6 +563,50 @@ fn living_end_suspends_then_swaps_graveyards_and_battlefields() {
 }
 
 #[test]
+fn violent_outburst_cascades_into_a_free_living_end() {
+    let mut g = game2();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let rager = graveyard(&mut g, 1, "Phyrexian Rager");
+    let le = top(&mut g, 0, "Living End");
+    let c = hand(&mut g, 0, "Violent Outburst");
+    act(&mut g, Action::Cast(c));
+    let mut offered = false;
+    for _ in 0..80 {
+        if zone(&g, le) == Zone::Exile && g.legal_actions().contains(&Action::Cast(le)) {
+            offered = true;
+            act(&mut g, Action::Cast(le));
+        } else if g.items.is_empty() && g.triggered.is_empty() {
+            break;
+        } else {
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ => first(&g),
+            };
+            act(&mut g, a);
+        }
+    }
+    settle(&mut g);
+    assert!(
+        offered,
+        "cascade hits the mana value 0 Living End and offers the free cast"
+    );
+    assert_eq!(zone(&g, le), Zone::Graveyard);
+    assert_eq!(
+        (zone(&g, lions), zone(&g, angel)),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    assert_eq!(
+        (zone(&g, bears), zone(&g, rager)),
+        (Zone::Battlefield, Zone::Battlefield)
+    );
+    assert_eq!((g.obj(bears).controller, g.obj(rager).controller), (0, 1));
+    assert_eq!(g.power(bears), 3, "Living End resolved first, then the pump");
+    assert_eq!(g.power(rager), 2, "the pump is yours only");
+}
+
+#[test]
 fn inevitable_betrayal_takes_a_creature_from_a_non_adjacent_opponent() {
     let mut g = game_n(4);
     let ib = hand(&mut g, 0, "Inevitable Betrayal");
@@ -648,6 +692,29 @@ fn legion_extruder_pings_and_sacrifices_another_artifact_for_a_golem() {
     assert_eq!(g.def_of(golem[0]).colors, [false; 5]);
 }
 
+/// The lands seat 0 controls.
+fn lands(g: &Game) -> Vec<ObjId> {
+    g.permanents(0).filter(|&x| g.def_of(x).types.land).collect()
+}
+
+/// Answers a "may" yes, then picks each of `picks` in order while offered, then `No`.
+fn titan_picks(picks: Vec<ObjId>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Yes) {
+            return Action::Yes;
+        }
+        if let Some(&c) = picks.iter().find(|&&c| l.contains(&Action::Pick(c))) {
+            return Action::Pick(c);
+        }
+        if l.contains(&Action::No) {
+            Action::No
+        } else {
+            l[0]
+        }
+    }
+}
+
 #[test]
 fn primeval_titan_may_fetch_two_lands_tapped() {
     for yes in [true, false] {
@@ -658,9 +725,74 @@ fn primeval_titan_may_fetch_two_lands_tapped() {
         run(&mut g, if yes { yes_or_first } else { no_or_first });
         let plains = named(&g, 0, "Plains");
         assert_eq!(plains.len(), before + if yes { 2 } else { 0 });
-        let tapped_new = plains.iter().filter(|&&x| g.obj(x).tapped).count();
-        assert!(tapped_new >= if yes { 2 } else { 0 });
     }
+}
+
+#[test]
+fn primeval_titan_the_player_picks_the_lands_and_only_they_enter_tapped() {
+    let mut g = game2();
+    let island = top(&mut g, 0, "Island");
+    let mountain = top(&mut g, 0, "Mountain");
+    let forest = top(&mut g, 0, "Forest");
+    let old = lands(&g);
+    let t = hand(&mut g, 0, "Primeval Titan");
+    act(&mut g, Action::Cast(t));
+    let mut offered = Vec::new();
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if offered.is_empty() && l.contains(&Action::Pick(island)) {
+            offered = l.clone();
+        }
+        titan_picks(vec![forest, mountain])(g)
+    });
+    assert!(offered.contains(&Action::No), "up to two");
+    for c in [island, mountain, forest] {
+        assert!(offered.contains(&Action::Pick(c)), "every land is offered");
+    }
+    let new: Vec<ObjId> = lands(&g).into_iter().filter(|x| !old.contains(x)).collect();
+    assert_eq!(new.len(), 2, "exactly the two picked lands entered");
+    assert!(new.contains(&mountain) && new.contains(&forest));
+    assert!(new.iter().all(|&x| g.obj(x).tapped), "the new lands enter tapped");
+    assert_eq!(zone(&g, island), Zone::Library);
+}
+
+#[test]
+fn primeval_titan_up_to_two_pick_one_then_stop() {
+    let mut g = game2();
+    let island = top(&mut g, 0, "Island");
+    let mountain = top(&mut g, 0, "Mountain");
+    let old = lands(&g);
+    let t = hand(&mut g, 0, "Primeval Titan");
+    act(&mut g, Action::Cast(t));
+    run(&mut g, titan_picks(vec![mountain]));
+    let new: Vec<ObjId> = lands(&g).into_iter().filter(|x| !old.contains(x)).collect();
+    assert_eq!(new, vec![mountain], "one land, then No");
+    assert!(g.obj(mountain).tapped);
+    assert_eq!(zone(&g, island), Zone::Library);
+}
+
+#[test]
+fn primeval_titan_attack_trigger_fetches_two_lands_tapped() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Primeval Titan");
+    let island = top(&mut g, 0, "Island");
+    let forest = top(&mut g, 0, "Forest");
+    let old = lands(&g);
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        guard += 1;
+        assert!(guard < 200, "stuck at {:?}", g.pending);
+        act(&mut g, Action::PassPriority);
+    }
+    let l = g.legal_actions();
+    let at = Action::AttackPlayer(t, 1);
+    act(&mut g, if l.contains(&at) { at } else { Action::Attack(t) });
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, titan_picks(vec![island, forest]));
+    let new: Vec<ObjId> = lands(&g).into_iter().filter(|x| !old.contains(x)).collect();
+    assert_eq!(new.len(), 2);
+    assert!(new.contains(&island) && new.contains(&forest));
+    assert!(new.iter().all(|&x| g.obj(x).tapped));
 }
 
 #[test]

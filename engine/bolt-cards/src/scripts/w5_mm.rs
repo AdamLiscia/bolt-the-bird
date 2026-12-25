@@ -134,6 +134,8 @@ pub fn script(name: &str) -> Option<Script> {
         // The mana value is checked as it resolves (any creature can be targeted). Revolt as
         // w3_c_f's condition, read through w3_c_b's `Holds`; the never-firing trigger carrying it
         // turns on that lane's leaves-the-battlefield tracking (`Game::w3cf_note_def`).
+        // That `When::Never` trigger has no effects and must never get a Reflexive: it exists only
+        // so `w3cf_note_def` sees the revolt condition at deck load.
         "Fatal Push" => s(
             &[
                 "Destroy target creature if it has mana value 2 or less.",
@@ -168,7 +170,8 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].from_hand_discard = true;
             },
         ),
-        // Living Death's effect, suspended.
+        // Living Death's effect, suspended. Cap (inherited from Ancestral Vision's recipe): the
+        // suspend activation uses the stack, where suspending is a special action (CR 702.62a).
         "Living End" => s(
             &[
                 "Suspend 3\u{2014}{2}{B}{B}",
@@ -179,7 +182,7 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![Effect::LivingDeath]);
             },
         ),
-        // Bribery's effect, suspended.
+        // Bribery's effect, suspended (the same stack-using suspend cap as Living End).
         "Inevitable Betrayal" => s(
             &[
                 "Suspend 3\u{2014}{1}{U}{U}",
