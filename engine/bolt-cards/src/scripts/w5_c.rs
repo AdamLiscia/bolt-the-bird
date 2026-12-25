@@ -37,6 +37,14 @@ fn prepare(d: &mut CardDef, enters: bool, name: &str, cost: &str, instant: bool,
     });
 }
 
+const ENCHANTMENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    enchantments: true,
+    ..Filter::ANY
+};
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -184,6 +192,78 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{1}{W}", false, vec![card], vec![Effect::Bounce(0)]);
             },
         ),
+        // A Saga creature as Summon: Bahamut; II as Aftermath Analyst's (pg_c).
+        "Summon: Titan" => s(
+            &[
+                "I \u{2014} Mill five cards.",
+                "II \u{2014} Return all land cards from your graveyard to the battlefield tapped.",
+                "III \u{2014} Until end of turn, another target creature you control gains trample and gets +X/+X, where X is the number of lands you control.",
+            ],
+            |d, _| {
+                chapter(d, 1, Ability::new(vec![], vec![Effect::Mill { who: Who::You, n: 5 }]));
+                chapter(d, 2, Ability::new(vec![], vec![Effect::ReturnLandsFromGraveyardTapped]));
+                let another = Filter { other: true, ..YOUR_CREATURE };
+                let grow = vec![
+                    Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE },
+                    run(N::Permanents(W::You, What::LAND), Do::Pump { on: On::Slot(0), power: 1, toughness: 1 }),
+                ];
+                chapter(d, 3, Ability::new(vec![another], grow));
+            },
+        ),
+        // As Curiosity.
+        "Keen Sense" => s(
+            &["Enchant creature", "Whenever enchanted creature deals damage to an opponent, you may draw a card."],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                may(d, When::EnchantedDealsDamageToOpponent, vec![], vec![draw(1)]);
+            },
+        ),
+        // One ability per mode, each with the whole cost, as Cankerbloom's (pg_t7).
+        "Insidious Fungus" => s(
+            &[
+                "{2}, Sacrifice this creature: Choose one \u{2014}",
+                "\u{2022} Destroy target artifact.",
+                "\u{2022} Destroy target enchantment.",
+                "\u{2022} Draw a card. Then you may put a land card from your hand onto the battlefield tapped.",
+            ],
+            |d, _| {
+                for (targets, effects) in [
+                    (vec![ARTIFACT], vec![Effect::Destroy(0)]),
+                    (vec![ENCHANTMENT], vec![Effect::Destroy(0)]),
+                    (vec![], vec![draw(1), Effect::MayPutLandFromHandTapped]),
+                ] {
+                    let n = activated(d, "{2}", false, targets, effects);
+                    d.activated[n].sacrifice_self = true;
+                }
+            },
+        ),
+        "Phylath, World Sculptor" => s(
+            &[
+                "When Phylath enters, create a 0/1 green Plant creature token for each basic land you control.",
+                "Landfall \u{2014} Whenever a land you control enters, put four +1/+1 counters on target Plant you control.",
+            ],
+            |d, t| {
+                let basics = N::Permanents(W::You, What { basic: true, ..What::LAND });
+                on(d, When::Enters, vec![], vec![run(basics, Do::Tokens { who: W::You, def: t.plant })]);
+                let plant = Filter { subtype: Some("Plant"), ..YOUR_CREATURE };
+                on(d, When::LandYouControlEnters, vec![plant], vec![Effect::Counters { slot: 0, n: 4 }]);
+            },
+        ),
+        // Prototype as Skitterbeam Battalion's; the choice of keyword is the trigger's mode.
+        "Steel Seraph" => s(
+            &[
+                "Prototype {1}{W}{W} \u{2014} 3/3",
+                "At the beginning of combat on your turn, target creature you control gains your choice of flying, vigilance, or lifelink until end of turn.",
+            ],
+            |d, _| {
+                let cost = ManaCost::parse("{1}{W}{W}").expect("cost");
+                d.mana_ext.prototype = Some((cost, 3, 3, [true, false, false, false, false]));
+                let gain = |k| Ability::new(vec![YOUR_CREATURE], vec![Effect::Grant { slot: 0, keywords: k }]);
+                let modes = vec![gain(Keywords::FLYING), gain(Keywords::VIGILANCE), gain(Keywords::LIFELINK)];
+                on_modal(d, When::BeginCombatYourTurn, None, modes);
+            },
+        ),
         _ => None,
     }
 }
@@ -205,4 +285,9 @@ pub const W5_C_SCRIPTED: &[&str] = &[
     "Man-o'-War",
     "Tunneling Geopede",
     "Auriok Salvagers",
+    "Summon: Titan",
+    "Keen Sense",
+    "Insidious Fungus",
+    "Phylath, World Sculptor",
+    "Steel Seraph",
 ];

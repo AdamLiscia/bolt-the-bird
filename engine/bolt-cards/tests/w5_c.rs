@@ -606,3 +606,112 @@ fn auriok_salvagers_returns_only_cheap_artifact_cards() {
     run(&mut g, pick(vec![obj(ring)]));
     assert_eq!(zone(&g, ring), Zone::Hand);
 }
+
+#[test]
+fn summon_titan_mills_returns_lands_and_pumps_another_creature() {
+    let mut g = game2();
+    let t = play(&mut g, "Summon: Titan", first);
+    assert_eq!(g.players[0].graveyard.len(), 5, "chapter I milled five");
+    assert!(g.keywords(t).has(Keywords::REACH) && g.keywords(t).has(Keywords::TRAMPLE));
+    let lands = |g: &Game| g.permanents(0).filter(|&x| g.types_of(x).land).count();
+    let before = lands(&g);
+    turn_of(&mut g, 5, 0);
+    assert!(
+        g.players[0].graveyard.is_empty(),
+        "chapter II returned the milled Plains"
+    );
+    assert!(
+        lands(&g) >= before + 5,
+        "the five milled (and any cleanup discard)"
+    );
+    let b = put(&mut g, 0, "Grizzly Bears");
+    turn_of(&mut g, 7, 0);
+    let x = lands(&g) as i32;
+    assert_eq!(pt(&g, b), (2 + x, 2 + x));
+    assert!(g.keywords(b).has(Keywords::TRAMPLE));
+    assert_eq!(zone(&g, t), Zone::Graveyard, "sacrificed after III");
+}
+
+#[test]
+fn keen_sense_draws_when_the_creature_hits_an_opponent() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    play(&mut g, "Keen Sense", pick(vec![obj(b)]));
+    let h = hn(&g, 0);
+    attack(&mut g, &[b], 1, first);
+    advance(&mut g, |g| {
+        g.step == Step::Main2 && g.items.is_empty() && g.triggered.is_empty()
+    });
+    assert_eq!(life(&g), vec![40, 38]);
+    assert_eq!(hn(&g, 0), h + 1);
+}
+
+#[test]
+fn insidious_fungus_picks_a_mode_as_it_sacrifices() {
+    let mut g = game2();
+    let f = put(&mut g, 0, "Insidious Fungus");
+    let ring = put(&mut g, 1, "Sol Ring");
+    activate(&mut g, f, 0, pick(vec![obj(ring)]));
+    assert_eq!((zone(&g, f), zone(&g, ring)), (Zone::Graveyard, Zone::Graveyard));
+
+    let mut g = game2();
+    let f = put(&mut g, 0, "Insidious Fungus");
+    let forest = hand(&mut g, 0, "Forest");
+    let h = hn(&g, 0);
+    activate(&mut g, f, 2, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(forest)) {
+            Action::Pick(forest)
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(zone(&g, forest), Zone::Battlefield);
+    assert!(g.obj(forest).tapped);
+    assert_eq!(hn(&g, 0), h, "drew one, put one");
+}
+
+#[test]
+fn phylath_makes_plants_per_basic_and_grows_one_on_landfall() {
+    let mut g = game_with(2, 1);
+    put(&mut g, 0, "Command Tower");
+    play(&mut g, "Phylath, World Sculptor", first);
+    let plants = tokens(&g, 0, "Plant");
+    assert_eq!(plants.len(), 5, "five basics, not the Command Tower");
+    assert_eq!(pt(&g, plants[0]), (0, 1));
+    let l = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(l));
+    run(&mut g, pick(vec![obj(plants[2])]));
+    assert_eq!(pt(&g, plants[2]), (4, 5));
+}
+
+#[test]
+fn steel_seraph_prototypes_and_grants_the_chosen_keyword() {
+    let mut g = game2();
+    let s = hand(&mut g, 0, "Steel Seraph");
+    assert!(
+        g.legal_actions().contains(&Action::CastAlternative(s))
+            || g.legal_actions().contains(&Action::Cast(s))
+    );
+    let b = put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Steel Seraph");
+    begin_combat(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Mode(2)) {
+            Action::Mode(2)
+        } else if l.contains(&Action::Target(obj(b))) {
+            Action::Target(obj(b))
+        } else {
+            l[0]
+        }
+    });
+    assert!(g.keywords(b).has(Keywords::LIFELINK));
+    assert!(!g.keywords(b).has(Keywords::FLYING));
+}
+
+fn begin_combat(g: &mut Game, f: impl FnMut(&Game) -> Action) {
+    while g.step != Step::BeginCombat {
+        act(g, Action::PassPriority);
+    }
+    run(g, f);
+}
