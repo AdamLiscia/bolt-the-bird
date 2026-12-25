@@ -1372,6 +1372,8 @@ mod tests {
             scripts::W5_B_SCRIPTED,
             scripts::W5_C_SCRIPTED,
             scripts::W5_D_SCRIPTED,
+            scripts::W5_E_SCRIPTED,
+            scripts::W5_F_SCRIPTED,
             scripts::W4_C_P2_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,
