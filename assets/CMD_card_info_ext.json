@@ -113659,5 +113659,61 @@
   "types": [
    "Instant"
   ]
+ },
+ {
+  "name": "Nurturing Pixie",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Steamcore Scholar",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "The End",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Harvester of Misery",
+  "color": "B",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Callous Sell-Sword // Burn Together",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Zoraline, Cosmos Caller",
+  "color": "WB",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Questing Druid // Seek the Beast",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
  }
 ]
