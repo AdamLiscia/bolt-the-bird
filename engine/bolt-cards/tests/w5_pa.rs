@@ -801,6 +801,97 @@ fn world_shaper_may_mill_and_returns_lands_when_it_dies() {
     assert_eq!(g.players[0].library.len(), lib - 3);
 }
 
+// ---- Round 4 ----
+
+#[test]
+fn weatherlight_crews_and_digs_for_a_historic_card() {
+    let mut g = game2();
+    let wl = put(&mut g, 0, "Weatherlight");
+    let angel = put(&mut g, 0, "Serra Angel");
+    let ring = top(&mut g, 0, "Sol Ring");
+    act(&mut g, Action::ActivateWith(wl, 0, angel));
+    run(&mut g, first);
+    assert!(g.obj(angel).tapped, "crewed by the angel, the player's choice");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::Attack(wl));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| {
+        matches!(g.pending, Pending::Decide(0)) || g.step == Step::Main2
+    });
+    assert!(
+        g.legal_actions().contains(&Action::Pick(ring)),
+        "a historic card is offered"
+    );
+    act(&mut g, Action::Pick(ring));
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(life(&g)[1], 36);
+    assert_eq!(zone(&g, ring), Zone::Hand);
+}
+
+#[test]
+fn scepter_of_celebration_makes_a_citizen_per_combat_damage() {
+    let mut g = game2();
+    let scepter = put(&mut g, 0, "Scepter of Celebration");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(scepter, 0));
+    run(&mut g, pick(vec![obj(bears)]));
+    assert_eq!(g.power(bears), 4);
+    assert!(g.keywords(bears).has(Keywords::TRAMPLE));
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.step == Step::Main2);
+    let citizens = tokens(&g, 0, "Citizen");
+    assert_eq!(citizens.len(), 4);
+    let colors = g.def_of(citizens[0]).colors;
+    assert!(colors[0] && colors[4] && g.power(citizens[0]) == 1);
+}
+
+#[test]
+fn burakos_fills_one_party_slot_and_drains_the_defending_player() {
+    let mut g = multi(4);
+    let b = put(&mut g, 0, "Burakos, Party Leader");
+    put(&mut g, 0, "Kaseto, Orochi Archmage"); // a Wizard
+    let def = g.def_of(b);
+    for sub in ["Orc", "Cleric", "Rogue", "Warrior", "Wizard"] {
+        assert!(def.subtypes.iter().any(|s| s == sub), "{sub}");
+    }
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlayer(b, 2));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, first);
+    // Burakos and Kaseto: two members (one creature fills one role).
+    assert_eq!(life(&g), vec![40, 40, 38, 40]);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 2);
+}
+
+#[test]
+fn wingspan_mentor_gives_a_flying_counter_and_grows_fliers() {
+    let mut g = game2();
+    let human = put(&mut g, 0, "Wingspan Mentor");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 0, "Serra Angel");
+    let c = hand(&mut g, 0, "Wingspan Mentor");
+    act(&mut g, Action::Cast(c));
+    let mut offered = Vec::new();
+    run(&mut g, |g| {
+        offered = object_targets(g);
+        if offered.contains(&bears) {
+            Action::Target(obj(bears))
+        } else {
+            first(g)
+        }
+    });
+    assert!(!offered.contains(&human), "non-Human only");
+    assert!(g.keywords(bears).has(Keywords::FLYING));
+    act(&mut g, Action::Activate(human, 0));
+    settle(&mut g);
+    assert_eq!(
+        [g.obj(bears).counters, g.obj(angel).counters, g.obj(c).counters],
+        [1, 1, 0]
+    );
+}
+
 #[test]
 fn every_lane_w5_pa_card_is_supported() {
     // Parked, one line per card:
@@ -949,6 +1040,63 @@ fn every_lane_w5_pa_card_is_supported() {
     // Wreck and Rebuild: [needs:choice] mill then may put a land card onto the battlefield.
     // Psychic Paper: [needs:other] name and creature type changes.
     // Angrath's Marauders: [needs:other] doubling damage from every source you control (only all-source and creature-only doublers exist).
+    // Round 4 parks:
+    // Unquenchable Fury: [needs:other] granted attack trigger by defending player's hand; return to hand from graveyard.
+    // Elemental Mastery: [needs:other] granted {T} tokens by power, exiled at end step.
+    // Storm of Forms: [needs:copy][needs:count] copies per kind of counter.
+    // Oracle's Vault: [needs:counters][needs:zone-cast] brick counters; free play from exile.
+    // Contractual Safeguard: [needs:counters][needs:choice] choose a kind of counter; addendum.
+    // Aven Mimeomancer: [needs:counters] feather counters with base 3/1 and flying.
+    // Bribe Taker: [needs:counters] counters per kind on your permanents.
+    // Family's Favor: [needs:counters] granted remove-a-shield-counter draw trigger.
+    // Agent's Toolkit: [needs:counters] move a counter onto an entering creature.
+    // Denry Klin, Editor in Chief: [needs:counters] copy each kind of counter.
+    // Aven Courier: [needs:counters][needs:choice] choose a kind of counter.
+    // Exotic Pets: [needs:counters][needs:token=1/1 blue Fish creature token with "This token can't be blocked."]
+    // Skyship Plunderer: [needs:counters] another counter of each kind on a permanent or player.
+    // Declaration in Stone: [needs:other] exile all of a controller's creatures with the same name; investigate per nontoken.
+    // False Floor: [needs:other] creatures enter tapped; exile all untapped creatures.
+    // Sizzling Soloist: [needs:count] "the second time this ability has resolved this turn".
+    // Vivien's Stampede: [needs:keyword-trigger] melee; delayed draw per player dealt combat damage.
+    // Indulge // Excess: [needs:zone-cast] aftermath.
+    // Life of the Party: [needs:copy][needs:multiplayer] each opponent creates a goaded copy.
+    // Cabaretti Confluence: [needs:other] choose three with repeats.
+    // Maestros Confluence: [needs:other] choose three with repeats.
+    // Rekindling Phoenix: [needs:token=0/1 red Elemental creature token with "At the beginning of your upkeep, sacrifice this token and return target card named Rekindling Phoenix from your graveyard to the battlefield. It gains haste until end of turn."]
+    // Sinister Concierge: [needs:counters][needs:zone-cast] suspend-granting exile.
+    // Waste Management: [needs:other] targets from a single graveyard; kicked exiles a whole graveyard; Rogue per creature card.
+    // Oskar, Rubbish Reclaimer: [needs:cost][needs:zone-cast] distinct mana values discount; cast discarded cards.
+    // Obscura Charm: [needs:other] no "multicolored permanent card" filter.
+    // Riveteers Confluence: [needs:other] choose three with repeats.
+    // The Beamtown Bullies: [needs:multiplayer] opponent whose turn it is reanimates for themselves.
+    // Mitotic Slime: [needs:token=2/2 green Ooze creature token with "When this token dies, create two 1/1 green Ooze creature tokens."]
+    // Mezzio Mugger: [needs:zone-cast] exile top of each library, playable; blitz.
+    // Treeshaker Chimera: [needs:other] lure (all creatures able to block it do so).
+    // Protection Racket: [needs:multiplayer][needs:branch] each opponent may pay life.
+    // Artificer Class: [needs:other] Class levels with reveal-until and token copy.
+    // Dissipation Field: [needs:other] trigger on a permanent dealing damage to you.
+    // Pursued Whale: [needs:token=1/1 red Pirate creature token with "This token can't block" and "Creatures you control attack each combat if able."]
+    // The Akroan War: [needs:other] control for as long as the Saga remains; forced attacks.
+    // Stuffy Doll: [needs:other] damage dealt to it redirected to the chosen player.
+    // Bonecrusher Giant // Stomp: [needs:other] trigger on becoming the target of a spell (adventure exists).
+    // Green Slime: [needs:other] counter an activated or triggered ability from an artifact or enchantment.
+    // Venture Forth: [needs:other] reveal until a land; exile with time counters.
+    // Grell Philosopher: [needs:other] gain activated abilities of an artifact.
+    // Dauthi Horror: [needs:other] can't be blocked by white creatures.
+    // Dusk Mangler: [needs:cost] choice of three additional costs.
+    // Nihilith: [needs:other] remove time counters while suspended.
+    // Archpriest of Iona: [needs:branch] full-party condition (party P/T exists).
+    // Order of Whiteclay: [needs:cost] {Q} on its own ability (only granted {Q} exists).
+    // Firja's Retribution: [needs:token=4/4 white Angel Warrior creature token with flying and vigilance] and granted Angel abilities.
+    // Multiclass Baldric: [needs:branch] keywords by party roles; full-party prevention.
+    // Valiant Changeling: [needs:cost] {1} less per creature type, max {5}.
+    // Kothophed, Soul Hoarder: [needs:other] trigger on another player's permanent dying.
+    // Tenza, Godo's Maul: [needs:branch] extra bonus if legendary, trample if red.
+    // Neheb, Dreadhorde Champion: [needs:other] discard any number, draw and add that much {R} kept through the turn.
+    // Illuna, Apex of Wishes: [needs:other] mutate.
+    // Mana Cannons: [needs:count] colours of the cast spell (the multicolored-cast trigger has no spell).
+    // Wondrous Crucible: [needs:random][needs:copy] random graveyard card copied and cast.
+    // Glint Raker: [needs:other] reveal that many, artifact to hand.
     for name in bolt_cards::scripts::W5_PA_SCRIPTED {
         supported(name);
     }

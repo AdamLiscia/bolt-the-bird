@@ -10,6 +10,7 @@ use bolt_core::game::w3c_a::{
 };
 use bolt_core::W4cP910Effect;
 use bolt_core::{LpNsEffect, LpPbEffect, W3cDAmount, W3cDCount};
+use bolt_core::{W3cHEffect, W3cHFrom, W3cHKinds};
 use bolt_core::{W4cP3Effect, W4cP3From, W4cP3Pick, W4cP3Then, W4cP3What, W4cP3Who};
 
 fn run(n: N, what: Do) -> Effect {
@@ -261,6 +262,7 @@ pub fn script(name: &str) -> Option<Script> {
         // ---- Round 3 ----
         // Arvad's "other legendary creatures you control": the source is an enchantment, so "other"
         // leaves nothing out unless something animates it.
+        // CAP: an animated, legendary Day of Destiny doesn't pump itself (the scope says "other").
         "Day of Destiny" => s(&["Legendary creatures you control get +2/+2."], |d, _| {
             static_on(d, Scope::W4cReady5OtherYourLegendaryCreatures, false, Keywords::NONE);
             let st = d.statics.last_mut().expect("just added");
@@ -308,6 +310,74 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Dies, vec![], vec![Effect::ReturnLandsFromGraveyardTapped]);
             },
         ),
+        // ---- Round 4 ----
+        // Crew as Ribskiff's; the look as Monumental Henge's.
+        "Weatherlight" => s(
+            &[
+                "Whenever Weatherlight deals combat damage to a player, look at the top five cards of your library. You may reveal a historic card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+                "Crew 3",
+            ],
+            |d, _| {
+                let look = Effect::LookAtTop {
+                    n: 5,
+                    pick: Pick::LpPbHistoric,
+                    chosen_to: LookTo::Hand,
+                    rest_to: LookRest::BottomRandom,
+                };
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![look]);
+                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+                d.activated[n].crew = 3;
+            },
+        ),
+        // "Create that many" as The Reaver Cleaver's Treasures, with the green and white Citizen.
+        "Scepter of Celebration" => s(
+            &[
+                "Equipped creature gets +2/+0 and has trample.",
+                "Whenever equipped creature deals combat damage to a player, create that many 1/1 green and white Citizen creature tokens.",
+                "Equip {3}",
+            ],
+            |d, t| {
+                attached(d, false, 2, 0, Keywords::TRAMPLE);
+                on(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![Effect::CreateTokensAmount { def: t.citizen }]);
+                equip(d, "{3}");
+            },
+        ),
+        // Its extra creature types are part of the card in every zone; the party as Malakir
+        // Blood-Priest's. "Choose a Background" is deck building.
+        "Burakos, Party Leader" => s(
+            &[
+                "Burakos is also a Cleric, Rogue, Warrior, and Wizard.",
+                "Whenever Burakos attacks, defending player loses X life and you create X Treasure tokens, where X is the number of creatures in your party.",
+                "Choose a Background",
+            ],
+            |d, t| {
+                d.subtypes.extend(["Cleric", "Rogue", "Warrior", "Wizard"].map(String::from));
+                let fx = vec![
+                    run(N::Party, Do::LoseLife(W::About)),
+                    run(N::Party, Do::Tokens { who: W::You, def: t.treasure }),
+                ];
+                on(d, When::Attacks, vec![], fx);
+            },
+        ),
+        // The flying counter as Hexavus's (lane H's keyword counter).
+        "Wingspan Mentor" => s(
+            &[
+                "When this creature enters, put a flying counter on target non-Human creature you control.",
+                "{2}{U}, {T}: Put a +1/+1 counter on each creature you control with flying.",
+            ],
+            |d, _| {
+                d.lp_pb.w3c_h.on = true;
+                let non_human = Filter { not_subtype: Some("Human"), ..YOUR_CREATURE };
+                let fly = Effect::LaneW3cH(W3cHEffect::Put {
+                    on: W3cHFrom::Slot(0),
+                    kind: W3cHKinds::Keyword(Keywords::FLYING),
+                    n: 1,
+                });
+                on(d, When::Enters, vec![non_human], vec![fly]);
+                let fliers = What { creature: true, keywords: Some(Keywords::FLYING), ..What::ANY };
+                activated(d, "{2}{U}", true, vec![], vec![run(N::Fixed(1), Do::Counters(On::Each(W::You, fliers)))]);
+            },
+        ),
         _ => None,
     }
 }
@@ -335,4 +405,8 @@ pub const W5_PA_SCRIPTED: &[&str] = &[
     "Mindless Automaton",
     "Thunderwolf Cavalry",
     "World Shaper",
+    "Weatherlight",
+    "Scepter of Celebration",
+    "Burakos, Party Leader",
+    "Wingspan Mentor",
 ];
