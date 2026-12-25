@@ -779,6 +779,32 @@ fn sun_crowned_hunters_burns_a_far_opponent_when_dealt_damage() {
 }
 
 #[test]
+fn sun_crowned_hunters_can_burn_a_planeswalker_instead() {
+    let mut g = multi(4);
+    let h = put(&mut g, 0, "Sun-Crowned Hunters");
+    let w = put(&mut g, 2, "Chandra, Torch of Defiance");
+    g.objects[w.0 as usize].loyalty = 5;
+    let shock = hand(&mut g, 0, "Shock");
+    act(&mut g, Action::Cast(shock));
+    act(&mut g, Action::Target(obj(h)));
+    let mut targeted = false;
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(obj(w))) {
+            targeted = true;
+            Action::Target(obj(w))
+        } else if l.contains(&Action::Mode(1)) {
+            Action::Mode(1)
+        } else {
+            l[0]
+        }
+    });
+    assert!(targeted, "the planeswalker mode targets the far walker");
+    assert_eq!(life(&g), vec![40, 40, 40, 40], "no player hit");
+    assert_eq!(g.obj(w).loyalty, 2, "the planeswalker took 3");
+}
+
+#[test]
 fn ulvenwald_bear_counters_only_after_a_death() {
     let mut g = game2();
     let b = put(&mut g, 0, "Grizzly Bears");
@@ -935,10 +961,42 @@ fn spined_megalodon_scries_on_attack() {
 #[test]
 fn thornplate_intimidator_drains_a_far_opponent_who_refuses() {
     let mut g = multi(4);
-    // Seat 2 has no card to discard and no nonland permanent: it loses 3.
+    // Seat 2 has a card to discard and a nonland permanent, and is asked to choose.
     g.players[2].hand.clear();
+    let bears = hand(&mut g, 2, "Grizzly Bears");
+    let elves = put(&mut g, 2, "Llanowar Elves");
     let c = hand(&mut g, 0, "Thornplate Intimidator");
-    cast_with(&mut g, c, pick(vec![Target::Player(2)]));
+    let mut asked = Vec::new();
+    cast_with(&mut g, c, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Player(2))) {
+            return Action::Target(Target::Player(2));
+        }
+        if let Pending::Decide(p) = g.pending {
+            if g.decision.is_some() {
+                asked.push(p);
+                assert!(l.contains(&Action::Pick(bears)) && l.contains(&Action::Pick(elves)));
+                return Action::Pick(bears);
+            }
+        }
+        l[0]
+    });
+    assert_eq!(asked, vec![2], "seat 2 chooses");
+    assert_eq!(zone(&g, bears), Zone::Graveyard, "discarded instead");
+    assert_eq!(life(&g), vec![40, 40, 40, 40]);
+    // Next time seat 2 refuses and loses 3.
+    let c = hand(&mut g, 0, "Thornplate Intimidator");
+    cast_with(&mut g, c, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Player(2))) {
+            Action::Target(Target::Player(2))
+        } else if g.decision.is_some() && l.contains(&Action::No) {
+            Action::No
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(zone(&g, elves), Zone::Battlefield);
     assert_eq!(life(&g), vec![40, 40, 37, 40]);
     assert!(g.def_of(c).offspring.is_some());
 }

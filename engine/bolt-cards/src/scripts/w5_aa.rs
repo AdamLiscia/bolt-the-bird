@@ -530,6 +530,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "{5}, {T}, Sacrifice this artifact: It deals 4 damage to target creature.",
             ],
             |d, _| {
+                // "Reveal it" isn't modelled (the searched card isn't shown to opponents).
                 let n = activated(d, "{2}", true, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
                 d.activated[n].sacrifice_self = true;
                 let n = activated(d, "{5}", true, vec![CREATURE], vec![damage(4, Recipient::Target(0))]);
