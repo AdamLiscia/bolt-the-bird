@@ -1228,6 +1228,7 @@ impl Game {
                 LpPbWhy::W4cMassOddOrEven => self.w4cmass.chosen_odd = Some(a == Action::Mode(1)),
                 LpPbWhy::W4cZonecast2(why) => self.w4zc2_decide(why, a), // game/w4c_zonecast2.rs
                 LpPbWhy::W4cSmall(k) => self.w4cs_decide(source, player, k, a), // game/w4c_small.rs
+                LpPbWhy::W5cMeta6(k) => self.w5cm6_decide(source, player, k, a), // game/w5c_meta6.rs
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
@@ -1323,7 +1324,7 @@ impl Game {
             Decision::LpPbAsk { player, why, .. } if Game::grpd_why(*why) => {
                 self.grpd_legal(*player, *why) // pool-grow round 3 (game/gr_pd.rs)
             }
-            Decision::LpPbAsk { player, why, .. } => match why {
+            Decision::LpPbAsk { player, why, source } => match why {
                 LpPbWhy::GrPdMayDraw
                 | LpPbWhy::GrPdGluntchCounters
                 | LpPbWhy::GrPdGluntchDraw
@@ -1374,6 +1375,7 @@ impl Game {
                 LpPbWhy::W4cMassOddOrEven => vec![Action::Mode(0), Action::Mode(1)],
                 LpPbWhy::W4cZonecast2(why) => self.w4zc2_legal(*player, *why),
                 LpPbWhy::W4cSmall(k) => self.w4cs_legal(*player, *k),
+                LpPbWhy::W5cMeta6(k) => self.w5cm6_legal(*player, *source, *k),
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()

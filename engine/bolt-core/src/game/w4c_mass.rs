@@ -524,6 +524,12 @@ impl Game {
     // ---- leaving together ----
 
     /// Destroys every permanent of `set` at the same time; what could save one was looked at already.
+    /// Destroys every permanent of `set` at the same time (push 5 core, lane meta6).
+    pub(super) fn w4cmass_destroy_set(&mut self, set: Vec<ObjId>) {
+        let doomed = self.w4cmass_not_saved(set, true, false);
+        self.w4cmass_destroy(doomed);
+    }
+
     fn w4cmass_destroy(&mut self, set: Vec<ObjId>) {
         self.w4cmass.destroying = true;
         self.w4cmass_leave(set, Zone::Graveyard);

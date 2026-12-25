@@ -378,6 +378,10 @@ pub enum LpPdCheck {
     W3cFSpellWithX,
     /// A permanent that isn't an enchantment (lane zonecast2: Audacious Swap).
     W4zc2Nonenchantment,
+    /// "target triggered ability or colorless spell" (with `abilities`; push 5 core, lane meta6).
+    W5cM6TriggeredOrColorlessSpell,
+    /// "creature with no counters on it" (push 5 core, lane meta6).
+    W5cM6NoCounters,
 }
 
 impl Filter {
@@ -4207,6 +4211,8 @@ pub enum Effect {
     LaneW4cTrigcond(crate::game::w4c_trigcond::W4cTrigcondEffect),
     /// Push 4 core, lane small: several small mechanics (game/w4c_small.rs).
     LaneW4cSmall(crate::game::w4c_small::W4cSmallEffect),
+    /// Push 5 core, lane meta6 (game/w5c_meta6.rs).
+    LaneW5cMeta6(crate::game::w5c_meta6::W5cMeta6Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6681,6 +6687,8 @@ pub enum When {
     W4cTrigcond(crate::game::w4c_trigcond::W4cTrigcondWhen),
     /// Push 4 core, lane small's triggers (game/w4c_small.rs).
     LaneW4cSmall(crate::game::w4c_small::W4cSmallWhen),
+    /// Push 5 core, lane meta6 (game/w5c_meta6.rs).
+    LaneW5cMeta6(crate::game::w5c_meta6::W5cMeta6When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
