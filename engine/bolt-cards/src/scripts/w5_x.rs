@@ -662,6 +662,27 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].remove_kind_counters = 1;
             },
         ),
+        // Modular 1 as Arcbound Ravager's.
+        "Arcbound Worker" => s(&["Modular 1"], |d, _| {
+            d.lp_pb.w3c_h.on = true;
+            d.enters_counters = Some((1, Condition::Always));
+            const SHARE: Effect = Effect::Counters { slot: 0, n: 1 };
+            let machine = Filter { artifact_cards: true, ..CREATURE };
+            let share = Effect::LaneW3cH(bolt_core::W3cHEffect::With {
+                count: bolt_core::W3cHCount::OnSource(bolt_core::W3cHKinds::PLUS),
+                e: &SHARE,
+            });
+            may(d, When::Dies, vec![machine], vec![share]);
+        }),
+        // Bolster as Dromoka, the Eternal's.
+        "Echoes of the Kin Tree" => s(&["{2}{W}: Bolster 1."], |d, _| {
+            activated(d, "{2}{W}", false, vec![], vec![Effect::LaneLpU(bolt_core::LpUEffect::Bolster(1))]);
+        }),
+        // The trigger as Mai, Scornful Striker's.
+        "Ebon Drake" => s(&["Whenever a player casts a spell, you lose 1 life."], |d, _| {
+            let lose = Effect::LoseLife { who: Who::You, n: 1 };
+            on(d, When::W4cP910(bolt_core::W4cP910When::PlayerCastsSpell), vec![], vec![lose]);
+        }),
         _ => None,
     }
 }
@@ -755,4 +776,7 @@ pub const W5_X_SCRIPTED: &[&str] = &[
     "Vial Smasher, Gleeful Grenadier",
     "Break Through the Line",
     "Myojin of Life's Web",
+    "Arcbound Worker",
+    "Echoes of the Kin Tree",
+    "Ebon Drake",
 ];

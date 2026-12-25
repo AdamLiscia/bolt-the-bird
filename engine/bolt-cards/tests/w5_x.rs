@@ -1291,10 +1291,174 @@ fn myojin_of_lifes_web_unloads_your_hand() {
     assert!(!kw(&g, m, Keywords::INDESTRUCTIBLE));
 }
 
+// ---- batch 5 ----
+
+#[test]
+fn arcbound_worker_moves_its_counter_on_death() {
+    let mut g = game2();
+    let w = hand(&mut g, 0, "Arcbound Worker");
+    cast_with(&mut g, w, first);
+    assert_eq!(pt(&g, w), (1, 1));
+    let golem = put(&mut g, 0, "Chronomaton");
+    bolt(&mut g, w);
+    run(&mut g, want(vec![Action::Yes, at(golem)]));
+    assert_eq!(pt(&g, golem), (2, 2));
+}
+
+#[test]
+fn echoes_of_the_kin_tree_bolsters_the_smallest() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Echoes of the Kin Tree");
+    let angel = put(&mut g, 0, "Serra Angel");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(e, 0));
+    settle(&mut g);
+    assert_eq!((pt(&g, bear), pt(&g, angel)), ((3, 3), (4, 4)));
+}
+
+#[test]
+fn ebon_drake_costs_life_on_every_spell_at_four_seats() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Ebon Drake");
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, b, want(vec![face(2)]));
+    assert_eq!(life(&g), vec![39, 40, 37, 40]);
+}
+
 #[test]
 fn every_lane_w5_x_card_is_supported() {
     // Already supported before this lane: Tajuru Blightblade, Banehound, Bull Cerodon, Seraph of Dawn (keywords only).
     // Parked, one line per card:
+    // Quest for the Holy Relic: [needs:counters][needs:choice] remove five quest counters, sacrifice: search an Equipment and attach it to a creature you control
+    // Zuko, Avatar Hunter: [needs:token=2/2 red Soldier creature]
+    // Catch // Release: [needs:other] Release's each player sacrifices an artifact, a creature, an enchantment, a land and a planeswalker
+    // Howlpack Resurgence: [needs:other] "Wolf and Werewolf" scope: two subtype statics double-count a Wolf Werewolf
+    // Magmatic Galleon: [needs:other] trigger on excess noncombat damage dealt to an opponent's creature
+    // Gruul Charm: [needs:other] gain control of all permanents you own
+    // Widespread Thieving: [needs:zone-cast][needs:cost] replicate-style copies paid on cast from a non-hand zone
+    // Origin of Thor: [needs:other] chapter II's delayed "when you next cast" trigger
+    // Invigorated Rampage: [needs:choice] its two target creatures may be the same creature
+    // Against All Odds: [needs:choice] "choose one or both" on two slots that may overlap with the flicker
+    // Tempered Sliver: [needs:other] granted "deals combat damage to a player" trigger on every Sliver
+    // Urza Assembles the Titans: [needs:other] Saga chapters search with a mana value cap and a free cast
+    // Whirlwind Technique: [needs:choice] airbend up to two creatures whose slots can overlap
+    // Surgical Suite // Hospital Room: [needs:other] Hospital Room's attack trigger returns from the graveyard on a Room door
+    // Balustrade Spy: [needs:other] target player reveals until a land card and mills them
+    // Cuombajj Witches: [needs:choice][needs:multiplayer] the second target is chosen by an opponent
+    // Goblin Guide: [needs:other] defending player reveals the top card and puts a land into their hand
+    // General Marhault Elsdragon: [needs:keyword-trigger][needs:count] becomes blocked, +3/+3 for each blocker
+    // Obliterate: [needs:other] can't be countered plus one-pass destroy of all artifacts, creatures and lands
+    // Worldslayer: [needs:other] destroy all permanents other than this Equipment
+    // Plague Reaver: [needs:other] end-step sacrifice of each other creature you control plus a reflexive return under an opponent
+    // Clement, the Worrywort: [needs:other] mana spendable only on Frog spells and the bounce of a lesser creature
+    // Courageous Resolve: [needs:branch][needs:multiplayer] fateful hour branch and "can't lose the game this turn"
+    // Mowu, Loyal Companion: [needs:counters] +1/+1 counter replacement (that many plus one)
+    // Unscrupulous Contractor: [needs:other] "you may sacrifice a creature" including itself, then a reflexive target
+    // Viridescent Wisps: [needs:other] target creature becomes green
+    // Blizzard Brawl: [needs:count] three or more snow permanents you control
+    // Golden Guardian // Gold-Forge Garrison: [needs:other] fight another creature you control, then a delayed return transformed
+    // Mirror Gallery: [needs:other] "the legend rule doesn't apply"
+    // Fly: [needs:other] venture into the dungeon
+    // Subira, Tulzidi Caravanner: [needs:cost][needs:keyword-trigger] discard your hand as a cost and a granted combat-damage trigger for small creatures
+    // Gray Harbor Merfolk: [needs:other] "a commander that's a creature or planeswalker"
+    // Teachings of the Archaics: [needs:count] compares hand size with each opponent's (more, and four or more)
+    // Show of Confidence: [needs:copy] copy for each other instant or sorcery cast this turn
+    // Stormchaser Drake: [needs:keyword-trigger] becomes the target of a spell you control
+    // Twilight's Call: [needs:cost] cast as though it had flash for {2} more
+    // Hostile Investigator: [needs:other] whenever one or more players discard one or more cards, once each turn
+    // Scab-Clan Berserker: [needs:keyword-trigger] renown
+    // Rancid Rats: [needs:other] skulk
+    // Magma Sliver: [needs:other] granted activated ability counting Slivers on the battlefield
+    // Arboreal Alliance: [needs:token=X/X green Treefolk creature]
+    // Jester's Cap: [needs:choice] search target player's library for three cards and exile them
+    // Irresistible Prey: [needs:other] target creature must be blocked this turn if able
+    // Aragorn, Hornburg Hero: [needs:other] renown granted to attacking creatures and doubling counters on renowned creatures
+    // Breathless Knight: [needs:keyword-trigger] another creature entering from your graveyard or cast from your graveyard
+    // Hazel's Nocturne: [needs:choice] up to two target creature cards from your graveyard (slots can overlap)
+    // Permeating Mass: [needs:copy] the creature it damages becomes a copy of it
+    // Ravaging Blaze: [needs:other] spell mastery also damaging that creature's controller
+    // Senator Peacock: [needs:other] artifacts you control become Clues with a granted sacrifice ability
+    // Krydle of Baldur's Gate: [needs:keyword-trigger][needs:multiplayer] combat damage to a player, that player mills, pay {2} for an unblockable creature
+    // Expedited Inheritance: [needs:other] whenever a creature is dealt damage, its controller may exile top cards to play
+    // Rift Elemental: [needs:counters] remove a time counter from a permanent or suspended card you control
+    // Tymaret, Chosen from Death: [needs:choice] exile up to two target cards from a single graveyard
+    // Coercive Portal: [needs:other] will of the council voting
+    // The Long Reach of Night // Animus of Night's Reach: [needs:other] Saga with per-opponent discard choices and a transformed back
+    // Hunter's Ambush: [needs:other] prevent combat damage dealt by nongreen creatures
+    // Rammas Echor, Ancient Shield: [needs:token=0/3 white Wall creature with defender]
+    // Mischievous Catgeist // Catlike Curiosity: [needs:keyword-trigger] combat damage to a player (granted again on the disturb Aura)
+    // Lore Drakkis: [needs:other] mutate
+    // Livewire Lash: [needs:keyword-trigger] granted "becomes the target of a spell"
+    // Perimeter Captain: [needs:keyword-trigger] a creature you control with defender blocks
+    // Reality Strobe: [needs:zone-cast] exile itself with three time counters and suspend
+    // Precursor Golem: [needs:copy] copies a spell for each other Golem
+    // Crossover Collaboration: [needs:other] teamwork
+    // Sorcerous Squall: [needs:zone-cast] cast a spell from an opponent's graveyard free
+    // Ring of Kalonia: [needs:branch] counter only "if it's green"
+    // Tom Bombadil: [needs:count] lore counters among Sagas you control and final-chapter trigger
+    // The Mycotyrant: [needs:token=1/1 black Fungus creature with "This token can't block."]
+    // Appa, Aang's Companion: [needs:other] "another target attacking creature without flying" filter
+    // Quicksilver Dagger: [needs:other] granted tap ability hitting a player or planeswalker, then you draw
+    // Banishing Slash: [needs:token=2/2 white Samurai creature with vigilance]
+    // Mana Vortex: [needs:cost] counter it unless you sacrifice a land, plus a state trigger when no lands exist
+    // Balustrade Wurm: [needs:counters] return with a finality counter under delirium
+    // Surge Node: [needs:counters] charge counters onto another target artifact
+    // Reckless Crew: [needs:choice] attach an Equipment to each of the new tokens
+    // Meat Locker // Drowned Diner: [needs:other] Room whose door taps and stuns up to one creature
+    // Stalwart Shield-Bearers: [needs:other] scope "other creatures you control with defender"
+    // Break Ties: [needs:other] reinforce
+    // Roaring Furnace // Steaming Sauna: [needs:other] Steaming Sauna's no maximum hand size and end-step draw
+    // Fear of Infinity: [needs:keyword-trigger] eerie from the graveyard
+    // Aether Flash: [needs:keyword-trigger] any creature entering, damage to that creature
+    // Haunted Screen: [needs:counters] seven +1/+1 counters and becomes a 0/0 Spirit, once only
+    // Spectra Ward: [needs:other] protection from each color that doesn't remove Auras
+    // Huntmaster Liger: [needs:other] mutate
+    // Fell Beast of Mordor: [needs:count] devour, then X from its +1/+1 counters on enter or attack
+    // Terrifying Presence: [needs:other] prevent combat damage by creatures other than the target
+    // Koskun Falls: [needs:cost] attack tax per attacker and upkeep tap-or-sacrifice
+    // Faceless Haven: [needs:other] becomes a creature with all creature types (snow mana cost)
+    // The Blue Spirit: [needs:other] first creature spell each turn as though it had flash
+    // Sporesower Thallid: [needs:counters] spore counters
+    // Goblin Diplomats: [needs:other] each creature attacks this turn if able
+    // Technomancer: [needs:choice] any number of artifact creature cards with total mana value 6 or less
+    // Keys to the House: [needs:other] lock or unlock a Room door
+    // Tide Shaper: [needs:other] kicked: target land becomes an Island while it remains
+    // Indoctrination Attendant: [needs:token=1/1 colorless Phyrexian Mite artifact creature with toxic 1 and "This token can't block."]
+    // Scrambleverse: [needs:random] random player per permanent
+    // Battlefield Improvisation: [needs:choice] attach any number of Equipment you control
+    // Revealing Wind: [needs:other] look at face-down attackers and blockers
+    // Doctor Jane Foster: [needs:branch] "if you gained life this turn" to the battlefield instead
+    // The Thanos-Copter: [needs:other] Vehicles you control become artifact creatures
+    // Inventive Iteration // Living Breakthrough: [needs:other] Saga that transforms into a creature
+    // Illusion of Choice: [needs:other] voting
+    // Nightpack Ambusher: [needs:other] "Wolves and Werewolves" scope and "didn't cast a spell this turn"
+    // Glyph Elemental: [needs:other] bestow Aura gets +1/+1 per counter on the Aura
+    // Make Your Own Luck: [needs:zone-cast] exile a nonland card to become plotted
+    // Futurist Operative: [needs:other] while tapped: base 1/1 Human Citizen and unblockable
+    // Wild Pair: [needs:other] search a creature with the same total power and toughness
+    // Flaxen Intruder // Welcome Home: [needs:token=2/2 green Bear creature]
+    // House Cartographer: [needs:other] survival reveal-until-land with random bottom order
+    // Rip, Spawn Hunter: [needs:choice] creature or Vehicle cards with different powers
+    // Market Festival: [needs:other] two additional mana in any combination of colors
+    // Divine Sacrament: [needs:other] scope "white creatures" (everyone's)
+    // Storm the Seedcore: [needs:choice] distribute four counters among up to four targets
+    // Pillar of the Paruns: [needs:other] mana spendable only on multicolored spells
+    // Mistbreath Elder: [needs:branch] return another creature or else may return itself
+    // Inscription of Insight: [needs:token=X/X blue Illusion creature]
+    // Essence of Antiquity: [needs:other] turned face up: hexproof and untap your creatures
+    // Kasmina, Enigmatic Mentor: [needs:cost] opponents' spells targeting your creatures cost {2} more
+    // Invisibility: [needs:other] can't be blocked except by Walls
+    // Deepfathom Echo: [needs:copy] becomes a copy of another creature you control
+    // Warriors' Lesson: [needs:choice] up to two target creatures whose slots can overlap
+    // Inverter of Truth: [needs:other] exile your library face down
+    // Lae'zel, Blessed Warrior: [needs:other] seek and specialize (Alchemy)
+    // Arcum's Astrolabe: [needs:other] {S} snow mana cost
+    // Evolving Adaptive: [needs:counters] oil counters and the greater-power-or-toughness intervening trigger
+    // Braids's Frightful Return: [needs:other] read ahead
+    // Intercessor's Arrest: [needs:other] can't crew Vehicles and non-mana activated abilities blocked on any permanent
+    // Majestic Auricorn: [needs:other] mutate
+    // Belbe's Armor: [needs:other] {X} activation giving -X/+X
+    // Spreading Seas: [needs:other] enchanted land becomes an Island (the subtype static doesn't reach the land)
     for name in bolt_cards::scripts::W5_X_SCRIPTED {
         supported(name);
     }
