@@ -105,9 +105,9 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "", true, vec![graveyard_cards(false, Controller::Any)], vec![Effect::Exile(0), make(mutagen, 1)]);
             },
         ),
-        // Choose two of four (as Brigid's Command). The three player words get filters that differ
-        // only in a creature-only field, so two of them may name the same player (CR 115.3). The
-        // Elemental filter reads printed subtypes (cap: a changeling isn't offered).
+        // Choose two of four (as Brigid's Command). Player slots never share a target word, so two
+        // plain player filters may name the same player (CR 115.3). The Elemental filter reads
+        // printed subtypes (cap: a changeling isn't offered).
         "Ashling's Command" => s(
             &[
                 "Choose two —",
@@ -118,16 +118,15 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, t| {
                 let elemental = Filter { subtype: Some("Elemental"), controller: Controller::You, ..PERMANENT };
-                let player = |k: i32| Filter { creature_min_power: Some(-1000 - k), ..Filter::PLAYER };
                 let treasure = t.treasure;
                 let pairs = choose_two(4, |m, at| match m {
                     0 => (vec![elemental], vec![Effect::CopyToken { slot: Some(at), haste_and_sacrifice: false, extra_subtype: None }]),
-                    1 => (vec![player(1)], vec![Effect::Draw { who: Who::TargetPlayer(at), n: 2 }]),
+                    1 => (vec![Filter::PLAYER], vec![Effect::Draw { who: Who::TargetPlayer(at), n: 2 }]),
                     2 => {
                         let each = To::Objects(On::Each(W::Slot(at), What::CREATURE));
-                        (vec![player(2)], vec![run(N::Fixed(2), Do::Damage(each))])
+                        (vec![Filter::PLAYER], vec![run(N::Fixed(2), Do::Damage(each))])
                     }
-                    _ => (vec![player(3)], vec![Effect::CreateToken { who: Who::TargetPlayer(at), def: treasure, n: 2 }]),
+                    _ => (vec![Filter::PLAYER], vec![Effect::CreateToken { who: Who::TargetPlayer(at), def: treasure, n: 2 }]),
                 });
                 modes(d, pairs);
             },
@@ -201,9 +200,9 @@ pub fn script(name: &str) -> Option<Script> {
                 modes(
                     d,
                     vec![
-                        Ability::new(vec![YOUR_CREATURE], vec![Effect::BlinkSlot(0)]),
+                        Ability::new(vec![YOUR_CREATURE], vec![Effect::BlinkSlotToOwner(0)]),
                         Ability::new(vec![OPP_CREATURE], vec![hit(0)]),
-                        Ability::new(vec![YOUR_CREATURE, OPP_CREATURE], vec![Effect::BlinkSlot(0), hit(1)]),
+                        Ability::new(vec![YOUR_CREATURE, OPP_CREATURE], vec![Effect::BlinkSlotToOwner(0), hit(1)]),
                     ],
                 );
             },
@@ -225,6 +224,15 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, alone, vec![], vec![run(kithkin, Do::Pump { on: On::Extra, power: 1, toughness: 1 })]);
             },
         ),
+        // The owner chooses, as Trickster's Stratagem (w3_c_f); convoke as Chord of Calling's.
+        "Temporal Cleansing" => s(
+            &["Convoke", "The owner of target nonland permanent puts it into their library second from the top or on the bottom."],
+            |d, _| {
+                d.mana_ext.convoke = true;
+                let f = Filter { controller: Controller::Any, ..OPP_NONLAND };
+                spell(d, vec![f], vec![Effect::LaneW3cF(bolt_core::W3cFEffect::OwnerPutsSecondOrBottom { slot: 0 })]);
+            },
+        ),
         _ => None,
     }
 }
@@ -244,4 +252,5 @@ pub const W5_SD_SCRIPTED: &[&str] = &[
     "Go Ninja Go",
     "Renet, Temporal Apprentice",
     "Thoughtweft Imbuer",
+    "Temporal Cleansing",
 ];

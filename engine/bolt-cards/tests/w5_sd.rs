@@ -436,7 +436,6 @@ fn every_lane_w5_sd_card_is_supported() {
     // Gravelgill Scoundrel: [needs:choice] may tap another untapped creature on resolution (no Decision picks it)
     // Reluctant Dounguard: [needs:counters] trigger only while it has a -1/-1 counter; remove one
     // Spiral into Solitude: [needs:other] exile enchanted creature after the Aura is sacrificed for the cost (ExileEnchanted needs the Aura on the battlefield)
-    // Temporal Cleansing: [needs:choice] the owner's choice of second from the top or the bottom; convoke
     // Wary Farmer: [needs:other] "another creature entered under your control this turn": CreaturesEnteredUnderYouThisTurn counts the source too
     // Wildvine Pummeler: [needs:cost] vivid cost reduction per color among your permanents
     // Avatar Aang // Aang, Master of Elements: [needs:cost] needs waterbend — no "whenever you waterbend, earthbend, firebend, or airbend" trigger; also needs firebending
@@ -629,8 +628,15 @@ fn sapling_nursery_costs_less_per_forest_and_makes_treefolk() {
     put(&mut g, 0, "Forest");
     let n = hand(&mut g, 0, "Sapling Nursery");
     assert!(g.legal_actions().contains(&Action::Cast(n)));
+    let tapped = |g: &Game| {
+        g.permanents(0)
+            .filter(|&x| g.def_of(x).types.land && g.obj(x).tapped)
+            .count()
+    };
+    assert_eq!(tapped(&g), 0);
     cast_with(&mut g, n, first);
     assert_eq!(zone(&g, n), Zone::Battlefield);
+    assert_eq!(tapped(&g), 5, "exactly 8 mana less three Forests");
     let land = hand(&mut g, 0, "Forest");
     act(&mut g, Action::PlayLand(land));
     settle(&mut g);
@@ -813,6 +819,67 @@ fn go_ninja_go_blinks_and_hits_with_the_greatest_power() {
     assert!(!g.obj(bears).tapped);
     assert_eq!(zone(&g, lions), Zone::Graveyard);
     assert_eq!(zone(&g, angel), Zone::Battlefield);
+}
+
+#[test]
+fn go_ninja_go_returns_a_borrowed_creature_to_its_owner() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    g.objects[bears.0 as usize].controller = 0;
+    let c = hand(&mut g, 0, "Go Ninja Go");
+    act(&mut g, Action::CastModal(c, 0));
+    run(&mut g, pick(vec![obj(bears)]));
+    assert_eq!(zone(&g, bears), Zone::Battlefield);
+    assert_eq!(g.obj(bears).controller, 1, "under its owner's control");
+    assert!(named(&g, 0, "Grizzly Bears").is_empty());
+}
+
+#[test]
+fn temporal_cleansing_the_owner_chooses_at_four_seats() {
+    let mut g = multi(4);
+    let spare = hand(&mut g, 0, "Temporal Cleansing");
+    assert!(g.def_of(spare).mana_ext.convoke);
+    // Owned by seat 2, controlled by seat 3: seat 2 decides; seat 0 cast it.
+    let anthem = put(&mut g, 2, "Glorious Anthem");
+    g.objects[anthem.0 as usize].controller = 3;
+    let land = put(&mut g, 2, "Forest");
+    let c = hand(&mut g, 0, "Temporal Cleansing");
+    act(&mut g, Action::Cast(c));
+    let mut who = Vec::new();
+    let mut offered = Vec::new();
+    run(&mut g, |g: &Game| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) && offered.is_empty() {
+            offered = object_targets(g);
+        }
+        if let Pending::Decide(q) = g.pending {
+            who.push(q);
+            if g.legal_actions().contains(&Action::No) {
+                return Action::No;
+            }
+        }
+        pick(vec![obj(anthem)])(g)
+    });
+    assert!(
+        offered.contains(&anthem) && !offered.contains(&land),
+        "nonland only"
+    );
+    assert_eq!(who, vec![2], "the owner chooses");
+    assert_eq!(
+        g.players[2].library[0], anthem,
+        "the bottom of the owner's library"
+    );
+    // Second from the top.
+    let bears = put(&mut g, 3, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Temporal Cleansing");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, |g: &Game| {
+        if matches!(g.pending, Pending::Decide(_)) && g.legal_actions().contains(&Action::Yes) {
+            return Action::Yes;
+        }
+        pick(vec![obj(bears)])(g)
+    });
+    let lib = &g.players[3].library;
+    assert_eq!(lib[lib.len() - 2], bears);
 }
 
 #[test]
