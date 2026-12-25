@@ -135,10 +135,6 @@ pub fn script(name: &str) -> Option<Script> {
             on(d, When::Attacks, vec![lesser], vec![Effect::Counters { slot: 0, n: 1 }]);
         }),
         // ---- Batch 2 ----
-        // As Juri's "whenever you sacrifice a permanent".
-        "Havoc Jester" => s(&["Whenever you sacrifice a permanent, this creature deals 1 damage to any target."], |d, _| {
-            on(d, When::YouSacrifice, vec![Filter::ANY], vec![damage(1, Recipient::Target(0))]);
-        }),
         // As Myojin of Night's Reach (the divinity counter is its kind counter).
         "Myojin of Seeing Winds" => s(
             &[
@@ -210,13 +206,13 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         "Hit-Monkey" => s(&["This spell can't be countered."], |d, _| d.uncounterable = true),
-        // Landcycling as Fiery Fall's.
+        // Landcycling as Fiery Fall's. Reveal isn't modelled.
         "Dismissive Denial" => s(&["Counter target spell.", "Basic landcycling {2}"], |d, _| {
             spell(d, vec![SPELL], vec![Effect::Counter(0)]);
             let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
             d.activated[n].from_hand_discard = true;
         }),
-        // t.dinosaur_3 is the plain 3/3 green Dinosaur; forestcycling as Elvish Aberration's.
+        // t.dinosaur_3 is the plain 3/3 green Dinosaur; forestcycling as Elvish Aberration's. Reveal isn't modelled.
         "Nurturing Bristleback" => s(&["When this creature enters, create a 3/3 green Dinosaur creature token.", "Forestcycling {2}"], |d, t| {
             on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.dinosaur_3, n: 1 }]);
             let forest = SearchFor::LandTypes { types: land_types(&["Forest"]), basic: false };
@@ -241,7 +237,8 @@ pub fn script(name: &str) -> Option<Script> {
             e.extend((0..3).map(Effect::UntapTarget));
             d.spell = Some(up_to(vec![CREATURE; 3], e));
         }),
-        // The entering creature rides in a triggering slot, as Trostani's.
+        // The entering creature rides in a triggering slot, as Trostani's. Cap (the Trostani recipe): the life is the
+        // Treefolk's current toughness on resolution, so a Treefolk that has left gives 0, not its last known toughness.
         "Orchard Warden" => s(
             &["Whenever another Treefolk creature you control enters, you may gain life equal to that creature's toughness."],
             |d, _| {
@@ -513,14 +510,16 @@ pub fn script(name: &str) -> Option<Script> {
                 conditional(d, When::BeginCombatEachTurn, Condition::NotYourTurn, vec![theirs], vec![Effect::Tap(0)]);
             },
         ),
-        // A Spirit Arcane spell sets off both triggers; the second return finds nothing.
+        // One trigger for "Spirit or Arcane", as Double Down's cast filter (changeling spells count as Spirits).
         "Haru-Onna" => s(
             &["When this creature enters, draw a card.", "Whenever you cast a Spirit or Arcane spell, you may return this creature to its owner's hand."],
             |d, _| {
                 on(d, When::Enters, vec![], vec![draw(1)]);
-                for sub in ["Spirit", "Arcane"] {
-                    may(d, When::YouCastSubtype(sub), vec![], vec![Effect::BounceSelf]);
-                }
+                let spirit_or_arcane = bolt_core::effect::W3cCast {
+                    subtypes: &["Spirit", "Arcane"],
+                    ..bolt_core::effect::W3cCast::of(bolt_core::effect::W3cKind::Any)
+                };
+                may(d, When::W3cC(bolt_core::effect::W3cWhen::YouCast(spirit_or_arcane)), vec![], vec![Effect::BounceSelf]);
             },
         ),
         // Exalted as Goblin Champion's; cascade as Into the Time Vortex's.
@@ -628,7 +627,7 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         // ---- Batch 6 ----
-        // X is the number of cards discarded, as Channeled Force's.
+        // X is the number of cards discarded, as Channeled Force's. Cap (that recipe): X is at most 12.
         "Sickening Dreams" => s(
             &["As an additional cost to cast this spell, discard X cards.", "Sickening Dreams deals X damage to each creature and each player."],
             |d, _| {
@@ -703,7 +702,6 @@ pub const W5_AF_SCRIPTED: &[&str] = &[
     "Kargan Warleader",
     "Chief of the Edge",
     "Sunhome Stalwart",
-    "Havoc Jester",
     "Myojin of Seeing Winds",
     "Reckless Scholar",
     "Capture Sphere",

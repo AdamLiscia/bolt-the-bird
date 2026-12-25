@@ -432,26 +432,6 @@ fn sunhome_stalwart_mentors_a_weaker_attacker() {
 // ---- Batch 2 ----
 
 #[test]
-fn havoc_jester_pings_when_you_sacrifice() {
-    supported("Havoc Jester");
-    let mut g = multi(4);
-    put(&mut g, 0, "Havoc Jester");
-    let d = put(&mut g, 0, "Daring Apprentice");
-    let before = life(&g);
-    // Daring Apprentice sacrifices itself to counter seat 0's own Opt.
-    let opt = hand(&mut g, 0, "Opt");
-    act(&mut g, Action::Cast(opt));
-    act(&mut g, Action::Activate(d, 0));
-    run(&mut g, want(vec![face(2)]));
-    assert_eq!(zone(&g, d), Zone::Graveyard);
-    assert_eq!(zone(&g, opt), Zone::Graveyard, "countered");
-    let after = life(&g);
-    for q in 0..4 {
-        assert_eq!(after[q], before[q] - i32::from(q == 2), "seat {q}");
-    }
-}
-
-#[test]
 fn myojin_of_seeing_winds_draws_one_per_permanent() {
     supported("Myojin of Seeing Winds");
     let mut g = game_with(2, 3);
@@ -553,6 +533,39 @@ fn ley_weaver_untaps_two_lands() {
     g.objects[b.0 as usize].tapped = true;
     activate(&mut g, w, 0, want(vec![at(a), at(b)]));
     assert!(!g.obj(a).tapped && !g.obj(b).tapped);
+}
+
+#[test]
+fn ley_weaver_partner_with_lets_a_non_adjacent_player_search() {
+    // Lore Weaver isn't in the CMD pool, so the target player's search finds nothing; the point is who decides.
+    let mut g = multi(4);
+    let w = hand(&mut g, 0, "Ley Weaver");
+    act(&mut g, Action::Cast(w));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(
+        g.pending,
+        Pending::ChooseTarget(0),
+        "its controller chooses the player"
+    );
+    for p in 0..4 {
+        assert!(g.legal_actions().contains(&face(p)), "seat {p}");
+    }
+    act(&mut g, face(2));
+    while matches!(g.pending, Pending::Priority(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.pending, Pending::Decide(2), "the target player searches");
+    let offered = g.legal_actions();
+    assert!(offered.contains(&Action::No), "may");
+    assert!(
+        !offered.iter().any(|a| matches!(a, Action::Pick(_))),
+        "no Lore Weaver to find"
+    );
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(zone(&g, w), Zone::Battlefield);
 }
 
 #[test]
@@ -1037,6 +1050,47 @@ fn far_away_bounces_and_edicts_when_fused() {
 }
 
 #[test]
+fn far_away_away_alone_edicts_a_non_adjacent_player() {
+    let mut g = multi(4);
+    let bears: Vec<ObjId> = (1..4).map(|q| put(&mut g, q, "Grizzly Bears")).collect();
+    let c = hand(&mut g, 0, "Far // Away");
+    act(&mut g, Action::CastOmen(c));
+    run(&mut g, want(vec![face(2)]));
+    for (k, &b) in bears.iter().enumerate() {
+        let q = k + 1;
+        let want = if q == 2 {
+            Zone::Graveyard
+        } else {
+            Zone::Battlefield
+        };
+        assert_eq!(zone(&g, b), want, "seat {q}");
+    }
+}
+
+#[test]
+fn far_away_fused_bounces_and_edicts_a_non_adjacent_player() {
+    let mut g = multi(4);
+    let bounced = put(&mut g, 1, "Grizzly Bears");
+    let bears: Vec<ObjId> = (1..4).map(|q| put(&mut g, q, "Alpine Grizzly")).collect();
+    let c = hand(&mut g, 0, "Far // Away");
+    assert!(g.legal_actions().contains(&Action::CastKicked(c)), "fused");
+    act(&mut g, Action::CastKicked(c));
+    act(&mut g, at(bounced));
+    act(&mut g, face(2));
+    settle(&mut g);
+    assert_eq!(zone(&g, bounced), Zone::Hand, "Far");
+    for (k, &b) in bears.iter().enumerate() {
+        let q = k + 1;
+        let want = if q == 2 {
+            Zone::Graveyard
+        } else {
+            Zone::Battlefield
+        };
+        assert_eq!(zone(&g, b), want, "Away, seat {q}");
+    }
+}
+
+#[test]
 fn galestrike_bounces_only_a_tapped_creature() {
     supported("Galestrike");
     let mut g = game2();
@@ -1119,12 +1173,29 @@ fn goblin_champion_and_ardent_plea_are_exalted() {
 #[test]
 fn ardent_plea_cascades() {
     let mut g = game_with(2, 3);
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    let lib = &mut g.players[0].library;
+    lib.retain(|&x| x != bears);
+    lib.push(bears); // on top
     let c = hand(&mut g, 0, "Ardent Plea");
     act(&mut g, Action::Cast(c));
-    assert!(
-        !g.triggered.is_empty() || g.items.len() > 1,
-        "the cascade trigger"
-    );
+    let mut cast = false;
+    for _ in 0..50 {
+        if g.legal_actions().contains(&Action::Cast(bears)) {
+            act(&mut g, Action::Cast(bears));
+            cast = true;
+            break;
+        }
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(&g),
+        };
+        act(&mut g, a);
+    }
+    assert!(cast, "cascade offers the Bears");
+    settle(&mut g);
+    assert_eq!(zone(&g, bears), Zone::Battlefield, "cast free by cascade");
+    assert_eq!(zone(&g, c), Zone::Battlefield);
 }
 
 #[test]
@@ -1344,6 +1415,33 @@ fn haru_onna_draws_and_returns_on_a_spirit_spell() {
 }
 
 #[test]
+fn haru_onna_returns_on_a_changeling_spell_but_not_another_spell() {
+    let mut g = game_with(2, 3);
+    let h = put(&mut g, 0, "Haru-Onna");
+    let bear = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Cast(bear));
+    assert!(g.triggered.is_empty(), "a Bear isn't a Spirit or Arcane spell");
+    settle(&mut g);
+    assert_eq!(zone(&g, h), Zone::Battlefield);
+    let victim = put(&mut g, 1, "Grizzly Bears");
+    let swap = hand(&mut g, 0, "Crib Swap");
+    act(&mut g, Action::Cast(swap));
+    act(&mut g, at(victim));
+    run(&mut g, yes_or_first);
+    assert_eq!(zone(&g, h), Zone::Hand, "Crib Swap is a Spirit (changeling)");
+    assert_eq!(zone(&g, victim), Zone::Exile);
+}
+
+#[test]
+fn haru_onna_may_stay_on_a_spirit_spell() {
+    let mut g = game_with(2, 3);
+    let h = put(&mut g, 0, "Haru-Onna");
+    let urchin = hand(&mut g, 0, "Bile Urchin");
+    cast_with(&mut g, urchin, no_or_first);
+    assert_eq!(zone(&g, h), Zone::Battlefield, "declined");
+}
+
+#[test]
 fn vanguard_of_brimaz_makes_a_cat_when_targeted_by_your_spell() {
     supported("Vanguard of Brimaz");
     let mut g = game2();
@@ -1394,6 +1492,40 @@ fn invasion_of_moag_counters_your_creatures() {
     assert_eq!(g.def_of(c).defense, Some(5));
 }
 
+#[test]
+fn bloomwielder_dryads_has_ward_and_grows_a_creature_at_your_end_step() {
+    let mut g = multi(4);
+    let c = put(&mut g, 0, "Invasion of Moag // Bloomwielder Dryads");
+    g.objects[c.0 as usize].transformed = true;
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    let back = g.def_of(c);
+    assert_eq!(back.name, "Bloomwielder Dryads", "the transformed face");
+    assert_eq!(back.ward.as_ref().map(|w| w.mana_value()), Some(2), "ward {{2}}");
+    assert_eq!(pt(&g, c), (3, 3));
+    advance(&mut g, |g| g.step == Step::End);
+    // The end-step trigger: only your creatures are offered.
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        guard += 1;
+        assert!(guard < 50, "no end-step trigger");
+        act(&mut g, Action::PassPriority);
+    }
+    let offered = object_targets(&g);
+    assert!(offered.contains(&bear) && offered.contains(&c));
+    assert!(!offered.contains(&theirs));
+    act(&mut g, at(bear));
+    settle(&mut g);
+    assert_eq!(g.obj(bear).counters, 1);
+    assert_eq!(g.obj(theirs).counters, 0);
+    // Not at an opponent's end step.
+    turn_of(&mut g, 4, 1);
+    advance(&mut g, |g| {
+        g.turn > 4 || (g.step == Step::End && g.items.is_empty() && g.triggered.is_empty())
+    });
+    assert_eq!(g.obj(bear).counters, 1);
+}
+
 // ---- Batch 5 ----
 
 #[test]
@@ -1430,6 +1562,39 @@ fn cerulean_drake_counters_a_spell_aimed_at_you() {
     assert_eq!(zone(&g, bolt), Zone::Graveyard);
     assert_eq!(g.players[0].life, 40);
     assert_eq!(zone(&g, d), Zone::Graveyard);
+}
+
+#[test]
+fn cerulean_drake_ignores_a_spell_aimed_at_another_seat() {
+    let mut g = multi(4);
+    let d = put(&mut g, 0, "Cerulean Drake");
+    turn_of(&mut g, 4, 1);
+    let bolt = hand(&mut g, 1, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, face(3));
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(d, 0)),
+        "it targets seat 3"
+    );
+    settle(&mut g);
+    assert_eq!(g.players[3].life, 37);
+    let bolt2 = hand(&mut g, 1, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt2));
+    act(&mut g, face(0));
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(
+        g.legal_actions().contains(&Action::Activate(d, 0)),
+        "it targets seat 0"
+    );
+    act(&mut g, Action::Activate(d, 0));
+    run(&mut g, first);
+    assert_eq!(zone(&g, bolt2), Zone::Graveyard);
+    assert_eq!(g.players[0].life, 40);
 }
 
 #[test]
@@ -1662,6 +1827,7 @@ fn every_lane_w5_af_card_is_supported() {
     // Already supported (keyword lines only):
     supported("Breakneck Berserker");
     // Parked, one line per card:
+    // Havoc Jester: [needs:other] look-back "whenever you sacrifice" for the source's own sacrifice.
     // Familiar Ground: [needs:other] "each creature you control can't be blocked by more than one creature" (only a creature's own `lph_max_one_blocker` exists).
     // Sunder the Gateway: [needs:choice] "transform an Incubator token you control" (only TransformYourIncubators, which transforms every one).
     // Gideon, the Oathsworn: [needs:other] "whenever you attack with two or more non-Gideon creatures" counters on those creatures; +2 becomes a 5/5 creature with all damage to him prevented.
