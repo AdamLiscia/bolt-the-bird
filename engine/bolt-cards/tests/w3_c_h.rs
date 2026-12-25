@@ -354,7 +354,7 @@ fn no_other_card_turns_the_hooks_on() {
         // (w5_b); Mister Hyde, Monster Within, Rhys, the Evermore (w5_e); Stocking the Pantry (w5_i);
         // Riddle Gate Gargoyle, Tezzeret, Artifice Master (w5_m); Arcbound Crusher, Scrapyard
         // Recombiner (w5_u); Arcbound Slith, Servant of the Scale (w5_w); Arcbound Worker (w5_x);
-        // Arcbound Stinger (w5_y); Arcbound Shikari, Arcbound Reclaimer (w5_ac).
+        // Arcbound Stinger (w5_y); Arcbound Shikari, Arcbound Reclaimer (w5_ac); Workhorse, Arcbound Mouser (w5_ae).
         if bolt_cards::scripts::W3_C_H_SCRIPTED.contains(&d.name.as_str())
             || [
                 "Crumbling Ashes",
@@ -372,6 +372,8 @@ fn no_other_card_turns_the_hooks_on() {
                 "Arcbound Stinger",
                 "Arcbound Shikari",
                 "Arcbound Reclaimer",
+                "Workhorse",
+                "Arcbound Mouser",
             ]
             .contains(&d.name.as_str())
         {

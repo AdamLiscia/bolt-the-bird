@@ -543,6 +543,9 @@ const BORROWERS: &[&str] = &[
     "Gloomfang Mauler",            // w5_aa
     "Elvish Dreadlord",            // w5_ac
     "Haazda Marshal",              // w5_ac
+    "Qarsi Sadist",                // w5_ae: exploit
+    "Vulturous Aven",              // w5_af: exploit
+    "Renegade Rallier",            // w5_af: revolt
     // Their grown tokens: The Prydwen's Human Knight (an artifact-entered static) and Torens's
     // Human Soldier (training).
     "Human Knight",
