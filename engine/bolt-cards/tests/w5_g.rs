@@ -320,6 +320,81 @@ fn tap_lands(g: &mut Game, p: usize) {
 fn every_lane_w5_g_card_is_supported() {
     // Parked, one line each.
     // Twisted Fealty: [needs:other] the Role's "up to one target creature" may be the creature it steals (two target words), but the engine won't offer an object already chosen for the first slot
+    // Already supported with no script: Darksteel Relic (keywords only).
+    // Undead Hand Ninja: [needs:keyword-trigger] "one or more creature cards leave your graveyard" (CreatureCardLeavesYourGraveyard fires per card, CardsLeaveYourGraveyard for any card)
+    // Thunderous Velocipede: [needs:counters] other Vehicles and creatures enter with one or three extra +1/+1 counters by mana value
+    // Repay in Kind: [needs:other] each player's life total becomes the lowest life total among all players
+    // Case of the Uneaten Feast: [needs:zone-cast] solved: creature cards in your graveyard gain "you may cast this card from your graveyard" until end of turn
+    // Sami, Wildcat Captain: [needs:cost] spells you cast have affinity for artifacts
+    // Pyre of Heroes: [needs:other] the found creature must share a creature type with the sacrificed one (SearchCreatureBySacrificedMv has no type check)
+    // Kagha, Shadow Archdruid: [needs:zone-cast] once each turn play a land or cast a permanent spell from cards put into your graveyard from your library this turn
+    // Alpharael, Stonechosen: [needs:random][needs:keyword-trigger] ward: discard at random; void (a spell was warped this turn)
+    // Invisible Woman, Sue Storm: [needs:counters] trigger: you put +1/+1 counters on other Heroes you control (token wall_0_4_defender exists)
+    // Baneslayer Angel: [needs:other] protection from two subtypes (Demons and Dragons); protection_from_subtype holds one
+    // Kor Haven: [needs:other] prevent all combat damage dealt by target attacking creature (only "to and by" exists)
+    // Martyr of Sands: [needs:cost] reveal X white cards from your hand as a cost
+    // Fatal Push: [needs:branch] destroy only if mana value 2 or less (4 or less with revolt), checked on resolution
+    // Season of Loss: [needs:other] pawprint modes ({P} worth, same mode more than once)
+    // Donatello, Mutant Mechanic: [needs:counters] an artifact becomes a 0/0 Robot with counters; move a dying artifact's counters
+    // Flamescroll Celebrant // Revel in Silence: [needs:keyword-trigger] an opponent activates a non-mana ability; back face Revel in Silence
+    // Decree of Annihilation: [needs:other] exile all artifacts, creatures, lands, graveyards and hands; cycle trigger destroys all lands
+    // Márton Stromgald: [needs:count] +1/+1 for each other attacking (blocking) creature
+    // Wildgrowth Archaic: [needs:counters] your creature spells enter with counters per color of mana spent on them
+    // Michelangelo, Mutant BFF: [needs:other] "can't be blocked by more than one creature" granted to your creatures with counters
+    // Norman Osborn // Green Goblin: [needs:other] transform; Green Goblin's mayhem for graveyard cards
+    // M.O.D.O.K., Evil Intellect: [needs:other] target opponent sacrifices a nontoken creature (no target-player nontoken sacrifice)
+    // Doctor Doom: [needs:branch] indestructible as long as you control an artifact creature or a Plan
+    // Glamdring, Foe-hammer // Gleam of Death: [needs:cost] instants and sorceries cost {X} less, X the equipped creature's power
+    // Eddie Brock // Venom, Lethal Protector: [needs:other] transform; Venom's sacrifice, draw X, put a permanent with mana value X or less
+    // Superior Spider-Man: [needs:copy] enter as a copy of a creature card in any graveyard, then exile it
+    // Super Intelligence: [needs:multiplayer] trigger at the upkeep of the enchanted creature's controller, who draws
+    // Season of Weaving: [needs:other] pawprint modes
+    // Azula, Cunning Usurper: [needs:zone-cast] cast cards exiled with her, with flash and any mana
+    // Aether Revolt: [needs:keyword-trigger] revolt noncombat damage +2; whenever you get energy
+    // Stonehewer Giant: [needs:other] search an Equipment onto the battlefield attached to a creature you control
+    // The Destined White Mage: [needs:count] full party
+    // Crypt Rats: [needs:cost] spend only black mana on X
+    // Dawnglade Regent: [needs:branch] permanents you control have hexproof while you're the monarch (no monarch static condition)
+    // Ral Zarek, Guest Lecturer: [needs:random] flip five coins; any number of target players each discard
+    // Standstill: [needs:multiplayer] "when a player casts a spell", that player's opponents draw three
+    // The Millennium Calendar: [needs:counters] time counters per permanent untapped, doubling, 1,000 counters
+    // Reckless Bushwhacker: [needs:cost] surge
+    // Incinerator of the Guilty: [needs:cost] collect evidence X
+    // The Enigma Jewel // Locus of Enlightenment: [needs:cost] craft; mana only for activated abilities
+    // Spectrum Sentinel: [needs:other] protection from multicolored; a nonbasic land an opponent controls enters
+    // Gideon the Oathless: [needs:keyword-trigger] an opponent activates a loyalty ability
+    // Call Forth the Tempest // Call Forth the Tempest: [needs:count] damage equal to the total mana value of other spells cast this turn
+    // Cecil, Dark Knight // Cecil, Redeemed Paladin: [needs:other] transform on half life (darkness)
+    // Devourer of Destiny: [needs:other] reveal from the opening hand; cast trigger exiling a colored permanent
+    // Path of Annihilation: [needs:keyword-trigger] you cast a creature spell with mana value 7 or greater
+    // Vraska, Golgari Queen: [needs:choice] +2 may sacrifice another permanent of any type
+    // Omega, Heartless Evolution: [needs:multiplayer][needs:counters] a target per opponent, X stun counters
+    // Raised by Giants: [needs:other] commander creatures you own have base 10/10 and are Giants
+    // Transit Mage: [needs:other] search an artifact card with mana value 4 or 5
+    // Arwen, Mortal Queen: [needs:counters] indestructible counter cost; lifelink counters
+    // Azor's Elocutors: [needs:counters] filibuster counters
+    // Sab-Sunen, Luxa Embodied: [needs:counters] even/odd number of counters
+    // HYDRA Assault Robot: [needs:keyword-trigger] another Villain and/or artifact you control enters
+    // Plunge into Darkness: [needs:other] sacrifice any number; pay any amount of life, look at that many
+    // Blech, Loafing Pest: [needs:other] one counter on each Pest, Bat, Insect, Snake and Spider (once for a creature with several)
+    // Flamekin Herald: [needs:keyword-trigger] commander spells you cast have cascade
+    // Keruga, the Macrosage: [needs:other] companion
+    // Urza, Lord Protector: [needs:other] meld
+    // Wispdrinker Vampire: [needs:keyword-trigger] another creature you control with power 2 or less enters
+    // Bedrock Tortoise: [needs:other] creatures with toughness greater than power assign combat damage by toughness
+    // Sigrid, God-Favored: [needs:other] protection from God creatures (subtype protection isn't creature-only); exile until it leaves
+    // Flow State: [needs:branch] an instant and a sorcery in your graveyard: two cards instead
+    // Joined Researchers // Secret Rendezvous: [needs:other] prepared at end step if an opponent has more cards in hand
+    // Aatchik, Emerald Radian: [needs:keyword-trigger] another Insect you control dies (Aatchik is an Insect)
+    // Vision of Love: [needs:choice] sacrifice an artifact or discard a card
+    // Seasoned Cryomancer: [needs:count] tap up to that many targets for nonland cards discarded
+    // Clive, Ifrit's Dominant // Ifrit, Warden of Inferno: [needs:other] transform
+    // Super-Adaptoid: [needs:counters] keyword counters for each keyword the target has
+    // Chancellor of the Annex: [needs:other] reveal from the opening hand
+    // Cursecloth Wrappings: [needs:zone-cast] grant embalm
+    // Bombur, Gentle Dreamer: [needs:other] storied (enduring story)
+    // Key to the Side-Door: [needs:cost] discard a legendary card with the same name as a legendary permanent you control
+    supported("Darksteel Relic");
     for name in bolt_cards::scripts::W5_G_SCRIPTED {
         supported(name);
     }
