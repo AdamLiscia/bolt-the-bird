@@ -5659,6 +5659,10 @@ impl Game {
                             Scope::W5cSmallYourSubtypeOrToken(sub) => {
                                 mine && creature && (self.is_token(id) || self.w3ck_lord_subtype(id, sub))
                             }
+                            // Push 5 core, lane small3 (game/w5c_small.rs).
+                            Scope::W5cSmallYourAnyOf(subs) => {
+                                mine && creature && subs.iter().any(|s| self.w3ck_lord_subtype(id, s))
+                            }
                         };
                         if !applies {
                             // The condition only matters where the scope does; reading it anyway
@@ -5757,6 +5761,10 @@ impl Game {
                             Some(StaticCondition::W3cFCelebration) => self.w3cf_celebration(so.controller),
                             Some(StaticCondition::W3cFArtifactEntered) => {
                                 self.w3cf.artifact_entered[so.controller] == self.turn
+                            }
+                            // Ice-Fang Coatl (game/w5c_small.rs)
+                            Some(StaticCondition::W5cSmallCountAtLeast(c, n)) => {
+                                self.w3ca_scale(c, src, src) >= n
                             }
                             Some(StaticCondition::LpPbDelirium) => {
                                 self.graveyard_card_types(so.controller) >= 4
@@ -7478,6 +7486,9 @@ impl Game {
         }
         if self.turn > 0 && self.obj(id).activations_stopped_turn == self.turn {
             return true; // Koma
+        }
+        if !self.w5cs.detained.is_empty() && self.w5cs_detained(id) {
+            return true; // detain (game/w5c_small.rs)
         }
         let t = self.types_of(id);
         if t.artifact
@@ -10383,7 +10394,7 @@ impl Game {
                     Condition::OpponentLostLifeThisTurn => false,
                     Condition::SourceWasNot(_) => false,
                     Condition::HadRevival => false,
-                    Condition::W5cSmall(c) => self.w5cs_condition(c, controller, Some(id)), // game/w5c_small.rs
+                    Condition::W5cSmall(c) => self.w5cs_condition(c, controller, id, Some(id)), // game/w5c_small.rs
                     _ => false,
                 };
                 let n = if yes { self.enter_plus_counters(id, n) } else { 0 }; // game/lp_hs.rs
@@ -19702,6 +19713,9 @@ impl Game {
                     if self.w4ctc.on {
                         self.w4ctc_attacks_declared(); // game/w4c_trigcond.rs
                     }
+                    if self.w5cs.on {
+                        self.w5cs_attacks_declared(); // Sigil of Valor (game/w5c_small.rs)
+                    }
                     self.mppd_attacks_declared(); // Jolene, Akiri: more than two players (game/mp_pd.rs)
                                                   // Raggadragga: "Whenever a creature you control with a mana ability attacks".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
@@ -19807,6 +19821,9 @@ impl Game {
                         self.fire_source(b, When::Blocks);
                         if self.w4cp910.on {
                             self.w4cp910_blocks(b); // Wand of Orcus (game/w4c_p910.rs)
+                        }
+                        if self.w5cs.on {
+                            self.w5cs_blocks(b); // Netcaster Spider (game/w5c_small.rs)
                         }
                         if self.lppb.g13.block_seen {
                             self.g13_blocks(b); // Doran, Besieged by Time (game/grow13.rs)
@@ -22910,6 +22927,7 @@ impl Game {
             }
             Pick::LpPaSubtypeCreature(sub) => d.types.creature && d.subtypes.iter().any(|s| s == sub), // Ureni
             Pick::W5cSmallCreature => d.types.creature, // game/w5c_small.rs
+            Pick::W5cSmallAnyOf(k) => k.matches(d),     // game/w5c_small.rs
         }
     }
 
@@ -23265,6 +23283,7 @@ impl Game {
                         (d.types.basic && d.types.land) || d.subtypes.iter().any(|s| s == sub)
                     }
                     SearchFor::LpPaSnowLand => d.types.snow && d.types.land,
+                    SearchFor::W5cSmallAnyOf(k) => k.matches(d), // game/w5c_small.rs
                     SearchFor::LpPaSameNameAs(x) => d.name == self.def_of(x).name,
                     SearchFor::LpPaArtifactMvAtMostX
                     | SearchFor::LpPaSharesColorWithYourLegendaryCreature => {
@@ -24541,7 +24560,7 @@ impl Game {
             Decision::PickDiscard { victim } => self.players[*victim]
                 .hand
                 .iter()
-                .filter(|&&c| !self.types_of(c).land)
+                .filter(|&&c| self.w5cs_discard_pickable(c)) // nonland unless lane small3's pick says
                 .map(|&c| Action::Pick(c))
                 .collect(),
             Decision::Search { what, .. } => {
@@ -26459,7 +26478,10 @@ impl Game {
                 }
             }
             (Decision::Discard { .. }, Action::No) => {}
-            (Decision::PickDiscard { .. }, Action::Pick(c)) => self.move_to(c, Zone::Graveyard),
+            (Decision::PickDiscard { .. }, Action::Pick(c)) => {
+                self.w5cs.discard_pick = None; // game/w5c_small.rs
+                self.move_to(c, Zone::Graveyard)
+            }
             (Decision::PickExile { .. }, Action::Pick(c)) => self.move_to(c, Zone::Exile),
             (
                 Decision::PutFromAmong {
@@ -29794,6 +29816,7 @@ impl Game {
                 {
                     let any = self.players[victim].hand.iter().any(|&c| !self.types_of(c).land);
                     if any {
+                        self.w5cs.discard_pick = None; // the core's nonland pick (game/w5c_small.rs)
                         self.ask(item.controller, Decision::PickDiscard { victim });
                     }
                 }
@@ -40238,7 +40261,7 @@ impl Game {
             Some(Condition::W3cG(c)) => self.w3cg_condition(*c, controller, source), // game/w3c_g.rs
             Some(Condition::W4cZonecast2(c)) => self.w4zc2_condition(*c, source),    // game/w4c_zonecast2.rs
             Some(Condition::W4cTrigcond(c)) => self.w4ctc_condition(*c, controller), // game/w4c_trigcond.rs
-            Some(Condition::W5cSmall(c)) => self.w5cs_condition(*c, controller, None), // game/w5c_small.rs
+            Some(Condition::W5cSmall(c)) => self.w5cs_condition(*c, controller, source, None), // game/w5c_small.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)

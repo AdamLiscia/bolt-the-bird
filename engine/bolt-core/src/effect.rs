@@ -4847,6 +4847,8 @@ pub enum SearchFor {
     /// Pool-grow round 8 (lane PD): an artifact card with exactly this mana value (Oswald
     /// Fiddlebender).
     GrPdArtifactMvExactly(u32),
+    /// Push 5 core, lane small3: a card of any of these kinds ("up to two planeswalker cards").
+    W5cSmallAnyOf(crate::game::w5c_small::W5cSmallKinds),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5007,6 +5009,9 @@ pub enum Scope {
     /// Push 5 core, lane small: creatures you control that are tokens and/or have this subtype,
     /// each counted once ("creatures you control that are Zombies and/or tokens").
     W5cSmallYourSubtypeOrToken(&'static str),
+    /// Push 5 core, lane small3: creatures you control with any of these subtypes, each counted
+    /// once ("Skeletons, Vampires, and Zombies you control").
+    W5cSmallYourAnyOf(&'static [&'static str]),
 }
 
 /// What a scaled static ability counts.
@@ -5191,6 +5196,9 @@ pub enum StaticCondition {
     /// "as long as an artifact entered the battlefield under your control this turn" (Sentinel Sarah
     /// Lyons; game/w3c_f.rs).
     W3cFArtifactEntered,
+    /// Push 5 core, lane small3: the count (for the source's controller, `other` meaning not the
+    /// source) is at least N ("as long as you control at least three other snow permanents").
+    W5cSmallCountAtLeast(&'static crate::game::w3c_a::W3cACount, i32),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -5292,6 +5300,8 @@ pub enum Pick {
     LpPaSubtypeCreature(&'static str),
     /// Push 5 core, lane small: a creature card.
     W5cSmallCreature,
+    /// Push 5 core, lane small3: a card of any of these kinds ("an enchantment or land card").
+    W5cSmallAnyOf(crate::game::w5c_small::W5cSmallKinds),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

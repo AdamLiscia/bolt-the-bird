@@ -105,6 +105,10 @@ pub struct W3cAWhat {
     /// Equipped: an Equipment is attached to it.
     pub equipped: bool,
     pub named: Option<&'static str>,
+    /// The snow supertype (CR 205.4g). Push 5 core, lane small3.
+    pub snow: bool,
+    /// Not snow ("all nonsnow creatures"). Push 5 core, lane small3.
+    pub nonsnow: bool,
 }
 
 impl W3cAWhat {
@@ -142,6 +146,8 @@ impl W3cAWhat {
         artifact_creature: false,
         equipped: false,
         named: None,
+        snow: false,
+        nonsnow: false,
     };
     pub const CREATURE: W3cAWhat = W3cAWhat {
         creature: true,
@@ -637,6 +643,8 @@ impl Game {
             && (!what.artifact_creature || (t.artifact && t.creature))
             && (!what.equipped || self.lpf_equipped(id))
             && what.named.is_none_or(|n| self.def_of(id).name == n)
+            && (!what.snow || t.snow) // push 5 core, lane small3
+            && !(what.nonsnow && t.snow)
             && (!what.token || self.is_token(id))
             && !(what.nontoken && self.is_token(id))
             && (!what.tapped || o.tapped)
@@ -1472,6 +1480,20 @@ impl Game {
             each: Some(self.obj(it).controller),
             it: Some(it),
             continuous: true,
+        };
+        self.w3ca_count(*c, &at).max(0)
+    }
+
+    /// Push 5 core, lane small3: the count as it is now, for `you` with `source` (a condition
+    /// checked on resolution or as a trigger fires; not in a static ability).
+    pub(super) fn w3ca_count_now(&self, c: &W3cACount, you: PlayerId, source: ObjId) -> i32 {
+        let at = At {
+            you,
+            source,
+            item: None,
+            each: Some(you),
+            it: None,
+            continuous: false,
         };
         self.w3ca_count(*c, &at).max(0)
     }
