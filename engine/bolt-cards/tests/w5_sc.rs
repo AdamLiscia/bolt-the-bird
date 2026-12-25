@@ -615,11 +615,30 @@ fn charm(g: &mut Game, mode: u8, f: impl FnMut(&Game) -> Action) {
 fn lorehold_charm_makes_each_opponent_sacrifice_a_nontoken_artifact() {
     let mut g = game_n(4);
     let mut rings = vec![];
+    let mut treasures = vec![];
     for p in 1..4 {
         rings.push((put(&mut g, p, "Sol Ring"), put(&mut g, p, "Sol Ring")));
+        // An artifact token (stands in for a Treasure): never offered.
+        let t = put(&mut g, p, "Sol Ring");
+        g.objects[t.0 as usize].copy_token = true;
+        assert!(g.is_token(t));
+        treasures.push(t);
     }
     let mine = put(&mut g, 0, "Sol Ring");
-    charm(&mut g, 0, first);
+    let mut asked = vec![];
+    charm(&mut g, 0, |g: &Game| {
+        let l = g.legal_actions();
+        if let Pending::Decide(q) = g.pending {
+            asked.push(q);
+            for &t in &treasures {
+                assert!(!l.contains(&Action::Pick(t)), "a token isn't offered");
+            }
+        }
+        l[0]
+    });
+    asked.sort();
+    assert_eq!(asked, vec![1, 2, 3], "each opponent chooses");
+    assert!(treasures.iter().all(|&t| g.obj(t).zone == Zone::Battlefield));
     for (p, &(a, b)) in rings.iter().enumerate() {
         let gone = [a, b]
             .iter()
