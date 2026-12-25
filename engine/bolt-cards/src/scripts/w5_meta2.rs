@@ -70,31 +70,17 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::CastThisSpell, vec![COLORED_PERMANENT], vec![Effect::Exile(0)]);
             },
         ),
-        // Card-only (lane MM's recipe): X energy; the player pays one or more as they choose
-        // (`Mode(n)`), and the paid amount is the X of the sweep; paying none (`No`, or no energy)
-        // still destroys the mana value 0 ones.
+        // The energy as core lane H's (the player chooses the amount: `Mode(n)`, or `No` for none);
+        // its effects need no lane H flag. Lane MM's card-only recipe (lane mass's sweep) is
+        // exact too, but would open lane H's and lane mass's gates.
         "Wrath of the Skies" => s(
             &["You get X {E} , then you may pay any amount of {E}. Destroy each artifact, creature, and enchantment with mana value less than or equal to the amount of {E} paid this way."],
             |d, _| {
-                use bolt_core::{W4cMassAct, W4cMassCmp, W4cMassEffect, W4cMassKind, W4cMassNum, W4cMassTest, W4cMassWho};
-                const KINDS: &[W4cMassKind] = &[W4cMassKind::Artifact, W4cMassKind::Creature, W4cMassKind::Enchantment];
-                const PAID: &[W4cMassTest] =
-                    &[W4cMassTest::OneOf(KINDS), W4cMassTest::ManaValue(W4cMassCmp::AtMost, W4cMassNum::XPlus(0))];
-                const ZERO: &[W4cMassTest] =
-                    &[W4cMassTest::OneOf(KINDS), W4cMassTest::ManaValue(W4cMassCmp::AtMost, W4cMassNum::N(0))];
-                const DESTROY: &[W4cMassAct] = &[W4cMassAct::Destroy];
-                const SWEEP_PAID: Effect =
-                    Effect::LaneW4cMass(W4cMassEffect::All { who: W4cMassWho::Everyone, tests: PAID, acts: DESTROY });
-                const SWEEP_ZERO: Effect =
-                    Effect::LaneW4cMass(W4cMassEffect::All { who: W4cMassWho::Everyone, tests: ZERO, acts: DESTROY });
                 const ENERGY: Effect = Effect::Energy(1);
-                const THEN: &[Effect] = &[Effect::LaneW3cH(W3cHEffect::With { count: W3cHCount::Removed, e: &SWEEP_PAID })];
-                const NONE_PAID: &[Effect] = &[SWEEP_ZERO];
-                d.lp_pb.w3c_h.on = true; // core lane H's energy payment
                 let get = Effect::LaneW3cH(W3cHEffect::With { count: W3cHCount::X, e: &ENERGY });
-                let pay = Effect::LaneW3cH(W3cHEffect::MayPayAnyEnergy { then: THEN });
-                let none = Effect::LaneW3cH(W3cHEffect::If { count: W3cHCount::Removed, at_least: 1, then: &[], otherwise: NONE_PAID });
-                spell(d, vec![], vec![get, pay, none]);
+                let pay = Effect::LaneW3cH(W3cHEffect::MayPayAnyEnergy { then: &[] });
+                let wrath = meta2(W5cMeta2Effect::DestroyEachArtifactCreatureEnchantmentMvAtMostEnergyPaid);
+                spell(d, vec![], vec![get, pay, wrath]);
             },
         ),
         "Overlord of the Balemurk" => s(

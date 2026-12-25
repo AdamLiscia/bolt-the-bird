@@ -402,7 +402,7 @@ fn non_avatar_pick_excludes_changelings_and_avatars() {
     assert_eq!(picks(&g), vec![bears, ugin], "not the changeling {entity:?}");
 }
 
-// ---- Wrath of the Skies (card-only: lane H energy + lane mass sweep) ----
+// ---- Wrath of the Skies' destroy ----
 
 #[test]
 fn energy_paid_wrath_destroys_on_every_side_and_spares_lands_and_planeswalkers() {
@@ -456,6 +456,7 @@ fn only_w5_meta2_cards_use_the_lanes_pieces() {
             "Salt Vampire",
             "Splinter Twin",
             "Unholy Heat",
+            "Wrath of the Skies",
         ],
         "every lane card uses a piece"
     );

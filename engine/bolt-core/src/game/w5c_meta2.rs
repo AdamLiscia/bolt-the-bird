@@ -19,6 +19,10 @@
 //!     rest on the bottom of your library in a random order.";
 //!   - Devourer of Destiny's "look at the top four cards of your library. You may put one of those
 //!     cards back on top of your library. Exile the rest.";
+//!   - Wrath of the Skies' "Destroy each artifact, creature, and enchantment with mana value less
+//!     than or equal to the amount of {E} paid this way", after core lane H's
+//!     `W3cHEffect::MayPayAnyEnergy` (the player chooses the amount; `No` pays none). Lane H's
+//!     effects need no lane H flag, so its hooks stay off;
 //!   - Splinter Twin's granted "{T}: Create a token that's a copy of this creature, except it has
 //!     haste. Exile that token at the beginning of the next end step." Cap, as Kiki-Jiki's and
 //!     Flameshadow Conjuring's recipe: the copy is of the creature's card and its haste is
@@ -72,6 +76,10 @@ pub enum W5cMeta2Effect {
     /// that token at the beginning of the next end step." As Flameshadow Conjuring's copies
     /// (`Effect::CopyToken` of the creature's card, haste granted, `exile_at_end`).
     TokenCopyOfAttachedHasteExileAtEnd,
+    /// Wrath of the Skies: "Destroy each artifact, creature, and enchantment with mana value less
+    /// than or equal to the amount of {E} paid this way", after core lane H's
+    /// `W3cHEffect::MayPayAnyEnergy` (its `W3cHState::removed`: 0 if none was paid).
+    DestroyEachArtifactCreatureEnchantmentMvAtMostEnergyPaid,
     /// Notes the top card of your library (before `Effect::Surveil { n: 1 }`).
     NoteTopCard,
     /// Enlightened Confidant: "If you put a card with mana value less than or equal to the amount
@@ -327,6 +335,22 @@ impl Game {
                 };
                 if !self.w5cm2_nonland_in_hand(victim).is_empty() {
                     self.w5cm2_ask(p, src, W5cMeta2Ask::NonlandFromHand(victim));
+                }
+            }
+            W5cMeta2Effect::DestroyEachArtifactCreatureEnchantmentMvAtMostEnergyPaid => {
+                let paid = self.w3ch.removed.max(0) as u32;
+                let doomed: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| {
+                        let t = self.types_of(x);
+                        (t.artifact || t.creature || t.enchantment)
+                            && self.def_of(x).cost.mana_value() <= paid
+                    })
+                    .collect();
+                for x in doomed {
+                    self.destroy(x);
                 }
             }
             W5cMeta2Effect::NoteTopCard => {
