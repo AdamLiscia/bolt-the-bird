@@ -13,6 +13,7 @@ mod common;
 use bolt_cards::set;
 use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAWho};
 use bolt_core::game::MAX_SEATS;
+use bolt_core::Filter;
 use bolt_core::{
     Ability, Action, CardDef, CommanderOptions, Condition, Decision, Effect, Game, Keywords, ObjId, Pending,
     Pick, Scope, Static, Step, Target, Trigger, W5cSmallCond, W5cSmallEffect, W5cSmallWhen, When, Who, Zone,
@@ -741,14 +742,339 @@ fn a_creature_card_pick_offers_only_creature_cards() {
 fn the_gate_stays_off_without_the_lanes_texts() {
     let g = game_n(4);
     assert!(!g.w5cs.on);
-    let opted = set("CMD")
+    // Only lane Z's scripted cards opt in.
+    let opted: Vec<&str> = set("CMD")
         .unwrap()
         .defs
         .iter()
         .filter(|d| {
             let e = &d.lp_pb.w5c_small;
-            e.block_only_fliers || e.unblockable_except_fly_reach || e.attached_unblockable_except_fly_reach
+            e.block_only_fliers
+                || e.unblockable_except_fly_reach
+                || e.attached_unblockable_except_fly_reach
+                || e.enters_tapped_unless_life_at_most.is_some()
+                || e.unblockable_by_power_at_least.is_some()
         })
-        .count();
-    assert_eq!(opted, 0);
+        .map(|d| d.name.as_str())
+        .collect();
+    for name in &opted {
+        assert!(
+            bolt_cards::scripts::W5_Z_SCRIPTED.contains(name),
+            "{name} opts in outside lane Z"
+        );
+    }
+}
+
+// ---- lane small2 ----
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority. Played through (cleanup
+/// included), not `start_turn`.
+fn turn_of(g: &mut Game, turn: u32, q: usize) {
+    let mut guard = 0;
+    while !((g.turn, g.active, g.step) == (turn, q, Step::Main1)
+        && g.items.is_empty()
+        && g.pending == Pending::Priority(q))
+    {
+        guard += 1;
+        assert!(guard < 5000, "stuck at {:?}", g.pending);
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+fn on_battlefield(g: &Game, id: ObjId) -> bool {
+    g.obj(id).zone == Zone::Battlefield
+}
+
+fn creature_token(g: &Game) -> usize {
+    g.defs
+        .iter()
+        .position(|d| d.token && d.types.creature)
+        .expect("a creature token")
+}
+
+fn small2(e: W5cSmallEffect) -> Effect {
+    Effect::LaneW5cSmall(e)
+}
+
+/// Raucous Carnival and the other Duskmourn / Murders lands: "This land enters tapped unless a
+/// player has 13 or less life." Four seats; the low player is the non-adjacent opponent.
+#[test]
+fn a_land_enters_tapped_unless_a_player_has_13_or_less_life() {
+    for (low, tapped) in [(40, true), (14, true), (13, false), (2, false)] {
+        let mut g = game_n(4);
+        g.players[2].life = low;
+        let mut d = g.defs[cid("Plains")].clone();
+        d.name = "Test Carnival".to_string();
+        d.types.basic = false;
+        d.subtypes.clear();
+        d.lp_pb.w5c_small.enters_tapped_unless_life_at_most = Some(13);
+        let def = made_up(&mut g, d);
+        let land = g.add_card(0, def, Zone::Hand);
+        act(&mut g, Action::PlayLand(land));
+        assert!(on_battlefield(&g, land));
+        assert_eq!(g.obj(land).tapped, tapped, "{low}");
+    }
+}
+
+/// Goldmeadow Dodger: "This creature can't be blocked by creatures with power 4 or greater."
+#[test]
+fn a_creature_not_blocked_by_power_4_or_greater() {
+    let mut g = game_n(2);
+    let mut dodger = creature("Test Dodger", "{W}", 1, 1, Keywords::NONE, &["Kithkin"]);
+    ext(&mut dodger).unblockable_by_power_at_least = Some(4);
+    let dodger = made_up(&mut g, dodger);
+    let big = made_up(
+        &mut g,
+        creature("Test Big", "{4}", 4, 4, Keywords::FLYING, &["Giant"]),
+    );
+    let three = made_up(
+        &mut g,
+        creature("Test Three", "{3}", 3, 3, Keywords::NONE, &["Giant"]),
+    );
+    let d = put_def(&mut g, 0, dodger);
+    let other = put(&mut g, 0, "Grizzly Bears");
+    let b = put_def(&mut g, 1, big);
+    let t = put_def(&mut g, 1, three);
+    assert!(g.w5cs.on);
+    attack(&mut g, &[(d, 1), (other, 1)]);
+    let offered = blocks_offered(&mut g);
+    assert!(!offered.contains(&(b, d)), "{offered:?}");
+    assert!(offered.contains(&(t, d)));
+    assert!(offered.contains(&(b, other)), "only the creature with the text");
+}
+
+/// Kavaron Harrier, Mordor Trebuchet: a token created tapped and attacking, "Sacrifice that token
+/// at end of combat."
+#[test]
+fn a_created_token_is_sacrificed_at_end_of_combat() {
+    let mut g = game_n(2);
+    let token = creature_token(&g);
+    let mut d = creature("Test Harrier", "{R}", 2, 1, Keywords::NONE, &["Robot"]);
+    trigger(
+        &mut d,
+        When::Attacks,
+        None,
+        vec![
+            Effect::CreateTokensTappedAndAttacking { def: token, n: 1 },
+            small2(W5cSmallEffect::SacrificeCreatedAtEndOfCombat),
+        ],
+    );
+    let def = made_up(&mut g, d);
+    let h = put_def(&mut g, 0, def);
+    let before: Vec<ObjId> = g.battlefield.clone();
+    attack(&mut g, &[(h, 1)]);
+    let made: Vec<ObjId> = g
+        .battlefield
+        .iter()
+        .copied()
+        .filter(|x| !before.contains(x))
+        .collect();
+    assert_eq!(made.len(), 1);
+    let t = made[0];
+    assert!(g.obj(t).tapped);
+    drive(&mut g, Step::EndCombat);
+    drive(&mut g, Step::Main2);
+    assert!(!on_battlefield(&g, t), "sacrificed at end of combat");
+    assert!(on_battlefield(&g, h));
+}
+
+/// Daring Piracy, Valduk: "Exile it at the beginning of the next end step." Only the tokens just
+/// created; a token made earlier stays.
+#[test]
+fn a_created_token_is_exiled_at_the_next_end_step() {
+    let mut g = game_n(2);
+    let token = creature_token(&g);
+    let keep = put_def(&mut g, 0, token);
+    let ability = Ability::new(
+        vec![],
+        vec![
+            Effect::CreateToken {
+                who: Who::You,
+                def: token,
+                n: 1,
+            },
+            small2(W5cSmallEffect::ExileCreatedAtEnd),
+        ],
+    );
+    let def = made_up(&mut g, CardDef::spell("Test Piracy", "{R}", false, ability));
+    let before: Vec<ObjId> = g.battlefield.clone();
+    cast_def(&mut g, def);
+    let made: Vec<ObjId> = g
+        .battlefield
+        .iter()
+        .copied()
+        .filter(|x| !before.contains(x))
+        .collect();
+    assert_eq!(made.len(), 1);
+    let t = made[0];
+    drive(&mut g, Step::Main2);
+    assert!(on_battlefield(&g, t), "still here after combat");
+    turn_of(&mut g, 4, 1);
+    assert!(!on_battlefield(&g, t), "exiled at the end step");
+    assert!(
+        !matches!(g.obj(t).zone, Zone::Graveyard),
+        "exiled, not sacrificed"
+    );
+    assert!(on_battlefield(&g, keep));
+}
+
+/// Merfolk Trickster: "It loses all abilities until end of turn."
+#[test]
+fn a_creature_loses_all_abilities_until_end_of_turn() {
+    let mut g = game_n(2);
+    let bird = made_up(
+        &mut g,
+        creature("Test Bird", "{1}", 1, 1, Keywords::FLYING, &["Bird"]),
+    );
+    let b = put_def(&mut g, 1, bird);
+    let ability = Ability::new(
+        vec![Filter::CREATURE],
+        vec![small2(W5cSmallEffect::LoseAllAbilitiesEot(0))],
+    );
+    let def = made_up(&mut g, CardDef::spell("Test Trickster", "{U}", true, ability));
+    let c = g.add_card(0, def, Zone::Hand);
+    act(&mut g, Action::Cast(c));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        let want = Action::Target(Target::Object(b));
+        if l.contains(&want) {
+            want
+        } else {
+            l[0]
+        }
+    });
+    assert!(!g.keywords(b).has(Keywords::FLYING), "lost this turn");
+    turn_of(&mut g, 4, 1);
+    assert!(g.keywords(b).has(Keywords::FLYING), "back next turn");
+}
+
+/// Keeper of Kookus: "gains protection from red until end of turn."
+#[test]
+fn protection_from_a_fixed_color_until_end_of_turn() {
+    let mut g = game_n(2);
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let mut red = creature("Test Red", "{R}", 2, 2, Keywords::NONE, &["Goblin"]);
+    red.colors = [false, false, false, true, false];
+    let red = made_up(&mut g, red);
+    let r = put_def(&mut g, 1, red);
+    let green = put(&mut g, 1, "Grizzly Bears");
+    let ability = Ability::new(
+        vec![Filter::CREATURE],
+        vec![small2(W5cSmallEffect::ProtectionFromColorEot {
+            slot: Some(0),
+            color: 3,
+        })],
+    );
+    let def = made_up(&mut g, CardDef::spell("Test Kookus", "{R}", true, ability));
+    let c = g.add_card(0, def, Zone::Hand);
+    act(&mut g, Action::Cast(c));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        let want = Action::Target(Target::Object(mine));
+        if l.contains(&want) {
+            want
+        } else {
+            l[0]
+        }
+    });
+    let turn = g.turn;
+    assert!(g
+        .protection_grants
+        .iter()
+        .any(|x| x.0 == mine && x.2 == [false, false, false, true, false] && x.3 == turn));
+    attack(&mut g, &[(mine, 1)]);
+    let offered = blocks_offered(&mut g);
+    assert!(!offered.contains(&(r, mine)), "{offered:?}");
+    assert!(offered.contains(&(green, mine)));
+}
+
+/// Barrage of Boulders: "creatures can't block this turn" (a creature that enters later too).
+/// Next turn they block again.
+#[test]
+fn creatures_cant_block_this_turn() {
+    let mut g = game_n(2);
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let spare = put(&mut g, 0, "Grizzly Bears"); // stays untapped for seat 1's turn
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    assert!(!g.w5cs.on);
+    let ability = Ability::new(vec![], vec![small2(W5cSmallEffect::CreaturesCantBlockThisTurn)]);
+    let def = made_up(&mut g, CardDef::spell("Test Barrage", "{R}", false, ability));
+    cast_def(&mut g, def);
+    let late = put(&mut g, 1, "Grizzly Bears");
+    attack(&mut g, &[(mine, 1)]);
+    // No block can be declared, so blockers aren't asked for at all.
+    let mut guard = 0;
+    while g.step != Step::EndCombat {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?}", g.pending);
+        if let Pending::DeclareBlockers(_) = g.pending {
+            let offered: Vec<Action> = g
+                .legal_actions()
+                .into_iter()
+                .filter(|a| matches!(a, Action::Block { .. }))
+                .collect();
+            assert!(offered.is_empty(), "{offered:?} {late:?}");
+            act(&mut g, Action::FinishBlocks);
+        } else {
+            act(&mut g, Action::PassPriority);
+        }
+    }
+    assert_eq!(g.players[1].life, 38, "unblocked");
+    turn_of(&mut g, 4, 1);
+    attack(&mut g, &[(theirs, 0)]);
+    let offered = blocks_offered(&mut g);
+    assert!(offered.contains(&(spare, theirs)), "{offered:?}");
+}
+
+static BARGAINED: [Effect; 1] = [Effect::GainLife { who: Who::You, n: 3 }];
+static NOT_BARGAINED: [Effect; 1] = [Effect::GainLife { who: Who::You, n: 1 }];
+
+/// Torch the Tower, Rowan's Grim Search: "If this spell was bargained, ..." The branch runs before
+/// the rest of the spell; the player chooses whether to bargain at cast (`Action::CastWith`).
+#[test]
+fn if_bargained_takes_the_bargained_branch() {
+    for bargain in [true, false] {
+        let mut g = game_n(2);
+        let treasure = g
+            .defs
+            .iter()
+            .position(|d| d.token && d.name == "Treasure")
+            .expect("Treasure");
+        let t = put_def(&mut g, 0, treasure);
+        let ability = Ability::new(
+            vec![],
+            vec![
+                small2(W5cSmallEffect::IfBargained {
+                    then: &BARGAINED,
+                    otherwise: &NOT_BARGAINED,
+                }),
+                Effect::LoseLife { who: Who::You, n: 10 },
+            ],
+        );
+        let mut d = CardDef::spell("Test Torch", "{R}", true, ability);
+        d.extra_cost = Some(bolt_core::ExtraCost::LpPaBargain);
+        let def = made_up(&mut g, d);
+        let c = g.add_card(0, def, Zone::Hand);
+        let a = if bargain {
+            Action::CastWith(c, t)
+        } else {
+            Action::Cast(c)
+        };
+        assert!(g.legal_actions().contains(&a), "{a:?}");
+        act(&mut g, a);
+        run(&mut g, first);
+        assert_eq!(g.players[0].life, if bargain { 33 } else { 31 });
+        assert_eq!(
+            on_battlefield(&g, t),
+            !bargain,
+            "the bargained Treasure is sacrificed"
+        );
+    }
 }
