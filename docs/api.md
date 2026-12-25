@@ -499,6 +499,30 @@ The view adds, per player, `command` (`[{"id", "name", "card_id", "tax", "comman
 `pending.kind = "CommanderToCommandZone"` (Yes moves it; No leaves it), unless that seat's
 `auto_command_zone` is on.
 
+#### Standard and Modern games (`"format": "standard"` or `"modern"`, additive, 2026-12-25)
+
+`"modern"` is the same game with the same deck checks as `"standard"` below (everything said there holds for it);
+only the caller's legality check differs.
+
+The plain 1v1 game (`Game::new`: 20 life, no command zone, London mulligan) with Standard's deck rules, on any
+service (the CMD pool is the useful one). Bo1: a sideboard is checked and archived but never played.
+
+`POST /v1/deck/validate` with `{"format": "standard", "deck": [...], "sideboard": [...]}` (no `commander`)
+returns the same `{"ok", "problems", "warnings", "missing"}`. `problems`: fewer than 60 main-deck cards
+(`"59 cards in the main deck, at least 60"`), more than 15 in the sideboard (`"16 cards in the sideboard, at most
+15"`), more than 4 copies of a card across main and sideboard (`"5 copies of Shock, at most 4"`; basic lands,
+snow basics included, and cards that say "A deck can have any number of cards named ..." are exempt; Seven
+Dwarves and Nazgûl get 7 and 9), and main-deck names not in the pool. `missing`: main-deck cards not scripted
+yet (names outside the pool included). Sideboard cards outside the pool or not scripted are only `warnings`.
+Standard legality (bans, rotation) is not checked here: the caller (Nerd Leagues) checks it.
+
+`POST /v1/game` with `"format": "standard"`, `deck_a`/`deck_b`, optional `sideboard_a`/`sideboard_b`, and the
+usual `pilot` (`smart`, `smart_strong` or `rules` on CMD: there is no CMD net). Refused with 422 like Commander
+(`{"error": "cards the engine doesn't play yet", "seat": 0, "missing": [...]}` or
+`{"error": "invalid_deck", "seat": 1, "problems": [...]}`). As `decks`, each seat may carry `sideboard`. The
+archive line gets `"format": "standard"` and each deck a `sideboard`. No `commander_*`, `starting_life` or
+`auto_command_zone` is read.
+
 ### Commander games (Bloomburrow Commander, `set: "BLC"`): planned contract
 
 Status (2026-11-25): **the engine rules are built and tested on the `tarkir` branch; the service does not
