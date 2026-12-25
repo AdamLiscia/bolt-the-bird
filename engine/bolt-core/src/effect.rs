@@ -4207,6 +4207,8 @@ pub enum Effect {
     LaneW4cTrigcond(crate::game::w4c_trigcond::W4cTrigcondEffect),
     /// Push 4 core, lane small: several small mechanics (game/w4c_small.rs).
     LaneW4cSmall(crate::game::w4c_small::W4cSmallEffect),
+    /// Push 5 core, lane meta2: Modern meta pieces (game/w5c_meta2.rs).
+    LaneW5cMeta2(crate::game::w5c_meta2::W5cMeta2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5282,6 +5284,9 @@ pub enum Pick {
     LpPbHistoric,
     /// pool-grow round 4 (Ureni of the Unwritten): a creature card with this subtype.
     LpPaSubtypeCreature(&'static str),
+    /// Push 5 core, lane meta2: a non-Avatar creature card or a planeswalker card (Overlord of the
+    /// Balemurk).
+    W5cMeta2NonAvatarCreatureOrPlaneswalker,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
