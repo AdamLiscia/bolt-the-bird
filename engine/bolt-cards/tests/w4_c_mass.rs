@@ -335,6 +335,8 @@ fn only_this_lanes_cards_use_its_effects_and_flags() {
         "Knights' Charge",
         "Thundermaw Hellkite",
         "Angel of Glory's Rise",
+        // Push 5 card lanes built on this lane.
+        "Inundate",
     ]);
     for d in set("CMD").unwrap().defs.iter() {
         let text = format!("{d:?}");

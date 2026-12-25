@@ -517,7 +517,8 @@ fn zephyrim_can_pay_squad_with_its_miracle_cost() {
 
 /// Other lanes' cards built with this lane's pieces, which open its gate as its own do: "return a
 /// creature card from your graveyard to the battlefield".
-const BORROWERS: &[&str] = &["Sauron, Lord of the Rings"];
+// Push 5 card lanes that borrow this lane's pieces: Fell Stinger (w5_d).
+const BORROWERS: &[&str] = &["Sauron, Lord of the Rings", "Fell Stinger"];
 
 /// Whether `name` has this lane's pieces.
 fn uses_lane(name: &str) -> bool {
