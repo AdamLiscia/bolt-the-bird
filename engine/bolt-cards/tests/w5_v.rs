@@ -453,3 +453,180 @@ fn every_lane_w5_v_card_is_supported() {
     }
     // Parks (one line per card: what core is missing):
 }
+
+// ---- Batch 2 ----
+
+/// Answers a mode question with `m`, a target question with `want` (else the first legal action).
+fn mode_then(m: u8, want: ObjId) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Mode(m)) {
+            Action::Mode(m)
+        } else if l.contains(&Action::Target(obj(want))) {
+            Action::Target(obj(want))
+        } else {
+            l[0]
+        }
+    }
+}
+
+/// Player 0's beginning of combat, once its trigger is waiting (a question, or on the stack).
+fn at_begin_combat_trigger(g: &Game) -> bool {
+    g.step == Step::BeginCombat
+        && (!matches!(g.pending, Pending::Priority(_)) || !g.items.is_empty() || !g.triggered.is_empty())
+}
+
+#[test]
+fn aang_gives_your_other_creatures_vigilance() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Aang, Air Nomad");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    assert!(g.keywords(a).has(Keywords::VIGILANCE));
+    assert!(g.keywords(mine).has(Keywords::VIGILANCE));
+    assert!(!g.keywords(theirs).has(Keywords::VIGILANCE));
+}
+
+#[test]
+fn beanstalk_wurm_plants_beans_for_an_extra_land() {
+    let mut g = game2();
+    let b = hand(&mut g, 0, "Beanstalk Wurm // Plant Beans");
+    act(&mut g, Action::CastOmen(b));
+    settle(&mut g);
+    assert_eq!(g.obj(b).zone, Zone::Exile, "on an adventure");
+    let l1 = hand(&mut g, 0, "Forest");
+    let l2 = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(l1));
+    act(&mut g, Action::PlayLand(l2));
+    assert_eq!(g.obj(l2).zone, Zone::Battlefield);
+}
+
+#[test]
+fn lose_focus_counters_unless_two_are_paid() {
+    let mut g = game2();
+    let d = hand(&mut g, 0, "Divination");
+    act(&mut g, Action::Cast(d));
+    let before = lib(&g, 0);
+    let lf = hand(&mut g, 0, "Lose Focus");
+    act(&mut g, Action::CastX(lf, 0));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::No) {
+            Action::No
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(d).zone, Zone::Graveyard);
+    assert_eq!(lib(&g, 0), before, "countered: no draws");
+}
+
+#[test]
+fn gruul_cluestone_taps_for_mana_and_cashes_in() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Gruul Cluestone");
+    assert!(g.def_of(c).mana.is_some());
+    let before = lib(&g, 0);
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    assert_eq!(lib(&g, 0), before - 1);
+}
+
+#[test]
+fn reality_ripple_phases_out_a_land() {
+    let mut g = game2();
+    let land = put(&mut g, 1, "Forest");
+    let r = hand(&mut g, 0, "Reality Ripple");
+    cast_with(&mut g, r, pick(vec![obj(land)]));
+    assert!(g.phased_out_now(land));
+}
+
+#[test]
+fn howl_of_the_night_pack_makes_a_wolf_per_forest() {
+    let mut g = game2();
+    let h = hand(&mut g, 0, "Howl of the Night Pack");
+    cast_with(&mut g, h, first);
+    let wolves = tokens(&g, 0, "Wolf");
+    assert_eq!(wolves.len(), 5, "five Forests");
+    assert_eq!((g.power(wolves[0]), g.toughness(wolves[0])), (2, 2));
+}
+
+#[test]
+fn airborne_aid_counts_every_bird() {
+    let mut g = game2();
+    put(&mut g, 0, "Healer's Hawk");
+    put(&mut g, 1, "Healer's Hawk");
+    let before = lib(&g, 0);
+    let a = hand(&mut g, 0, "Airborne Aid");
+    cast_with(&mut g, a, first);
+    assert_eq!(lib(&g, 0), before - 2);
+}
+
+#[test]
+fn chorus_of_might_counts_your_creatures_and_tramples() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Chorus of Might");
+    cast_with(&mut g, c, pick(vec![obj(b)]));
+    assert_eq!((g.power(b), g.toughness(b)), (4, 4));
+    assert!(g.keywords(b).has(Keywords::TRAMPLE));
+}
+
+#[test]
+fn claws_of_valakut_counts_mountains_and_gives_first_strike() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Claws of Valakut");
+    cast_with(&mut g, c, pick(vec![obj(b)]));
+    assert_eq!((g.power(b), g.toughness(b)), (7, 2), "five Mountains");
+    assert!(g.keywords(b).has(Keywords::FIRST_STRIKE));
+}
+
+#[test]
+fn opposition_taps_your_creature_to_tap_their_land() {
+    let mut g = game2();
+    let o = put(&mut g, 0, "Opposition");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let land = put(&mut g, 1, "Forest");
+    act(&mut g, Action::ActivateWith(o, 0, mine));
+    run(&mut g, pick(vec![obj(land)]));
+    assert!(g.obj(mine).tapped);
+    assert!(g.obj(land).tapped);
+}
+
+#[test]
+fn stinging_cave_crawler_descends_four() {
+    for (cards, drawn) in [(3, 0), (4, 1)] {
+        let mut g = game2();
+        let c = put(&mut g, 0, "Stinging Cave Crawler");
+        for _ in 0..cards {
+            graveyard(&mut g, 0, "Grizzly Bears");
+        }
+        let before = lib(&g, 0);
+        attack_with(&mut g, &[c], 1, first);
+        assert_eq!(before - lib(&g, 0), drawn, "{cards} permanent cards");
+        assert_eq!(g.players[0].life, 40 - drawn as i32);
+    }
+}
+
+#[test]
+fn dreamshackle_geist_taps_or_freezes() {
+    let mut g = game2();
+    put(&mut g, 0, "Dreamshackle Geist");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    advance(&mut g, at_begin_combat_trigger);
+    run(&mut g, mode_then(0, b));
+    assert!(g.obj(b).tapped);
+    // The second mode on a tapped creature: it stays tapped through its controller's untap step.
+    let mut g = game2();
+    put(&mut g, 0, "Dreamshackle Geist");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    g.objects[b.0 as usize].tapped = true;
+    advance(&mut g, at_begin_combat_trigger);
+    run(&mut g, mode_then(1, b));
+    turn_of(&mut g, 4, 1);
+    assert!(g.obj(b).tapped, "didn't untap");
+}

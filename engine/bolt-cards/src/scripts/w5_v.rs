@@ -3,10 +3,13 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::effect::{LpPaEffect, LpPdEffect, W3cBCond, W3cBEffect, W3cIf};
 use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To,
 };
-use bolt_core::LpPdCheck;
+use bolt_core::game::w3c_a::{W3cAWhat as What, W3cAWho as W};
+use bolt_core::game::w3c_g::W3cGWhen;
+use bolt_core::{LpPdCheck, ProtectionSpares, W4cP910What, W4cP910When};
 
 fn run(n: N, what: Do) -> Effect {
     W3cAEffect::Run(n, what).effect()
@@ -148,6 +151,90 @@ pub fn script(name: &str) -> Option<Script> {
                 anthem(d, Scope::OtherYourSubtype("Soldier"), 1, 2);
             },
         ),
+        // ---- Batch 2 ----
+        "Aang, Air Nomad" => s(&["Other creatures you control have vigilance."], |d, _| {
+            static_on(d, Scope::OtherYourCreatures, false, Keywords::VIGILANCE);
+        }),
+        // Plant Beans as Urban Evolution's extra land (Beorn's Till and Tend, w3_l8).
+        "Beanstalk Wurm // Plant Beans" => s(&["Omen: You may play an additional land this turn."], |d, _| {
+            omen(d, Ability::new(vec![], vec![Effect::ExtraLandThisTurn]));
+            d.adventure = true;
+        }),
+        // Replicate as Pyromatics'; the counter as Quench's.
+        "Lose Focus" => s(&["Replicate {U}", "Counter target spell unless its controller pays {2}."], |d, _| {
+            d.mana_ext.multikicker = ManaCost::parse("{U}");
+            on(d, When::YouCastThis, vec![], vec![Effect::CopySourceSpellPerReplicate]);
+            spell(d, vec![SPELL], vec![Effect::CounterUnlessPays(0, 2, 2)]);
+        }),
+        // As Boros Cluestone (pg_p3_rocks).
+        "Gruul Cluestone" => s(&["{T}: Add {R} or {G}.", "{R}{G}, {T}, Sacrifice this artifact: Draw a card."], |d, _| {
+            d.mana = Some(ManaSource::of(&[Color::Red, Color::Green]));
+            let n = activated(d, "{R}{G}", true, vec![], vec![draw(1)]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        "Reality Ripple" => s(&["Target artifact, creature, or land phases out."], |d, _| {
+            let target = Filter { lands: true, artifacts: true, ..CREATURE };
+            spell(d, vec![target], vec![Effect::PhaseOutSlot(0)]);
+        }),
+        "Howl of the Night Pack" => s(&["Create a 2/2 green Wolf creature token for each Forest you control."], |d, t| {
+            let forests = N::Permanents(W::You, What::sub(&["Forest"]));
+            spell(d, vec![], vec![run(forests, Do::Tokens { who: W::You, def: t.wolf_green })]);
+        }),
+        "Airborne Aid" => s(&["Draw a card for each Bird on the battlefield."], |d, _| {
+            let birds = N::Permanents(W::Everyone, What { creature: true, ..What::sub(&["Bird"]) });
+            spell(d, vec![], vec![run(birds, Do::Draw(W::You))]);
+        }),
+        "Chorus of Might" => s(
+            &["Until end of turn, target creature gets +1/+1 for each creature you control and gains trample."],
+            |d, _| {
+                let pump = Effect::PumpPerCreatures { slot: 0, attacking: false };
+                spell(d, vec![CREATURE], vec![pump, Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE }]);
+            },
+        ),
+        // As Armored Ascension (pg_lp_s): the scale multiplies only the bonus, first strike stays.
+        "Claws of Valakut" => s(
+            &["Enchant creature", "Enchanted creature gets +1/+0 for each Mountain you control and has first strike."],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 1, 0, Keywords::FIRST_STRIKE);
+                d.statics.last_mut().expect("just added").scale = Some(Scale::PerYouControlSubtype("Mountain"));
+            },
+        ),
+        // As Glare of Subdual (pg_lp_j), lands too.
+        "Opposition" => s(&["Tap an untapped creature you control: Tap target artifact, creature, or land."], |d, _| {
+            let target = Filter { lands: true, artifacts: true, ..CREATURE };
+            let n = activated(d, "", false, vec![target], vec![Effect::Tap(0)]);
+            d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+        }),
+        "Stinging Cave Crawler" => s(
+            &["Descend 4 — Whenever this creature attacks, if there are four or more permanent cards in your graveyard, you draw a card and you lose 1 life."],
+            |d, _| {
+                let descend = Condition::W3cC(W3cIf::PermanentCardsInYourGraveyard(4));
+                conditional(d, When::Attacks, descend, vec![], vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }]);
+            },
+        ),
+        // "Up to one": the last mode is choosing none (as Hullbreaker Horror).
+        "Dreamshackle Geist" => s(
+            &[
+                "At the beginning of combat on your turn, choose up to one —",
+                "• Tap target creature.",
+                "• Target creature doesn't untap during its controller's next untap step.",
+            ],
+            |d, _| {
+                let skip = Effect::LaneLpPd(LpPdEffect::SkipNextUntap(0));
+                on_modal(
+                    d,
+                    When::BeginCombatYourTurn,
+                    None,
+                    vec![
+                        Ability::new(vec![CREATURE], vec![Effect::Tap(0)]),
+                        Ability::new(vec![CREATURE], vec![skip]),
+                        Ability::new(vec![], vec![]),
+                    ],
+                );
+            },
+        ),
         _ => None,
     }
 }
@@ -165,4 +252,16 @@ pub const W5_V_SCRIPTED: &[&str] = &[
     "Terrarion",
     "Dune Mover",
     "Daru Warchief",
+    "Aang, Air Nomad",
+    "Beanstalk Wurm // Plant Beans",
+    "Lose Focus",
+    "Gruul Cluestone",
+    "Reality Ripple",
+    "Howl of the Night Pack",
+    "Airborne Aid",
+    "Chorus of Might",
+    "Claws of Valakut",
+    "Opposition",
+    "Stinging Cave Crawler",
+    "Dreamshackle Geist",
 ];
