@@ -1406,6 +1406,7 @@ impl Game {
             && self.players[p].library.last() == Some(&c)
             && !d.types.land
             && d.extra_cost.is_none()
+            && d.lp_pb.w5c_meta4.cost.is_none() // an object cost (game/w5c_meta4.rs)
             && self.grpd_pit_victim(p, x)
             && self.grpd_pit_source(p)
     }
@@ -1420,8 +1421,8 @@ impl Game {
             return;
         };
         let d = self.def_of(c);
-        if d.types.land || d.extra_cost.is_some() {
-            return;
+        if d.types.land || d.extra_cost.is_some() || d.lp_pb.w5c_meta4.cost.is_some() {
+            return; // (an object cost: game/w5c_meta4.rs)
         }
         let sorcery_timing =
             p == self.active && matches!(self.step, Step::Main1 | Step::Main2) && self.items.is_empty();

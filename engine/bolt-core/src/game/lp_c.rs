@@ -223,8 +223,10 @@ impl Game {
     ) -> Vec<Action> {
         let mut cost = self.spell_cost(p, card, mode, &[]);
         cost.generic = cost.generic.saturating_sub((chosen.len() * 2).min(255) as u8);
+        let saves = cost.generic > 0;
+        let cost = self.w5cm4_floor(cost); // Trinisphere after the discount (game/w5c_meta4.rs)
         let mut v: Vec<Action> = Vec::new();
-        if cost.generic > 0 {
+        if saves {
             v.extend(
                 self.lpc_blue_in_hand(p, card)
                     .into_iter()

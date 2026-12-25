@@ -14183,6 +14183,9 @@ impl Game {
     }
 
     fn mode_affordable(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        if self.w5cm4.on && self.w5cm4_unpaid(c, mode) {
+            return false; // a required object cost left out (game/w5c_meta4.rs)
+        }
         // Sephara: the creatures tapped for the alternative cost can't also make its mana, so
         // check the mana with them tapped (they're tapped first as it's paid, see `finish_cast`).
         if let Some(alt) = self.alt_ext_tapping(c, mode) {
@@ -14229,6 +14232,13 @@ impl Game {
             .filter(|_| mode.flashback && (d.harmonize || self.obj(c).harmonize_eot))
             .or_else(|| self.lpjn_tapped_for_cost(c, mode.extra)) // New Blood (game/lp_jn.rs)
             .or_else(|| self.w3cf_offered_treasure(c, mode.extra)) // offering (game/w3c_f.rs)
+            .or_else(|| {
+                // a Treasure sacrificed for an object cost (game/w5c_meta4.rs)
+                self.w5cm4
+                    .on
+                    .then(|| self.w5cm4_not_a_mana_source(c, mode))
+                    .flatten()
+            })
     }
 
     /// The [`crate::card::AltCostExt`] a cast in `mode` pays that taps creatures, if any.
@@ -14278,7 +14288,8 @@ impl Game {
         cost.generic = cost
             .generic
             .saturating_sub(self.lpc_blue_discount_available(p, c));
-        // Assist (game/lp_pb.rs): another player could pay some of the generic mana.
+        let mut cost = self.w5cm4_floor(cost); // Trinisphere after those discounts (game/w5c_meta4.rs)
+                                               // Assist (game/lp_pb.rs): another player could pay some of the generic mana.
         cost.generic = cost
             .generic
             .saturating_sub(self.lppb_assist_available(p, c, cost.generic));
@@ -14322,6 +14333,7 @@ impl Game {
                         priced.generic = priced
                             .generic
                             .saturating_sub(self.lpc_blue_discount_available(p, c));
+                        let priced = self.w5cm4_floor(priced); // Trinisphere (game/w5c_meta4.rs)
                         self.can_pay_for(p, &priced, exclude, pay_for_spell(c, mode.mode))
                     })
             });
@@ -19193,7 +19205,9 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
-            (Pending::Priority(p), Action::CastWith(c, x)) if self.w5cm4.on && self.w5cm4_casts_with(c) => {
+            (Pending::Priority(p), Action::CastWith(c, x))
+                if self.w5cm4.on && self.w5cm4_casts_with(p, c, x) =>
+            {
                 self.w5cm4_cast_with(p, c, x); // an object cost (game/w5c_meta4.rs)
             }
             (Pending::Priority(p), Action::CastWith(c, x))

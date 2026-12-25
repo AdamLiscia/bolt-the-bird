@@ -357,3 +357,92 @@ fn an_existing_additional_cost_is_unchanged() {
     assert_eq!(zone(&g, bears), Zone::Graveyard);
     assert_eq!(hand_len(&g, 0), n - 1 + 2);
 }
+
+// ---- review fixes: other mechanics' casts, locks, Trinisphere after March ----
+
+#[test]
+fn nissas_energy_cast_does_not_skip_an_object_cost() {
+    let mut g = game_with(2, 1);
+    let nissa = put(&mut g, 0, "Nissa, Worldsoul Speaker");
+    g.players[0].energy = 20;
+    let rider = hand(&mut g, 0, "Allosaurus Rider");
+    hand(&mut g, 0, "Giant Growth");
+    hand(&mut g, 0, "Llanowar Elves");
+    assert!(
+        !legal(&g, Action::CastWith(rider, nissa)),
+        "Nissa's cast isn't offered"
+    );
+    let bad = g.apply(Action::CastWith(rider, nissa));
+    assert!(bad.is_err());
+}
+
+#[test]
+fn into_the_pit_does_not_cast_a_card_with_an_object_cost() {
+    let mut g = game_with(2, 2);
+    put(&mut g, 0, "Into the Pit");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let foe = put(&mut g, 1, "Grizzly Bears");
+    let fr = g.add_card(0, cid("Familiar's Ruse"), Zone::Library);
+    let dp = g.add_card(0, cid("Deadly Precision"), Zone::Library); // on top
+    let _ = (fr, foe);
+    assert!(!g
+        .legal_actions()
+        .iter()
+        .any(|a| matches!(a, Action::CastWith(c, _) if *c == dp)));
+    let _ = bears;
+}
+
+#[test]
+fn ethersworn_canonist_stops_additional_and_flashback_object_costs() {
+    let mut g = game_with(2, 3);
+    put(&mut g, 1, "Ethersworn Canonist");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let mountain = g.permanents(0).find(|&x| g.has_subtype(x, "Mountain")).unwrap();
+    let dart = graveyard(&mut g, 0, "Lava Dart");
+    let fr = hand(&mut g, 0, "Familiar's Ruse");
+    let opt = hand(&mut g, 0, "Opt");
+    assert!(legal(&g, Action::CastWith(dart, mountain)));
+    cast(&mut g, opt, first); // a nonartifact spell this turn
+    assert!(!legal(&g, Action::CastWith(dart, mountain)), "flashback locked");
+    assert!(!legal(&g, Action::CastWith(fr, bears)), "additional locked");
+}
+
+#[test]
+fn trinisphere_still_floors_a_march_after_its_discount() {
+    let mut g = with_lands(2, &["Plains", "Plains"]);
+    let m = hand(&mut g, 0, "March of Otherworldly Light");
+    hand(&mut g, 0, "Savannah Lions");
+    hand(&mut g, 0, "Swords to Plowshares");
+    put(&mut g, 1, "Mind Stone");
+    assert!(legal(&g, Action::CastX(m, 2)), "{{2}}{{W}} less a white card");
+    let t = put(&mut g, 1, "Trinisphere");
+    assert!(
+        !g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::CastX(c, _) | Action::Cast(c) if *c == m)),
+        "three mana can't be paid with two Plains"
+    );
+    put(&mut g, 0, "Plains");
+    assert!(legal(&g, Action::CastX(m, 2)));
+    let _ = t;
+}
+
+#[test]
+fn a_treasure_sacrificed_for_the_cost_cannot_also_pay_its_mana() {
+    let mut g = with_lands(2, &["Plains"]);
+    let treasure = g
+        .defs
+        .iter()
+        .position(|d| d.name == "Treasure" && d.subtypes.iter().any(|s| s == "Treasure"))
+        .expect("the Treasure token");
+    let t = g.add_card(0, treasure, Zone::Battlefield);
+    g.objects[t.0 as usize].since_turn = 0;
+    put(&mut g, 1, "Grizzly Bears");
+    let dp = hand(&mut g, 0, "Deadly Precision");
+    assert!(
+        !legal(&g, Action::CastWith(dp, t)),
+        "{{B}} can only come from the Treasure"
+    );
+    put(&mut g, 0, "Swamp");
+    assert!(legal(&g, Action::CastWith(dp, t)));
+}

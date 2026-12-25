@@ -863,6 +863,7 @@ impl Game {
             cost.generic = cost
                 .generic
                 .saturating_sub(self.lpc_blue_discount_available(p, c));
+            let mut cost = self.w5cm4_floor(cost); // Trinisphere (game/w5c_meta4.rs)
             cost.generic = cost
                 .generic
                 .saturating_sub(self.lppb_assist_available(p, c, cost.generic));

@@ -187,9 +187,41 @@ impl Game {
         self.w5cm4_cost(card).is_some_and(|c| c.way == W5cM4Way::May)
     }
 
-    /// Whether `Action::CastWith(card, _)` is this lane's.
-    pub(super) fn w5cm4_casts_with(&self, card: ObjId) -> bool {
-        self.w5cm4_cost(card).is_some()
+    /// Whether `Action::CastWith(card, x)` by `p` is this lane's: `x` can pay `card`'s object cost.
+    pub(super) fn w5cm4_casts_with(&self, p: PlayerId, card: ObjId, x: ObjId) -> bool {
+        self.w5cm4_cost(card)
+            .is_some_and(|cost| self.w5cm4_candidates(p, card, &cost).contains(&x))
+    }
+
+    /// Whether a cast of `card` in `mode` leaves out its required object cost (a way of casting
+    /// from another mechanic: Underworld Breach, a granted alternative cost).
+    pub(super) fn w5cm4_unpaid(&self, card: ObjId, mode: CastMode) -> bool {
+        match self.w5cm4_cost(card).map(|c| c.way) {
+            Some(W5cM4Way::Additional) => mode.extra.is_none(),
+            Some(W5cM4Way::Flashback) => mode.flashback && mode.extra.is_none(),
+            _ => false,
+        }
+    }
+
+    /// The permanent named for `card`'s object cost that can't also pay its mana: one whose mana
+    /// ability sacrifices it (a Treasure), when the cost sacrifices it.
+    pub(super) fn w5cm4_not_a_mana_source(&self, card: ObjId, mode: CastMode) -> Option<ObjId> {
+        let cost = self.w5cm4_cost(card)?;
+        let x = mode.extra?;
+        let o = self.obj(x);
+        let sac_mana = self.has_subtype(x, "Treasure")
+            || self.def_of(x).mana_ext.sac_mana_no_tap
+            || self.treasure_form(x);
+        (cost.act == W5cM4Act::Sacrifice && o.zone == Zone::Battlefield && sac_mana).then_some(x)
+    }
+
+    /// Trinisphere again, after a discount priced outside `spell_cost` (March's cards, delve).
+    pub(super) fn w5cm4_floor(&self, cost: ManaCost) -> ManaCost {
+        if self.w5cm4.on {
+            self.w5cm4_trinisphere(cost)
+        } else {
+            cost
+        }
     }
 
     fn w5cm4_kind(&self, x: ObjId, kind: W5cM4Kind, permanent: bool) -> bool {
@@ -274,11 +306,16 @@ impl Game {
         let Some(cost) = self.w5cm4_cost(card) else {
             return;
         };
-        if self.def_of(card).cost.x > 0 {
-            return;
-        }
+        // No other mechanic's `CastWith` goes with an object cost: this lane's arm takes them.
+        v.retain(|m| !matches!(m.0, Action::CastWith(c, _) if c == card));
+        // The plain way the object cost goes with: nothing offered means a lock or timing rule
+        // (Ethersworn Canonist, Ranger-Captain) stops the card.
+        let plain = match cost.way {
+            W5cM4Way::Flashback => v.iter().any(|m| m.0 == Action::CastFlashback(card)),
+            _ => v.iter().any(|m| m.0 == Action::Cast(card)),
+        };
         let flashback = cost.way == W5cM4Way::Flashback;
-        if flashback != from_graveyard {
+        if self.def_of(card).cost.x > 0 || flashback != from_graveyard {
             if cost.way == W5cM4Way::Additional {
                 v.clear(); // never cast without it
             }
@@ -287,18 +324,18 @@ impl Game {
         let offered = match cost.way {
             W5cM4Way::Additional => {
                 v.retain(|m| !matches!(m.0, Action::Cast(c) if c == card));
-                true
+                plain
             }
             W5cM4Way::Flashback => {
                 v.retain(|m| m.0 != Action::CastFlashback(card));
-                true
+                plain
             }
-            W5cM4Way::OrPay(_) | W5cM4Way::May => v.iter().any(|m| m.0 == Action::Cast(card)),
+            W5cM4Way::OrPay(_) | W5cM4Way::May => plain,
             W5cM4Way::Alternative { your_turn, .. } => {
                 self.obj(card).zone == Zone::Hand
                     && !self.obj(card).cast_free
                     && (!your_turn || p == self.active)
-                    && v.iter().any(|m| m.0 == Action::Cast(card))
+                    && plain
             }
         };
         let all = self.w5cm4_candidates(p, card, &cost);
