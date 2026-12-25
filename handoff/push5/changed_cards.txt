@@ -581,6 +581,271 @@ Renegade Rallier	w5_af
 Roku's Mastery	w5_af
 Squash	w5_af
 Picnic Ruiner // Stolen Goodies	w5_af
+Ancient Grudge	w5_ag
+Magma Jet	w5_ag
+Siege Rhino	w5_ag
+Potion of Healing	w5_ag
+Natural End	w5_ag
+Massive Might	w5_ag
+Flamewave Invoker	w5_ag
+Corpse Hauler	w5_ag
+Vulshok Battlegear	w5_ag
+Mana Prism	w5_ag
+Mindmoil	w5_ag
+Saber Ants	w5_ag
+Farfinder	w5_ag
+March of the Returned	w5_ag
+Knight of Dusk's Shadow	w5_ag
+Inescapable Blaze	w5_ag
+Howling Banshee	w5_ag
+Cinder Hellion	w5_ag
+Wee Dragonauts	w5_ag
+Kill Shot	w5_ag
+Voyage's End	w5_ag
+Chaos Maw	w5_ag
+Panicked Altisaur	w5_ag
+Onyx Goblet	w5_ag
+Thallid Soothsayer	w5_ag
+Elturgard Ranger	w5_ag
+Bookwurm	w5_ag
+Boros Elite	w5_ag
+White Dragon	w5_ag
+Windbrisk Raptor	w5_ag
+Ironroot Warlord	w5_ag
+Ondu Champion	w5_ag
+Moonveil Dragon	w5_ag
+Steadfast Unicorn	w5_ag
+Ninja of the New Moon	w5_ag
+Devils' Playground	w5_ag
+Glitterfang	w5_ag
+Leering Emblem	w5_ag
+Drake Umbra	w5_ag
+Akki War Paint	w5_ag
+Sculpted Perfection	w5_ag
+Disruptive Student	w5_ag
+Careening Mine Cart	w5_ag
+Turntimber Grove	w5_ag
+Overwhelmed Apprentice	w5_ag
+Elvish Archivist	w5_ag
+Hobgoblin Captain	w5_ag
+Odric's Outrider	w5_ag
+Reckless Rage	w5_ag
+Goblin Lore	w5_ag
+Shinewend	w5_ag
+Plagued Rusalka	w5_ag
+Brood Monitor	w5_ag
+Splendor Mare	w5_ag
+Mu Yanling	w5_ag
+Efreet Flamepainter	w5_ag
+Hands of Binding	w5_ag
+Portent of Betrayal	w5_ag
+Savior of the Small	w5_ag
+Salvager of Ruin	w5_ag
+Skyskipper Duo	w5_ag
+Bleed Dry	w5_ag
+Deadly Alliance	w5_ag
+Utrom Monitor	w5_ag
+Exquisite Huntmaster	w5_ag
+Cacophony Scamp	w5_ag
+Dwarven Warriors	w5_ag
+Distemper of the Blood	w5_ag
+Mushroom Watchdogs	w5_ag
+Crocanura	w5_ag
+Sigil of the Nayan Gods	w5_ag
+Khalni Gem	w5_ag
+Wicked Wolf	w5_ag
+Act on Impulse	w5_ag
+Dutiful Attendant	w5_ag
+Djeru's Resolve	w5_ag
+Mirari	w5_ag
+Acquisition Octopus	w5_ag
+Find the Path	w5_ag
+Stormchaser Mage	w5_ah
+Light of the Legion	w5_ah
+Neurok Stealthsuit	w5_ah
+Sparring Collar	w5_ah
+Heroes for Hire	w5_ah
+Greater Sandwurm	w5_ah
+Messenger's Speed	w5_ah
+Kapsho Kitefins	w5_ah
+Rafiq of the Many	w5_ah
+Paleoloth	w5_ah
+Spikeshot Goblin	w5_ah
+Cytoplast Manipulator	w5_ah
+Obsidian Battle-Axe	w5_ah
+Herald of Dromoka	w5_ah
+Goldnight Redeemer	w5_ah
+River Herald Guide	w5_ah
+Myr Propagator	w5_ah
+Servo Exhibition	w5_ah
+Silverback Shaman	w5_ah
+Infernal Captor	w5_ah
+Talons of Wildwood	w5_ah
+Invoke the Winds	w5_ah
+Colossus, Steel Stalwart	w5_ah
+Sigil of the New Dawn	w5_ah
+Blood Reckoning	w5_ah
+Malakir Cullblade	w5_ah
+Merrow Bonegnawer	w5_ah
+Iroh, Firebending Instructor	w5_ah
+Abyssal Gorestalker	w5_ah
+Strategic Intervention	w5_ah
+Bond of Agony	w5_ah
+Seahunter	w5_ah
+Kinsbaile Courier	w5_ah
+Wither and Bloom	w5_ah
+Untethered Express	w5_ah
+D\u{fa}nedain Blade	w5_ah
+Walk with the Ancestors	w5_ah
+Transmogrant's Crown	w5_ah
+Sage of Days	w5_ah
+Ranger's Firebrand	w5_ah
+Molderhulk	w5_ah
+Regeneration	w5_ah
+Survive the Night	w5_ah
+Grim Discovery	w5_ah
+Death's Approach	w5_ah
+Donatello, Rad Scientist	w5_ah
+Turn to Mist	w5_ah
+Courier Griffin	w5_ah
+Tasigur's Cruelty	w5_ah
+Rain of Revelation	w5_ah
+Horror of the Broken Lands	w5_ah
+Collision // Colossus	w5_ah
+Shire Scarecrow	w5_ah
+Vedalken Infiltrator	w5_ah
+Mirrodin's Core	w5_ah
+Enervate	w5_ah
+Darwin, Adaptive Mutant	w5_ah
+Blisterpod	w5_ah
+Nature's Chant	w5_ah
+Tarfire	w5_ah
+Aarakocra Sneak	w5_ah
+Oxidda Golem	w5_ah
+Stream of Life	w5_ah
+Stir the Grave	w5_ah
+Sokka's Sword Training	w5_ah
+Hierophant's Chalice	w5_ah
+Moonglove Changeling	w5_ah
+Beacon of Destruction	w5_ah
+Long Goodbye	w5_ah
+Gather Courage	w5_ah
+Horseshoe Crab	w5_ah
+Toxin Analysis	w5_ah
+Accomplished Automaton	w5_ah
+Daredevil's Billy Club	w5_ah
+You're Confronted by Robbers	w5_ah
+Blessed Hippogriff // Tyr's Blessing	w5_ah
+Curious Pair // Treats to Share	w5_ah
+Null Rod	w5_ah
+Tenth District Legionnaire	w5_ah
+Displacer Beast	w5_ah
+Invasion of Karsus // Refraction Elemental	w5_ah
+Invasion of Ixalan // Belligerent Regisaur	w5_ah
+Stormrider Rig	w5_ah
+Dirtcowl Wurm	w5_ah
+Horizon Spellbomb	w5_ah
+Wing Splicer	w5_ah
+Castle	w5_ah
+Shadow-Rite Priest	w5_ah
+Vicious Shadows	w5_ah
+Hoarding Recluse	w5_ah
+Righteous Aura	w5_ah
+Arachnoid Adaptation	w5_ah
+Duskmantle, House of Shadow	w5_ah
+Runaway Boulder	w5_ah
+Dogged Pursuit	w5_ai
+Lucky Offering	w5_ai
+Angelic Ascension	w5_ai
+Drain the Well	w5_ai
+Implement of Combustion	w5_ai
+Woodborn Behemoth	w5_ai
+Gigantomancer	w5_ai
+Raffine's Silencer	w5_ai
+Pegasus Guardian // Rescue the Foal	w5_ai
+Searing Wind	w5_ai
+Temperamental Oozewagg	w5_ai
+Jor Kadeen, First Goldwarden	w5_ai
+Barbed Batterfist	w5_ai
+Fretwork Colony	w5_ai
+Scurrid Colony	w5_ai
+Plundering Pirate	w5_ai
+Coati Scavenger	w5_ai
+Cyclops of Eternal Fury	w5_ai
+Willow-Wind	w5_ai
+Mwonvuli Acid-Moss	w5_ai
+Dwarven Blastminer	w5_ai
+Kiora's Dambreaker	w5_ai
+Demonic Lore	w5_ai
+Astonishing Spider-Man	w5_ai
+Valakut Invoker	w5_ai
+Kobold Overlord	w5_ai
+Outlaw Medic	w5_ai
+Moldervine Cloak	w5_ai
+Warleader's Helix	w5_ai
+Stall for Time	w5_ai
+Infiltrate	w5_ai
+Wall of Hope	w5_ai
+Avian Oddity	w5_ai
+Body Dropper	w5_ai
+Reaper of the Wilds	w5_ai
+Horrid Shadowspinner	w5_ai
+Infinity Formula	w5_ai
+Reach for the Sky	w5_ai
+Niblis of the Urn	w5_ai
+Phyrexian Missionary	w5_ai
+Silverstrike	w5_ai
+Infernal Contract	w5_ai
+Myr Matrix	w5_ai
+River Sneak	w5_ai
+General Thunderbolt Ross	w5_ai
+Rakshasa Gravecaller	w5_ai
+Sapphire Drake	w5_ai
+Ravine Raider	w5_ai
+Trollbred Guardian	w5_ai
+Rooftop Assassin	w5_ai
+Dark Banishing	w5_ai
+Flame Jab	w5_ai
+Gix's Caress	w5_ai
+Deeproot Champion	w5_ai
+Elvish Clancaller	w5_ai
+Kaito's Pursuit	w5_ai
+Looming Spires	w5_ai
+Alexi's Cloak	w5_ai
+Jewel Thief	w5_ai
+Elektra, Femme Fatale	w5_ai
+Bar the Gate	w5_ai
+Lab Rats	w5_ai
+Sif's Spearmaster	w5_ai
+Soulknife Spy	w5_ai
+Wanderer's Strike	w5_ai
+Goblin Artillery	w5_ai
+Sanitation Automaton	w5_ai
+Quarrel's End	w5_ai
+Soratami Rainshaper	w5_ai
+Sheltering Word	w5_ai
+Woodland Changeling	w5_ai
+Goblin Balloon Brigade	w5_ai
+Adaptive Sporesinger	w5_ai
+Sparkmage's Gambit	w5_ai
+Silverstorm Samurai	w5_ai
+Turntimber Ranger	w5_ai
+Spitting Earth	w5_ai
+Aquatic Incursion	w5_ai
+Malamet Veteran	w5_ai
+Sultai Banner	w5_ai
+Frostveil Ambush	w5_ai
+Mizzium Meddler	w5_ai
+Lotus Path Djinn	w5_ai
+Jeskai Windscout	w5_ai
+Flight	w5_ai
+Psychic Membrane	w5_ai
+Staff of the Wild Magus	w5_ai
+Mogg Mob	w5_ai
+Siege Zombie	w5_ai
+Tumble Magnet	w5_ai
+Golgari Keyrune	w5_ai
+Loam Dweller	w5_ai
 Sidisi, Brood Tyrant	w5_b
 Caustic Caterpillar	w5_b
 Tormod, the Desecrator	w5_b
@@ -1092,6 +1357,31 @@ Abstergo Entertainment	w5_mn
 Bloodchief's Thirst	w5_mn
 Glistening Deluge	w5_mn
 Cling to Dust	w5_mn
+Lava Spike	w5_mo
+Retract	w5_mo
+Temporary Lockdown	w5_mo
+Stormchaser's Talent	w5_mo
+Manifold Mouse	w5_mo
+Nettle Sentinel	w5_mo
+Royal Treatment	w5_mo
+Monstrous Rage	w5_mo
+Tyvar, Jubilant Brawler	w5_mo
+Tyvar, the Pummeler	w5_mo
+Flamecache Gecko	w5_mo
+Bloodthorn Flail	w5_mo
+Shard Volley	w5_mo
+Atog	w5_mo
+Echoing Truth	w5_mo
+Rough // Tumble	w5_mo
+Dead // Gone	w5_mo
+Flameblade Adept	w5_mo
+Wildfire Wickerfolk	w5_mo
+Faerie Trickery	w5_mo
+Cursed Recording	w5_mo
+Kraul Harpooner	w5_mo
+Felidar Guardian	w5_mo
+Dewdrop Cure	w5_mo
+Power Conduit	w5_mo
 Llanowar Scout	w5_n
 Ironpaw Aspirant	w5_n
 Rendclaw Trow	w5_n

@@ -31744,7 +31744,7 @@
 },
 {
 "name": "Power Conduit",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -45424,8 +45424,10 @@
 },
 {
 "name": "Echoing Truth",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Dearly Departed",
@@ -47843,10 +47845,8 @@
 },
 {
 "name": "Dewdrop Cure",
-"source": "text",
-"tags": [
-"draw"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Roughshod Duo",
@@ -48002,7 +48002,7 @@
 },
 {
 "name": "Manifold Mouse",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -54856,7 +54856,7 @@
 },
 {
 "name": "Rough // Tumble",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
 "wipe",
@@ -76457,7 +76457,7 @@
 },
 {
 "name": "Tyvar, Jubilant Brawler",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -76573,7 +76573,7 @@
 },
 {
 "name": "Felidar Guardian",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -76716,7 +76716,7 @@
 },
 {
 "name": "Tyvar, the Pummeler",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -76971,7 +76971,7 @@
 },
 {
 "name": "Stormchaser's Talent",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -77219,7 +77219,7 @@
 },
 {
 "name": "Royal Treatment",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -77388,7 +77388,7 @@
 },
 {
 "name": "Monstrous Rage",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -107999,7 +107999,7 @@
 },
 {
 "name": "Salvager of Ruin",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108011,7 +108011,7 @@
 },
 {
 "name": "Dutiful Attendant",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108023,7 +108023,7 @@
 },
 {
 "name": "Bleed Dry",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108059,7 +108059,7 @@
 },
 {
 "name": "Ancient Grudge",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108108,7 +108108,7 @@
 },
 {
 "name": "Dwarven Warriors",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108130,7 +108130,7 @@
 },
 {
 "name": "Savior of the Small",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108172,7 +108172,7 @@
 },
 {
 "name": "Elvish Archivist",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -108186,7 +108186,7 @@
 },
 {
 "name": "Drake Umbra",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108198,7 +108198,7 @@
 },
 {
 "name": "Exquisite Huntmaster",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108213,8 +108213,10 @@
 },
 {
 "name": "Mindmoil",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Daredevil, Fearless Fighter",
@@ -108225,7 +108227,7 @@
 },
 {
 "name": "Elturgard Ranger",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108249,14 +108251,14 @@
 },
 {
 "name": "Cacophony Scamp",
-"source": "text",
+"source": "script",
 "tags": [
 "damage"
 ]
 },
 {
 "name": "Distemper of the Blood",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108268,7 +108270,7 @@
 },
 {
 "name": "Shinewend",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108287,12 +108289,12 @@
 },
 {
 "name": "Ninja of the New Moon",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Farfinder",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -108304,12 +108306,12 @@
 },
 {
 "name": "Mushroom Watchdogs",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Glitterfang",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108319,8 +108321,10 @@
 },
 {
 "name": "Leering Emblem",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Groundswell",
@@ -108329,10 +108333,8 @@
 },
 {
 "name": "Plagued Rusalka",
-"source": "text",
-"tags": [
-"removal"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Stormwild Capridor",
@@ -108379,7 +108381,7 @@
 },
 {
 "name": "Crocanura",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108397,21 +108399,23 @@
 },
 {
 "name": "Find the Path",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Chaos Maw",
-"source": "text",
+"source": "script",
 "tags": [
+"removal",
+"wipe",
 "damage"
 ]
 },
 {
 "name": "Overwhelmed Apprentice",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108429,7 +108433,7 @@
 },
 {
 "name": "Magma Jet",
-"source": "text",
+"source": "script",
 "tags": [
 "damage"
 ]
@@ -108441,7 +108445,7 @@
 },
 {
 "name": "Siege Rhino",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108471,21 +108475,21 @@
 },
 {
 "name": "Panicked Altisaur",
-"source": "text",
+"source": "script",
 "tags": [
 "damage"
 ]
 },
 {
 "name": "Potion of Healing",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
 },
 {
 "name": "Sigil of the Nayan Gods",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -108499,7 +108503,7 @@
 },
 {
 "name": "Natural End",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108509,12 +108513,12 @@
 },
 {
 "name": "Saber Ants",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Wee Dragonauts",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108531,10 +108535,8 @@
 },
 {
 "name": "Brood Monitor",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Gravitic Punch",
@@ -108546,7 +108548,7 @@
 },
 {
 "name": "Disruptive Student",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
@@ -108565,19 +108567,19 @@
 },
 {
 "name": "Massive Might",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Flamewave Invoker",
-"source": "text",
+"source": "script",
 "tags": [
 "damage"
 ]
 },
 {
 "name": "Corpse Hauler",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108595,7 +108597,7 @@
 },
 {
 "name": "Knight of Dusk's Shadow",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108607,21 +108609,19 @@
 },
 {
 "name": "Goblin Lore",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
 },
 {
 "name": "Turntimber Grove",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Splendor Mare",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "targets_yours"
@@ -108639,19 +108639,23 @@
 },
 {
 "name": "Khalni Gem",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Wicked Wolf",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal",
+"damage",
+"targets_opponents"
+]
 },
 {
 "name": "Steadfast Unicorn",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108661,14 +108665,14 @@
 },
 {
 "name": "Mana Prism",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Vulshok Battlegear",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -108682,14 +108686,14 @@
 },
 {
 "name": "Skyskipper Duo",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
 },
 {
 "name": "Akki War Paint",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108699,7 +108703,7 @@
 },
 {
 "name": "Inescapable Blaze",
-"source": "text",
+"source": "script",
 "tags": [
 "damage"
 ]
@@ -108711,14 +108715,14 @@
 },
 {
 "name": "Kill Shot",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "March of the Returned",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108728,12 +108732,12 @@
 },
 {
 "name": "Utrom Monitor",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Howling Banshee",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108763,14 +108767,14 @@
 },
 {
 "name": "Bookwurm",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
 },
 {
 "name": "Act on Impulse",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108780,16 +108784,13 @@
 },
 {
 "name": "Devils' Playground",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Thallid Soothsayer",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
 "draw"
 ]
 },
@@ -108820,12 +108821,12 @@
 },
 {
 "name": "Onyx Goblet",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Careening Mine Cart",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -108842,7 +108843,7 @@
 },
 {
 "name": "Deadly Alliance",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -108861,7 +108862,7 @@
 },
 {
 "name": "Voyage's End",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -108877,9 +108878,8 @@
 },
 {
 "name": "Hands of Binding",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "targets_opponents"
 ]
 },
@@ -108890,14 +108890,14 @@
 },
 {
 "name": "White Dragon",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_opponents"
 ]
 },
 {
 "name": "Odric's Outrider",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -108916,7 +108916,7 @@
 },
 {
 "name": "Windbrisk Raptor",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -108926,14 +108926,15 @@
 },
 {
 "name": "Boros Elite",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Cinder Hellion",
-"source": "text",
+"source": "script",
 "tags": [
-"damage"
+"damage",
+"targets_opponents"
 ]
 },
 {
@@ -108981,12 +108982,12 @@
 },
 {
 "name": "Ironroot Warlord",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Mu Yanling",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -108998,7 +108999,7 @@
 },
 {
 "name": "Ondu Champion",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -109010,22 +109011,20 @@
 },
 {
 "name": "Djeru's Resolve",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
 },
 {
 "name": "Portent of Betrayal",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Efreet Flamepainter",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Parallax Wave",
@@ -109048,7 +109047,7 @@
 },
 {
 "name": "Hobgoblin Captain",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -109063,10 +109062,11 @@
 },
 {
 "name": "Reckless Rage",
-"source": "text",
+"source": "script",
 "tags": [
 "damage",
-"targets_yours"
+"targets_yours",
+"targets_opponents"
 ]
 },
 {
@@ -109088,14 +109088,13 @@
 },
 {
 "name": "Sculpted Perfection",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Acquisition Octopus",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "draw",
 "targets_yours"
 ]
@@ -109109,7 +109108,7 @@
 },
 {
 "name": "Moonveil Dragon",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -109136,7 +109135,7 @@
 },
 {
 "name": "Mirari",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -109175,12 +109174,12 @@
 },
 {
 "name": "Stormchaser Mage",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Light of the Legion",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -109197,14 +109196,14 @@
 },
 {
 "name": "Neurok Stealthsuit",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
 },
 {
 "name": "Heroes for Hire",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -109222,16 +109221,18 @@
 {
 "name": "Greater Sandwurm",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Predator's Howl",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Chandra's Phoenix",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -109247,7 +109248,9 @@
 {
 "name": "Kapsho Kitefins",
 "source": "script",
-"tags": []
+"tags": [
+"targets_opponents"
+]
 },
 {
 "name": "Rafiq of the Many",
@@ -109256,32 +109259,39 @@
 },
 {
 "name": "Atemsis, All-Seeing",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"damage",
+"draw"
+]
 },
 {
 "name": "Hearth Elemental // Stoke Genius",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Seahunter",
 "source": "script",
-"tags": []
+"tags": [
+"tutor"
+]
 },
 {
 "name": "Truth or Tale",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Catapult Master",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Nezumi Shortfang // Stabwhisker the Odious",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -109291,28 +109301,32 @@
 },
 {
 "name": "Braided Net // Braided Quipu",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "One-Eyed Scarecrow",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Merfolk Thaumaturgist",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Spikeshot Goblin",
 "source": "script",
-"tags": []
+"tags": [
+"damage"
+]
 },
 {
 "name": "Dead-Iron Sledge",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Cytoplast Manipulator",
@@ -109321,27 +109335,30 @@
 },
 {
 "name": "Embalmer's Tools",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Benalish Infantry",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Fire Giant's Fury",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"damage",
+"targets_yours"
+]
 },
 {
 "name": "Invasion Plans",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Vessel of Malignity",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -109351,33 +109368,45 @@
 },
 {
 "name": "Etrata, Deadly Fugitive",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"damage"
+]
 },
 {
 "name": "Caldera Hellion",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"removal",
+"wipe",
+"damage"
+]
 },
 {
 "name": "Obsidian Battle-Axe",
 "source": "script",
-"tags": []
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Embiggen",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Sparring Collar",
 "source": "script",
-"tags": []
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Lazav, Wearer of Faces",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Herald of Dromoka",
@@ -109386,12 +109415,14 @@
 },
 {
 "name": "Spirit Loop",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"damage"
+]
 },
 {
 "name": "Iceberg Cancrix",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -109416,28 +109447,30 @@
 },
 {
 "name": "Bone Picker",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Zulaport Enforcer",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Evil Eye of Orms-by-Gore",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Wall of Shields",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Silverback Shaman",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Kinsbaile Courier",
@@ -109446,8 +109479,10 @@
 },
 {
 "name": "Contortionist Troupe",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Infernal Captor",
@@ -109456,7 +109491,7 @@
 },
 {
 "name": "Reborn Hope",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -109482,7 +109517,9 @@
 {
 "name": "Strategic Intervention",
 "source": "script",
-"tags": []
+"tags": [
+"targets_opponents"
+]
 },
 {
 "name": "Experimental Overload",
@@ -109492,7 +109529,9 @@
 {
 "name": "Wither and Bloom",
 "source": "script",
-"tags": []
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Martyrdom",
@@ -109507,7 +109546,9 @@
 {
 "name": "Abyssal Gorestalker",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Untethered Express",
@@ -109542,7 +109583,9 @@
 {
 "name": "Dúnedain Blade",
 "source": "script",
-"tags": []
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Ghost-Spider, Gwen Stacy",
@@ -109587,12 +109630,17 @@
 {
 "name": "Transmogrant's Crown",
 "source": "script",
-"tags": []
+"tags": [
+"draw",
+"targets_yours"
+]
 },
 {
 "name": "Ranger's Firebrand",
 "source": "script",
-"tags": []
+"tags": [
+"damage"
+]
 },
 {
 "name": "Molderhulk",
@@ -109637,7 +109685,9 @@
 {
 "name": "Donatello, Rad Scientist",
 "source": "script",
-"tags": []
+"tags": [
+"targets_opponents"
+]
 },
 {
 "name": "Curious Pair // Treats to Share",
@@ -109687,12 +109737,16 @@
 {
 "name": "Collision // Colossus",
 "source": "script",
-"tags": []
+"tags": [
+"damage"
+]
 },
 {
 "name": "Horror of the Broken Lands",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Brass Herald",
@@ -109732,7 +109786,9 @@
 {
 "name": "Rain of Revelation",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Undead Sprinter",
@@ -109782,7 +109838,11 @@
 {
 "name": "Runaway Boulder",
 "source": "script",
-"tags": []
+"tags": [
+"damage",
+"draw",
+"targets_opponents"
+]
 },
 {
 "name": "Draconic Intervention",
@@ -109792,7 +109852,9 @@
 {
 "name": "Enervate",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Wing Splicer",
@@ -109827,7 +109889,9 @@
 {
 "name": "Shadow-Rite Priest",
 "source": "script",
-"tags": []
+"tags": [
+"tutor"
+]
 },
 {
 "name": "Broodrage Mycoid",
@@ -109847,12 +109911,16 @@
 {
 "name": "Nature's Chant",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Tarfire",
 "source": "script",
-"tags": []
+"tags": [
+"damage"
+]
 },
 {
 "name": "Aarakocra Sneak",
@@ -109887,7 +109955,9 @@
 {
 "name": "Stir the Grave",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Sokka's Sword Training",
@@ -109980,7 +110050,11 @@
 {
 "name": "Invasion of Karsus // Refraction Elemental",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe",
+"damage"
+]
 },
 {
 "name": "Bitterheart Witch",
@@ -109995,7 +110069,9 @@
 {
 "name": "Beacon of Destruction",
 "source": "script",
-"tags": []
+"tags": [
+"damage"
+]
 },
 {
 "name": "Blessed Hippogriff // Tyr's Blessing",
@@ -110010,7 +110086,9 @@
 {
 "name": "Long Goodbye",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Cruel Grimnarch",
@@ -110070,7 +110148,10 @@
 {
 "name": "Hierophant's Chalice",
 "source": "script",
-"tags": []
+"tags": [
+"ramp",
+"targets_opponents"
+]
 },
 {
 "name": "Regal Leosaur",
@@ -110080,7 +110161,9 @@
 {
 "name": "Stormrider Rig",
 "source": "script",
-"tags": []
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Displacer Beast",
@@ -110110,12 +110193,18 @@
 {
 "name": "Horizon Spellbomb",
 "source": "script",
-"tags": []
+"tags": [
+"draw",
+"ramp"
+]
 },
 {
 "name": "Daredevil's Billy Club",
 "source": "script",
-"tags": []
+"tags": [
+"damage",
+"targets_yours"
+]
 },
 {
 "name": "You're Confronted by Robbers",
@@ -110210,7 +110299,9 @@
 {
 "name": "Angelic Ascension",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Gray Slaad // Entropic Decay",
@@ -110235,7 +110326,10 @@
 {
 "name": "Implement of Combustion",
 "source": "script",
-"tags": []
+"tags": [
+"damage",
+"draw"
+]
 },
 {
 "name": "Valentina Allegra de Fontaine",
@@ -110250,7 +110344,9 @@
 {
 "name": "Gigantomancer",
 "source": "script",
-"tags": []
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Korvold and the Noble Thief",
@@ -110265,17 +110361,23 @@
 {
 "name": "Raffine's Silencer",
 "source": "script",
-"tags": []
+"tags": [
+"targets_opponents"
+]
 },
 {
 "name": "Pegasus Guardian // Rescue the Foal",
 "source": "script",
-"tags": []
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Searing Wind",
 "source": "script",
-"tags": []
+"tags": [
+"damage"
+]
 },
 {
 "name": "Temperamental Oozewagg",
@@ -110310,7 +110412,9 @@
 {
 "name": "Barbed Batterfist",
 "source": "script",
-"tags": []
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Fretwork Colony",
@@ -110360,7 +110464,9 @@
 {
 "name": "Plundering Pirate",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Mistway Spy",
@@ -110380,7 +110486,9 @@
 {
 "name": "Loam Dweller",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Cyclops of Eternal Fury",
@@ -110420,7 +110528,9 @@
 {
 "name": "Mwonvuli Acid-Moss",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "The Triumph of Anax",
@@ -110455,17 +110565,23 @@
 {
 "name": "Demonic Lore",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Astonishing Spider-Man",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Valakut Invoker",
 "source": "script",
-"tags": []
+"tags": [
+"damage"
+]
 },
 {
 "name": "Kobold Overlord",
@@ -110475,7 +110591,9 @@
 {
 "name": "Outlaw Medic",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Moldervine Cloak",
@@ -110490,7 +110608,9 @@
 {
 "name": "Warleader's Helix",
 "source": "script",
-"tags": []
+"tags": [
+"damage"
+]
 },
 {
 "name": "Silverstorm Samurai",
@@ -110530,7 +110650,9 @@
 {
 "name": "Stall for Time",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Living Conundrum",
@@ -110555,7 +110677,10 @@
 {
 "name": "Avian Oddity",
 "source": "script",
-"tags": []
+"tags": [
+"draw",
+"targets_yours"
+]
 },
 {
 "name": "Scrib Nibblers",
@@ -110590,7 +110715,9 @@
 {
 "name": "Horrid Shadowspinner",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Synod Sanctum",
@@ -110610,7 +110737,9 @@
 {
 "name": "Infinity Formula",
 "source": "script",
-"tags": []
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Benthic Behemoth",
@@ -110620,7 +110749,9 @@
 {
 "name": "Reach for the Sky",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Niblis of the Urn",
@@ -110635,7 +110766,9 @@
 {
 "name": "Silverstrike",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Nullmage Advocate",
@@ -110660,7 +110793,9 @@
 {
 "name": "Infernal Contract",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Myr Matrix",
@@ -110715,12 +110850,17 @@
 {
 "name": "Rooftop Assassin",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"targets_opponents"
+]
 },
 {
 "name": "Dark Banishing",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Pilfering Hawk",
@@ -110730,12 +110870,16 @@
 {
 "name": "Flame Jab",
 "source": "script",
-"tags": []
+"tags": [
+"damage"
+]
 },
 {
 "name": "Gix's Caress",
 "source": "script",
-"tags": []
+"tags": [
+"targets_opponents"
+]
 },
 {
 "name": "Hapatra's Mark",
@@ -110755,7 +110899,9 @@
 {
 "name": "Elvish Clancaller",
 "source": "script",
-"tags": []
+"tags": [
+"tutor"
+]
 },
 {
 "name": "Eater of Virtue",
@@ -110805,7 +110951,9 @@
 {
 "name": "Golgari Keyrune",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Alexi's Cloak",
@@ -110830,7 +110978,9 @@
 {
 "name": "Jewel Thief",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Outrider en-Kor",
@@ -110855,12 +111005,16 @@
 {
 "name": "Elektra, Femme Fatale",
 "source": "script",
-"tags": []
+"tags": [
+"damage"
+]
 },
 {
 "name": "Bar the Gate",
 "source": "script",
-"tags": []
+"tags": [
+"counterspell"
+]
 },
 {
 "name": "Lab Rats",
@@ -110875,12 +111029,17 @@
 {
 "name": "Sif's Spearmaster",
 "source": "script",
-"tags": []
+"tags": [
+"damage",
+"targets_opponents"
+]
 },
 {
 "name": "Soulknife Spy",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Runeflare Trap",
@@ -110890,7 +111049,9 @@
 {
 "name": "Wanderer's Strike",
 "source": "script",
-"tags": []
+"tags": [
+"removal"
+]
 },
 {
 "name": "Desperate Gambit",
@@ -110910,7 +111071,9 @@
 {
 "name": "Goblin Artillery",
 "source": "script",
-"tags": []
+"tags": [
+"damage"
+]
 },
 {
 "name": "Sanitation Automaton",
@@ -110920,7 +111083,9 @@
 {
 "name": "Quarrel's End",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Headsplitter",
@@ -110935,12 +111100,16 @@
 {
 "name": "Soratami Rainshaper",
 "source": "script",
-"tags": []
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Sheltering Word",
 "source": "script",
-"tags": []
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Woodland Changeling",
@@ -110985,7 +111154,9 @@
 {
 "name": "Sparkmage's Gambit",
 "source": "script",
-"tags": []
+"tags": [
+"damage"
+]
 },
 {
 "name": "Myojin of Cleansing Fire",
@@ -111075,7 +111246,10 @@
 {
 "name": "Sultai Banner",
 "source": "script",
-"tags": []
+"tags": [
+"draw",
+"ramp"
+]
 },
 {
 "name": "Imagecrafter",
@@ -111090,7 +111264,9 @@
 {
 "name": "Frostveil Ambush",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Mizzium Meddler",
@@ -111125,7 +111301,9 @@
 {
 "name": "Psychic Membrane",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Staff of the Wild Magus",
@@ -111175,7 +111353,9 @@
 {
 "name": "Mogg Mob",
 "source": "script",
-"tags": []
+"tags": [
+"damage"
+]
 },
 {
 "name": "Siege Zombie",
@@ -111506,6 +111686,284 @@
 },
 {
 "name": "Shelldock Isle",
+"source": "script",
+"tags": []
+},
+{
+"name": "Hurkyl's Recall",
+"source": "script",
+"tags": []
+},
+{
+"name": "Soul Spike",
+"source": "script",
+"tags": []
+},
+{
+"name": "Lava Spike",
+"source": "script",
+"tags": [
+"damage"
+]
+},
+{
+"name": "Graveyard Trespasser // Graveyard Glutton",
+"source": "script",
+"tags": []
+},
+{
+"name": "Karn's Sylex",
+"source": "script",
+"tags": []
+},
+{
+"name": "Retract",
+"source": "script",
+"tags": []
+},
+{
+"name": "Hidetsugu Consumes All // Vessel of the All-Consuming",
+"source": "script",
+"tags": []
+},
+{
+"name": "Nourishing Shoal",
+"source": "script",
+"tags": []
+},
+{
+"name": "Kraul Harpooner",
+"source": "script",
+"tags": [
+"removal",
+"damage",
+"targets_opponents"
+]
+},
+{
+"name": "Whispers of Emrakul",
+"source": "script",
+"tags": []
+},
+{
+"name": "Temporary Lockdown",
+"source": "script",
+"tags": [
+"removal",
+"wipe"
+]
+},
+{
+"name": "Nishoba Brawler",
+"source": "script",
+"tags": []
+},
+{
+"name": "Lithomantic Barrage",
+"source": "script",
+"tags": []
+},
+{
+"name": "Shape Anew",
+"source": "script",
+"tags": []
+},
+{
+"name": "Chancellor of the Dross",
+"source": "script",
+"tags": []
+},
+{
+"name": "Nettle Sentinel",
+"source": "script",
+"tags": []
+},
+{
+"name": "Creeping Chill",
+"source": "script",
+"tags": []
+},
+{
+"name": "Fanged Flames",
+"source": "script",
+"tags": []
+},
+{
+"name": "Molten Rain",
+"source": "script",
+"tags": []
+},
+{
+"name": "Alpine Moon",
+"source": "script",
+"tags": []
+},
+{
+"name": "Searing Blood",
+"source": "script",
+"tags": []
+},
+{
+"name": "Shard Volley",
+"source": "script",
+"tags": [
+"damage"
+]
+},
+{
+"name": "Scarscale Ritual",
+"source": "script",
+"tags": []
+},
+{
+"name": "Faerie Trickery",
+"source": "script",
+"tags": [
+"removal",
+"counterspell"
+]
+},
+{
+"name": "Shadow of Doubt",
+"source": "script",
+"tags": []
+},
+{
+"name": "Asmoranomardicadaistinaculdacar",
+"source": "script",
+"tags": []
+},
+{
+"name": "Ovalchase Daredevil",
+"source": "script",
+"tags": []
+},
+{
+"name": "Atog",
+"source": "script",
+"tags": []
+},
+{
+"name": "Zabaz, the Glimmerwasp",
+"source": "script",
+"tags": []
+},
+{
+"name": "Specter's Shriek",
+"source": "script",
+"tags": []
+},
+{
+"name": "Yggdrasil, Rebirth Engine",
+"source": "script",
+"tags": []
+},
+{
+"name": "Mistcaller",
+"source": "script",
+"tags": []
+},
+{
+"name": "Qasali Ambusher",
+"source": "script",
+"tags": []
+},
+{
+"name": "Path of Peril",
+"source": "script",
+"tags": []
+},
+{
+"name": "Amulet of Safekeeping",
+"source": "script",
+"tags": []
+},
+{
+"name": "Cosi's Trickster",
+"source": "script",
+"tags": []
+},
+{
+"name": "Flameblade Adept",
+"source": "script",
+"tags": []
+},
+{
+"name": "Aloe Alchemist",
+"source": "script",
+"tags": []
+},
+{
+"name": "Crime // Punishment",
+"source": "script",
+"tags": []
+},
+{
+"name": "Jack-o'-Lantern",
+"source": "script",
+"tags": []
+},
+{
+"name": "Dead // Gone",
+"source": "script",
+"tags": [
+"removal",
+"damage",
+"targets_opponents"
+]
+},
+{
+"name": "Stoic Sphinx",
+"source": "script",
+"tags": []
+},
+{
+"name": "Bloodthorn Flail",
+"source": "script",
+"tags": [
+"targets_yours"
+]
+},
+{
+"name": "Flamecache Gecko",
+"source": "script",
+"tags": [
+"draw",
+"ramp"
+]
+},
+{
+"name": "Thought-Stalker Warlock",
+"source": "script",
+"tags": []
+},
+{
+"name": "Veteran Survivor",
+"source": "script",
+"tags": []
+},
+{
+"name": "Sunfire Torch",
+"source": "script",
+"tags": []
+},
+{
+"name": "Break Out",
+"source": "script",
+"tags": []
+},
+{
+"name": "Wildfire Wickerfolk",
+"source": "script",
+"tags": []
+},
+{
+"name": "Cursed Recording",
+"source": "script",
+"tags": []
+},
+{
+"name": "Cease // Desist",
 "source": "script",
 "tags": []
 }
