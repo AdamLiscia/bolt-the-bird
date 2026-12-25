@@ -851,6 +851,24 @@ fn sowing_mycospawn_fetches_a_land_and_exiles_one_if_kicked() {
 }
 
 #[test]
+fn roiling_canopy_pumps_when_a_forest_enters_with_five_others() {
+    for forests in [4, 5] {
+        let mut g = game_with(2, 0);
+        let c = put(&mut g, 0, "Roiling Canopy");
+        for _ in 0..forests {
+            put(&mut g, 0, "Forest");
+        }
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let f = hand(&mut g, 0, "Forest");
+        act(&mut g, Action::PlayLand(f));
+        run(&mut g, pick(vec![Target::Object(bears)]));
+        let want = if forests == 5 { 5 } else { 2 };
+        assert_eq!(g.power(bears), want, "{forests} other Forests");
+        assert!(!g.types_of(c).creature);
+    }
+}
+
+#[test]
 fn every_lane_w5_d_card_is_supported() {
     // Parked, one line per card:
     // Bontu's Last Reckoning: [needs:other] "lands you control don't untap during your next untap step" — no such effect for all of a player's lands
@@ -878,6 +896,48 @@ fn every_lane_w5_d_card_is_supported() {
     // Armadillo Cloak: [needs:other] "Whenever enchanted creature deals damage, you gain that much life" — DealsDamageAmount is for the source only
     // Braids, Cabal Minion: [needs:other] each player's upkeep, that player sacrifices an artifact, creature, or land of their choice (no such sacrifice filter)
     // Noosegraf Mob: [needs:branch][needs:counters] "remove a +1/+1 counter from this creature. If you do, create a 2/2 black Zombie" on any player's spell
+    // Ancient Bronze Dragon: [needs:random] roll a d20, then X +1/+1 counters on each of up to two targets
+    // Mystical Teachings: [needs:other] search for an instant card or a card with flash — no such SearchFor
+    // Rootweaver Druid: [needs:multiplayer][needs:choice] each opponent may search for up to three basics, one onto the battlefield under your control
+    // Éowyn, Fearless Knight: [needs:other] target creature with greater power than the source; protection from each of that creature's colours for your legendary creatures
+    // Invasion of Tarkir // Defiant Thundermaw: [needs:count] reveal any number of Dragon cards from hand, X plus 2 damage to any other target
+    // Sothera, the Supervoid: [needs:multiplayer][needs:choice] each opponent chooses and exiles a creature; return with two extra counters when sacrificed
+    // Sengir Autocrat: [needs:token=0/1 B Serf creature] the Serf token; "exile all Serf tokens" exists (ExileOtherTokensWithSubtype)
+    // Ultima, Origin of Oblivion: [needs:counters][needs:other] blight counter making a land lose its types and abilities; extra {C} from lands tapped for {C}
+    // Doomsday Excruciator: [needs:other] each player exiles all but the bottom six cards of their library face down, if it was cast
+    // Iron Man, Bleeding Edge: [needs:copy] copy an artifact spell except not legendary, once each turn
+    // Sorin, Vengeful Bloodlord: [needs:other] lifelink for planeswalkers you control during your turn; −X reanimation that becomes a Vampire
+    // Ovika, Enigma Goliath: [needs:token=1/1 R Phyrexian Goblin][needs:count] X tokens with haste until end of turn; ward with mana and life
+    // Doomsday: [needs:choice] search library and graveyard for five, exile the rest, order them on top; lose half your life rounded up
+    // Verdant Kraken: [needs:multiplayer][needs:token=3/3 G Forest Tentacle land creature with "{T}: Add {G}."] earlier park stands
+    // Prism Ring: [needs:other] "Whenever you cast a spell of the chosen color" — no chosen-colour cast trigger
+    // Tyvar the Bellicose: [needs:other] Elves-attack batch deathtouch grant; granted mana-ability-resolves counters trigger
+    // Serpent of Yawning Depths: [needs:other] sea creatures can't be blocked except by sea creatures (subtype-restricted blocking)
+    // Asgardian Inspiration: [needs:zone-cast][needs:branch] graveyard trigger on noncombat damage to an opponent, pay {2} to return it to hand
+    // Birthing Ritual: [needs:branch][needs:count] may sacrifice; a creature with mana value up to 1 plus the sacrificed one's from the top seven
+    // Sorin of House Markov // Sorin, Ravenous Neonate: [needs:branch][needs:count] −1 damage equal to life gained this turn; −6 lifelink counter only with another white permanent
+    // Ashling's Command: [needs:other] 2 damage to each creature target player controls (earlier park stands)
+    // Bayek of Siwa: [needs:other] disguise, and double strike for other historic creatures during your turn
+    // Flubs, the Fool: [needs:branch] draw if your hand is empty, otherwise discard, on playing a land or casting a spell
+    // Sage of Hours: [needs:count] remove all +1/+1 counters, an extra turn for each five removed
+    // Reality Spasm: [needs:count] X target permanents
+    // The Jolly Balloon Man: [needs:copy] token copy that's a 1/1 red Balloon with flying and haste, sacrificed at the next end step
+    // Aettir and Priwen: [needs:count] equipped base power and toughness equal to your life total (earlier park stands)
+    // Danitha, New Benalia's Light: [needs:zone-cast] once during each of your turns, cast an Aura or Equipment spell from your graveyard
+    // Vicious Rivalry: [needs:other] artifacts and creatures with mana value X or less, X life paid as the additional cost (earlier park stands)
+    // First Day of Class: [needs:other] learn (Lesson cards from outside the game, or rummage)
+    // Shortcut to Mushrooms: [needs:branch] "if a permanent you controlled left the battlefield this turn" as an end-step condition; the Ring tempts you
+    // Mirrodin Besieged: [needs:choice] Mirran or Phyrexian as it enters; fifteen artifact cards in graveyard makes target opponent lose
+    // Moonshadow: [needs:counters] permanent cards to your graveyard from anywhere remove a -1/-1 counter (earlier park stands)
+    // Acolyte of Bahamut: [needs:cost] commander creatures you own grant "the first Dragon spell you cast each turn costs {2} less"
+    // Riveteers Ascendancy: [needs:other] return a creature card with lesser mana value than the sacrificed creature, once each turn
+    // Rockslide Sorcerer: [needs:other] cast trigger for instant, sorcery, or Wizard spells
+    // Quicksilver Elemental: [needs:other] gains all activated abilities of target creature; blue mana spent as any colour for its abilities
+    // Mm'menon, the Right Hand: [needs:zone-cast] earlier park stands
+    // Tezzeret, Master of the Bridge: [needs:cost] creature and planeswalker spells you cast have affinity for artifacts
+    // Saprazzan Skerry: [needs:counters] sacrifice when the last depletion counter is removed by its mana ability ({U}{U})
+    // Quillspike: [needs:counters][needs:cost] "Remove a -1/-1 counter from a creature you control" cost
+    // Abhorrent Oculus: [needs:cost][needs:other] exile six cards from your graveyard as an additional cost; manifest dread at each opponent's upkeep
     // Slash the Ranks: [needs:other] destroy all creatures and planeswalkers except commanders
     for name in bolt_cards::scripts::W5_D_SCRIPTED {
         supported(name);

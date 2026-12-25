@@ -388,6 +388,21 @@ pub fn script(name: &str) -> Option<Script> {
                 conditional(d, When::CastThisSpell, Condition::Kicked, vec![land], vec![Effect::Exile(0)]);
             },
         ),
+        // The Forest trigger as Necklace of Girion's; "five other Forests" counts the one that entered.
+        "Roiling Canopy" => s(
+            &[
+                "This land enters tapped.",
+                "Whenever a Forest you control enters, if you control at least five other Forests, target creature you control gets +3/+3 until end of turn.",
+                "{T}: Add {G}.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Green]));
+                let six = Condition::ControlSubtypeAtLeast("Forest", 6);
+                let pump = vec![Effect::Pump { slot: 0, power: 3, toughness: 3 }];
+                conditional(d, When::LpPaForestYouControlEnters, six, vec![YOUR_CREATURE], pump);
+            },
+        ),
         _ => None,
     }
 }
@@ -424,4 +439,5 @@ pub const W5_D_SCRIPTED: &[&str] = &[
     "Ipnu Rivulet",
     "Seeker of Skybreak",
     "Sowing Mycospawn",
+    "Roiling Canopy",
 ];
