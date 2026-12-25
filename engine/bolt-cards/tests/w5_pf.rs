@@ -372,6 +372,62 @@ fn every_lane_w5_pf_card_is_supported() {
     // Skola Grovedancer: [needs:keyword-trigger] a per-card land-to-graveyard trigger (kept)
     // Polluted Cistern // Dim Oubliette: [needs:other] Room doors
     // Séance Board: [needs:counters][needs:other] soul counters; X mana for instant, sorcery, Demon and Spirit spells
+    // Round 4 parks:
+    // Happily Ever After: [needs:count] five colors among permanents, six card types among permanents and graveyard, life at least starting
+    // Liliana's Contract: [needs:count] four or more Demons with different names (no name-count condition)
+    // Biovisionary: [needs:count] four or more creatures named Biovisionary (the same-name filter works only on targets)
+    // The Eternal Wanderer: [needs:choice][needs:multiplayer] one creature per player chosen to keep; one attacker limit; exile until that player's next end step
+    // Tazri, Beacon of Unity: [needs:cost][needs:choice] party discount; reveal up to two of five types from six
+    // Shields of Velis Vel: [needs:other] gain all creature types until end of turn
+    // Arcane Adaptation: [needs:choice][needs:other] chosen type added to creatures everywhere (kept)
+    // Amoeboid Changeling: [needs:other] gain or lose all creature types until end of turn
+    // Fire-Belly Changeling: [needs:other] "activate no more than twice each turn"
+    // The Bears of Littjara: [needs:other] base power and toughness 4/4 on any number of targets; damage from each power-4 creature
+    // Kinsbaile Cavalier: [needs:other] a self-inclusive "Knight creatures you control" scope (kept)
+    // Unsettled Mariner: [needs:keyword-trigger] you or your permanent targeted by an opponent: counter unless they pay {1}
+    // Shaile, Dean of Radiance: [needs:count] creatures that entered under your control this turn (entered-this-turn ignores who controlled them)
+    // Dennick, Pious Apprentice: [needs:other][needs:zone-cast] cards in graveyards can't be targeted; disturb
+    // Jace, Vryn's Prodigy: [needs:other] exile and return transformed
+    // Dowsing Dagger: [needs:other][needs:token=0/2 green Plant creature with defender] transform; target opponent creates the tokens
+    // Valki, God of Lies: [needs:choice][needs:multiplayer] exile a creature card from each opponent's hand; become a copy of one
+    // Azor's Gateway: [needs:count] five different mana values exiled with it; transform
+    // Kolvori, God of Kinship: [needs:count][needs:choice] three or more legendary creatures; reveal a legendary creature from six
+    // Arlinn, the Pack's Hope: [needs:other] daybound; flash and extra counters until your next turn
+    // Garruk Relentless: [needs:other] transforms at two or fewer loyalty; fight-like damage back
+    // Hadana's Climb: [needs:other] transform
+    // Frenetic Sliver: [needs:random] all Slivers have a coin-flip ability (kept)
+    // Goblin Kaboomist: [needs:random][needs:token=Land Mine, colorless artifact with "{R}, Sacrifice this token: 2 damage to target attacking creature without flying."]
+    // Kitt Kanto, Mayhem Diva: [needs:cost][needs:multiplayer] optional tap-two payment on another player's combat trigger, reflexive; goad
+    // Pack Leader: [needs:other] prevent combat damage to Dogs you control this turn
+    // Lion Sash: [needs:other] reconfigure; +1/+1 per counter on the Equipment
+    // Decoy Gambit: [needs:multiplayer][needs:choice] per-opponent targets; return unless its controller has you draw
+    // Nascent Metamorph: [needs:copy] becomes a copy of a revealed card until end of turn
+    // Ravenous Gigantotherium: [needs:other] devour 3; divided damage among X targets that each bite back
+    // Cavern Whisperer: [needs:other] mutate
+    // Sawtusk Demolisher: [needs:other] mutate
+    // Auspicious Starrix: [needs:other] mutate
+    // Mindleecher: [needs:other][needs:zone-cast] mutate; play exiled opponents' cards
+    // Sanctuary Blade: [needs:choice] protection from a colour chosen as it becomes attached
+    // Kelsien, the Plague: [needs:keyword-trigger] delayed "when that creature dies this turn"; experience scale
+    // Majestic Myriarch: [needs:other] gains each keyword a creature you control has, at each combat
+    // Soulflayer: [needs:other] keywords from creature cards exiled with delve
+    // Nikara, Lair Scavenger: [needs:keyword-trigger] another creature with counters leaves the battlefield
+    // Netherborn Altar: [needs:choice] with two commanders in the command zone the engine would pick (Command Beacon's piece)
+    // Astral Drift: [needs:keyword-trigger] whenever you cycle another card, exile until the next end step
+    // Chandra, Flamecaller: [needs:other] 0: discard your hand, then draw that many plus one; tokens exiled at the next end step
+    // Crystalline Resonance: [needs:copy] becomes a copy until your next turn on cycling
+    // Cryptic Trilobite: [needs:other] mana spendable only to activate abilities
+    // Savai Thundermane: [needs:branch] whenever you cycle, may pay {2}; reflexive damage and life
+    // Hour of Revelation: [needs:cost] costs {3} less with ten or more nonland permanents
+    // Notorious Throng: [needs:cost][needs:count] prowl; X damage dealt to opponents this turn; extra turn
+    // Soaring Thought-Thief: [needs:count][needs:keyword-trigger] an opponent with eight cards in graveyard; one or more Rogues attack
+    // Tiana, Ship's Caretaker: [needs:keyword-trigger] Aura or Equipment to a graveyard; return at the next end step
+    // Trench Behemoth: [needs:cost][needs:multiplayer] return a land as a cost; target attacks during its controller's next combat
+    // Tromokratis: [needs:other] hexproof unless attacking or blocking; can't be blocked unless all creatures block it
+    // Stumpsquall Hydra: [needs:choice] distribute X counters among it and any number of commanders
+    // Stormtide Leviathan: [needs:other] all lands are Islands; creatures without flying or islandwalk can't attack
+    // Shipbreaker Kraken: [needs:other] fixed monstrosity 4; doesn't untap while you control it
+    // Miara, Thorn of the Glade: [needs:cost] may pay {1} and 1 life on another Elf dying
     let missing: Vec<&&str> = bolt_cards::scripts::W5_PF_SCRIPTED
         .iter()
         .filter(|n| !set("CMD").unwrap().supported[cid(n)])
@@ -760,4 +816,134 @@ fn gleeful_arsonist_hits_the_caster() {
     let bears = put(&mut g, 1, "Grizzly Bears");
     cast_with(&mut g, w, pick(vec![Target::Object(bears)]));
     assert_eq!(life(&g), vec![40, 40, 39, 40]);
+}
+
+// ---- Round 4 ----
+
+#[test]
+fn mothdust_changeling_may_tap_itself_for_flying() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Mothdust Changeling");
+    assert!(g.legal_actions().contains(&Action::ActivateWith(m, 0, m)));
+    act(&mut g, Action::ActivateWith(m, 0, m));
+    settle(&mut g);
+    assert!(g.obj(m).tapped && g.keywords(m).has(Keywords::FLYING));
+    assert!(
+        g.has_subtype(m, "Elf") && g.has_subtype(m, "Dragon"),
+        "changeling"
+    );
+}
+
+#[test]
+fn helix_pinnacle_wins_at_one_hundred_tower_counters() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Helix Pinnacle");
+    g.objects[h.0 as usize].kind_counters = 90;
+    act(
+        &mut g,
+        Action::ActivateX {
+            id: h,
+            n: 0,
+            victim: None,
+            x: 9,
+        },
+    );
+    settle(&mut g);
+    assert_eq!(g.obj(h).kind_counters, 99);
+    turn_of(&mut g, 5, 0);
+    assert!(!g.is_over(), "99 counters");
+    act(
+        &mut g,
+        Action::ActivateX {
+            id: h,
+            n: 0,
+            victim: None,
+            x: 1,
+        },
+    );
+    settle(&mut g);
+    advance(&mut g, |g| g.is_over() || g.turn > 7);
+    assert!(g.players[1].lost, "won on the next upkeep");
+}
+
+// The counter makes the 9/9 a 10/10 before the life check.
+#[test]
+fn mayaels_aria_checks_each_power_in_turn() {
+    let mut g = game2();
+    put(&mut g, 0, "Mayael's Aria");
+    let s = put(&mut g, 0, "Shivan Dragon");
+    g.objects[s.0 as usize].counters = 4;
+    let b = put(&mut g, 0, "Grizzly Bears");
+    advance(&mut g, |g| g.turn == 5 && g.step == Step::Draw);
+    assert_eq!(g.obj(b).counters, 1);
+    assert_eq!((g.power(s), life(&g)[0]), (10, 50));
+    assert!(!g.is_over());
+    g.objects[s.0 as usize].counters = 14;
+    advance(&mut g, |g| g.is_over() || g.turn > 7);
+    assert!(g.players[1].lost, "a 20-power creature after the counter");
+}
+
+#[test]
+fn cavalry_pegasus_gives_attacking_humans_flying() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Cavalry Pegasus");
+    let human = put(&mut g, 0, "Fain, the Broker");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    for x in [p, human, bears] {
+        act(&mut g, Action::Attack(x));
+    }
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g);
+    assert!(g.keywords(human).has(Keywords::FLYING));
+    assert!(!g.keywords(bears).has(Keywords::FLYING), "not a Human");
+}
+
+#[test]
+fn cultivator_of_blades_fabricates_and_pumps_other_attackers_by_its_power() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Cultivator of Blades");
+    cast_with(&mut g, c, first);
+    assert!(g.obj(c).counters == 2 || tokens(&g, 0, "Servo").len() == 2);
+    let mut g = game2();
+    let c = put(&mut g, 0, "Cultivator of Blades");
+    g.objects[c.0 as usize].counters = 2;
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::Attack(c));
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, yes_or_first);
+    assert_eq!((g.power(bears), g.toughness(bears)), (5, 5));
+    assert_eq!(g.power(c), 3, "others only");
+}
+
+// Old park: undaunted at 4 seats, {6}{W} less {3}.
+#[test]
+fn sublime_exhalation_destroys_all_creatures_for_less() {
+    let mut g = bare(4, &["Plains", "Plains", "Plains", "Plains"]);
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 3, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Sublime Exhalation");
+    cast_with(&mut g, c, first);
+    assert_eq!((zone(&g, a), zone(&g, b)), (Zone::Graveyard, Zone::Graveyard));
+}
+
+// Old park.
+#[test]
+fn mistveil_plains_tucks_a_card_with_two_white_permanents() {
+    let mut g = game_with(2, 0);
+    let m = put(&mut g, 0, "Mistveil Plains");
+    put(&mut g, 0, "Plains");
+    put(&mut g, 0, "Cavalry Pegasus");
+    let card = graveyard(&mut g, 0, "Murder");
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(m, 0)),
+        "one white permanent"
+    );
+    put(&mut g, 0, "Cavalry Pegasus");
+    act(&mut g, Action::Activate(m, 0));
+    run(&mut g, pick(vec![Target::Object(card)]));
+    assert_eq!(zone(&g, card), Zone::Library);
+    assert_eq!(g.players[0].library.first(), Some(&card), "the bottom");
 }

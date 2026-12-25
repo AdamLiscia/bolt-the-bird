@@ -7,7 +7,10 @@ use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
     W3cAWho as W,
 };
-use bolt_core::{MpPbEffect, T8Effect, W3cDAmount, W3cDCount, W3cHCount, W3cHSet};
+use bolt_core::{
+    G13Effect, LpPbEffect, MpPbEffect, T8Effect, W3cBCond, W3cBEffect, W3cDAmount, W3cDCount, W3cHCount,
+    W3cHSet,
+};
 
 /// Extort (CR 702.101), as week_wa's: "Whenever you cast a spell, you may pay {W/B}. If you do,
 /// each opponent loses 1 life and you gain that much life."
@@ -46,6 +49,21 @@ const YOUR_BLACK_PERMANENTS: Filter = Filter {
     color: Some(2),
     ..YOUR_GREEN_PERMANENTS
 };
+
+/// White permanents you control.
+const YOUR_WHITE_PERMANENTS: Filter = Filter {
+    color: Some(0),
+    ..YOUR_GREEN_PERMANENTS
+};
+
+/// "If `cond`, `then`", checked as it resolves (w5_t's `when`).
+fn when(cond: Condition, then: Vec<Effect>) -> Effect {
+    Effect::LaneW3cB(W3cBEffect::If {
+        cond: Box::leak(Box::new(W3cBCond::Holds(cond))),
+        then: then.leak(),
+        otherwise: &[],
+    })
+}
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -285,6 +303,93 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::OpponentCastsNoncreature, vec![], vec![hit]);
             },
         ),
+        // Round 4.
+        // The tap cost as Nullmage Shepherd's: the player names the creature, itself included.
+        "Mothdust Changeling" => s(
+            &["Changeling", "Tap an untapped creature you control: This creature gains flying until end of turn."],
+            |d, _| {
+                d.changeling = true;
+                let i = activated(d, "", false, vec![], vec![Effect::GrantSelf { keywords: Keywords::FLYING }]);
+                d.activated[i].tap_named_permanent = Some(YOUR_CREATURE);
+                d.activated[i].tap_named_includes_source = true;
+            },
+        ),
+        // Tower counters are its own kind (`kind_counters`), as pg_grow_r13_pb's charge counters.
+        "Helix Pinnacle" => s(
+            &[
+                "{X}: Put X tower counters on this enchantment.",
+                "At the beginning of your upkeep, if there are 100 or more tower counters on this enchantment, you win the game.",
+            ],
+            |d, _| {
+                activated(d, "{X}", false, vec![], vec![Effect::LaneLpPb(LpPbEffect::G13(G13Effect::KindCountersSelfX))]);
+                let upkeep = When::Upkeep { your_turn_only: true };
+                conditional(d, upkeep, Condition::SourceKindCountersAtLeast(100), vec![], vec![Effect::WinTheGame]);
+            },
+        ),
+        // Each "if" checked in turn as it resolves (the counters count for the next check).
+        "Mayael's Aria" => s(
+            &["At the beginning of your upkeep, put a +1/+1 counter on each creature you control if you control a creature with power 5 or greater. Then you gain 10 life if you control a creature with power 10 or greater. Then you win the game if you control a creature with power 20 or greater."],
+            |d, _| {
+                let counters = W3cAEffect::Run(N::Fixed(1), Do::Counters(On::Each(W::You, What::CREATURE))).effect();
+                let effects = vec![
+                    when(Condition::ControlPowerAtLeast(5), vec![counters]),
+                    when(Condition::ControlPowerAtLeast(10), vec![Effect::GainLife { who: Who::You, n: 10 }]),
+                    when(Condition::ControlPowerAtLeast(20), vec![Effect::WinTheGame]),
+                ];
+                on(d, When::Upkeep { your_turn_only: true }, vec![], effects);
+            },
+        ),
+        "Cavalry Pegasus" => s(&["Whenever this creature attacks, each attacking Human gains flying until end of turn."], |d, _| {
+            let humans = What {
+                creature: true,
+                attacking: true,
+                ..What::sub(&["Human"])
+            };
+            on(d, When::Attacks, vec![], vec![W3cAEffect::Grant(On::Each(W::Everyone, humans), Keywords::FLYING).effect()]);
+        }),
+        // X is its power as the ability resolves (last known if it's gone).
+        "Cultivator of Blades" => s(
+            &[
+                "Fabricate 2",
+                "Whenever this creature attacks, you may have other attacking creatures get +X/+X until end of turn, where X is this creature's power.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::Fabricate { n: 2, servo: t.servo }]);
+                let others = What {
+                    creature: true,
+                    attacking: true,
+                    other: true,
+                    ..What::ANY
+                };
+                let pump = Do::Pump {
+                    on: On::Each(W::Everyone, others),
+                    power: 1,
+                    toughness: 1,
+                };
+                may(d, When::Attacks, vec![], vec![W3cAEffect::Run(N::Source(Stat::Power), pump).effect()]);
+            },
+        ),
+        // Old parks now card-only.
+        // Undaunted as Curtains' Call.
+        "Sublime Exhalation" => s(&["Undaunted", "Destroy all creatures."], |d, _| {
+            d.mana_ext.w3c_d.reduction = Some(W3cDAmount::Per(W3cDCount::Opponents, 1));
+            spell(d, vec![], vec![W3cAEffect::Destroy(On::Each(W::Everyone, What::CREATURE)).effect()]);
+        }),
+        // As Sapseep Forest; the tuck as Vessel of Endless Rest's.
+        "Mistveil Plains" => s(
+            &[
+                "This land enters tapped.",
+                "{W}, {T}: Put target card from your graveyard on the bottom of your library. Activate only if you control two or more white permanents.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::White]));
+                let card = graveyard_cards(false, Controller::You);
+                let i = activated(d, "{W}", true, vec![card], vec![Effect::ToLibrary(0, false)]);
+                let two = W3cHCount::Size(W3cHSet::Filter(&YOUR_WHITE_PERMANENTS));
+                d.activated[i].lpa_only_if = Some(Condition::W3cHAtLeast(two, 2));
+            },
+        ),
         _ => None,
     }
 }
@@ -305,4 +410,11 @@ pub const W5_PF_SCRIPTED: &[&str] = &[
     "Leechridden Swamp",
     "Cryptbreaker",
     "Gleeful Arsonist",
+    "Mothdust Changeling",
+    "Helix Pinnacle",
+    "Mayael's Aria",
+    "Cavalry Pegasus",
+    "Cultivator of Blades",
+    "Sublime Exhalation",
+    "Mistveil Plains",
 ];
