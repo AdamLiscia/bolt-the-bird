@@ -1645,8 +1645,9 @@ fn lane_small3_triggers_are_unused_by_existing_cards() {
         .defs
         .iter()
         .filter(|d| d.triggers.iter().any(|t| t.when == block || t.when == alone))
+        .filter(|d| !bolt_cards::scripts::W5_Z3_SCRIPTED.contains(&d.name.as_str()))
         .count();
-    assert_eq!(used, 0);
+    assert_eq!(used, 0, "only card lane Z3 uses these triggers");
     let g = game_n(4);
     assert!(g.w5cs.detained.is_empty() && g.w5cs.discard_pick.is_none());
 }
