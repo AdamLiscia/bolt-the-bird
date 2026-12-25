@@ -310,10 +310,6 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         // ---- Park harvest ----
-        // Palinchron's untap.
-        "Great Whale" => s(&["When this creature enters, untap up to seven lands."], |d, _| {
-            on(d, When::Enters, vec![], vec![Effect::UntapLands(7)]);
-        }),
         // Neutralizing Blast's check, which reads permanents too (game/lp_pd.rs).
         "Null Elemental Blast" => s(
             &[
@@ -447,7 +443,6 @@ pub const W5_PD_SCRIPTED: &[&str] = &[
     "Bellowing Aegisaur",
     "Vault 75: Middle School",
     "Otepec Huntmaster",
-    "Great Whale",
     "Null Elemental Blast",
     "Starnheim Courser",
     "Aegis Angel",

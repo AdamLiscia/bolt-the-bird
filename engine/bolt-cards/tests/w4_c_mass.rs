@@ -337,7 +337,13 @@ fn only_this_lanes_cards_use_its_effects_and_flags() {
         "Temporary Lockdown",
         "Echoing Truth",
         "Rough // Tumble",
-        "Glistening Deluge", // w5_mn
+        "Glistening Deluge",       // w5_mn
+        "Aethersquall Ancient",    // w5_pd
+        "Godo, Bandit Warlord",    // w5_pd
+        "Vault 75: Middle School", // w5_pd
+        "Sever the Bloodline",     // w5_pe
+        "Oros, the Avenger",       // w5_pc
+        "Crater Hellion",          // w5_pc
         "Crippling Fear",
         "Knights' Charge",
         "Thundermaw Hellkite",

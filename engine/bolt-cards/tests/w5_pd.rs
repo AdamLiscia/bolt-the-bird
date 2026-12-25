@@ -911,7 +911,6 @@ fn every_lane_w5_pd_card_is_supported() {
         "Bellowing Aegisaur",
         "Vault 75: Middle School",
         "Otepec Huntmaster",
-        "Great Whale",
         "Null Elemental Blast",
         "Starnheim Courser",
         "Aegis Angel",
@@ -926,20 +925,10 @@ fn every_lane_w5_pd_card_is_supported() {
     ] {
         supported(name);
     }
+    // Great Whale: [needs:choice] UntapLands untaps the first seven of your own tapped lands; the card lets the player pick up to seven lands (any player's). Parked at merge (pass 17).
 }
 
 // ---- Park harvest ----
-
-#[test]
-fn great_whale_untaps_seven_lands() {
-    supported("Great Whale");
-    let mut g = game2();
-    let before = untapped_lands(&g, 0);
-    let c = hand(&mut g, 0, "Great Whale");
-    cast_with(&mut g, c, first);
-    assert_eq!(named(&g, 0, "Great Whale").len(), 1);
-    assert_eq!(untapped_lands(&g, 0), before, "the seven paid lands untap");
-}
 
 #[test]
 fn null_elemental_blast_hits_only_multicolored_things() {

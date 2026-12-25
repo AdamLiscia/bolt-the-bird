@@ -527,6 +527,7 @@ const BORROWERS: &[&str] = &[
     "Pegasus Guardian // Rescue the Foal", // w5 ag/ah/ai
     "General Thunderbolt Ross",            // w5 ag/ah/ai
     "Rakshasa Gravecaller",                // w5 ag/ah/ai
+    "Nesting Dovehawk",                    // w5_pe
     "Lost Days",                           // w5_se
     "Insectoid Exterminator",              // w5_sd: disappear = revolt
     "Michelangelo, Game Master",           // w5_sd
