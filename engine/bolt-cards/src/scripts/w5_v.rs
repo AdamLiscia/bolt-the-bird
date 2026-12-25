@@ -745,16 +745,6 @@ pub fn script(name: &str) -> Option<Script> {
         "Jace's Erasure" => s(&["Whenever you draw a card, you may have target player mill a card."], |d, _| {
             may(d, When::YouDraw, vec![Filter::PLAYER], vec![Effect::Mill { who: Who::TargetPlayer(0), n: 1 }]);
         }),
-        // "That creature": the card it became (as pg_d2's dies-"it" triggers).
-        "Venom, Eddie Brock" => s(
-            &["Whenever another creature dies, put a +1/+1 counter on Venom. If that creature was a Villain, draw a card."],
-            |d, _| {
-                let it = Filter { triggering: true, ..graveyard_cards(true, Controller::Any) };
-                let villain = W3cBCond::SlotHasSubtype { slot: 0, sub: "Villain" };
-                let draw_if = Effect::LaneW3cB(W3cBEffect::If { cond: Box::leak(Box::new(villain)), then: vec![draw(1)].leak(), otherwise: &[] });
-                on(d, When::AnotherCreatureDiesIt, vec![it], vec![Effect::CountersSelf { n: 1 }, draw_if]);
-            },
-        ),
         // ---- Batch 8 ----
         // As Fallowsage's tap trigger (w3_d10), and Ghostly Pilferer's untap trigger.
         "Tui and La, Moon and Ocean" => s(
@@ -917,7 +907,6 @@ pub const W5_V_SCRIPTED: &[&str] = &[
     "Blazing Rootwalla",
     "Shepherd of the Cosmos",
     "Jace's Erasure",
-    "Venom, Eddie Brock",
     "Tui and La, Moon and Ocean",
     "Infested Fleshcutter",
     "Succumb to the Cold",

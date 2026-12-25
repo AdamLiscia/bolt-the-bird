@@ -456,6 +456,7 @@ fn every_lane_w5_v_card_is_supported() {
         supported(name);
     }
     // Parks (one line per card: what core is missing):
+    // Venom, Eddie Brock: [needs:other] untargeted "another creature dies" trigger with a last-known Villain check (the graveyard-card target misses dying tokens, so no counter, and Villain tokens never draw).
     // Master of Waves: [needs:count][needs:token=1/0 blue Elemental creature token] tokens equal to devotion to blue
     // Ghostfire Slice: [needs:cost] costs {2} less if an opponent controls a multicolored permanent
     // Mordenkainen: [needs:other][needs:token=blue Dog Illusion creature token with "power and toughness each equal to twice the number of cards in your hand"] exchange hand and library
@@ -1552,21 +1553,6 @@ fn jaces_erasure_mills_a_chosen_player_per_draw_at_four_seats() {
         l[0]
     });
     assert_eq!(before - lib(&g, 2), 2);
-}
-
-#[test]
-fn venom_grows_on_each_death_and_draws_for_villains() {
-    let mut g = game2();
-    let v = put(&mut g, 0, "Venom, Eddie Brock");
-    let bear = put(&mut g, 1, "Grizzly Bears");
-    let before = lib(&g, 0);
-    murder(&mut g, bear, first);
-    assert_eq!(g.obj(v).counters, 1);
-    assert_eq!(lib(&g, 0), before, "not a Villain");
-    let villain = put(&mut g, 1, "Batroc the Leaper");
-    murder(&mut g, villain, first);
-    assert_eq!(g.obj(v).counters, 2);
-    assert_eq!(lib(&g, 0), before - 1, "a Villain");
 }
 
 // ---- Batch 8 ----
