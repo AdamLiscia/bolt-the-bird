@@ -1,0 +1,125 @@
+# Push 5 card lanes: newly scripted cards (live behaviour changes only for these names). Format: Card<TAB>cause
+Contemplation	w5_a
+Didn't Say Please	w5_a
+Icy Manipulator	w5_a
+Inundate	w5_a
+Champion of the Parish	w5_a
+Tidespout Tyrant	w5_a
+Union of the Third Path	w5_a
+Dream Trawler	w5_a
+Moment's Peace	w5_a
+Cadaver Imp	w5_a
+Promising Vein	w5_a
+Reiterate	w5_a
+Hunter's Talent	w5_a
+Gravelighter	w5_a
+Dark Tutelage	w5_a
+Permission Denied	w5_a
+Forerunner of the Legion	w5_a
+Mirkwood Meditator	w5_a
+Chalice of Life // Chalice of Death	w5_a
+Song of Creation	w5_a
+Burn Down the House	w5_a
+Dragonlord Silumgar // Dragonlord Silumgar	w5_a
+Aura of Dominion	w5_a
+Slaughter Pact	w5_a
+Sidisi, Brood Tyrant	w5_b
+Caustic Caterpillar	w5_b
+Tormod, the Desecrator	w5_b
+Geralf's Messenger	w5_b
+Piranha Marsh	w5_b
+Petrified Field	w5_b
+Dark Prophecy	w5_b
+Lifegift	w5_b
+Children of Korlis	w5_b
+Dáin of the Ancient Halls	w5_b
+Blood Divination	w5_b
+Grasp of Darkness	w5_b
+Festering Gulch	w5_b
+Sultai Ascendancy	w5_b
+Refocus	w5_b
+Crushing Disappointment	w5_b
+Obliterating Bolt	w5_b
+Hyrax Tower Scout	w5_b
+Breaching Hippocamp	w5_b
+Utopia Tree	w5_b
+Abzan Banner	w5_b
+Boltwing Marauder	w5_b
+Astarion, the Decadent	w5_b
+Braulios of Pheres Band	w5_b
+Fume Spitter	w5_b
+Unspeakable Symbol	w5_b
+Undying Evil	w5_b
+Zo-Zu the Punisher	w5_b
+Herald of Kozilek	w5_b
+Doctor Doom, Unrivaled	w5_b
+Grim Affliction	w5_b
+Bladestitched Skaab	w5_b
+Ranger's Path	w5_b
+Princess Irulan Corrino	w5_b
+Hearthborn Battler	w5_b
+Ruthless Lawbringer	w5_b
+Basim Ibn Ishaq	w5_b
+Buried Treasure	w5_b
+Bombadil's Song	w5_b
+Generous Pup	w5_b
+Nut Collector	w5_b
+Civic Saber	w5_b
+Ingris Stingerquill	w5_b
+Crumbling Ashes	w5_b
+Mabel, Bitter Recluse	w5_b
+Long-Lost Lances	w5_b
+Perilous Forays	w5_b
+Carnivorous Cultivator // Enroot	w5_c
+Rise of the Deathbringer	w5_c
+Krang, Master Mind	w5_c
+Metallic Rebuke	w5_c
+Jace, Memory Adept	w5_c
+Hidden Courtyard	w5_c
+Germinate Recruits	w5_c
+Mona Lisa, Ever Adaptable	w5_c
+Peggy Carter, Secret Agent	w5_c
+Flame Rift	w5_c
+Ancestral Reminiscence	w5_c
+Reckless Barbarian	w5_c
+Patron of the Arts	w5_c
+Man-o'-War	w5_c
+Tunneling Geopede	w5_c
+Auriok Salvagers	w5_c
+Summon: Titan	w5_c
+Keen Sense	w5_c
+Insidious Fungus	w5_c
+Phylath, World Sculptor	w5_c
+Steel Seraph	w5_c
+Pious Evangel // Wayward Disciple	w5_d
+Knight of the Ebon Legion	w5_d
+Seraph of the Scales	w5_d
+Drana's Emissary	w5_d
+Treetop Village	w5_d
+Shardless Agent	w5_d
+Surgical Skullbomb	w5_d
+Dryad's Revival	w5_d
+Deathgreeter	w5_d
+Claws of Gix	w5_d
+Weaponcraft Enthusiast	w5_d
+Fell Stinger	w5_d
+Pestilence	w5_d
+Liliana's Triumph	w5_d
+Illustrious Wanderglyph	w5_d
+Nulldrifter	w5_d
+Pendelhaven	w5_d
+Wizard's Lightning	w5_d
+Countersquall	w5_d
+Flamekin Harbinger	w5_d
+Sarkhan, Fireblood	w5_d
+Thought-Knot Seer	w5_d
+Vein Ripper	w5_d
+Feedback Bolt	w5_d
+Boon of Boseiju	w5_d
+Bearded Axe	w5_d
+Knight of the Reliquary	w5_d
+King Darien XLVIII	w5_d
+Ipnu Rivulet	w5_d
+Seeker of Skybreak	w5_d
+Sowing Mycospawn	w5_d
+Roiling Canopy	w5_d
