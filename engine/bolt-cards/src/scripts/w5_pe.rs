@@ -3,9 +3,167 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAOn, W3cAStat, W3cATo, W3cAWho};
+use bolt_core::LpGuCost;
+use bolt_core::W4cMassAct as Act;
+use bolt_core::W4cMassEffect as Mass;
+use bolt_core::W4cMassKind::Creature;
+use bolt_core::W4cMassTest::{NamedLikeSlot, OneOf};
+use bolt_core::W4cMassWho::Everyone;
 
-pub fn script(_name: &str) -> Option<Script> {
-    None
+/// "Basic landcycling {2}", as Sylvan Reclamation's (w3_s3). The search's "reveal" isn't modelled.
+fn basic_landcycling(d: &mut CardDef) {
+    let n = activated(
+        d,
+        "{2}",
+        false,
+        vec![],
+        vec![search(SearchFor::BasicLand, SearchTo::Hand)],
+    );
+    d.activated[n].from_hand_discard = true;
 }
 
-pub const W5_PE_SCRIPTED: &[&str] = &[];
+/// "Suspend N—{cost}" (CR 702.62), as Rift Sower's (w3_d15).
+fn suspend(d: &mut CardDef, n: u8, cost: &str) {
+    let i = activated(d, cost, false, vec![], vec![Effect::SuspendSource(n)]);
+    d.activated[i].plot = true;
+    d.activated[i].sorcery = true;
+}
+
+pub fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
+    match name {
+        // A modal "becomes tapped" trigger; Zimone's optional land drop, Brought Back's tapped return.
+        "Scaretiller" => s(
+            &[
+                "Whenever this creature becomes tapped, choose one —",
+                "• You may put a land card from your hand onto the battlefield tapped.",
+                "• Return target land card from your graveyard to the battlefield tapped.",
+            ],
+            |d, _| {
+                let land = Filter { land_cards: true, ..graveyard_cards(false, Controller::You) };
+                let from_hand = Ability::new(vec![], vec![Effect::MayPutLandFromHandTapped]);
+                let from_yard = Ability::new(vec![land], vec![Effect::ReanimateTapped(0)]);
+                on_modal(d, When::BecomesTapped, None, vec![from_hand, from_yard]);
+            },
+        ),
+        // Tear Asunder's kicker; lane A's last-known mana value of the destroyed target. The two
+        // targets are separate "target" words, so one artifact creature may be both (CR 115.3).
+        "Orim's Thunder" => s(
+            &[
+                "Kicker {R}",
+                "Destroy target artifact or enchantment. If this spell was kicked, it deals damage equal to that permanent's mana value to target creature.",
+            ],
+            |d, _| {
+                d.kicker = ManaCost::parse("{R}");
+                let destroy = W3cAEffect::Destroy(W3cAOn::Slot(0)).effect();
+                spell(d, vec![ARTIFACT_OR_ENCHANTMENT], vec![destroy]);
+                let mv = W3cACount::Slot(0, W3cAStat::ManaValue);
+                let burn = W3cAEffect::Run(mv, W3cADo::Damage(W3cATo::Slot(1))).effect();
+                d.kicked_spell = Some(Ability::new(vec![ARTIFACT_OR_ENCHANTMENT, CREATURE], vec![destroy, burn]));
+            },
+        ),
+        // Lane A: the hand counted once, then that many draws and that many discards (the player
+        // picks). Cap: with fewer cards in the library than that, it still discards the full count
+        // (the player has drawn from an empty library and loses at the next check anyway).
+        "Ancient Excavation" => s(
+            &[
+                "Draw cards equal to the number of cards in your hand, then discard a card for each card drawn this way.",
+                "Basic landcycling {2}",
+            ],
+            |d, _| {
+                let keep = W3cAEffect::Keep(W3cACount::Hand(W3cAWho::You)).effect();
+                let draw = W3cAEffect::Run(W3cACount::Kept, W3cADo::Draw(W3cAWho::You)).effect();
+                let discard = W3cAEffect::Run(W3cACount::Kept, W3cADo::Discard(W3cAWho::You)).effect();
+                spell(d, vec![], vec![keep, draw, discard]);
+                basic_landcycling(d);
+            },
+        ),
+        // Bestow (CR 702.103) as Chromanticore's.
+        "Celestial Archon" => s(
+            &["Bestow {5}{W}{W}", "Enchanted creature gets +4/+4 and has flying and first strike."],
+            |d, _| {
+                d.alt_cost = Some((ManaCost::parse("{5}{W}{W}").expect("cost"), 0));
+                d.overload_spell = Some(Ability::new(vec![CREATURE], vec![]));
+                d.mana_ext.bestow = true;
+                attached(d, false, 4, 4, Keywords::FLYING.with(Keywords::FIRST_STRIKE));
+            },
+        ),
+        // Lane mass's "the target, or a permanent with the same name" (Echoing Truth), creatures only.
+        "Sever the Bloodline" => s(
+            &["Exile target creature and all other creatures with the same name as that creature.", "Flashback {5}{B}{B}"],
+            |d, _| {
+                let same = Effect::LaneW4cMass(Mass::All {
+                    who: Everyone,
+                    tests: &[OneOf(&[Creature]), NamedLikeSlot(0)],
+                    acts: &[Act::Exile],
+                });
+                spell(d, vec![CREATURE], vec![same]);
+                d.flashback = ManaCost::parse("{5}{B}{B}");
+            },
+        ),
+        // The Gold Saucer's two-artifact sacrifice (the player names both).
+        "Sai, Master Thopterist" => s(
+            &[
+                "Whenever you cast an artifact spell, create a 1/1 colorless Thopter artifact creature token with flying.",
+                "{1}{U}, Sacrifice two artifacts: Draw a card.",
+            ],
+            |d, t| {
+                on(d, When::YouCastArtifact, vec![], vec![Effect::CreateToken { who: Who::You, def: t.thopter, n: 1 }]);
+                let n = activated(d, "{1}{U}", false, vec![], vec![draw(1)]);
+                d.lp_gu.named_cost = Some((n, LpGuCost::SacrificeArtifacts(2)));
+            },
+        ),
+        // The mode is chosen as it's activated (CR 700.2): one ability per mode, with the whole cost.
+        "Phoenix Down" => s(
+            &[
+                "{1}{W}, {T}, Exile this artifact: Choose one —",
+                "• Return target creature card with mana value 4 or less from your graveyard to the battlefield tapped.",
+                "• Exile target Skeleton, Spirit, or Zombie.",
+            ],
+            |d, _| {
+                let card = Filter { max_mana_value: Some(4), ..graveyard_cards(true, Controller::You) };
+                let undead = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    any_permanent: true,
+                    subtypes_any: &["Skeleton", "Spirit", "Zombie"],
+                    controller: Controller::Any,
+                    ..Filter::ANY
+                };
+                for (targets, effect) in [(vec![card], Effect::ReanimateTapped(0)), (vec![undead], Effect::Exile(0))] {
+                    let n = activated(d, "{1}{W}", true, targets, vec![effect]);
+                    d.activated[n].exile_self = true;
+                }
+            },
+        ),
+        // Lane A's destroy, then the last-known power, toughness and controller of that creature.
+        // Cap: lane A's sum counts a negative power as 0 (a -2/5 creature costs 5 life, not 3).
+        "Phthisis" => s(
+            &[
+                "Destroy target creature. Its controller loses life equal to its power plus its toughness.",
+                "Suspend 5—{1}{B}",
+            ],
+            |d, _| {
+                let destroy = W3cAEffect::Destroy(W3cAOn::Slot(0)).effect();
+                let total = W3cACount::Sum(&[W3cACount::Slot(0, W3cAStat::Power), W3cACount::Slot(0, W3cAStat::Toughness)]);
+                let lose = W3cAEffect::Run(total, W3cADo::LoseLife(W3cAWho::Slot(0))).effect();
+                spell(d, vec![CREATURE], vec![destroy, lose]);
+                suspend(d, 5, "{1}{B}");
+            },
+        ),
+        _ => None,
+    }
+}
+
+pub const W5_PE_SCRIPTED: &[&str] = &[
+    "Scaretiller",
+    "Orim's Thunder",
+    "Ancient Excavation",
+    "Celestial Archon",
+    "Sever the Bloodline",
+    "Sai, Master Thopterist",
+    "Phoenix Down",
+    "Phthisis",
+];
