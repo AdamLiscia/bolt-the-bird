@@ -35,6 +35,9 @@ pub enum ObjectsCost {
     /// Pool-grow round 2 (lane PC): the artifacts and creatures tapped to help pay the Unagi's
     /// ward—waterbend, each paying {1} (game/gr_pc.rs).
     GrPcWaterbend,
+    /// Push 5 core, lane meta4: the objects for the source spell's object cost; `need` is how many
+    /// or their total mana value (game/w5c_meta4.rs).
+    W5cMeta4,
 }
 
 /// Lane S's round-16 state on [`Game`].
@@ -199,6 +202,7 @@ impl Game {
             ObjectsCost::LpEcAltReturn => self.lpec_alt_options(p, source, 2, chosen),
             ObjectsCost::LpPaSacrificeForX(x) => self.lppa_x_sacrifice_options(p, source, x), // Reshape
             ObjectsCost::GrPcWaterbend => self.grpc_waterbend_options(p, chosen),             // the Unagi
+            ObjectsCost::W5cMeta4 => self.w5cm4_options(p, source, chosen), // game/w5c_meta4.rs
         }
     }
 
@@ -296,6 +300,7 @@ impl Game {
             ObjectsCost::LpEcAltReturn => self.lpec_alt_picked(p, source, 2, chosen),
             ObjectsCost::LpPaSacrificeForX(x) => self.lppa_cast_x_with(p, source, x, chosen[0]),
             ObjectsCost::GrPcWaterbend => {} // answered in game/gr_pc.rs
+            ObjectsCost::W5cMeta4 => {}      // answered in game/w5c_meta4.rs
         }
     }
 

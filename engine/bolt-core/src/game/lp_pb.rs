@@ -1601,7 +1601,8 @@ impl Game {
                 self.fire(p, When::LpPbYouCastMvAtLeast(n), None);
             }
         }
-        if self.obj(card).kicked {
+        if self.obj(card).kicked && !(self.w5cm4.on && self.w5cm4_kicked_is_not_kicker(card)) {
+            // (a spell that collected evidence is marked kicked, but isn't: game/w5c_meta4.rs)
             self.fire(p, When::LpPbYouCastKicked, None);
         }
         if !self.obj(card).from_hand {

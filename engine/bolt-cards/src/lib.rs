@@ -1412,6 +1412,7 @@ mod tests {
             scripts::W5_SM_SCRIPTED,
             scripts::W5_MM_SCRIPTED,
             scripts::W5_MN_SCRIPTED,
+            scripts::W5_META4_SCRIPTED,
             scripts::W5_MO_SCRIPTED,
             scripts::W5_PA_SCRIPTED,
             scripts::W5_PB_SCRIPTED,
