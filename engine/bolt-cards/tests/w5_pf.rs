@@ -1,0 +1,487 @@
+//! Cards push 5, lane PF: Commander precon cards. Scripts in src/scripts/w5_pf.rs. Helpers copied from handoff/push4/test_helpers.rs.
+#![allow(
+    dead_code,
+    unused_imports,
+    clippy::needless_range_loop,
+    clippy::nonminimal_bool
+)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::game::MAX_SEATS;
+use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use common::{act, obj, resolve_all};
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+fn supported(name: &str) {
+    assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
+}
+
+/// An `n`-seat Commander game on the CMD pool (99 Plains each), at player 0's first main phase on
+/// turn 3, every player with five of each basic land. Every priority stop is visible.
+fn game_n(n: usize) -> Game {
+    game_with(n, 5)
+}
+
+/// `game_n` with `k` of each basic land per player.
+fn game_with(n: usize, k: usize) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
+    let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
+    let cmd: Vec<Vec<usize>> = (0..n).map(|p| vec![cid(names[p % 2])]).collect();
+    let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    g.auto_pass = false;
+    for p in 0..n {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..k {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    g
+}
+
+fn game2() -> Game {
+    game_n(2)
+}
+
+fn multi(n: usize) -> Game {
+    let mut g = game_n(n);
+    if n > 2 {
+        g.multi_combat = true;
+    }
+    g
+}
+
+/// A permanent for `p`, there since before this turn (no summoning sickness).
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+fn life(g: &Game) -> Vec<i32> {
+    (0..g.n_players()).map(|p| g.players[p].life).collect()
+}
+
+fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p)
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == name)
+        .collect()
+}
+
+fn named(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p).filter(|&x| g.def_of(x).name == name).collect()
+}
+
+/// Resolves everything on the stack, answering targets and decisions with `f`.
+fn run(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(
+            g.pending,
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+        )
+    {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_) => f(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+fn first(g: &Game) -> Action {
+    g.legal_actions()[0]
+}
+
+fn yes_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::Yes) {
+        Action::Yes
+    } else {
+        l[0]
+    }
+}
+
+fn no_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::No) {
+        Action::No
+    } else {
+        l[0]
+    }
+}
+
+fn settle(g: &mut Game) {
+    run(g, first);
+}
+
+/// The objects offered as targets now.
+fn object_targets(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Object(x)) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Passes until `done` (no attacks or blocks; the first legal answer to anything else).
+fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority.
+fn turn_of(g: &mut Game, turn: u32, q: usize) {
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// Casts `card` from hand, answering targets and decisions with `f`, and resolves everything.
+fn cast_with(g: &mut Game, card: ObjId, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Cast(card));
+    run(g, f);
+}
+
+/// Answers the first target offered of `want` (else the first legal action).
+/// Answers the first target offered of `want` (else the first legal action).
+fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .map(|&t| Action::Target(t))
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+fn zone(g: &Game, x: ObjId) -> Zone {
+    g.obj(x).zone
+}
+
+fn lands(g: &Game, p: usize) -> i32 {
+    g.permanents(p).filter(|&x| g.types_of(x).land).count() as i32
+}
+
+/// A game with no lands, then `names` on the battlefield for player 0.
+fn bare(n: usize, names: &[&str]) -> Game {
+    let mut g = game_with(n, 0);
+    for name in names {
+        put(&mut g, 0, name);
+    }
+    g
+}
+
+#[test]
+fn every_lane_w5_pf_card_is_supported() {
+    // Parked (card-only isn't enough):
+    // Forge of Heroes: [needs:other] no "target commander" filter (commander that entered this turn), nor a creature-or-planeswalker counter choice
+    // Collective Effort: [needs:cost][needs:choice] escalate paid by tapping an untapped creature you control, chosen per extra mode
+    // Explorer's Scope: [needs:branch] look at the top card; if it's a land you may put it onto the battlefield tapped (no reveal)
+    // Brawn: [needs:other] a static ability that works from your graveyard (while you control a Forest)
+    // Ichor Elixir: [needs:other] replacement: roll one more planar die and ignore one
+    // Compulsive Research: [needs:choice] target player discards two cards unless they discard a land card
+    // Death by Dragons: [needs:other][needs:multiplayer] each player other than the target player creates a token
+    // Masked Admirers: [needs:keyword-trigger][needs:zone-cast] a graveyard trigger on casting a creature spell (pay {G}{G}: return it to hand)
+    // Dire Fleet Daredevil: [needs:zone-cast] exile an instant/sorcery from an opponent's graveyard, cast it this turn with mana of any type, exile it instead of the graveyard
+    // Conqueror's Flail: [needs:count][needs:other] +1/+1 per colour among your permanents; opponents can't cast spells on your turn while attached
+    // Inscription of Abundance: [needs:branch] kicked: choose any number of modes; X = greatest power among the target player's creatures
+    // Disaster Radius: [needs:cost][needs:count] reveal a creature card from hand as a cost; X = its mana value
+    // Unexpectedly Absent: [needs:other] put a permanent into its owner's library just beneath the top X cards
+    // Korozda Guildmage: [needs:cost] "Sacrifice a nontoken creature" (no nontoken sacrifice cost; X = its toughness exists)
+    // Synthetic Destiny: [needs:count][needs:other] delayed: reveal until that many creature cards, put them onto the battlefield, shuffle the rest
+    // Leadership Vacuum: [needs:other] target player returns each commander they control to the command zone
+    // Dearly Departed: [needs:other] graveyard static: your Humans enter with an additional +1/+1 counter
+    // Fain, the Broker: [needs:cost] "Remove a counter from a creature you control" (Fain included; the cost piece only offers another creature)
+    // Aerial Extortionist: [needs:zone-cast][needs:keyword-trigger] exile until its owner casts it; "enters or deals combat damage to a player"; another player casts from anywhere but hand
+    // Gallifrey Council Chamber: [needs:other] mana only for Time Lord or Alien spells and abilities (two subtypes)
+    // Yuna's Decision: [needs:branch][needs:choice] sacrifice a creature; if you do, draw, then put a creature and/or land card from hand onto the battlefield
+    // O'aka, Traveling Merchant: [needs:cost] "Remove a counter from a nonland permanent you control" (the cost piece allows lands)
+    // Professor Hojo: [needs:cost][needs:keyword-trigger] first activated ability targeting your creature costs {2} less; becomes-the-target-of-an-activated-ability trigger
+    // Gogo, Mysterious Mime: [needs:other] Gogo and the copied creature each attack this turn if able (per creature)
+    // Summon: Good King Mog XII: [needs:copy][needs:choice] token copy of a non-Saga token you control (chosen), per noncreature spell this turn
+    // Eye of Nidhogg: [needs:other] Aura sets colour (black), creature type (Dragon only), base 4/2, and goads; returns to hand when put into a graveyard
+    // Tempt with Vengeance: [needs:count][needs:multiplayer] X Elementals for each opponent who accepts (tempt_expand has no X count)
+    // Parapet Thrasher: [needs:keyword-trigger][needs:choice] one or more Dragons deal combat damage to an opponent; a mode not chosen this turn
+    // Primordial Mist: [needs:other][needs:zone-cast] manifest; exile a face-down permanent face up as a cost to play it this turn
+    // Triskelavus: [needs:token=1/1 colorless Triskelavite artifact creature with flying and "Sacrifice this token: This token deals 1 damage to any target."]
+    // Angelic Arbiter: [needs:other][needs:multiplayer] per opponent: cast a spell this turn -> can't attack; attacked this turn -> can't cast
+    // Voice of All: [needs:other] protection from the colour chosen as it enters (itself, not an Aura's creature)
+    // Thopter Foundry: [needs:cost][needs:token=1/1 blue Thopter artifact creature with flying] "Sacrifice a nontoken artifact" (base Thopter is colourless)
+    // Lu Xun, Scholar General: [needs:other] horsemanship isn't a keyword
+    // Druidic Satchel: [needs:branch] reveal the top card: creature -> Saproling, land -> onto the battlefield, else gain 2 life
+    // Scrap Mastery: [needs:other][needs:multiplayer] each player exiles artifact cards from graveyard, sacrifices artifacts, returns the exiled ones
+    // Stitcher Geralf: [needs:choice][needs:count] each player mills three; exile up to two creature cards milled; X/X Zombie of their total power
+    let missing: Vec<&&str> = bolt_cards::scripts::W5_PF_SCRIPTED
+        .iter()
+        .filter(|n| !set("CMD").unwrap().supported[cid(n)])
+        .collect();
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
+// 4 seats: each opponent takes damage equal to the lands THEY control (seat 2 has three more).
+#[test]
+fn treacherous_terrain_hits_each_opponent_by_their_lands() {
+    let mut g = multi(4);
+    for _ in 0..3 {
+        put(&mut g, 2, "Mountain");
+    }
+    let want: Vec<i32> = (0..4)
+        .map(|p| if p == 0 { 40 } else { 40 - lands(&g, p) })
+        .collect();
+    assert_eq!(lands(&g, 2), lands(&g, 1) + 3);
+    let c = hand(&mut g, 0, "Treacherous Terrain");
+    cast_with(&mut g, c, first);
+    assert_eq!(life(&g), want);
+}
+
+#[test]
+fn treacherous_terrain_landcycles() {
+    let mut g = game2();
+    let forest = g.add_card(0, cid("Forest"), Zone::Library);
+    let c = hand(&mut g, 0, "Treacherous Terrain");
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        l.iter()
+            .copied()
+            .find(|a| format!("{a:?}").contains(&format!("{}", forest.0)))
+            .unwrap_or(l[0])
+    });
+    assert_eq!(zone(&g, c), Zone::Graveyard);
+    assert_eq!(zone(&g, forest), Zone::Hand);
+}
+
+// Undaunted at 4 seats: {5}{B} less {3} = {2}{B}, paid with three lands.
+#[test]
+fn curtains_call_destroys_two_different_creatures_and_costs_less_per_opponent() {
+    let mut g = bare(4, &["Swamp", "Swamp", "Swamp"]);
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 3, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Curtains' Call");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(c)),
+        "{:?}",
+        g.legal_actions()
+    );
+    act(&mut g, Action::Cast(c));
+    assert!(object_targets(&g).contains(&a));
+    act(&mut g, Action::Target(Target::Object(a)));
+    assert!(
+        !object_targets(&g).contains(&a),
+        "the second target is another creature"
+    );
+    act(&mut g, Action::Target(Target::Object(b)));
+    settle(&mut g);
+    assert_eq!((zone(&g, a), zone(&g, b)), (Zone::Graveyard, Zone::Graveyard));
+}
+
+#[test]
+fn curtains_call_needs_two_creatures() {
+    let mut g = game2();
+    put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Curtains' Call");
+    assert!(!g.legal_actions().contains(&Action::Cast(c)));
+}
+
+// 4 seats: extort drains every opponent (you gain 3); two nontoken creatures die: lose 2, two Treasures.
+#[test]
+fn life_insurance_extorts_and_pays_out_on_nontoken_deaths() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Life Insurance");
+    let a = put(&mut g, 2, "Grizzly Bears");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Curtains' Call");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Object(a)));
+    act(&mut g, Action::Target(Target::Object(b)));
+    run(&mut g, yes_or_first);
+    assert_eq!(life(&g), vec![40 + 3 - 2, 39, 39, 39]);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 2);
+}
+
+#[test]
+fn life_insurance_ignores_tokens_and_extort_is_optional() {
+    let mut g = game2();
+    put(&mut g, 0, "Life Insurance");
+    let h = hand(&mut g, 0, "Hunting Triad");
+    cast_with(&mut g, h, no_or_first);
+    assert_eq!(life(&g), vec![40, 40], "extort declined");
+    let elves = tokens(&g, 0, "Elf Warrior");
+    assert_eq!(elves.len(), 3);
+    let m = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, m, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Object(elves[0]))) {
+            Action::Target(Target::Object(elves[0]))
+        } else {
+            no_or_first(g)
+        }
+    });
+    assert!(tokens(&g, 0, "Elf Warrior").len() == 2);
+    assert_eq!(life(&g), vec![40, 40], "a token died: nothing");
+    assert!(tokens(&g, 0, "Treasure").is_empty());
+}
+
+#[test]
+fn selesnya_evangel_taps_a_creature_the_player_names() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Selesnya Evangel");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let l = g.legal_actions();
+    assert!(l.contains(&Action::ActivateWith(e, 0, bears)));
+    assert!(l.contains(&Action::ActivateWith(e, 0, elves)));
+    assert!(!l.contains(&Action::ActivateWith(e, 0, e)), "not itself");
+    act(&mut g, Action::ActivateWith(e, 0, elves));
+    settle(&mut g);
+    assert!(g.obj(e).tapped && g.obj(elves).tapped && !g.obj(bears).tapped);
+    let saps = tokens(&g, 0, "Saproling");
+    assert_eq!(saps.len(), 1);
+    assert_eq!(g.colors_of(saps[0]), [false, false, false, false, true]);
+    assert_eq!((g.power(saps[0]), g.toughness(saps[0])), (1, 1));
+}
+
+#[test]
+fn deathbringer_regent_wipes_with_five_others_when_cast() {
+    let mut g = game2();
+    let others: Vec<ObjId> = (0..5).map(|i| put(&mut g, i % 2, "Grizzly Bears")).collect();
+    let r = hand(&mut g, 0, "Deathbringer Regent");
+    cast_with(&mut g, r, first);
+    assert!(others.iter().all(|&x| zone(&g, x) == Zone::Graveyard));
+    assert_eq!(zone(&g, r), Zone::Battlefield);
+}
+
+#[test]
+fn deathbringer_regent_needs_five_others() {
+    let mut g = game2();
+    let others: Vec<ObjId> = (0..4).map(|i| put(&mut g, i % 2, "Grizzly Bears")).collect();
+    let r = hand(&mut g, 0, "Deathbringer Regent");
+    cast_with(&mut g, r, first);
+    assert!(
+        others.iter().all(|&x| zone(&g, x) == Zone::Battlefield),
+        "only four others"
+    );
+}
+
+#[test]
+fn deadwood_treefolk_returns_another_creature_card_on_entering_and_leaving() {
+    let mut g = game2();
+    let b1 = graveyard(&mut g, 0, "Grizzly Bears");
+    let t = hand(&mut g, 0, "Deadwood Treefolk");
+    cast_with(&mut g, t, pick(vec![Target::Object(b1)]));
+    assert_eq!(zone(&g, b1), Zone::Hand);
+    assert_eq!(g.obj(t).time_counters, 3);
+    let b2 = graveyard(&mut g, 0, "Llanowar Elves");
+    let m = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(m));
+    act(&mut g, Action::Target(Target::Object(t)));
+    let mut offered = Vec::new();
+    run(&mut g, |g| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            offered = object_targets(g);
+        }
+        pick(vec![Target::Object(b2)])(g)
+    });
+    assert_eq!(zone(&g, t), Zone::Graveyard);
+    assert!(!offered.contains(&t), "another: not the Treefolk itself");
+    assert_eq!(zone(&g, b2), Zone::Hand);
+}
+
+// 4 seats: chapter III's reflexive damage hits every opponent for the discarded card's mana value.
+#[test]
+fn summon_kujata_chapters() {
+    let mut g = multi(4);
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 2, "Grizzly Bears");
+    let k = hand(&mut g, 0, "Summon: Kujata");
+    act(&mut g, Action::Cast(k));
+    run(&mut g, pick(vec![Target::Object(a), Target::Object(b)]));
+    assert_eq!(
+        (zone(&g, a), zone(&g, b)),
+        (Zone::Graveyard, Zone::Graveyard),
+        "I: 3 to each of two"
+    );
+    assert!(g.keywords(k).has(Keywords::HASTE) && g.keywords(k).has(Keywords::TRAMPLE));
+    // II on seat 0's next turn (turn 7): up to three can't block.
+    let c = put(&mut g, 3, "Grizzly Bears");
+    advance(&mut g, |g| {
+        g.turn == 7 && matches!(g.pending, Pending::ChooseTarget(_))
+    });
+    run(&mut g, pick(vec![Target::Object(c)]));
+    assert!(g.keywords(c).has(Keywords::CANT_BLOCK));
+    // III on turn 11: discard Curtains' Call (mana value 6), then draw two.
+    advance(&mut g, |g| g.turn == 11 && !g.items.is_empty());
+    let cc = hand(&mut g, 0, "Curtains' Call");
+    advance(&mut g, |g| matches!(g.decision, Some(Decision::Discard { .. })));
+    let before = g.players[0].hand.len();
+    let start = life(&g);
+    act(&mut g, Action::Discard(cc));
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), before + 1);
+    assert_eq!(life(&g), vec![start[0], start[1] - 6, start[2] - 6, start[3] - 6]);
+}
+
+#[test]
+fn hunting_triad_makes_three_green_elf_warriors_or_reinforces() {
+    let mut g = game2();
+    let h = hand(&mut g, 0, "Hunting Triad");
+    cast_with(&mut g, h, first);
+    let elves = tokens(&g, 0, "Elf Warrior");
+    assert_eq!(elves.len(), 3);
+    assert!(elves
+        .iter()
+        .all(|&x| g.colors_of(x) == [false, false, false, false, true]));
+    assert!(elves.iter().all(|&x| (g.power(x), g.toughness(x)) == (1, 1)));
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let h2 = hand(&mut g, 0, "Hunting Triad");
+    act(&mut g, Action::Activate(h2, 0));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(zone(&g, h2), Zone::Graveyard);
+    assert_eq!((g.power(bears), g.toughness(bears)), (5, 5));
+}
