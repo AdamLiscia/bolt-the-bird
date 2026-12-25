@@ -7,6 +7,7 @@ use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
     W3cAWho as W,
 };
+use bolt_core::game::w3c_g::{Fx, W3cGEffect, W3cGPlus};
 use bolt_core::W4cMassAct as Act;
 use bolt_core::W4cMassKind::{Creature, NonFlier, Subtype, Token};
 use bolt_core::W4cMassTest::{NoneOf, OneOf};
@@ -53,6 +54,19 @@ fn modular(d: &mut CardDef, n: i32) {
         e: &SHARE,
     });
     may(d, When::Dies, vec![machine], vec![share]);
+}
+
+/// "Roll a d{sides}" table, as w3_c_g's.
+fn table(sides: u32, rows: Vec<(u32, Vec<Effect>)>) -> Effect {
+    let rows: Vec<(u32, Fx)> = rows
+        .into_iter()
+        .map(|(n, v)| (n, Box::leak(v.into_boxed_slice()) as Fx))
+        .collect();
+    Effect::LaneW3cG(W3cGEffect::RollTable {
+        sides,
+        plus: W3cGPlus::Nothing,
+        rows: Box::leak(rows.into_boxed_slice()),
+    })
 }
 
 /// "[scope] get +power/+toughness" as a static ability.
@@ -741,6 +755,65 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![another], vec![Effect::Counters { slot: 0, n: 1 }, hexproof]);
             },
         ),
+        // ---- Batch 6 ----
+        "Thundersteel Colossus" => s(&["Crew 2"], |d, _| {
+            let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+            d.activated[n].crew = 2;
+        }),
+        // Devoid as Unfathomable Truths'.
+        "Hope-Ender Coatl" => s(
+            &["Devoid", "When you cast this spell, counter target spell an opponent controls unless they pay {1}."],
+            |d, _| {
+                d.colors = [false; 5];
+                let theirs = Filter { controller: Controller::Opponent, ..SPELL };
+                on(d, When::CastThisSpell, vec![theirs], vec![Effect::CounterUnlessPays(0, 1, 1)]);
+            },
+        ),
+        "Ferocification" => s(
+            &[
+                "At the beginning of combat on your turn, choose one —",
+                "• Target creature you control gets +2/+0 until end of turn.",
+                "• Target creature you control gains menace and haste until end of turn.",
+            ],
+            |d, _| {
+                let modes = vec![
+                    Ability::new(vec![YOUR_CREATURE], vec![Effect::Pump { slot: 0, power: 2, toughness: 0 }]),
+                    Ability::new(vec![YOUR_CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::MENACE.with(Keywords::HASTE) }]),
+                ];
+                on_modal(d, When::BeginCombatYourTurn, None, modes);
+            },
+        ),
+        // As Case of the Ransacked Lab.
+        "Case of the Crimson Pulse" => s(
+            &[
+                "When this Case enters, discard a card, then draw two cards.",
+                "To solve — You have no cards in hand.",
+                "Solved — At the beginning of your upkeep, discard your hand, then draw two cards.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![discard(1), draw(2)]);
+                let to_solve = Condition::Both(Box::new(Condition::CaseUnsolved), Box::new(Condition::HandSizeExactly(0)));
+                conditional(d, When::EndStep { your_turn_only: true }, to_solve, vec![], vec![Effect::SolveCase]);
+                let upkeep = When::Upkeep { your_turn_only: true };
+                conditional(d, upkeep, Condition::CaseSolved, vec![], vec![Effect::YouDiscardHand, draw(2)]);
+            },
+        ),
+        // A d20 table as w3_c_g's.
+        "Contact Other Plane" => s(
+            &["Roll a d20.", "1—9 | Draw two cards.", "10—19 | Scry 2, then draw two cards.", "20 | Scry 3, then draw three cards."],
+            |d, _| {
+                let rows = vec![
+                    (1, vec![draw(2)]),
+                    (10, vec![Effect::Scry { n: 2 }, draw(2)]),
+                    (20, vec![Effect::Scry { n: 3 }, draw(3)]),
+                ];
+                spell(d, vec![], vec![table(20, rows)]);
+            },
+        ),
+        // Lane F's subtype discount, once per spell (a Treefolk Shaman costs {1} less, not {2}).
+        "Bosk Banneret" => s(&["Treefolk spells and Shaman spells you cast cost {1} less to cast."], |d, _| {
+            d.lp_f.spell_discount_subtypes = &["Treefolk", "Shaman"];
+        }),
         _ => None,
     }
 }
@@ -843,4 +916,10 @@ pub const W5_AC_SCRIPTED: &[&str] = &[
     "Agent of Erebos",
     "Just the Wind",
     "Foggy Nelson, On Retainer",
+    "Thundersteel Colossus",
+    "Hope-Ender Coatl",
+    "Ferocification",
+    "Case of the Crimson Pulse",
+    "Contact Other Plane",
+    "Bosk Banneret",
 ];

@@ -1811,3 +1811,108 @@ fn foggy_nelson_counters_and_hexproofs_another_creature() {
     assert_eq!(g.obj(bear).counters, 1);
     assert!(g.keywords(bear).has(Keywords::HEXPROOF));
 }
+
+// ---- Batch 6 ----
+
+#[test]
+fn thundersteel_colossus_becomes_a_creature_when_crewed() {
+    supported("Thundersteel Colossus");
+    let mut g = game2();
+    let v = put(&mut g, 0, "Thundersteel Colossus");
+    let crew = put(&mut g, 0, "Grizzly Bears");
+    let m = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(m));
+    assert!(!object_targets(&g).contains(&v), "not a creature yet");
+    act(&mut g, Action::Target(obj(crew)));
+    settle(&mut g);
+    let other = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(v, 0, other));
+    settle(&mut g);
+    assert!(g.obj(other).tapped);
+    let m = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(m));
+    assert!(object_targets(&g).contains(&v), "crewed");
+}
+
+#[test]
+fn hope_ender_coatl_taxes_an_opponents_spell_as_its_cast() {
+    supported("Hope-Ender Coatl");
+    let mut g = game2();
+    turn_of(&mut g, 4, 1);
+    let mercy = hand(&mut g, 1, "Angel's Mercy");
+    let c = hand(&mut g, 0, "Hope-Ender Coatl");
+    let before = life(&g)[1];
+    act(&mut g, Action::Cast(mercy));
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(0));
+    assert!(g.colors_of(c) == [false; 5], "devoid");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, want(vec![at(mercy), Action::No]));
+    assert_eq!(zone(&g, mercy), Zone::Graveyard);
+    assert_eq!(life(&g)[1], before, "countered");
+    assert_eq!(zone(&g, c), Zone::Battlefield);
+}
+
+#[test]
+fn ferocification_gives_menace_and_haste_at_combat() {
+    supported("Ferocification");
+    let mut g = game2();
+    put(&mut g, 0, "Ferocification");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let mut guard = 0;
+    while !g.legal_actions().contains(&Action::Mode(1)) {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Mode(1));
+    run(&mut g, want(vec![at(bear)]));
+    assert!(g.keywords(bear).has(Keywords::MENACE) && g.keywords(bear).has(Keywords::HASTE));
+    assert_eq!(pt(&g, bear), (2, 2));
+}
+
+#[test]
+fn case_of_the_crimson_pulse_loots_then_refills_once_solved() {
+    supported("Case of the Crimson Pulse");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Case of the Crimson Pulse");
+    let before = hand_len(&g, 0);
+    cast_with(&mut g, c, first);
+    assert_eq!(hand_len(&g, 0), before - 1 - 1 + 2);
+    let cards: Vec<ObjId> = g.players[0].hand.clone();
+    for x in cards {
+        g.move_card(x, Zone::Graveyard);
+    }
+    turn_of(&mut g, 5, 0);
+    assert_eq!(hand_len(&g, 0), 3, "two in the upkeep, one in the draw step");
+}
+
+#[test]
+fn contact_other_plane_draws_two_or_three() {
+    supported("Contact Other Plane");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Contact Other Plane");
+    let before = hand_len(&g, 0);
+    cast_with(&mut g, c, first);
+    let drawn = hand_len(&g, 0) + 1 - before;
+    assert!(drawn == 2 || drawn == 3, "drew {drawn}");
+}
+
+#[test]
+fn bosk_banneret_discounts_treefolk_and_shaman_spells() {
+    supported("Bosk Banneret");
+    let mut g = game_with(2, 0);
+    let forest = put(&mut g, 0, "Forest");
+    let c = hand(&mut g, 0, "Bosk Banneret");
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(c)),
+        "{{1}}{{G}} with one land"
+    );
+    put(&mut g, 0, "Bosk Banneret");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(c)),
+        "{{G}}: once, not twice"
+    );
+    cast_with(&mut g, c, first);
+    assert!(g.obj(forest).tapped);
+}
