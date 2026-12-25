@@ -323,7 +323,7 @@ fn every_lane_w5_r_card_is_supported() {
     // Spider-Man Noir: [needs:other][needs:count] "attacks alone" trigger that knows the creature; surveil X by its counters.
     // B'Elanna Torres, Scrapper: [needs:branch] reveal the top card, draw if an artifact, else two counters; the surveil is fine.
     // Gravebreaker Lamia: [needs:cost] spells cast from your graveyard only cost {1} less — W3cDSpells has FromGraveyardOrExile only.
-    // Temporal Fissure: [needs:copy] storm copies keep the original's target.
+    // (Temporal Fissure: scripted after pass 4; the old park was wrong, put_pending_copies asks each storm copy for a new target.)
     // Wrenn and Six: [needs:zone-cast] emblem granting retrace — W3cEGranted has no retrace.
     // The Final Days: [needs:token=2/2 B Horror][needs:count] X tokens by creature cards in your graveyard when cast from a graveyard.
     // Braids, Cabal Minion: [needs:other] W4cP3What has no "artifact, creature, or land".
@@ -1535,4 +1535,41 @@ fn emperor_mihail_casts_merfolk_from_the_top_and_pays_for_a_merfolk() {
     // Not a Merfolk: not from the top, and no token.
     let bears = on_top(&mut g, 0, "Grizzly Bears");
     assert!(!g.legal_actions().contains(&Action::Cast(bears)));
+}
+
+#[test]
+fn temporal_fissure_storms_and_each_copy_takes_a_new_target() {
+    supported("Temporal Fissure");
+    let mut g = game_n(4);
+    let ring2 = put(&mut g, 2, "Sol Ring");
+    let forest3 = named(&g, 3, "Forest")[0];
+    let ring1 = put(&mut g, 1, "Sol Ring");
+    let opt = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, opt, first);
+    let opt2 = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, opt2, first);
+    let tf = hand(&mut g, 0, "Temporal Fissure");
+    // The original at seat 2's Sol Ring (chosen on cast), then two storm copies: seat 3's Forest
+    // (any permanent, lands too) and seat 1's Sol Ring.
+    let mut aims = vec![obj(ring1), obj(forest3), obj(ring2)];
+    let mut asked = 0;
+    cast_with(&mut g, tf, |g: &Game| {
+        let l = g.legal_actions();
+        if l.iter().any(|a| matches!(a, Action::Target(Target::Object(..)))) {
+            asked += 1;
+            let aim = aims.pop().expect("three target choices");
+            assert!(l.contains(&Action::Target(aim)));
+            return Action::Target(aim);
+        }
+        l[0]
+    });
+    assert_eq!(asked, 3, "each copy chose its own target");
+    assert_eq!(zone(&g, ring2), Zone::Hand);
+    assert_eq!(zone(&g, forest3), Zone::Hand);
+    assert_eq!(zone(&g, ring1), Zone::Hand);
+    assert!(
+        g.players[2].hand.contains(&ring2) && g.players[3].hand.contains(&forest3),
+        "to the owner's hand"
+    );
+    assert_eq!(zone(&g, tf), Zone::Graveyard);
 }
