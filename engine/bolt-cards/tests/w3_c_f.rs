@@ -519,13 +519,20 @@ fn zephyrim_can_pay_squad_with_its_miracle_cost() {
 /// creature card from your graveyard to the battlefield".
 const BORROWERS: &[&str] = &[
     "Sauron, Lord of the Rings",
-    "Fatal Push",                 // w5_mm: revolt
-    "Lost Days",                  // w5_se
-    "Insectoid Exterminator",     // w5_sd: disappear = revolt
-    "Michelangelo, Game Master",  // w5_sd
-    "Lord Dregg, Insect Invader", // w5_sd
-    "Foot Mystic",                // w5_sd
-    "Temporal Cleansing",         // w5_sd
+    "Fatal Push",                          // w5_mm: revolt
+    "Boros Elite",                         // w5 ag/ah/ai
+    "Exquisite Huntmaster",                // w5 ag/ah/ai
+    "Infernal Captor",                     // w5 ag/ah/ai
+    "Kinsbaile Courier",                   // w5 ag/ah/ai
+    "Pegasus Guardian // Rescue the Foal", // w5 ag/ah/ai
+    "General Thunderbolt Ross",            // w5 ag/ah/ai
+    "Rakshasa Gravecaller",                // w5 ag/ah/ai
+    "Lost Days",                           // w5_se
+    "Insectoid Exterminator",              // w5_sd: disappear = revolt
+    "Michelangelo, Game Master",           // w5_sd
+    "Lord Dregg, Insect Invader",          // w5_sd
+    "Foot Mystic",                         // w5_sd
+    "Temporal Cleansing",                  // w5_sd
     // Push 5 card lanes that borrow this lane's pieces.
     "Fell Stinger",                // w5_d: exploit
     "Rot-Tide Gargantua",          // w5_h: exploit

@@ -359,6 +359,8 @@ fn no_other_card_turns_the_hooks_on() {
             || [
                 "Fatal Push",         // w5_mm
                 "Galvanic Discharge", // w5_mm
+                "Cursed Recording",
+                "Power Conduit",
                 "Selfless Police Captain",
                 "The Astonishing Ant-Man",
                 "Guiding Hydra",

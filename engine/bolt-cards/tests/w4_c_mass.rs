@@ -331,6 +331,12 @@ fn only_this_lanes_cards_use_its_effects_and_flags() {
     let mut names: Vec<&str> = bolt_cards::scripts::W4_C_MASS_SCRIPTED.to_vec();
     // Lane ready5's cards built on this lane.
     names.extend([
+        "Chaos Maw",
+        "Mu Yanling",
+        "Retract",
+        "Temporary Lockdown",
+        "Echoing Truth",
+        "Rough // Tumble",
         "Glistening Deluge", // w5_mn
         "Crippling Fear",
         "Knights' Charge",
