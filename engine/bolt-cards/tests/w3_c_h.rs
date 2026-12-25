@@ -350,9 +350,28 @@ fn no_other_card_turns_the_hooks_on() {
     let mut g = game2();
     let mut seen = 0;
     for (i, d) in set.defs.iter().enumerate() {
-        // Push 5 card lanes that borrow this lane's pieces: Mabel, Bitter Recluse (w5_b).
+        // Push 5 card lanes that borrow this lane's pieces: Crumbling Ashes, Mabel, Bitter Recluse
+        // (w5_b); Mister Hyde, Monster Within, Rhys, the Evermore (w5_e); Stocking the Pantry (w5_i);
+        // Riddle Gate Gargoyle, Tezzeret, Artifice Master (w5_m); Arcbound Crusher, Scrapyard
+        // Recombiner (w5_u); Arcbound Slith, Servant of the Scale (w5_w); Arcbound Worker (w5_x);
+        // Arcbound Stinger (w5_y).
         if bolt_cards::scripts::W3_C_H_SCRIPTED.contains(&d.name.as_str())
-            || ["Mabel, Bitter Recluse"].contains(&d.name.as_str())
+            || [
+                "Crumbling Ashes",
+                "Mabel, Bitter Recluse",
+                "Mister Hyde, Monster Within",
+                "Rhys, the Evermore",
+                "Stocking the Pantry",
+                "Riddle Gate Gargoyle",
+                "Tezzeret, Artifice Master",
+                "Arcbound Crusher",
+                "Scrapyard Recombiner",
+                "Arcbound Slith",
+                "Servant of the Scale",
+                "Arcbound Worker",
+                "Arcbound Stinger",
+            ]
+            .contains(&d.name.as_str())
         {
             continue;
         }

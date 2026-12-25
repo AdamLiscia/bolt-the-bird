@@ -382,9 +382,12 @@ fn quietly_untap(g: &mut Game, x: ObjId) {
 fn without_these_cards_the_lane_does_nothing() {
     let defs = &set("CMD").unwrap().defs;
     let mine = bolt_cards::scripts::W4_C_TRIGCOND_SCRIPTED;
+    // Push 5 card lanes that borrow this lane's pieces: Namor, Atlantean King (w5_t).
+    let borrowers = ["Namor, Atlantean King"];
     for d in defs.iter() {
         let uses = d.triggers.iter().any(|t| matches!(t.when, When::W4cTrigcond(_)));
-        assert_eq!(uses, mine.contains(&d.name.as_str()), "{}", d.name);
+        let name = d.name.as_str();
+        assert_eq!(uses, mine.contains(&name) || borrowers.contains(&name), "{name}");
     }
     for n in [2, 4] {
         let mut g = multi(n);

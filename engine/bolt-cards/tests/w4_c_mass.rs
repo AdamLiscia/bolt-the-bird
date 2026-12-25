@@ -335,8 +335,22 @@ fn only_this_lanes_cards_use_its_effects_and_flags() {
         "Knights' Charge",
         "Thundermaw Hellkite",
         "Angel of Glory's Rise",
-        // Push 5 card lanes built on this lane.
+        // Push 5 card lanes that borrow this lane's pieces.
         "Inundate",
+        "Ruinous Rampage",
+        "Brilliant Restoration",
+        "Brotherhood's End",
+        "Kederekt Leviathan",
+        "Boil",
+        "Displacement Wave",
+        "Filter Out",
+        "Meltdown",
+        "Copperhorn Scout",
+        "Festergloom",
+        "Slash the Ranks",
+        "Vicious Rivalry",
+        "Solar Blaze",
+        "Triumphant Reckoning",
     ]);
     for d in set("CMD").unwrap().defs.iter() {
         let text = format!("{d:?}");

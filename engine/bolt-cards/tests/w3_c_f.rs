@@ -517,8 +517,33 @@ fn zephyrim_can_pay_squad_with_its_miracle_cost() {
 
 /// Other lanes' cards built with this lane's pieces, which open its gate as its own do: "return a
 /// creature card from your graveyard to the battlefield".
-// Push 5 card lanes that borrow this lane's pieces: Fell Stinger (w5_d).
-const BORROWERS: &[&str] = &["Sauron, Lord of the Rings", "Fell Stinger"];
+const BORROWERS: &[&str] = &[
+    "Sauron, Lord of the Rings",
+    // Push 5 card lanes that borrow this lane's pieces.
+    "Fell Stinger",                // w5_d: exploit
+    "Rot-Tide Gargantua",          // w5_h: exploit
+    "Hidden Stockpile",            // w5_l: revolt
+    "Deadeye Harpooner",           // w5_m: revolt
+    "Captain America, Skybound",   // w5_n: a W3cF trigger
+    "Repository Skaab",            // w5_o: exploit
+    "Firemane Avenger",            // w5_p: battalion
+    "Mouse Trapper",               // w5_q: valiant
+    "Archpriest of Shadows",       // w5_r: backup
+    "Endless Foot Assault",        // w5_t: squad
+    "Roadkill Rodney",             // w5_t: squad
+    "Amphin Mutineer",             // w5_t: encore
+    "The Prydwen, Steel Flagship", // w5_t: an artifact-entered static
+    "Torens, Fist of the Angels",  // w5_t: training
+    "Ultron, Unlimited",           // w5_t: a W3cF trigger
+    "Galadhrim Brigade",           // w5_u: squad
+    "Ash, Party Crasher",          // w5_w: celebration
+    "Saiba Cryptomancer",          // w5_w: backup
+    "Boon-Bringer Valkyrie",       // w5_y: backup
+    // Their grown tokens: The Prydwen's Human Knight (an artifact-entered static) and Torens's
+    // Human Soldier (training).
+    "Human Knight",
+    "Human Soldier",
+];
 
 /// Whether `name` has this lane's pieces.
 fn uses_lane(name: &str) -> bool {
