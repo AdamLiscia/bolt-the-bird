@@ -131,7 +131,9 @@ pub fn script(name: &str) -> Option<Script> {
             &["Whenever you cast a spell, put the cards in your hand on the bottom of your library in any order, then draw that many cards."],
             |d, _| on(d, When::YouCast, vec![], vec![Effect::HandToBottomDrawThatMany(Who::You)]),
         ),
-        // As Broodhatch Nantuko: "you may" as MayContinue, "that many" the damage dealt.
+        // As Broodhatch Nantuko: "you may" as MayContinue, "that many" the damage dealt. Cap (as
+        // Broodhatch Nantuko): it triggers once per damage source, so simultaneous combat damage from
+        // two blockers asks "may" twice; the total made is still the damage dealt.
         "Saber Ants" => s(
             &["Whenever this creature is dealt damage, you may create that many 1/1 green Insect creature tokens."],
             |d, t| {
@@ -264,11 +266,6 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].your_turn_only = true;
             },
         ),
-        // "It must survive the damage": the counters go on only while it's on the battlefield.
-        "Siegehorn Ceratops" => s(
-            &["Enrage — Whenever this creature is dealt damage, put two +1/+1 counters on it."],
-            |d, _| on(d, When::DealtDamage, vec![], vec![Effect::CountersSelf { n: 2 }]),
-        ),
         // As Yuffie's.
         "Ninja of the New Moon" => s(&["Ninjutsu {3}{B}"], |d, _| {
             let ninja = Effect::LaneLpCl(bolt_core::LpClEffect::Ninjutsu);
@@ -326,14 +323,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Attacks, vec![], vec![token(t.treasure, 1)]);
                 let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
                 d.activated[n].crew = 1;
-            },
-        ),
-        // Afflict 2 as Neheb, the Eternal's afflict 3.
-        "Eternal of Harsh Truths" => s(
-            &["Afflict 2", "Whenever this creature attacks and isn't blocked, draw a card."],
-            |d, _| {
-                on(d, When::BecomesBlocked, vec![], vec![Effect::LoseLife { who: Who::OpponentThatPlayer, n: 2 }]);
-                on(d, When::AttacksAndIsntBlocked, vec![], vec![draw(1)]);
             },
         ),
         "Turntimber Grove" => s(
@@ -469,15 +458,9 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![CREATURE], fx);
             },
         ),
-        // Jump-start as Chemister's Insight's.
-        "Gravitic Punch" => s(
-            &["Target creature you control deals damage equal to its power to target player.", "Jump-start"],
-            |d, _| {
-                spell(d, vec![YOUR_CREATURE, Filter::PLAYER], vec![Effect::DamageEqualSlotPower { from: 0, to: 1 }]);
-                d.zones.w3c_e.ways = vec![bolt_core::W3cEWay::JUMP_START];
-            },
-        ),
-        // "Your second main phase" and "if tapped" as Kona's.
+        // "Your second main phase" and "if tapped" as Kona's. Cap (Kona's recipe):
+        // PostcombatMainYourTurn fires in every postcombat main phase, so an extra combat makes it
+        // trigger again in the third main phase.
         "Savior of the Small" => s(
             &["Survival — At the beginning of your second main phase, if this creature is tapped, return target creature card with mana value 3 or less from your graveyard to your hand."],
             |d, _| {
@@ -722,7 +705,6 @@ pub const W5_AG_SCRIPTED: &[&str] = &[
     "Ondu Champion",
     "Moonveil Dragon",
     "Steadfast Unicorn",
-    "Siegehorn Ceratops",
     "Ninja of the New Moon",
     "Devils' Playground",
     "Glitterfang",
@@ -732,7 +714,6 @@ pub const W5_AG_SCRIPTED: &[&str] = &[
     "Sculpted Perfection",
     "Disruptive Student",
     "Careening Mine Cart",
-    "Eternal of Harsh Truths",
     "Turntimber Grove",
     "Overwhelmed Apprentice",
     "Elvish Archivist",
@@ -748,7 +729,6 @@ pub const W5_AG_SCRIPTED: &[&str] = &[
     "Efreet Flamepainter",
     "Hands of Binding",
     "Portent of Betrayal",
-    "Gravitic Punch",
     "Savior of the Small",
     "Salvager of Ruin",
     "Skyskipper Duo",

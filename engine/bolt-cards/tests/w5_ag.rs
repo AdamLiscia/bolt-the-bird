@@ -445,6 +445,9 @@ fn every_lane_w5_ag_card_is_supported() {
     // Vexing Devil: [needs:multiplayer] "any opponent may" (OpponentMay asks one opponent)
     // Breaking of the Fellowship: [needs:choice] two creatures of one opponent that must differ (no pairing), and the Ring tempts you
     // Cloudchaser Kestrel: [needs:other] target permanent becomes white until end of turn
+    // Siegehorn Ceratops: [needs:other] one enrage trigger for simultaneous combat damage
+    // Eternal of Harsh Truths: [needs:keyword-trigger] attacks-and-isn't-blocked when attacking a planeswalker
+    // Gravitic Punch: [needs:other] damage-equal-to-power fizzles if the creature is an illegal target
     for name in bolt_cards::scripts::W5_AG_SCRIPTED {
         supported(name);
     }
@@ -627,6 +630,16 @@ fn knight_of_dusks_shadow_stops_opponents_gaining_life() {
     act(&mut g, Action::Activate(potion, 0));
     settle(&mut g);
     assert_eq!(life(&g)[1], 40);
+    // 4 seats: seat 2 can't gain life, and seat 0 still can.
+    let mut g = multi(4);
+    put(&mut g, 0, "Knight of Dusk's Shadow");
+    gain_three(&mut g);
+    assert_eq!(life(&g)[0], 43, "you still gain");
+    let potion = put(&mut g, 2, "Potion of Healing");
+    turn_of(&mut g, 5, 2);
+    act(&mut g, Action::Activate(potion, 0));
+    settle(&mut g);
+    assert_eq!(life(&g)[2], 40);
 }
 
 #[test]
@@ -858,16 +871,6 @@ fn steadfast_unicorn_only_on_your_turn() {
 }
 
 #[test]
-fn siegehorn_ceratops_grows_when_damaged() {
-    let mut g = game2();
-    let c = put(&mut g, 0, "Siegehorn Ceratops");
-    let pinger = hand(&mut g, 0, "Raging Swordtooth");
-    cast_with(&mut g, pinger, first);
-    assert_eq!(g.obj(c).counters, 2);
-    assert_eq!(pt(&g, c), (4, 4));
-}
-
-#[test]
 fn ninja_of_the_new_moon_has_ninjutsu() {
     let mut g = game2();
     let bears = put(&mut g, 0, "Grizzly Bears");
@@ -1000,24 +1003,6 @@ fn careening_mine_cart_makes_a_treasure_when_it_attacks() {
     assert!(g.types_of(cart).creature);
     attack(&mut g, &[cart], 1, first);
     assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
-}
-
-#[test]
-fn eternal_of_harsh_truths_draws_unblocked_and_afflicts_the_blocker() {
-    let mut g = game2();
-    let e = put(&mut g, 0, "Eternal of Harsh Truths");
-    let h = hand_len(&g, 0);
-    attack(&mut g, &[e], 1, first);
-    to_main2(&mut g, first);
-    assert_eq!(hand_len(&g, 0), h + 1);
-    let mut g = multi(4);
-    let e = put(&mut g, 0, "Eternal of Harsh Truths");
-    let blocker = put(&mut g, 2, "Grizzly Bears");
-    let h = hand_len(&g, 0);
-    attack(&mut g, &[e], 2, first);
-    block_and_finish(&mut g, blocker, e);
-    assert_eq!(life(&g), vec![40, 40, 38, 40]);
-    assert_eq!(hand_len(&g, 0), h, "blocked");
 }
 
 #[test]
@@ -1214,6 +1199,16 @@ fn mu_yanling_makes_unblockable_draws_and_ultimates() {
     settle(&mut g);
     assert!(g.obj(theirs).tapped);
     assert_eq!(g.extra_turns, vec![0]);
+    // 4 seats: every opponent's creatures tap, yours don't.
+    let mut g = multi(4);
+    let mu = put(&mut g, 0, "Mu Yanling");
+    g.objects[mu.0 as usize].loyalty = 10;
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs: Vec<ObjId> = (1..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+    act(&mut g, Action::Loyalty(mu, 2));
+    settle(&mut g);
+    assert!(theirs.iter().all(|&c| g.obj(c).tapped), "seats 1-3");
+    assert!(!g.obj(mine).tapped);
 }
 
 #[test]
@@ -1230,6 +1225,16 @@ fn efreet_flamepainter_recasts_a_spell_from_your_graveyard() {
     act(&mut g, Action::Cast(bolt));
     run(&mut g, pick(vec![Target::Player(1)]));
     assert_eq!(life(&g)[1], 40 - 1 - 3);
+    assert_eq!(g.obj(bolt).zone, Zone::Exile);
+    // 4 seats: it attacks seat 2, and the free Bolt goes at seat 2.
+    let mut g = multi(4);
+    let e = put(&mut g, 0, "Efreet Flamepainter");
+    let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+    attack(&mut g, &[e], 2, first);
+    to_free_cast(&mut g, 0);
+    act(&mut g, Action::Cast(bolt));
+    run(&mut g, pick(vec![Target::Player(2)]));
+    assert_eq!(life(&g), vec![40, 40, 40 - 1 - 3, 40]);
     assert_eq!(g.obj(bolt).zone, Zone::Exile);
 }
 
@@ -1248,6 +1253,30 @@ fn hands_of_binding_freezes_and_ciphers() {
     assert_eq!(zone(&g, h), Zone::Exile, "encoded");
     turn_of(&mut g, 4, 1);
     assert!(g.obj(theirs).tapped, "doesn't untap");
+    // 4 seats: the encoded creature hits seat 2, and the copy taps seat 2's creature.
+    let mut g = multi(4);
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let first_target = put(&mut g, 1, "Grizzly Bears");
+    let far = put(&mut g, 2, "Grizzly Bears");
+    let h = hand(&mut g, 0, "Hands of Binding");
+    cast_with(
+        &mut g,
+        h,
+        want(vec![at(first_target), Action::Yes, Action::Pick(mine), at(mine)]),
+    );
+    assert_eq!(zone(&g, h), Zone::Exile, "encoded");
+    assert!(!g.obj(far).tapped);
+    attack(&mut g, &[mine], 2, first);
+    to_free_cast(&mut g, 0);
+    assert_eq!(life(&g), vec![40, 40, 38, 40]);
+    let copy = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Cast(_)))
+        .expect("the cipher copy may be cast");
+    act(&mut g, copy);
+    run(&mut g, want(vec![at(far)]));
+    assert!(g.obj(far).tapped, "the copy");
 }
 
 #[test]
@@ -1265,21 +1294,6 @@ fn portent_of_betrayal_threatens_and_scries() {
     assert_eq!(g.obj(theirs).controller, 0);
     assert!(!g.obj(theirs).tapped);
     assert!(g.keywords(theirs).has(Keywords::HASTE));
-}
-
-#[test]
-fn gravitic_punch_hits_a_far_player_and_jumps_start() {
-    let mut g = multi(4);
-    let angel = put(&mut g, 0, "Serra Angel");
-    let punch = hand(&mut g, 0, "Gravitic Punch");
-    cast_with(&mut g, punch, want(vec![at(angel), face(2)]));
-    assert_eq!(life(&g), vec![40, 40, 36, 40]);
-    assert_eq!(zone(&g, punch), Zone::Graveyard);
-    hand(&mut g, 0, "Shock");
-    let jump = g.legal_actions().into_iter().find(
-        |a| matches!(a, Action::CastFromGraveyard(x) | Action::CastFromGraveyardAs(x, _) if *x == punch),
-    );
-    assert!(jump.is_some(), "jump-start");
 }
 
 #[test]
@@ -1391,6 +1405,27 @@ fn exquisite_huntmaster_leaves_an_elf_and_has_encore() {
     settle(&mut g);
     assert_eq!(tokens(&g, 0, "Exquisite Huntmaster").len(), 3, "one per opponent");
     assert_eq!(zone(&g, h), Zone::Exile);
+    // Each encore token must attack a different opponent.
+    let made = tokens(&g, 0, "Exquisite Huntmaster");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    let mut defenders = vec![];
+    for &c in &made {
+        let attacks: Vec<Action> = g
+            .legal_actions()
+            .into_iter()
+            .filter(|a| matches!(*a, Action::Attack(x) | Action::AttackPlayer(x, _) | Action::AttackPlaneswalker(x, _) if x == c))
+            .collect();
+        assert_eq!(attacks.len(), 1, "only the attack on its own opponent");
+        assert!(!can(&g, Action::FinishAttacks));
+        act(&mut g, attacks[0]);
+    }
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g);
+    for &c in &made {
+        defenders.push(g.defending_player(c));
+    }
+    defenders.sort();
+    assert_eq!(defenders, vec![1, 2, 3]);
 }
 
 #[test]
@@ -1401,6 +1436,13 @@ fn cacophony_scamp_sacrifices_to_proliferate_and_pings_on_death() {
     to_main2(&mut g, want(vec![Action::Yes, face(1)]));
     assert_eq!(zone(&g, scamp), Zone::Graveyard);
     assert_eq!(life(&g)[1], 38);
+    // 4 seats: it hits seat 2, and the death ping goes at seat 2.
+    let mut g = multi(4);
+    let scamp = put(&mut g, 0, "Cacophony Scamp");
+    attack(&mut g, &[scamp], 2, first);
+    to_main2(&mut g, want(vec![Action::Yes, face(2)]));
+    assert_eq!(zone(&g, scamp), Zone::Graveyard);
+    assert_eq!(life(&g), vec![40, 40, 38, 40]);
 }
 
 fn token_def(name: &str) -> usize {
@@ -1559,11 +1601,14 @@ fn dutiful_attendant_returns_another_creature_card() {
     let shock = hand(&mut g, 0, "Shock");
     let mut seen = vec![];
     cast_with(&mut g, shock, |g| {
-        if g.items.is_empty() || matches!(g.pending, Pending::ChooseTarget(_)) {
+        // The dies trigger's target, chosen once the Attendant is in the graveyard.
+        if g.obj(a).zone == Zone::Graveyard && matches!(g.pending, Pending::ChooseTarget(_)) {
             seen.extend(object_targets(g));
         }
         want(vec![at(a), at(bears)])(g)
     });
+    assert!(seen.contains(&bears));
+    assert!(!seen.contains(&a), "not itself");
     assert_eq!(zone(&g, bears), Zone::Hand);
     assert_eq!(zone(&g, a), Zone::Graveyard);
 }
@@ -1621,6 +1666,16 @@ fn acquisition_octopus_draws_as_a_creature_and_as_equipment() {
     attack(&mut g, &[bears], 1, first);
     to_main2(&mut g, first);
     assert_eq!(hand_len(&g, 0), h + 1);
+    // 4 seats: it hits seat 2 and draws.
+    let mut g = multi(4);
+    let o = put(&mut g, 0, "Acquisition Octopus");
+    let h = hand_len(&g, 0);
+    attack(&mut g, &[o], 2, first);
+    to_main2(&mut g, first);
+    assert_eq!(hand_len(&g, 0), h + 1);
+    let l = life(&g);
+    assert!(l[2] < 40);
+    assert_eq!((l[1], l[3]), (40, 40));
 }
 
 #[test]
