@@ -255,6 +255,62 @@ fn every_lane_w5_pb_card_is_supported() {
     // Dungeon Geists: [needs:other] the tapped creature doesn't untap for as long as you control this creature.
     // Impact Resonance: [needs:count] X is the greatest damage dealt by a source this turn, divided among any number of creatures.
     // Adarkar Valkyrie: [needs:other] delayed "when target creature dies this turn" (any graveyard), return it under your control.
+    // Round 2 parks:
+    // Prowess of the Fair: [needs:keyword-trigger] another nontoken Elf put into YOUR graveyard (by owner) from the battlefield.
+    // Sylvan Messenger: [needs:other] reveal the top four, all Elf cards to hand, the rest on the bottom in any order.
+    // Roots of Wisdom: [needs:branch] mill three, return a land or Elf card; if you can't, draw.
+    // Lys Alana Scarblade: [needs:cost] discard an Elf card as a cost.
+    // Poison the Cup: [needs:branch] scry 2 if this spell was foretold.
+    // Ethereal Valkyrie: [needs:cost] exile a card from hand face down as foretold, cost its mana cost reduced by {2}.
+    // Tales of the Ancestors: [needs:count] each player draws up to the most cards in hand.
+    // Battlemage's Bracers: [needs:copy] copy an activated ability of the equipped creature.
+    // Reconstruct History: [needs:other] up to one target card of each of five types (no instant/planeswalker card filters).
+    // Pyromancer's Goggles: [needs:copy] copy the red instant or sorcery its mana paid for.
+    // Radiant Performer: [needs:copy] copy a spell for each other legal target.
+    // Jaya Ballard: [needs:other] discard up to three then draw that many, and the graveyard-casting emblem.
+    // Spawning Kraken: [needs:token=9/9 blue Kraken creature][needs:keyword-trigger] Kraken/Leviathan/Octopus/Serpent you control deals combat damage to a player.
+    // Sequence Engine: [needs:count] the Fractal gets X +1/+1 counters (only X/X base tokens); mana value exactly X in a graveyard.
+    // Spectral Searchlight: [needs:choice][needs:multiplayer] a player of your choice adds one mana of any color they choose.
+    // Guardian Archon: [needs:choice][needs:multiplayer] secretly choose an opponent; protection from that player.
+    // Bold Plagiarist: [needs:counters] same number and kind of counters an opponent puts on their creature.
+    // Scholarship Sponsor: [needs:count][needs:multiplayer] each player behind on lands searches for up to the difference.
+    // Deathbringer Liege: [needs:other] "other white / other black creatures you control" lords; destroy target creature if it's tapped.
+    // Gideon, Champion of Justice: [needs:count] loyalty per creature target opponent controls; P/T equal to loyalty.
+    // Magister of Worth: [needs:other] will of the council grace/condemnation vote.
+    // Victory Chimes: [needs:choice][needs:multiplayer] a player of your choice adds {C}.
+    // Author of Shadows: [needs:zone-cast] choose a nonland card exiled this way; cast it with any-color mana.
+    // Sproutback Trudge: [needs:cost][needs:zone-cast] {X} less by life gained this turn; cast from graveyard at your end step if you gained life.
+    // Catti-brie of Mithral Hall: [needs:counters] counters per attached Equipment; remove all counters, X damage by the number removed.
+    // Desert: [needs:other] activate only during the end of combat step.
+    // Rod of Absorption: [needs:zone-cast] exile instants and sorceries as they resolve, cast them free by total mana value.
+    // Minimus Containment: [needs:other] enchanted permanent becomes a Treasure artifact and loses all other abilities.
+    // Immovable Rod: [needs:other] optional untap, venture on untap, loses abilities for as long as it stays tapped.
+    // Nihiloor: [needs:choice][needs:multiplayer] tap one of yours per opponent, steal by power while you control Nihiloor.
+    // Vanish into Memory: [needs:count] draw by power, return at your next upkeep, discard by toughness.
+    // Dead Man's Chest: [needs:zone-cast] exile cards equal to its power, cast them with any mana.
+    // Death Tyrant: [needs:keyword-trigger] an attacking creature you control or a blocking creature an opponent controls dies.
+    // Fiendlash: [needs:keyword-trigger] whenever equipped creature is dealt damage, it deals damage equal to its power.
+    // Hellish Rebuke: [needs:other] grant opponents' permanents a damage-to-you trigger until end of turn.
+    // Bag of Devouring: [needs:random] d10; exile your sacrificed nontoken artifacts and creatures.
+    // Sigarda's Vanguard: [needs:choice] any number of creatures with different powers gain double strike.
+    // Kurbis, Harvest Celebrant: [needs:count] counters equal to the mana spent to cast it.
+    // Sigardian Zealot: [needs:choice] any number of creatures with different powers.
+    // Gorex, the Tombshell: [needs:cost][needs:random] exile any number of creature cards as a cost; random exiled card to hand.
+    // Prowling Geistcatcher: [needs:other] exile the sacrificed creature, return them all when it leaves.
+    // Ravenous Rotbelly: [needs:count] sacrifice up to three Zombies; each opponent sacrifices that many.
+    // Ghouls' Night Out: [needs:choice] for each player, choose a creature card in their graveyard; Zombies with decayed.
+    // Rooftop Storm: [needs:cost] {0} alternative cost for Zombie creature spells from any zone.
+    // Shadow Kin: [needs:copy] becomes a copy of a milled creature card, keeping this ability.
+    // Curse of the Restless Dead: [needs:keyword-trigger] a land enchanted player controls enters.
+    // Empty the Laboratory: [needs:count] sacrifice X Zombies, reveal until that many Zombie creature cards.
+    // Dovin, Grand Arbiter: [needs:keyword-trigger] +1 delayed loyalty on your creatures' combat damage; -7 top ten pick three.
+    // Rattlechains: [needs:other] Spirit spells as though they had flash (no Spirit-only flash grant).
+    // Geist of Saint Traft: [needs:multiplayer][needs:choice] tapped and attacking Angel at 3+ seats (whom it attacks), exiled at end of combat.
+    // Breath of the Sleepless: [needs:other] Spirit flash grant; creature cast during an opponent's turn trigger.
+    // Shadowgrange Archfiend: [needs:madness] madness with a life payment; greatest-power sacrifice per opponent, gain by the greatest.
+    // Midnight Arsonist: [needs:count] up to X targets, artifacts without mana abilities.
+    // Katsumasa, the Animator: [needs:other] animate a noncreature artifact (1/1 unless a Vehicle); counters on up to three targets.
+    // Raff Capashen, Ship's Mage: [needs:other] historic spells as though they had flash.
     for &name in bolt_cards::scripts::W5_PB_SCRIPTED {
         supported(name);
     }
@@ -482,4 +538,139 @@ fn chromeshell_crab_swaps_creatures_with_a_far_opponent_as_it_turns_up() {
     assert!(!g.obj(crab).face_down);
     assert_eq!(g.obj(theirs).controller, 0);
     assert_eq!(g.obj(mine).controller, 2);
+}
+
+#[test]
+fn essence_pulse_shrinks_every_creature_by_the_life_you_gained() {
+    supported("Essence Pulse");
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let ep = hand(&mut g, 0, "Essence Pulse");
+    cast_with(&mut g, ep, first);
+    assert_eq!(life(&g), vec![42, 40]);
+    assert_eq!(
+        (g.obj(mine).zone, g.obj(theirs).zone),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    assert_eq!(
+        (g.power(angel), g.toughness(angel)),
+        (2, 2),
+        "-2/-2: this spell's 2 life"
+    );
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.toughness(angel), 4, "until end of turn");
+}
+
+#[test]
+fn herons_grace_champion_pumps_your_other_humans_only() {
+    supported("Heron's Grace Champion");
+    let mut g = game2();
+    let human = put(&mut g, 0, "Thraben Inspector"); // a Human Soldier, 1/2
+    let cat = put(&mut g, 0, "Savannah Lions");
+    let theirs = put(&mut g, 1, "Thraben Inspector");
+    let h = hand(&mut g, 0, "Heron's Grace Champion");
+    cast_with(&mut g, h, first);
+    assert_eq!((g.power(human), g.toughness(human)), (2, 3));
+    assert!(g.keywords(human).has(Keywords::LIFELINK));
+    assert_eq!(g.power(cat), 2, "not a Human");
+    assert!(
+        !g.keywords(theirs).has(Keywords::LIFELINK) && g.power(theirs) == 1,
+        "yours"
+    );
+    assert_eq!(g.power(h), 3, "other Humans");
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.power(human), 1, "until end of turn");
+    assert!(!g.keywords(human).has(Keywords::LIFELINK));
+}
+
+#[test]
+fn arashi_shoots_one_flier_or_channels_at_every_flier() {
+    supported("Arashi, the Sky Asunder");
+    let mut g = game2();
+    let arashi = put(&mut g, 0, "Arashi, the Sky Asunder");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let birds = put(&mut g, 1, "Birds of Paradise");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let a = Action::ActivateX {
+        id: arashi,
+        n: 0,
+        victim: None,
+        x: 2,
+    };
+    activate(&mut g, a);
+    run(&mut g, |g: &Game| {
+        assert!(!object_targets(g).contains(&bears), "flying only");
+        pick(vec![Target::Object(angel)])(g)
+    });
+    assert_eq!(g.obj(angel).damage, 2);
+    let card = hand(&mut g, 0, "Arashi, the Sky Asunder");
+    let a = Action::ActivateX {
+        id: card,
+        n: 1,
+        victim: None,
+        x: 1,
+    };
+    activate(&mut g, a);
+    settle(&mut g);
+    assert_eq!(g.obj(card).zone, Zone::Graveyard, "discarded");
+    assert_eq!(g.obj(birds).zone, Zone::Graveyard);
+    assert_eq!(g.obj(angel).damage, 3);
+    assert_eq!(g.obj(bears).damage, 0);
+}
+
+#[test]
+fn gisa_and_geralf_mill_four_and_cast_one_zombie_a_turn_from_the_graveyard() {
+    supported("Gisa and Geralf");
+    let mut g = game2();
+    let lib = g.players[0].library.len();
+    let gg = hand(&mut g, 0, "Gisa and Geralf");
+    cast_with(&mut g, gg, first);
+    assert_eq!(g.players[0].library.len(), lib - 4);
+    let z1 = graveyard(&mut g, 0, "Diregraf Ghoul");
+    let z2 = graveyard(&mut g, 0, "Diregraf Ghoul");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    // The lane E way's cast action for a graveyard card.
+    let way = |g: &Game, c: ObjId| {
+        g.legal_actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::CastFromGraveyardAs(x, _) if *x == c))
+    };
+    assert!(way(&g, bears).is_none(), "a Zombie creature spell");
+    let a = way(&g, z1).expect("a Zombie from the graveyard");
+    act(&mut g, a); // picks the way, then the cast itself (as tests/w3_c_e.rs's)
+    act(&mut g, Action::Cast(z1));
+    settle(&mut g);
+    assert_eq!(g.obj(z1).zone, Zone::Battlefield);
+    assert!(way(&g, z2).is_none(), "once each turn");
+    turn_of(&mut g, 4, 1);
+    assert!(way(&g, z2).is_none(), "your turns only");
+    turn_of(&mut g, 5, 0);
+    assert!(way(&g, z2).is_some());
+}
+
+#[test]
+fn imperial_recovery_unit_returns_a_small_creature_or_vehicle_card_as_it_attacks() {
+    supported("Imperial Recovery Unit");
+    let mut g = game2();
+    let iru = put(&mut g, 0, "Imperial Recovery Unit");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let copter = graveyard(&mut g, 0, "Smuggler's Copter"); // a Vehicle, mana value 2
+    let angel = graveyard(&mut g, 0, "Serra Angel"); // mana value 5
+    let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+    activate(&mut g, Action::ActivateWith(iru, 0, bears));
+    settle(&mut g);
+    assert!(g.types_of(iru).creature, "crewed");
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(iru));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, |g: &Game| {
+        let t = object_targets(g);
+        assert!(!t.contains(&angel) && !t.contains(&bolt), "{t:?}");
+        pick(vec![Target::Object(copter)])(g)
+    });
+    assert_eq!(g.obj(copter).zone, Zone::Hand);
 }

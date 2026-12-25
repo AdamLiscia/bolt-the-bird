@@ -8,7 +8,7 @@ use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
     W3cAWho as W,
 };
-use bolt_core::{LpPaEffect, S13Effect};
+use bolt_core::{LpPaEffect, S13Effect, W3cECards, W3cEOnce, W3cEWay};
 
 /// Count on resolution, then do it.
 fn run(n: N, what: Do) -> Effect {
@@ -136,6 +136,66 @@ pub fn script(name: &str) -> Option<Script> {
                 may(d, When::TurnedFaceUp, vec![YOUR_CREATURE, OPP_CREATURE], vec![swap]);
             },
         ),
+        // ---- Round 2 ----
+        // X counts this spell's 2 life too (W3cA counts on resolution).
+        "Essence Pulse" => s(
+            &["You gain 2 life. Each creature gets -X/-X until end of turn, where X is the amount of life you gained this turn."],
+            |d, _| {
+                let all = On::Each(W::Everyone, What::CREATURE);
+                let shrink = run(N::LifeGained(W::You), Do::Pump { on: all, power: -1, toughness: -1 });
+                spell(d, vec![], vec![Effect::GainLife { who: Who::You, n: 2 }, shrink]);
+            },
+        ),
+        "Heron's Grace Champion" => s(
+            &["When this creature enters, other Humans you control get +1/+1 and gain lifelink until end of turn."],
+            |d, _| {
+                let humans = On::Each(W::You, What { creature: true, ..What::sub(&["Human"]).other() });
+                let pump = run(N::Fixed(1), Do::Pump { on: humans, power: 1, toughness: 1 });
+                on(d, When::Enters, vec![], vec![pump, W3cAEffect::Grant(humans, Keywords::LIFELINK).effect()]);
+            },
+        ),
+        // Channel as Boseiju's (discard from hand as the cost); "it" is Arashi, the source.
+        "Arashi, the Sky Asunder" => s(
+            &[
+                "{X}{G}, {T}: Arashi deals X damage to target creature with flying.",
+                "Channel — {X}{G}{G}, Discard this card: It deals X damage to each creature with flying.",
+            ],
+            |d, _| {
+                let flier = Filter { creature_needs_flying: true, ..CREATURE };
+                activated(d, "{X}{G}", true, vec![flier], vec![Effect::DamageX { to: Recipient::Target(0) }]);
+                let fliers = On::Each(W::Everyone, What { keywords: Some(Keywords::FLYING), ..What::CREATURE });
+                let n = activated(d, "{X}{G}{G}", false, vec![], vec![run(N::X, Do::Damage(To::Objects(fliers)))]);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        // The graveyard permission is a lane E way (game/w3c_e.rs).
+        "Gisa and Geralf" => s(
+            &[
+                "When Gisa and Geralf enters, mill four cards.",
+                "Once during each of your turns, you may cast a Zombie creature spell from your graveyard.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Mill { who: Who::You, n: 4 }]);
+                let cards = W3cECards::CreatureOfSubtypes(&["Zombie"]);
+                d.zones.w3c_e.ways = vec![W3cEWay { cards, once: W3cEOnce::EachYourTurn, ..W3cEWay::NONE }];
+            },
+        ),
+        "Imperial Recovery Unit" => s(
+            &[
+                "Whenever this Vehicle attacks, return target creature or Vehicle card with mana value 2 or less from your graveyard to your hand.",
+                "Crew 2",
+            ],
+            |d, _| {
+                let card = Filter {
+                    grpc_creature_or_vehicle: true,
+                    max_mana_value: Some(2),
+                    ..graveyard_cards(false, Controller::You)
+                };
+                on(d, When::Attacks, vec![card], vec![Effect::Bounce(0)]);
+                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+                d.activated[n].crew = 2;
+            },
+        ),
         _ => None,
     }
 }
@@ -150,4 +210,9 @@ pub const W5_PB_SCRIPTED: &[&str] = &[
     "Dread Summons",
     "Llanowar Reborn",
     "Chromeshell Crab",
+    "Essence Pulse",
+    "Heron's Grace Champion",
+    "Arashi, the Sky Asunder",
+    "Gisa and Geralf",
+    "Imperial Recovery Unit",
 ];
