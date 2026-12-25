@@ -283606,5 +283606,14 @@
    "type_line": "Sorcery",
    "oracle_text": "Destroy all artifacts and enchantments."
   }
+ },
+ {
+  "token": "drone_1_1_artifact_flying_blocks_fliers"
+ },
+ {
+  "token": "ox_2_4_white"
+ },
+ {
+  "token": "spirit_2_2_white_flying"
  }
 ]

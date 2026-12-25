@@ -2086,6 +2086,10 @@ pub const GROWN_TOKENS: &[&str] = &[
     "dinosaur_1_1_red_haste",        // Forbidden Friendship
     "hellion_4_4_red_haste",         // Hellion Crucible
     "pirate_1_1_red_menace_haste",   // Daring Piracy (f3's ask; the card waits for core-small2)
+    // Cards push 5, token lane TK (round 4 of the token asks).
+    "drone_1_1_artifact_flying_blocks_fliers", // Pinnacle Emissary, Station Monitor
+    "ox_2_4_white",                            // Ox Drover, Transmogrifying Wand
+    "spirit_2_2_white_flying",                 // Phantom Interference
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -4590,6 +4594,34 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             1,
             Keywords::MENACE.with(Keywords::HASTE),
             [false, false, false, true, false],
+        )),
+        // ---- Cards push 5, token lane TK ----
+        // Pinnacle Emissary, Station Monitor (and Desculpting Blast): "a 1/1 colorless Drone artifact
+        // creature token with flying and "This token can block only creatures with flying."" (core
+        // lane small's `block_only_fliers`).
+        "drone_1_1_artifact_flying_blocks_fliers" => {
+            let mut t = token("Drone", "Drone", 1, 1, Keywords::FLYING, [false; 5]);
+            t.types.artifact = true;
+            t.lp_pb.w5c_small.block_only_fliers = true;
+            Some(t)
+        }
+        // Ox Drover, Transmogrifying Wand: "a 2/4 white Ox creature token".
+        "ox_2_4_white" => Some(token(
+            "Ox",
+            "Ox",
+            2,
+            4,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Phantom Interference: "a 2/2 white Spirit creature token with flying".
+        "spirit_2_2_white_flying" => Some(token(
+            "Spirit",
+            "Spirit",
+            2,
+            2,
+            Keywords::FLYING,
+            [true, false, false, false, false],
         )),
         _ => None,
     }
