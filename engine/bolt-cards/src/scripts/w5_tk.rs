@@ -78,8 +78,8 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         // The chapters as Befriending the Moths'; chapter II as Tersa Lightshatter's ("up to two"
         // includes none, so it's the "may"); the back's copy as Tempestra's (haste for as long as the
-        // token lasts). Cap (Kiki-Jiki's recipe): the copy is sacrificed at the end step of the
-        // turn it was made, even if made during that end step.
+        // token lasts). A copy made during an end step lasts until the next turn's end step (the
+        // engine sacrifices these once, as the end step begins), which is the rule.
         "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki" => s(
             &[
                 "I \u{2014} Create a 2/2 red Goblin Shaman creature token with \"Whenever this token attacks, create a Treasure token.\"",

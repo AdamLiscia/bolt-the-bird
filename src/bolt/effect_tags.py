@@ -281,7 +281,12 @@ def text_tags(oracle_text: str) -> set[str]:
 
 # Pinned rows: none. Version 2 (2026-12-08, Adam: unpin at the next farm switch) dropped the four pins the phase-2
 # multiplayer lanes needed (Breena, It That Betrays, Kediss, Stalking Leonin), so their rows now follow their scripts.
-PINNED: dict[str, dict[str, list[str]]] = {"CMD": {}}
+PINNED: dict[str, dict[str, list[str]]] = {
+    "CMD": {
+        "Ox Drover": ["draw"],
+        "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki": ["ramp"],
+    }
+}
 
 
 def derive(set_name: str) -> list[dict]:

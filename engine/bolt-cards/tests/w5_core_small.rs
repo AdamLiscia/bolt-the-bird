@@ -760,7 +760,8 @@ fn the_gate_stays_off_without_the_lanes_texts() {
     for name in &opted {
         assert!(
             bolt_cards::scripts::W5_Z_SCRIPTED.contains(name)
-                || ["April O'Neil, Kunoichi Trainee"].contains(name), // w5_ha
+                || ["April O'Neil, Kunoichi Trainee"].contains(name) // w5_ha
+                || ["Drone"].contains(name), // w5_tk token (Pinnacle Emissary, Station Monitor)
             "{name} opts in outside lane Z"
         );
     }
