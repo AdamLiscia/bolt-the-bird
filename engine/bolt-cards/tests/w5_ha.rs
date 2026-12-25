@@ -914,7 +914,28 @@ fn burrog_barrage_pumps_only_after_another_instant_or_sorcery() {
 }
 
 #[test]
+fn flight_deck_coordinator_and_frontline_war_rager_with_two_tapped_creatures() {
+    for tapped in [1, 2] {
+        let mut g = game2();
+        let f = put(&mut g, 0, "Flight-Deck Coordinator");
+        let w = put(&mut g, 0, "Frontline War-Rager");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        tap(&mut g, theirs);
+        tap(&mut g, f);
+        if tapped == 2 {
+            tap(&mut g, w);
+        }
+        turn_of(&mut g, 4, 1);
+        let two = tapped == 2;
+        assert_eq!(g.players[0].life, if two { 42 } else { 40 }, "{tapped} tapped");
+        assert_eq!(g.obj(w).counters, i32::from(two));
+    }
+}
+
+#[test]
 fn every_lane_w5_ha_card_is_supported() {
+    // Harvest round 2, still parked:
+    // Doc Ock, Sinister Scientist: [needs:other] a static's base_pt applies whatever its condition (base 8/8 only while eight or more cards are in your graveyard).
     for &name in bolt_cards::scripts::W5_HA_SCRIPTED {
         supported(name);
     }

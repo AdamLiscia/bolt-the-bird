@@ -444,6 +444,20 @@ pub fn script(name: &str) -> Option<Script> {
                 d.spell = Some(a);
             },
         ),
+        "Flight-Deck Coordinator" => s(
+            &["At the beginning of your end step, if you control two or more tapped creatures, you gain 2 life."],
+            |d, _| {
+                let gain = Effect::GainLife { who: Who::You, n: 2 };
+                conditional(d, When::EndStep { your_turn_only: true }, at_least(&TAPPED_CREATURES, 2), vec![], vec![gain]);
+            },
+        ),
+        "Frontline War-Rager" => s(
+            &["At the beginning of your end step, if you control two or more tapped creatures, put a +1/+1 counter on this creature."],
+            |d, _| {
+                let grow = Effect::CountersSelf { n: 1 };
+                conditional(d, When::EndStep { your_turn_only: true }, at_least(&TAPPED_CREATURES, 2), vec![], vec![grow]);
+            },
+        ),
         _ => None,
     }
 }
@@ -477,4 +491,6 @@ pub const W5_HA_SCRIPTED: &[&str] = &[
     "Edgar, Moonlit Sovereign",
     "Invasive Maneuvers",
     "Burrog Barrage",
+    "Flight-Deck Coordinator",
+    "Frontline War-Rager",
 ];
