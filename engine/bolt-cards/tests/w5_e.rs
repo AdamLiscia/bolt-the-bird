@@ -800,3 +800,21 @@ fn rhys_grants_persist_and_strips_counters() {
     });
     assert_eq!(pt(&g, back[0]), (2, 2));
 }
+
+#[test]
+fn warmaker_gunship_stations_into_a_flying_creature_at_six() {
+    let mut g = game2();
+    let ship = put(&mut g, 0, "Warmaker Gunship");
+    let angel = put(&mut g, 0, "Serra Angel");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    assert!(!g.types_of(ship).creature);
+    priority(&mut g, 0);
+    act(&mut g, Action::ActivateWith(ship, 0, angel));
+    settle(&mut g);
+    assert!(g.obj(angel).tapped);
+    assert!(!g.types_of(ship).creature, "four charge counters");
+    act(&mut g, Action::ActivateWith(ship, 0, bears));
+    settle(&mut g);
+    assert!(g.types_of(ship).creature, "six: 6+");
+    assert!(g.keywords(ship).has(Keywords::FLYING));
+}
