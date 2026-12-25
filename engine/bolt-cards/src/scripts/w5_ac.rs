@@ -585,6 +585,162 @@ pub fn script(name: &str) -> Option<Script> {
             spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.human, n: 2 }]);
             d.flashback = ManaCost::parse("{3}{G}{W}");
         }),
+        // ---- Batch 5 ----
+        "Ruin Rat" => s(&["When this creature dies, exile target card from an opponent's graveyard."], |d, _| {
+            on(d, When::Dies, vec![graveyard_cards(false, Controller::Opponent)], vec![Effect::Exile(0)]);
+        }),
+        // Escape as Ox of Agonas.
+        "Phoenix of Ash" => s(
+            &[
+                "{2}{R}: This creature gets +2/+0 until end of turn.",
+                "Escape—{2}{R}{R}, Exile three other cards from your graveyard.",
+                "This creature escapes with a +1/+1 counter on it.",
+            ],
+            |d, _| {
+                activated(d, "{2}{R}", false, vec![], vec![Effect::PumpSelf { power: 2, toughness: 0 }]);
+                d.mana_ext.escape = Some((ManaCost::parse("{2}{R}{R}").expect("cost"), 3, 1));
+            },
+        ),
+        "The Immortal Weapons" => s(
+            &[
+                "When The Immortal Weapons enter, return target instant or sorcery card from your graveyard to your hand.",
+                "Whenever you cast a noncreature spell, target creature gets +2/+0 and gains menace until end of turn.",
+            ],
+            |d, _| {
+                let card = Filter { instant_or_sorcery: true, ..graveyard_cards(false, Controller::You) };
+                on(d, When::Enters, vec![card], vec![Effect::Bounce(0)]);
+                let pump = Effect::Pump { slot: 0, power: 2, toughness: 0 };
+                let menace = Effect::Grant { slot: 0, keywords: Keywords::MENACE };
+                on(d, When::YouCastNoncreature, vec![CREATURE], vec![pump, menace]);
+            },
+        ),
+        // As Lantern Scout.
+        "Resolute Blademaster" => s(
+            &["Rally — Whenever this creature or another Ally you control enters, creatures you control gain double strike until end of turn."],
+            |d, _| {
+                let all = Effect::GrantAll { who: Who::You, keywords: Keywords::DOUBLE_STRIKE };
+                on(d, When::SubtypeYouControlEnters("Ally"), vec![], vec![all]);
+            },
+        ),
+        "Minotaur, Roxxon CEO" => s(
+            &["Whenever Minotaur, Roxxon CEO or another nontoken creature dies, you create a 2/1 black Villain creature token with menace."],
+            |d, t| {
+                let villain = Effect::CreateToken { who: Who::You, def: t.grown("villain_2_1_black_menace"), n: 1 };
+                on(d, When::Dies, vec![], vec![villain]);
+                on(d, When::AnotherNontokenCreatureDies, vec![], vec![villain]);
+            },
+        ),
+        "Molten Monstrosity" => s(
+            &["This spell costs {X} less to cast, where X is the greatest power among creatures you control."],
+            |d, _| d.reduction = Some(Reduction::GreatestPowerAmongYourCreatures),
+        ),
+        // As Barrenton Medic's shield.
+        "Bandage" => s(&["Prevent the next 1 damage that would be dealt to any target this turn.", "Draw a card."], |d, _| {
+            let shield = Effect::GrowPd(bolt_core::GrowPdEffect::PreventNextToAnyTarget { slot: 0, n: 1 });
+            spell(d, vec![Filter::ANY], vec![shield, draw(1)]);
+        }),
+        "Rush of Blood" => s(&["Target creature gets +X/+0 until end of turn, where X is its power."], |d, _| {
+            let pump = run(N::Slot(0, Stat::Power), Do::Pump { on: On::Slot(0), power: 1, toughness: 0 });
+            spell(d, vec![CREATURE], vec![pump]);
+        }),
+        // An intervening "if": checked as it triggers and as it resolves.
+        "Tidecaller Mentor" => s(
+            &["Threshold — When this creature enters, if there are seven or more cards in your graveyard, return up to one target nonland permanent to its owner's hand."],
+            |d, _| {
+                let nonland = Filter { players: false, creatures: false, planeswalkers: false, nonland_permanents: true, ..Filter::ANY };
+                let mut ability = up_to(vec![nonland], vec![Effect::Bounce(0)]);
+                ability.condition = Some(Condition::Threshold);
+                d.triggers.push(Trigger { when: When::Enters, ability });
+            },
+        ),
+        // As Gandalf, Spark Starter's, on a sorcery.
+        "Arc Lightning" => s(&["Arc Lightning deals 3 damage divided as you choose among one, two, or three targets."], |d, _| {
+            let mut a = Ability::new(vec![Filter::ANY; 3], vec![Effect::DividedDamage]);
+            a.min_targets = Some(1);
+            a.divide = 3;
+            d.spell = Some(a);
+        }),
+        "Perilous Myr" => s(&["When this creature dies, it deals 2 damage to any target."], |d, _| {
+            on(d, When::Dies, vec![Filter::ANY], vec![damage(2, Recipient::Target(0))]);
+        }),
+        // As Auriok Champion's protection (WUBRG order).
+        "Oversoul of Dusk" => s(&["Protection from blue, from black, and from red"], |d, _| {
+            static_on(d, Scope::This, false, Keywords::NONE);
+            d.statics.last_mut().expect("just added").protection = [false, true, true, true, false];
+        }),
+        "Haazda Marshal" => s(
+            &["Whenever this creature and at least two other creatures attack, create a 1/1 white Soldier creature token with lifelink."],
+            |d, t| on(d, When::W3cFBattalion, vec![], vec![Effect::CreateToken { who: Who::You, def: t.soldier_lifelink, n: 1 }]),
+        ),
+        // The delayed trigger as Scarblade's Malice's.
+        "Felonious Rage" => s(
+            &["Target creature you control gets +2/+0 and gains haste until end of turn. When that creature dies this turn, create a 2/2 white and blue Detective creature token."],
+            |d, t| {
+                let n = d.triggers.len();
+                spell(
+                    d,
+                    vec![YOUR_CREATURE],
+                    vec![
+                        Effect::Pump { slot: 0, power: 2, toughness: 0 },
+                        Effect::Grant { slot: 0, keywords: Keywords::HASTE },
+                        Effect::DelayedWhenSlotDiesThisTurn { slot: 0, trigger: n },
+                    ],
+                );
+                let detective = Effect::CreateToken { who: Who::You, def: t.grown("detective_2_2_white_blue"), n: 1 };
+                on(d, When::Never, vec![], vec![detective]);
+            },
+        ),
+        // As Looter il-Kor.
+        "Thieving Magpie" => s(&["Whenever this creature deals damage to an opponent, draw a card."], |d, _| {
+            on(d, When::DealsDamageToOpponent, vec![], vec![draw(1)]);
+        }),
+        // "Reveal" isn't modelled; the take is optional, the rest go to the bottom in your order.
+        "Adventurous Impulse" => s(
+            &["Look at the top three cards of your library. You may reveal a creature or land card from among them and put it into your hand. Put the rest on the bottom of your library in any order."],
+            |d, _| {
+                let look = Effect::LookAtTop { n: 3, pick: Pick::CreatureOrLand, chosen_to: LookTo::Hand, rest_to: LookRest::LpGuBottomAnyOrder };
+                spell(d, vec![], vec![look]);
+            },
+        ),
+        // Oil counters as Sawblade Scamp's kind counters.
+        "Rustvine Cultivator" => s(
+            &["{T}: Put an oil counter on this creature.", "{T}, Remove an oil counter from this creature: Untap target land."],
+            |d, _| {
+                activated(d, "", true, vec![], vec![Effect::KindCounterSelf(1)]);
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                let n = activated(d, "", true, vec![land], vec![Effect::UntapTarget(0)]);
+                d.activated[n].remove_kind_counters = 1;
+            },
+        ),
+        // As Academy Ruins, paid with a +1/+1 counter (w3_c_h's remove cost).
+        "Arcbound Reclaimer" => s(
+            &["Remove a +1/+1 counter from this creature: Put target artifact card from your graveyard on top of your library.", "Modular 2"],
+            |d, _| {
+                modular(d, 2);
+                let card = Filter { artifact_cards: true, ..graveyard_cards(false, Controller::You) };
+                let n = activated(d, "", false, vec![card], vec![Effect::ToLibrary(0, true)]);
+                d.activated[n].w3c_h.remove = Some((W3cHKinds::PLUS, 1));
+            },
+        ),
+        "Agent of Erebos" => s(
+            &["Constellation — Whenever this creature or another enchantment you control enters, exile target player's graveyard."],
+            |d, _| on(d, When::EnchantmentYouControlEnters, vec![Filter::PLAYER], vec![Effect::ExileGraveyard { who: Who::TargetPlayer(0) }]),
+        ),
+        // Madness as Call to the Netherworld's.
+        "Just the Wind" => s(&["Return target creature to its owner's hand.", "Madness {U}"], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::Bounce(0)]);
+            d.mana_ext.madness = ManaCost::parse("{U}");
+            on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+        }),
+        // As Ascendant Dustspeaker's "another target creature you control".
+        "Foggy Nelson, On Retainer" => s(
+            &["When Foggy Nelson enters, put a +1/+1 counter on another target creature you control. It gains hexproof until end of turn."],
+            |d, _| {
+                let another = Filter { other: true, ..YOUR_CREATURE };
+                let hexproof = Effect::Grant { slot: 0, keywords: Keywords::HEXPROOF };
+                on(d, When::Enters, vec![another], vec![Effect::Counters { slot: 0, n: 1 }, hexproof]);
+            },
+        ),
         _ => None,
     }
 }
@@ -666,4 +822,25 @@ pub const W5_AC_SCRIPTED: &[&str] = &[
     "Sylvok Replica",
     "Big Bertha",
     "Join the Dance",
+    "Ruin Rat",
+    "Phoenix of Ash",
+    "The Immortal Weapons",
+    "Resolute Blademaster",
+    "Minotaur, Roxxon CEO",
+    "Molten Monstrosity",
+    "Bandage",
+    "Rush of Blood",
+    "Tidecaller Mentor",
+    "Arc Lightning",
+    "Perilous Myr",
+    "Oversoul of Dusk",
+    "Haazda Marshal",
+    "Felonious Rage",
+    "Thieving Magpie",
+    "Adventurous Impulse",
+    "Rustvine Cultivator",
+    "Arcbound Reclaimer",
+    "Agent of Erebos",
+    "Just the Wind",
+    "Foggy Nelson, On Retainer",
 ];
