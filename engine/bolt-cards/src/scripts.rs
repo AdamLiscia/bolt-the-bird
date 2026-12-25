@@ -2043,6 +2043,11 @@ pub const GROWN_TOKENS: &[&str] = &[
     "rat_1_1_black_cant_block",                     // Totentanz, Voracious Vermin
     "robot_hero_2_1_artifact_flying",               // Iron Man, Tony Stark
     "goblin_army",                                  // Down, Down to Goblin-town, Along the Crooked Way
+    // round 4
+    "human_soldier_1_1_green_white_training", // Torens, Fist of the Angels
+    "vampire_rogue_1_1_black_lifelink",       // Baron Bertram Graywater
+    "llanowar_elves",                         // Llanowar Mentor
+    "spirit_x_x_green",                       // Kura, the Boundless Sky
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -4129,6 +4134,55 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             0,
             Keywords::NONE,
             [false, false, true, false, false],
+        )),
+        // Torens, Fist of the Angels: "a 1/1 green and white Human Soldier creature token with training".
+        "human_soldier_1_1_green_white_training" => {
+            let mut t = token(
+                "Human Soldier",
+                "Human Soldier",
+                1,
+                1,
+                Keywords::NONE,
+                [true, false, false, false, true],
+            );
+            on(
+                &mut t,
+                When::W3cFTraining,
+                vec![],
+                vec![Effect::CountersSelf { n: 1 }],
+            );
+            Some(t)
+        }
+        // Baron Bertram Graywater: "a 1/1 black Vampire Rogue creature token with lifelink".
+        "vampire_rogue_1_1_black_lifelink" => Some(token(
+            "Vampire Rogue",
+            "Vampire Rogue",
+            1,
+            1,
+            Keywords::LIFELINK,
+            [false, false, true, false, false],
+        )),
+        // Llanowar Mentor: 'a 1/1 green Elf Druid creature token named Llanowar Elves. It has "{T}: Add {G}."'
+        "llanowar_elves" => {
+            let mut t = token(
+                "Llanowar Elves",
+                "Elf Druid",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, false, true],
+            );
+            t.mana = Some(ManaSource::of(&[Color::Green]));
+            Some(t)
+        }
+        // Kura, the Boundless Sky: "an X/X green Spirit creature token" (a 0/0 given its X as it's made).
+        "spirit_x_x_green" => Some(token(
+            "Spirit",
+            "Spirit",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, false, false, true],
         )),
         _ => None,
     }

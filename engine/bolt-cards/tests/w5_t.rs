@@ -10,7 +10,10 @@ mod common;
 
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
-use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use bolt_core::{
+    Ability, Action, CardDef, CommanderOptions, Decision, Effect, Game, Keywords, ObjId, Pending, Step,
+    Target, Zone,
+};
 use common::{act, obj, resolve_all};
 
 fn cid(name: &str) -> usize {
@@ -504,6 +507,26 @@ fn prints() -> Vec<Print> {
             "Goblin Army",
             &["Goblin", "Army"],
             B,
+            (0, 0),
+            no,
+            false,
+        ),
+        p(
+            "vampire_rogue_1_1_black_lifelink",
+            ("Baron Bertram Graywater", "create a 1/1 black Vampire Rogue creature token with lifelink."),
+            "Vampire Rogue",
+            &["Vampire", "Rogue"],
+            B,
+            (1, 1),
+            Keywords::LIFELINK,
+            false,
+        ),
+        p(
+            "spirit_x_x_green",
+            ("Kura, the Boundless Sky", "Create an X/X green Spirit creature token, where X is the number of lands you control."),
+            "Spirit",
+            &["Spirit"],
+            G,
             (0, 0),
             no,
             false,
@@ -1488,51 +1511,6 @@ fn iron_man_pumps_attackers_and_answers_red_spells() {
 }
 
 #[test]
-fn down_down_to_goblin_town_tells_its_four_chapters() {
-    supported("Down, Down to Goblin-town");
-    let mut g = multi(4);
-    let bears = hand(&mut g, 2, "Grizzly Bears");
-    let saga = hand(&mut g, 0, "Down, Down to Goblin-town");
-    act(&mut g, Action::Cast(saga));
-    run(&mut g, pick(vec![Target::Player(2), obj(bears)]));
-    assert_eq!(g.obj(bears).zone, Zone::Graveyard, "seat 2's only nonland card");
-    turn_of(&mut g, 7, 0);
-    let army = tokens(&g, 0, "Goblin Army");
-    assert_eq!(army.len(), 1);
-    assert_eq!(g.obj(army[0]).def, grown("goblin_army"));
-    assert_eq!((g.power(army[0]), g.toughness(army[0])), (1, 1));
-    advance(&mut g, |g| {
-        g.turn == 11 && matches!(g.pending, Pending::ChooseTarget(_))
-    });
-    run(&mut g, pick(vec![Target::Player(2)]));
-    assert_eq!(life(&g), [41, 40, 39, 40]);
-    advance(&mut g, |g| {
-        g.turn == 15 && matches!(g.pending, Pending::ChooseTarget(_))
-    });
-    run(&mut g, pick(vec![Target::Player(3)]));
-    assert_eq!(life(&g), [42, 40, 39, 39]);
-    turn_of(&mut g, 16, 1);
-    assert_eq!(g.obj(saga).zone, Zone::Graveyard, "after IV");
-}
-
-#[test]
-fn along_the_crooked_way_returns_a_creature_and_amasses() {
-    supported("Along the Crooked Way");
-    let mut g = game2();
-    let bears = graveyard(&mut g, 0, "Grizzly Bears");
-    let c = hand(&mut g, 0, "Along the Crooked Way");
-    act(&mut g, Action::Cast(c));
-    run(&mut g, pick(vec![obj(bears)]));
-    assert_eq!(g.obj(bears).zone, Zone::Hand);
-    let army = tokens(&g, 0, "Goblin Army");
-    assert_eq!(army.len(), 1, "the Bears left your graveyard");
-    assert_eq!(g.power(army[0]), 1);
-    act(&mut g, Action::Activate(c, 0));
-    settle(&mut g);
-    assert!(g.keywords(army[0]).has(Keywords::MENACE));
-}
-
-#[test]
 fn stern_lesson_loots_and_leaves_a_tapped_powerstone() {
     supported("Stern Lesson");
     let mut g = game2();
@@ -1592,8 +1570,231 @@ fn return_of_the_mole_man_mills_and_digs_up_moloids() {
 
 #[test]
 fn every_lane_w5_t_card_is_supported() {
-    // Parked, one line per card:
+    // Parked, one line per card (their tokens are grown or were never the only gap):
+    // Down, Down to Goblin-town: token grown (goblin_army); the card is left to its own lane (f3).
+    // Along the Crooked Way: token grown (goblin_army); the card is left to its own lane (f3).
+    // Kavaron Harrier: [needs:other] robot_2_2 exists elsewhere; sacrifice the created token at end of combat.
+    // Mordor Trebuchet: [needs:other] Ballistic Boulder is grown; sacrifice at end of combat and the Goblins/Orcs attack trigger.
+    // Daring Piracy: [needs:other] exile the created token at the beginning of the next end step.
+    // Desculpting Blast: [needs:other] no "can block only creatures with flying" for the Drone token.
+    // Pinnacle Emissary: [needs:other] no "can block only creatures with flying" for the Drone token.
+    // Station Monitor: [needs:other] no "can block only creatures with flying" for the Drone token.
+    // Faerie Slumber Party: [needs:other][needs:count] no "can block only creatures with flying" for the Faerie token.
+    // The Fantasticar: [needs:other] becomes-a-creature and same-source checks are only on an unmerged branch.
+    // Thrill-Kill Disciple: [needs:cost] squad with a discard cost.
+    // Weapons Manufacturing: [needs:other] the Munitions leaves trigger goes to the owner, not the last controller.
+    // Rufus Shinra: [needs:branch] no condition for "named Darkstar".
+    // Mysterio, Master of Illusion: [needs:other] exiling only "those tokens" when it leaves.
+    // Kuja, Genome Sorcerer // Trance Kuja, Fate Defied: [needs:other] Wizard-only damage doubler on the back face.
+    // Thomil, the Destroyer: [needs:other] Lord of the Pit must sacrifice "another" creature or take 7.
+    // Ovika, Enigma Goliath: [needs:count][needs:other] ward with both mana and life.
+    // Raphael, Fiendish Savior: [needs:other] multi-subtype lord (separate statics would double up).
+    // The Swarmweaver: [needs:other] delirium lord for Insects and Spiders together.
+    // Dark Leo & Shredder: [needs:other] sneak on a permanent.
+    // The Last Ronin's Technique: [needs:branch] no sneak-paid condition.
+    // Mu Yanling, Wind Rider: [needs:other] no draw trigger for "creatures with flying deal combat damage".
+    // Jiang Yanggu, Never Alone: [needs:other] no "untap all tokens you control".
+    // Retrieve the Esper: [needs:branch] no cast-from-a-graveyard condition.
+    // The Final Days: [needs:branch] no cast-from-a-graveyard condition.
+    // Captain Jonathan Archer: [needs:count] creature types among non-Borg creatures.
+    // Namor the Sub-Mariner: [needs:count] blue mana symbols in a spell's cost.
+    // Tombstone Stairwell: [needs:count] tokens per creature card in each graveyard, linked destruction.
+    // Alien Invasion: [needs:count] counters per invasion counter.
+    // Fire Nation Occupation: [needs:other] firebending's mana must last until end of combat (the pool empties each step).
+    // Judith, Carnage Connoisseur: [needs:other] "that spell gains deathtouch and lifelink".
+    // Aya of Alexandria: [needs:other] no "historic creature you control deals combat damage to a player" trigger.
+    // Gut, True Soul Zealot: [needs:other] the optional sacrifice must be "another" creature (the shared choice offers Gut).
+    // Bonny Pall, Clearcutter: [needs:other] put a land from hand or graveyard onto the battlefield.
+    // Sorin the Mirthless: [needs:branch] +1 may reveal, lose life by mana value.
+    // Andúril, Flame of the West: [needs:branch] tapped and attacking if the equipped creature is legendary.
     for name in bolt_cards::scripts::W5_T_SCRIPTED {
         supported(name);
     }
+}
+
+#[test]
+fn amass_goblins_makes_a_goblin_army_shaped_like_the_orc_army() {
+    let set = set("CMD").unwrap();
+    let orc = set
+        .defs
+        .iter()
+        .find(|d| d.token && d.name == "Orc Army")
+        .expect("Orc Army");
+    let gob = &set.defs[grown("goblin_army")];
+    assert_eq!(gob.name, "Goblin Army");
+    assert_eq!(gob.subtypes, ["Goblin", "Army"]);
+    assert_eq!(orc.subtypes, ["Orc", "Army"]);
+    assert!(gob.token && gob.types.creature && !gob.types.artifact);
+    assert_eq!(
+        (gob.colors, gob.types, gob.keywords),
+        (orc.colors, orc.types, orc.keywords)
+    );
+    assert_eq!((gob.power, gob.toughness), (orc.power, orc.toughness));
+    // You control no Army: amass Goblins 1 (on a made-up sorcery: the Goblin Army cards are other
+    // lanes') creates one; amassing again grows it, no second token.
+    let mut g = game2();
+    let army_def = grown("goblin_army");
+    let amass = Effect::Amass {
+        subtype: "Goblin",
+        n: 1,
+        def: army_def,
+    };
+    let d = CardDef::spell("Test Amass", "{B}", true, Ability::new(vec![], vec![amass]));
+    let mut all = g.defs.to_vec();
+    all.push(d);
+    g.defs = std::sync::Arc::new(all);
+    let def = g.defs.len() - 1;
+    for _ in 0..2 {
+        let c = g.add_card(0, def, Zone::Hand);
+        cast_with(&mut g, c, first);
+    }
+    let army = tokens(&g, 0, "Goblin Army");
+    assert_eq!(army.len(), 1);
+    assert_eq!(g.obj(army[0]).def, army_def);
+    assert!(g.has_subtype(army[0], "Goblin") && g.has_subtype(army[0], "Army"));
+    assert_eq!((g.power(army[0]), g.toughness(army[0])), (2, 2));
+}
+
+// ---- Round 4 ----
+
+#[test]
+fn round_four_tokens_with_abilities_match_their_print() {
+    let set = set("CMD").unwrap();
+    let soldier = &set.defs[grown("human_soldier_1_1_green_white_training")];
+    assert_eq!(
+        (
+            soldier.name.as_str(),
+            soldier.subtypes.join(" "),
+            soldier.power,
+            soldier.toughness,
+            soldier.colors
+        ),
+        ("Human Soldier", "Human Soldier".to_string(), 1, 1, GW)
+    );
+    assert!(
+        soldier.token
+            && soldier.types.creature
+            && !soldier.types.artifact
+            && soldier.keywords == Keywords::NONE
+    );
+    let elves = &set.defs[grown("llanowar_elves")];
+    assert_eq!(
+        (
+            elves.name.as_str(),
+            elves.subtypes.join(" "),
+            elves.power,
+            elves.toughness,
+            elves.colors
+        ),
+        ("Llanowar Elves", "Elf Druid".to_string(), 1, 1, G)
+    );
+    assert!(elves.token && elves.types.creature && !elves.types.land && elves.keywords == Keywords::NONE);
+    assert!(elves.mana.is_some() && elves.triggers.is_empty() && elves.activated.is_empty());
+}
+
+#[test]
+fn torens_makes_training_soldiers_for_creature_spells() {
+    supported("Torens, Fist of the Angels");
+    let mut g = game2();
+    let torens = put(&mut g, 0, "Torens, Fist of the Angels");
+    let div = hand(&mut g, 0, "Divination");
+    cast_with(&mut g, div, first);
+    assert!(tokens(&g, 0, "Human Soldier").is_empty(), "not a creature spell");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, bears, first);
+    let soldiers = tokens(&g, 0, "Human Soldier");
+    assert_eq!(soldiers.len(), 1);
+    let soldier = soldiers[0];
+    assert_eq!(
+        g.obj(soldier).def,
+        grown("human_soldier_1_1_green_white_training")
+    );
+    for x in [bears, soldier] {
+        g.objects[x.0 as usize].since_turn = 0;
+    }
+    attack_with(&mut g, &[torens, soldier, bears], 1, first);
+    assert_eq!(g.obj(soldier).counters, 1, "trained beside the 2/2 Bears");
+    assert_eq!(g.obj(torens).counters, 0, "2/2 beside 2/2: no greater power");
+}
+
+#[test]
+fn baron_bertram_makes_one_rogue_a_turn_and_eats_another_for_a_card() {
+    supported("Baron Bertram Graywater");
+    let mut g = game2();
+    let baron = put(&mut g, 0, "Baron Bertram Graywater");
+    let alarm = hand(&mut g, 0, "Dragon Fodder");
+    cast_with(&mut g, alarm, first);
+    let rogues = tokens(&g, 0, "Vampire Rogue");
+    assert_eq!(
+        rogues.len(),
+        1,
+        "two Goblins at once: one trigger, and the Rogue's own entry is the same turn"
+    );
+    assert_eq!(g.obj(rogues[0]).def, grown("vampire_rogue_1_1_black_lifelink"));
+    let alarm = hand(&mut g, 0, "Dragon Fodder");
+    cast_with(&mut g, alarm, first);
+    assert_eq!(tokens(&g, 0, "Vampire Rogue").len(), 1, "only once each turn");
+    turn_of(&mut g, 5, 0);
+    let alarm = hand(&mut g, 0, "Dragon Fodder");
+    cast_with(&mut g, alarm, first);
+    assert_eq!(tokens(&g, 0, "Vampire Rogue").len(), 2, "a new turn");
+    let cards = g.players[0].hand.len();
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::ActivateWith(baron, 0, rogues[0])));
+    assert!(
+        !legal.contains(&Action::ActivateWith(baron, 0, baron)),
+        "another creature"
+    );
+    act(&mut g, Action::ActivateWith(baron, 0, rogues[0]));
+    settle(&mut g);
+    assert_eq!(g.obj(rogues[0]).zone, Zone::Gone);
+    assert_eq!(g.players[0].hand.len(), cards + 1);
+}
+
+#[test]
+fn llanowar_mentor_discards_for_a_llanowar_elves_that_taps_for_green() {
+    supported("Llanowar Mentor");
+    let mut g = game2();
+    let mentor = put(&mut g, 0, "Llanowar Mentor");
+    let div = hand(&mut g, 0, "Divination");
+    act(&mut g, Action::ActivateWith(mentor, 0, div));
+    run(&mut g, first);
+    assert_eq!(g.obj(div).zone, Zone::Graveyard, "the discarded card");
+    assert!(g.obj(mentor).tapped);
+    let elves = named(&g, 0, "Llanowar Elves");
+    assert_eq!(elves.len(), 1);
+    assert_eq!(g.obj(elves[0]).def, grown("llanowar_elves"));
+}
+
+fn mode(m: u8) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let legal = g.legal_actions();
+        if legal.contains(&Action::Mode(m)) {
+            Action::Mode(m)
+        } else if let Some(&a) = legal.iter().find(|a| matches!(a, Action::Pick(_))) {
+            a
+        } else {
+            first(g)
+        }
+    }
+}
+
+#[test]
+fn kura_dies_into_lands_or_a_spirit_as_big_as_your_lands() {
+    supported("Kura, the Boundless Sky");
+    let mut g = game2();
+    let kura = put(&mut g, 0, "Kura, the Boundless Sky");
+    let lands = g.permanents(0).filter(|&x| g.types_of(x).land).count() as i32;
+    murder(&mut g, kura, mode(1));
+    let spirits = tokens(&g, 0, "Spirit");
+    assert_eq!(spirits.len(), 1);
+    assert_eq!(g.obj(spirits[0]).def, grown("spirit_x_x_green"));
+    assert_eq!((g.power(spirits[0]), g.toughness(spirits[0])), (lands, lands));
+    let mut g = game2();
+    let kura = put(&mut g, 0, "Kura, the Boundless Sky");
+    let (cards, library) = (g.players[0].hand.len(), g.players[0].library.len());
+    murder(&mut g, kura, mode(0));
+    assert!(tokens(&g, 0, "Spirit").is_empty());
+    assert_eq!(g.players[0].hand.len(), cards + 3, "three Plains");
+    assert_eq!(g.players[0].library.len(), library - 3);
 }

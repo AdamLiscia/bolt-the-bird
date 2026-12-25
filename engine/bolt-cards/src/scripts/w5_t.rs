@@ -31,8 +31,6 @@ fn squad(d: &mut CardDef, cost: &str) {
     );
 }
 
-const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
-
 /// "If `cond`, `then`", checked as it resolves (w3_c_b's `when`).
 fn when(cond: W3cBCond, then: Vec<Effect>) -> Effect {
     Effect::LaneW3cB(W3cBEffect::If {
@@ -40,15 +38,6 @@ fn when(cond: W3cBCond, then: Vec<Effect>) -> Effect {
         then: then.leak(),
         otherwise: &[],
     })
-}
-
-/// "Amass Goblins `n`" (CR 701.47a).
-fn amass_goblins(t: &Tokens, n: u8) -> Effect {
-    Effect::Amass {
-        subtype: "Goblin",
-        n,
-        def: t.grown("goblin_army"),
-    }
 }
 
 /// Your creatures with this subtype, other than the source.
@@ -397,34 +386,6 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         // Chapter I as Render Speechless's; four chapters as Summon: G.F. Ifrit.
-        "Down, Down to Goblin-town" => s(
-            &[
-                "I — Target opponent reveals their hand. You choose a nonland card from it. That player discards that card.",
-                "II — Amass Goblins 1.",
-                "III, IV — Target opponent loses 1 life and you gain 1 life.",
-            ],
-            |d, t| {
-                chapter(d, 1, Ability::new(vec![OPPONENT], vec![Effect::ChooseDiscard { slot: 0 }]));
-                chapter(d, 2, Ability::new(vec![], vec![amass_goblins(t, 1)]));
-                for n in [3, 4] {
-                    let drain = vec![Effect::LoseLife { who: Who::TargetPlayer(0), n: 1 }, Effect::GainLife { who: Who::You, n: 1 }];
-                    chapter(d, n, Ability::new(vec![OPPONENT], drain));
-                }
-            },
-        ),
-        "Along the Crooked Way" => s(
-            &[
-                "When this enchantment enters, return target creature card from your graveyard to your hand.",
-                "Whenever a creature card leaves your graveyard, amass Goblins 1.",
-                "{1}{B}: Goblins and Orcs you control gain menace until end of turn.",
-            ],
-            |d, t| {
-                on(d, When::Enters, vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]);
-                on(d, When::CreatureCardLeavesYourGraveyard, vec![], vec![amass_goblins(t, 1)]);
-                let menace = ["Goblin", "Orc"].map(|sub| Effect::GrantSubtypeYouControlEot { sub, keywords: Keywords::MENACE });
-                activated(d, "{1}{B}", false, vec![], menace.to_vec());
-            },
-        ),
         // ---- No new token ----
         "Stern Lesson" => s(
             &["Draw two cards, then discard a card. Create a tapped Powerstone token."],
@@ -465,6 +426,50 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sorcery = true;
             },
         ),
+        // ---- round 4 ----
+        "Torens, Fist of the Angels" => s(
+            &[
+                "Training",
+                "Whenever you cast a creature spell, create a 1/1 green and white Human Soldier creature token with training.",
+            ],
+            |d, t| {
+                on(d, When::W3cFTraining, vec![], vec![Effect::CountersSelf { n: 1 }]);
+                on(d, When::YouCastCreature, vec![], vec![one(t.grown("human_soldier_1_1_green_white_training"))]);
+            },
+        ),
+        "Baron Bertram Graywater" => s(
+            &[
+                "Whenever one or more tokens you control enter, create a 1/1 black Vampire Rogue creature token with lifelink. This ability triggers only once each turn.",
+                "{1}{B}, Sacrifice another creature or artifact: Draw a card.",
+            ],
+            |d, t| {
+                let rogue = one(t.grown("vampire_rogue_1_1_black_lifelink"));
+                on(d, When::OneOrMoreTokensYouControlEnterOnceEachTurn, vec![], vec![rogue]);
+                let n = activated(d, "{1}{B}", false, vec![], vec![draw(1)]);
+                d.activated[n].sacrifice_artifact_or_creature = true;
+                d.activated[n].sacrifice_another = true;
+            },
+        ),
+        "Llanowar Mentor" => s(
+            &["{G}, {T}, Discard a card: Create a 1/1 green Elf Druid creature token named Llanowar Elves. It has \"{T}: Add {G}.\""],
+            |d, t| {
+                let n = activated(d, "{G}", true, vec![], vec![one(t.grown("llanowar_elves"))]);
+                d.activated[n].discard_any_card = true;
+            },
+        ),
+        "Kura, the Boundless Sky" => s(
+            &[
+                "When Kura dies, choose one \u{2014}",
+                "\u{2022} Search your library for up to three land cards, reveal them, put them into your hand, then shuffle.",
+                "\u{2022} Create an X/X green Spirit creature token, where X is the number of lands you control.",
+            ],
+            |d, t| {
+                let lands = Effect::Search { what: SearchFor::Land, to: SearchTo::Hand, n: 3, kicked_n: None };
+                let yours = W3cACount::Permanents(W3cAWho::You, W3cAWhat::LAND);
+                let spirit = W3cAEffect::Run(yours, W3cADo::TokenXx { def: t.grown("spirit_x_x_green") }).effect();
+                on_modal(d, When::Dies, None, vec![Ability::new(vec![], vec![lands]), Ability::new(vec![], vec![spirit])]);
+            },
+        ),
         _ => None,
     }
 }
@@ -501,9 +506,11 @@ pub const W5_T_SCRIPTED: &[&str] = &[
     "Totentanz, Swarm Piper",
     "Voracious Vermin",
     "Iron Man, Tony Stark",
-    "Down, Down to Goblin-town",
-    "Along the Crooked Way",
     "Stern Lesson",
     "Blot Out the Sky",
     "Return of the Mole Man",
+    "Torens, Fist of the Angels",
+    "Baron Bertram Graywater",
+    "Llanowar Mentor",
+    "Kura, the Boundless Sky",
 ];

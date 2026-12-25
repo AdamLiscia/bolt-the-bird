@@ -220184,5 +220184,17 @@
  },
  {
   "token": "goblin_army"
+ },
+ {
+  "token": "human_soldier_1_1_green_white_training"
+ },
+ {
+  "token": "vampire_rogue_1_1_black_lifelink"
+ },
+ {
+  "token": "llanowar_elves"
+ },
+ {
+  "token": "spirit_x_x_green"
  }
 ]
