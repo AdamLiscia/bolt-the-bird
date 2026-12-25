@@ -525,6 +525,117 @@ pub fn script(name: &str) -> Option<Script> {
                 static_on(d, Scope::YourLandCreatures, false, Keywords::VIGILANCE);
             },
         ),
+        // ---- Batch 6 ----
+        // As Coordinated Maneuver's count (tdm_b); the Mites as Basilica Shepherd's.
+        "Charge of the Mites" => s(
+            &[
+                "Choose one —",
+                "• Charge of the Mites deals damage equal to the number of creatures you control to target creature or planeswalker.",
+                "• Create two 1/1 colorless Phyrexian Mite artifact creature tokens with toxic 1 and \"This token can't block.\"",
+            ],
+            |d, t| {
+                let mites = Effect::CreateToken { who: Who::You, def: t.phyrexian_mite, n: 2 };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![CREATURE_OR_PLANESWALKER], vec![Effect::DamagePerCreatures(0)]),
+                        Ability::new(vec![], vec![mites]),
+                    ],
+                )
+            },
+        ),
+        // The anthem as Phantom General's; Hare Raising as Chorus of Might's count.
+        "Pollen-Shield Hare // Hare Raising" => s(
+            &[
+                "Creature tokens you control get +1/+1.",
+                "Omen: Target creature you control gains vigilance and gets +X/+X until end of turn, where X is the number of creatures you control.",
+            ],
+            |d, _| {
+                anthem(d, Scope::YourCreatureTokens, 1, 1);
+                let raise = vec![
+                    Effect::Grant { slot: 0, keywords: Keywords::VIGILANCE },
+                    Effect::PumpPerCreatures { slot: 0, attacking: false },
+                ];
+                omen(d, Ability::new(vec![YOUR_CREATURE], raise));
+                d.adventure = true;
+            },
+        ),
+        // As pg_lp_e's chosen-colour wards (Cho-Manno's Blessing), with the draw.
+        "Pentarch Ward" => s(
+            &[
+                "Enchant creature",
+                "As this Aura enters, choose a color.",
+                "When this Aura enters, draw a card.",
+                "Enchanted creature has protection from the chosen color. This effect doesn't remove this Aura.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                d.choose_color = true;
+                d.zones.enchanted_protection_from_chosen_color = Some(ProtectionSpares::ThisAura);
+                on(d, When::Enters, vec![], vec![draw(1)]);
+            },
+        ),
+        // With no target chosen the Rat still comes (as Mutant Chain Reaction, w5_t).
+        "Rat Out" => s(
+            &["Up to one target creature gets -1/-1 until end of turn. You create a 1/1 black Rat creature token with \"This token can't block.\""],
+            |d, t| {
+                let rat = Effect::CreateToken { who: Who::You, def: t.grown("rat_1_1_black_cant_block"), n: 1 };
+                d.spell = Some(up_to(vec![CREATURE], vec![Effect::Pump { slot: 0, power: -1, toughness: -1 }, rat]));
+            },
+        ),
+        // The life as Underworld Coinsmith's (w3_d7).
+        "Treasure Dredger" => s(&["{1}, {T}, Pay 1 life: Create a Treasure token."], |d, t| {
+            let n = activated(d, "{1}", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 }]);
+            d.activated[n].life = 1;
+        }),
+        // A Room as Bottomless Pool // Locker Room (w3_d10).
+        "Glassworks // Shattered Yard" => s(
+            &[
+                "When you unlock this door, this Room deals 4 damage to target creature an opponent controls.",
+                "Split: At the beginning of your end step, this Room deals 1 damage to each opponent.",
+            ],
+            |d, _| {
+                d.zones.room = true;
+                omen(d, Ability::new(vec![], vec![]));
+                let four = Ability::new(vec![OPP_CREATURE], vec![damage(4, Recipient::Target(0))]);
+                d.triggers.push(Trigger { when: When::UnlockThisDoor(0), ability: four });
+                let end = When::EndStep { your_turn_only: true };
+                conditional(d, end, Condition::LpBDoorUnlocked(1), vec![], vec![damage(1, Recipient::EachOpponent)]);
+            },
+        ),
+        "Chakra Meditation" => s(
+            &[
+                "When this enchantment enters, return up to one target instant or sorcery card from your graveyard to your hand.",
+                "Whenever you cast an instant or sorcery spell, draw a card. Then discard a card unless there are three or more Lesson cards in your graveyard.",
+            ],
+            |d, _| {
+                let spell_card = Filter { instant_or_sorcery: true, ..graveyard_cards(false, Controller::You) };
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![spell_card], vec![Effect::Bounce(0)]) });
+                let lessons = W3cBCond::GraveyardSubtypeAtLeast { sub: "Lesson", n: 3 };
+                let unless = Effect::LaneW3cB(W3cBEffect::If { cond: Box::leak(Box::new(lessons)), then: &[], otherwise: vec![discard(1)].leak() });
+                on(d, When::YouCastInstantOrSorcery, vec![], vec![draw(1), unless]);
+            },
+        ),
+        // "Target opponent or planeswalker" as two modes (as Scuttling Doom Engine, w3_d3); the amount
+        // as Brash Taunter's.
+        "Mogg Maniac" => s(
+            &["Whenever this creature is dealt damage, it deals that much damage to target opponent or planeswalker."],
+            |d, _| {
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                let walker = Filter { players: false, creatures: false, ..Filter::ANY };
+                let hit = |f| Ability::new(vec![f], vec![Effect::DamageAmountToAny(0)]);
+                on_modal(d, When::DealtDamage, None, vec![hit(opponent), hit(walker)]);
+            },
+        ),
+        "Gluttonous Guest" => s(
+            &["When this creature enters, create a Blood token.", "Whenever you sacrifice a Blood token, you gain 1 life."],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.blood, n: 1 }]);
+                let blood = W4cP910When::YouSacrifice { creature: false, subtypes: &["Blood"], once_each_turn: false };
+                on(d, When::W4cP910(blood), vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -592,4 +703,13 @@ pub const W5_V_SCRIPTED: &[&str] = &[
     "Knight-Captain of Eos",
     "You Come to a River",
     "Earthbending Student",
+    "Charge of the Mites",
+    "Pollen-Shield Hare // Hare Raising",
+    "Pentarch Ward",
+    "Rat Out",
+    "Treasure Dredger",
+    "Glassworks // Shattered Yard",
+    "Chakra Meditation",
+    "Mogg Maniac",
+    "Gluttonous Guest",
 ];

@@ -1123,3 +1123,142 @@ fn earthbending_student_animates_a_land_with_vigilance() {
     assert_eq!(g.power(land), 2);
     assert!(g.keywords(land).has(Keywords::VIGILANCE));
 }
+
+// ---- Batch 6 ----
+
+#[test]
+fn charge_of_the_mites_counts_creatures_or_makes_mites() {
+    let mut g = game2();
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let c = hand(&mut g, 0, "Charge of the Mites");
+    act(&mut g, Action::CastModal(c, 0));
+    run(&mut g, pick(vec![obj(angel)]));
+    assert_eq!(g.obj(angel).damage, 3);
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Charge of the Mites");
+    act(&mut g, Action::CastModal(c, 1));
+    settle(&mut g);
+    let mites = tokens(&g, 0, "Phyrexian Mite");
+    assert_eq!(mites.len(), 2);
+    assert_eq!(g.def_of(mites[0]).toxic, 1);
+}
+
+#[test]
+fn pollen_shield_hare_pumps_tokens_and_raises_a_creature() {
+    let mut g = game2();
+    put(&mut g, 0, "Pollen-Shield Hare // Hare Raising");
+    let k = hand(&mut g, 0, "Knight-Captain of Eos");
+    cast_with(&mut g, k, first);
+    let soldiers = tokens(&g, 0, "Soldier");
+    assert_eq!((g.power(soldiers[0]), g.toughness(soldiers[0])), (2, 2));
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Grizzly Bears");
+    let h = hand(&mut g, 0, "Pollen-Shield Hare // Hare Raising");
+    act(&mut g, Action::CastOmen(h));
+    run(&mut g, pick(vec![obj(b)]));
+    assert_eq!(g.obj(h).zone, Zone::Exile, "on an adventure");
+    assert_eq!((g.power(b), g.toughness(b)), (4, 4));
+    assert!(g.keywords(b).has(Keywords::VIGILANCE));
+}
+
+#[test]
+fn pentarch_ward_draws_and_protects() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let before = lib(&g, 0);
+    let w = hand(&mut g, 0, "Pentarch Ward");
+    cast_with(&mut g, w, pick(vec![obj(b)]));
+    assert_eq!(g.obj(w).zone, Zone::Battlefield);
+    assert_eq!(lib(&g, 0), before - 1);
+    assert!(g.obj(w).chosen_color.is_some());
+}
+
+#[test]
+fn rat_out_shrinks_and_makes_a_rat() {
+    let mut g = game2();
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let r = hand(&mut g, 0, "Rat Out");
+    cast_with(&mut g, r, pick(vec![obj(b)]));
+    assert_eq!((g.power(b), g.toughness(b)), (1, 1));
+    let rats = tokens(&g, 0, "Rat");
+    assert_eq!(rats.len(), 1);
+    assert!(g.def_of(rats[0]).cant_block);
+}
+
+#[test]
+fn treasure_dredger_pays_a_life_for_treasure() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Treasure Dredger");
+    act(&mut g, Action::Activate(t, 0));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+    assert_eq!(g.players[0].life, 39);
+}
+
+#[test]
+fn glassworks_burns_a_creature_and_the_yard_pings_each_opponent_at_four_seats() {
+    let mut g = game_n(4);
+    let bear = put(&mut g, 2, "Grizzly Bears");
+    let room = hand(&mut g, 0, "Glassworks // Shattered Yard");
+    cast_with(&mut g, room, pick(vec![obj(bear)]));
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    turn_of(&mut g, 4, 1);
+    assert_eq!(life(&g), vec![40, 40, 40, 40], "the Yard is locked");
+    let mut g = game_n(4);
+    let room = hand(&mut g, 0, "Glassworks // Shattered Yard");
+    act(&mut g, Action::CastOmen(room));
+    settle(&mut g);
+    turn_of(&mut g, 4, 1);
+    assert_eq!(life(&g), vec![40, 39, 39, 39]);
+}
+
+#[test]
+fn chakra_meditation_regrows_and_loots_unless_three_lessons() {
+    let mut g = game2();
+    let opt = graveyard(&mut g, 0, "Opt");
+    let c = hand(&mut g, 0, "Chakra Meditation");
+    cast_with(&mut g, c, pick(vec![obj(opt)]));
+    assert_eq!(g.obj(opt).zone, Zone::Hand);
+    let (cards, before) = (g.players[0].hand.len(), lib(&g, 0));
+    cast_with(&mut g, opt, first);
+    // Opt draws one, the Meditation draws one and discards one.
+    assert_eq!(before - lib(&g, 0), 2);
+    assert_eq!(g.players[0].hand.len(), cards - 1 + 2 - 1);
+}
+
+#[test]
+fn mogg_maniac_sends_its_damage_to_an_opponent_at_four_seats() {
+    let mut g = game_n(4);
+    let m = put(&mut g, 0, "Mogg Maniac");
+    let s = hand(&mut g, 0, "Shock");
+    act(&mut g, Action::Cast(s));
+    act(&mut g, Action::Target(obj(m)));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        for a in [Action::Mode(0), Action::Target(Target::Player(2))] {
+            if l.contains(&a) {
+                return a;
+            }
+        }
+        l[0]
+    });
+    assert_eq!(life(&g), vec![40, 40, 38, 40]);
+}
+
+#[test]
+fn gluttonous_guest_bleeds_for_life() {
+    let mut g = game2();
+    let gg = hand(&mut g, 0, "Gluttonous Guest");
+    cast_with(&mut g, gg, first);
+    let blood = tokens(&g, 0, "Blood");
+    assert_eq!(blood.len(), 1);
+    let card = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(blood[0], 0, card));
+    settle(&mut g);
+    assert_ne!(g.obj(blood[0]).zone, Zone::Battlefield, "sacrificed");
+    assert_eq!(g.players[0].life, 41);
+}
