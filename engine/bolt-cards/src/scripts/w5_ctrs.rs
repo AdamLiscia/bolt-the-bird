@@ -555,25 +555,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, when, vec![], vec![put]);
             },
         ),
-        // As Fleetwheel Cruiser, with Relentless X-ATM092's return.
-        "Gastal Thrillroller" => s(
-            &[
-                "When this Vehicle enters, it becomes an artifact creature until end of turn.",
-                "Crew 2",
-                "{2}{R}, Discard a card: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only as a sorcery.",
-            ],
-            |d, _| {
-                d.keywords = d.keywords.with(Keywords::TRAMPLE).with(Keywords::HASTE);
-                on(d, When::Enters, vec![], vec![Effect::CrewedSelf]);
-                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
-                d.activated[n].crew = 2;
-                let back = finality(W5cCtrsOf::Source, false, false, false);
-                let n = activated(d, "{2}{R}", false, vec![], vec![back]);
-                d.activated[n].from_graveyard = true;
-                d.activated[n].discard_cost = true;
-                d.activated[n].sorcery = true;
-            },
-        ),
         _ => None,
     }
 }
@@ -610,5 +591,4 @@ pub const W5_CTRS_SCRIPTED: &[&str] = &[
     "Aligned Heart",
     "Slumbering Walker",
     "Buzzard-Wasp Colony",
-    "Gastal Thrillroller",
 ];

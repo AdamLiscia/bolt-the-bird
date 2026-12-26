@@ -898,23 +898,6 @@ fn buzzard_wasp_colony_sacrifices_to_draw_and_takes_counters() {
 }
 
 #[test]
-fn gastal_thrillroller_returns_with_finality_for_a_discard() {
-    supported("Gastal Thrillroller");
-    let mut g = game_with(2, 2);
-    let v = graveyard(&mut g, 0, "Gastal Thrillroller");
-    let card = hand(&mut g, 0, "Grizzly Bears");
-    act(&mut g, Action::ActivateWith(v, 1, card));
-    settle(&mut g);
-    assert_eq!(zone(&g, card), Zone::Graveyard);
-    assert_eq!(zone(&g, v), Zone::Battlefield);
-    assert!(o(&g, v).finality);
-    assert!(
-        g.types_of(v).creature,
-        "it becomes an artifact creature as it enters"
-    );
-}
-
-#[test]
 fn buzzard_wasp_colony_takes_a_persisted_creatures_old_counters() {
     let mut g = game_with(2, 8);
     let b = put(&mut g, 0, "Buzzard-Wasp Colony");
