@@ -42105,7 +42105,6 @@ impl Game {
                         .iter()
                         .any(|&(q, k, _)| q == a && k == EmblemKind::NoMaxHandSize)
                     && self.no_max_hand_turn[a] != self.turn
-                    && !(self.w5co1.on && self.w5co1_no_max_hand(a))
                 // game/w5c_oth1.rs
                 {
                     self.pending = Pending::Discard(a);

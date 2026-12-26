@@ -425,9 +425,9 @@ fn mill_plus_stacks_per_permanent_and_only_for_opponents() {
     assert_eq!(g.players[1].library.len(), before - 10, "2 + 4 + 4");
 }
 
-#[test]
-fn no_max_hand_size_lasts_until_your_next_turn() {
-    let mut g = game_with(2, 3);
+/// A made-up 1/1 with "When this creature enters, you have no maximum hand size until your next
+/// turn", cast by seat 0, and six more cards in its hand.
+fn librarian_cast(g: &mut Game) -> usize {
     let mut d = CardDef::creature("Test Librarian", "{1}", 1, 1, Keywords::NONE);
     d.triggers.push(Trigger {
         when: When::Enters,
@@ -436,30 +436,98 @@ fn no_max_hand_size_lasts_until_your_next_turn() {
             vec![Effect::LaneW5cOth1(W5cOth1Effect::NoMaxHandSizeUntilYourNextTurn)],
         ),
     });
-    let lib = made_up(&mut g, d);
+    let lib = made_up(g, d);
     let c = g.add_card(0, lib, Zone::Hand);
-    act(&mut g, Action::Cast(c));
-    settle(&mut g);
+    act(g, Action::Cast(c));
+    settle(g);
     for _ in 0..6 {
         g.add_card(0, cid("Grizzly Bears"), Zone::Hand);
     }
-    let h = hand_len(&g, 0);
+    let h = hand_len(g, 0);
     assert!(h > 7);
+    h
+}
+
+#[test]
+fn no_max_hand_size_lasts_until_your_next_turn() {
+    let mut g = game_with(2, 3);
+    let h = librarian_cast(&mut g);
     advance(&mut g, |g| g.turn == 4 && g.step == Step::Main1);
     assert_eq!(hand_len(&g, 0), h, "no discard this turn");
     // Seat 0's next turn's cleanup discards again.
-    advance(&mut g, |g| g.turn == 5 && g.step == Step::Main2);
     advance(&mut g, |g| g.turn == 6);
     assert!(hand_len(&g, 0) <= 7);
 }
 
 #[test]
-fn opponents_dealt_noncombat_damage_triggers_once_for_each_event() {
+fn no_max_hand_size_ends_when_your_extra_turn_begins() {
+    let mut g = game_with(2, 3);
+    let h = librarian_cast(&mut g);
+    g.extra_turns.push(0);
+    advance(&mut g, |g| g.turn == 4 && g.step == Step::Main1);
+    assert_eq!(g.active, 0, "seat 0's extra turn is its next turn");
+    assert_eq!(
+        hand_len(&g, 0),
+        h + 1,
+        "no discard on turn 3; the extra turn's draw"
+    );
+    advance(&mut g, |g| g.turn == 5);
+    assert!(hand_len(&g, 0) <= 7, "the extra turn's cleanup discards");
+}
+
+#[test]
+fn opponents_dealt_noncombat_damage_triggers_once_for_each_damage_event() {
     let mut g = game_with(4, 3);
     let w = watcher(&mut g, W5cOth1When::OpponentsDealtNoncombatDamage);
     put_def(&mut g, 0, w);
     cast(&mut g, 0, "Shock", vec![Target::Player(0)]);
     assert_eq!(life(&g)[0], 38, "damage to you: nothing");
     cast(&mut g, 0, "Shock", vec![Target::Player(2)]);
-    assert_eq!(life(&g)[0], 39, "an opponent");
+    assert_eq!(life(&g)[0], 39, "an opponent: one trigger");
+}
+
+#[test]
+fn damage_to_each_opponent_at_once_is_one_trigger() {
+    let mut g = game_with(4, 3);
+    let w = watcher(&mut g, W5cOth1When::OpponentsDealtNoncombatDamage);
+    put_def(&mut g, 0, w);
+    let blast = CardDef::spell(
+        "Test Blast",
+        "{R}",
+        true,
+        Ability::new(
+            vec![],
+            vec![Effect::Damage {
+                amount: 1,
+                kicked: None,
+                to: bolt_core::Recipient::EachOpponent,
+            }],
+        ),
+    );
+    let blast = made_up(&mut g, blast);
+    put(&mut g, 0, "Mountain");
+    let c = g.add_card(0, blast, Zone::Hand);
+    act(&mut g, Action::Cast(c));
+    settle(&mut g);
+    assert_eq!(
+        life(&g),
+        vec![41, 39, 39, 39],
+        "three opponents dealt damage by one event: one trigger"
+    );
+}
+
+#[test]
+fn combat_damage_to_opponents_doesnt_trigger_noncombat_watchers() {
+    let mut g = game_with(4, 3);
+    let w = watcher(&mut g, W5cOth1When::OpponentsDealtNoncombatDamage);
+    put_def(&mut g, 0, w);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(0)));
+    act(&mut g, Action::AttackPlayer(bear, 2));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| {
+        g.step == Step::Main2 && g.pending == Pending::Priority(0)
+    });
+    assert_eq!(life(&g)[2], 38, "the bear hit seat 2");
+    assert_eq!(life(&g)[0], 40, "combat damage: nothing");
 }

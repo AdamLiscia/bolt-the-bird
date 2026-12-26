@@ -678,25 +678,36 @@ fn nanoform_sentinel_untaps_another_permanent_once_each_turn() {
     supported("Nanoform Sentinel");
     let mut g = game2();
     let s = put(&mut g, 0, "Nanoform Sentinel");
-    let m = put(&mut g, 0, "District Mascot");
-    let land = g.permanents(0).find(|&x| g.def_of(x).name == "Island").unwrap();
-    g.objects[land.0 as usize].tapped = true;
-    let saddle = g.def_of(m).activated.len() - 1;
-    assert!(
-        can(&g, Action::ActivateWith(m, saddle, s)),
-        "saddle with the Sentinel"
-    );
-    act(&mut g, Action::ActivateWith(m, saddle, s));
+    let copter = put(&mut g, 0, "Smuggler's Copter");
+    let crew = g
+        .def_of(copter)
+        .activated
+        .iter()
+        .position(|a| a.crew > 0)
+        .unwrap();
+    let tapped_lands = |g: &Game| -> Vec<ObjId> {
+        g.permanents(0)
+            .filter(|&x| g.types_of(x).land && g.objects[x.0 as usize].tapped)
+            .collect()
+    };
+    // Shock taps a land to pay for it; crewing taps the Sentinel, whose trigger untaps that land.
+    shock(&mut g, 0, face(1));
+    let land = tapped_lands(&g)[0];
+    act(&mut g, Action::ActivateWith(copter, crew, s));
+    assert!(!object_targets(&g).contains(&s), "another target permanent");
     run(&mut g, pick(vec![obj(land)]));
     assert!(g.objects[s.0 as usize].tapped);
     assert!(!g.objects[land.0 as usize].tapped, "untapped");
-    // Tapped again this turn (it attacks): nothing.
+    // Untapped (as an untap effect would), another land tapped for a second Shock, and the
+    // Sentinel tapped again this turn by crewing: nothing.
     g.objects[s.0 as usize].tapped = false;
-    g.objects[land.0 as usize].tapped = true;
-    declare(&mut g, &[s], 1);
+    shock(&mut g, 0, face(1));
+    let still = tapped_lands(&g);
+    assert!(!still.is_empty());
+    act(&mut g, Action::ActivateWith(copter, crew, s));
     settle(&mut g);
-    assert!(g.objects[s.0 as usize].tapped);
-    assert!(g.objects[land.0 as usize].tapped, "only once each turn");
+    assert!(g.objects[s.0 as usize].tapped, "crewing tapped it");
+    assert_eq!(tapped_lands(&g), still, "only once each turn");
 }
 
 // ---- blocking and attacking ----
@@ -936,6 +947,23 @@ fn deep_space_scan_draws_per_land_name_and_lifts_the_hand_limit() {
     }
     advance(&mut g, |g| g.turn == 4 && g.step == Step::Main1);
     assert!(hand_len(&g, 0) > 7, "no discard at cleanup");
+}
+
+#[test]
+fn deep_space_scan_ends_with_your_extra_turn() {
+    let mut g = game_with(2, 3);
+    let scan = hand(&mut g, 0, "Deep Space Scan");
+    cast_at(&mut g, Action::Cast(scan), vec![]);
+    for _ in 0..5 {
+        hand(&mut g, 0, "Grizzly Bears");
+    }
+    let h = hand_len(&g, 0);
+    g.extra_turns.push(0);
+    advance(&mut g, |g| g.turn == 4 && g.step == Step::Main1);
+    assert_eq!(g.active, 0, "the extra turn is your next turn");
+    assert_eq!(hand_len(&g, 0), h + 1, "this turn's cleanup: no discard");
+    advance(&mut g, |g| g.turn == 5);
+    assert!(hand_len(&g, 0) <= 7, "the extra turn's cleanup discards");
 }
 
 #[test]

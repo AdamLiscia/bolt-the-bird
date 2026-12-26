@@ -39,12 +39,17 @@
 //!   orders replacements, CR 616.1, and this order mills the fewest).
 //! - **Effects** ([`Effect::LaneW5cOth1`] with a [`W5cOth1Effect`]): "its owner shuffles it into
 //!   their library"; "each player loses N life; put a +1/+1 counter on this creature for each 1
-//!   life lost this way"; "you have no maximum hand size until your next turn".
+//!   life lost this way"; "you have no maximum hand size until your next turn" (the existing
+//!   `Game::no_max_hand_turn`: cleanup only checks the active player, so of the turns before your
+//!   next one only this turn's cleanup is yours, an extra turn of yours included as your next turn).
 //!
 //! Caps: a creature's types and "artifact" as it died are its card's (the engine's dies
 //! convention, `Game::types_of` after the move; an artifact that left as one counts through
 //! `Object::left_as_artifact`). A creature with a "whenever one or more other creatures die"
 //! trigger that dies in the same event as others sees only the deaths processed before its own.
+//! Likewise a "whenever this creature or another nontoken [subtype] you control dies" creature
+//! (Locthwain Lancer) that dies at the same time as other such creatures triggers for those that
+//! the engine moved before it, not all of them as CR 603.10a's look-back would.
 
 use super::*;
 
@@ -158,8 +163,6 @@ pub struct W5cOth1State {
     activations: Vec<(ObjId, u32, u32, u8)>,
     /// The turn (plus 1) each player was last dealt combat damage by a legendary creature.
     legend_combat_hit: Seats<u32>,
-    /// Each player has no maximum hand size until this turn begins (0: none).
-    no_max_hand_until: Seats<u32>,
 }
 
 impl Game {
@@ -443,11 +446,11 @@ impl Game {
         if self.in_combat_damage && self.types_of(source).creature && self.types_of(source).legendary {
             self.w5co1.legend_combat_hit[p] = self.turn + 1;
         }
-        let owner = self.obj(source).controller;
+        let controller = self.obj(source).controller;
         if self.obj(source).zone == Zone::Battlefield {
             for n in self.w5co1_hits(source, |w| w == W5cOth1When::DealsDamageToPlayer) {
                 let before = self.triggered.len();
-                self.w5co1_push(source, owner, n, None);
+                self.w5co1_push(source, controller, n, None);
                 self.triggered[before].about = Some(p);
             }
         }
@@ -614,11 +617,6 @@ impl Game {
         n.saturating_add(plus)
     }
 
-    /// Whether `p` has no maximum hand size now (until their next turn).
-    pub(super) fn w5co1_no_max_hand(&self, p: PlayerId) -> bool {
-        self.turn < self.w5co1.no_max_hand_until[p]
-    }
-
     /// The lane's effects, from `run_effect`.
     pub(super) fn w5co1_effect(&mut self, item: &StackItem, legal: &[bool], e: W5cOth1Effect) {
         let p = item.controller;
@@ -644,9 +642,7 @@ impl Game {
                 }
             }
             W5cOth1Effect::NoMaxHandSizeUntilYourNextTurn => {
-                // The cleanup check is gated on `on`; a lane effect resolving turns it on.
-                self.w5co1.on = true;
-                self.w5co1.no_max_hand_until[p] = self.next_turn_of(p);
+                self.no_max_hand_turn[p] = self.turn;
             }
         }
     }
