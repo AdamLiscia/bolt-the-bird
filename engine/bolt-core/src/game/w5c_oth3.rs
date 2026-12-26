@@ -162,7 +162,8 @@ impl Game {
             }
             // A prepared permanent's copy is made in exile only to be cast (game/prepare.rs).
             (W5cOth3Use::SpellFromExile, PayFor::Spell(c) | PayFor::OmenSpell(c)) => {
-                self.w5co3_cast_from(c, Zone::Exile) && !(self.obj(c).card_copy && self.def_of(c).prepare.card)
+                self.w5co3_cast_from(c, Zone::Exile)
+                    && !(self.obj(c).card_copy && self.def_of(c).prepare.card)
             }
             (W5cOth3Use::NotSpellFromHand, PayFor::Spell(c) | PayFor::OmenSpell(c)) => {
                 !self.w5co3_cast_from(c, Zone::Hand)

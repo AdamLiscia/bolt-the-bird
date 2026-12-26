@@ -298,13 +298,6 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| on(d, When::DealsCombatDamageToPlayer, vec![], vec![lane(W5cOth3Effect::AddKeptOneColorAmount)]),
         ),
         // ---- target checks ----
-        "Ragamuffin Raptor" => s(
-            &["When this creature enters, return up to one target creature or Food card from your graveyard to your hand."],
-            |d, _| {
-                let card = gy_kinds(W5cSmallKinds { creature: true, subtypes: &["Food"], ..W5cSmallKinds::default() });
-                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![card], vec![Effect::Bounce(0)]) });
-            },
-        ),
         // The two targets are one "one or two target" word (identical adjacent filters).
         "Stray from History" => s(
             &[
@@ -319,18 +312,6 @@ pub fn script(name: &str) -> Option<Script> {
                 let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
                 let repair = Ability::new(vec![opp], vec![Effect::ChooseExileFromHand { slot: 0 }]);
                 modes(d, vec![rewrite, repair]);
-            },
-        ),
-        "Seedship Broodtender" => s(
-            &[
-                "When this creature enters, mill three cards.",
-                "{3}{B}{G}, Sacrifice this creature: Return target creature or Spacecraft card from your graveyard to the battlefield. Activate only as a sorcery.",
-            ],
-            |d, _| {
-                on(d, When::Enters, vec![], vec![Effect::Mill { who: Who::You, n: 3 }]);
-                let n = activated(d, "{3}{B}{G}", false, vec![gy_kinds(CREATURE_OR_SPACECRAFT)], vec![Effect::Reanimate(0)]);
-                d.activated[n].sacrifice_self = true;
-                d.activated[n].sorcery = true;
             },
         ),
         "Scrounge for Eternity" => s(
@@ -501,9 +482,7 @@ pub const W5_OTH3_SCRIPTED: &[&str] = &[
     "Queen's Diamond",
     "Qo'noS Quartermaster",
     "Photon, Mighty Marvel",
-    "Ragamuffin Raptor",
     "Stray from History",
-    "Seedship Broodtender",
     "Scrounge for Eternity",
     "Damage Control Crew",
     "Radiant Strike",

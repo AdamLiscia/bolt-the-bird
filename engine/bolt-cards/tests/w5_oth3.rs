@@ -259,17 +259,13 @@ fn guidelight_optimizer_and_purple_dragon_punks_pay_artifact_spells_and_abilitie
         let mut g = game_with(2, 0);
         let m = put(&mut g, 0, name);
         let tri = put(&mut g, 0, "Cryptic Trilobite");
+        g.objects[tri.0 as usize].counters = 1; // a 0/0 otherwise
         let ring = hand(&mut g, 0, "Sol Ring");
         let opt = hand(&mut g, 0, "Opt");
         act(&mut g, Action::Activate(m, 0));
         assert!(cast_ok(&g, ring), "{name}: an artifact spell");
         assert!(!cast_ok(&g, opt), "{name}: not an instant");
-        assert!(
-            legal(&g, Action::Activate(tri, 1)),
-            "{name}: an ability: {:?} {:?}",
-            g.legal_actions(),
-            g.rmana.pool
-        );
+        assert!(legal(&g, Action::Activate(tri, 1)), "{name}: an ability");
     }
 }
 
@@ -541,29 +537,6 @@ fn photon_adds_that_much_of_one_color_at_a_non_adjacent_opponent() {
 // ---- target checks ----
 
 #[test]
-fn ragamuffin_raptor_returns_a_creature_or_food_card() {
-    supported("Ragamuffin Raptor");
-    let mut g = game_with(2, 2);
-    let food = graveyard(&mut g, 0, "Lembas");
-    let bolt = graveyard(&mut g, 0, "Lightning Bolt");
-    let raptor = hand(&mut g, 0, "Ragamuffin Raptor");
-    act(&mut g, Action::Cast(raptor));
-    let mut offered = Vec::new();
-    run(&mut g, |g| {
-        let l = g.legal_actions();
-        offered = l.clone();
-        if l.contains(&Action::Target(Target::Object(food))) {
-            Action::Target(Target::Object(food))
-        } else {
-            l[0]
-        }
-    });
-    assert!(!offered.contains(&Action::Target(Target::Object(bolt))) || zone(&g, food) == Zone::Hand);
-    assert_eq!(zone(&g, food), Zone::Hand);
-    assert_eq!(zone(&g, bolt), Zone::Graveyard);
-}
-
-#[test]
 fn stray_from_history_returns_creature_and_spacecraft_cards_or_exiles_from_a_far_hand() {
     supported("Stray from History");
     let mut g = game_with(2, 2);
@@ -614,18 +587,6 @@ fn stray_from_history_returns_creature_and_spacecraft_cards_or_exiles_from_a_far
         l[0]
     });
     assert_eq!(zone(&g, theirs), Zone::Exile);
-}
-
-#[test]
-fn seedship_broodtender_reanimates_a_creature_or_spacecraft_card() {
-    supported("Seedship Broodtender");
-    let mut g = game_with(2, 1);
-    let s = put(&mut g, 0, "Seedship Broodtender");
-    let ship = graveyard(&mut g, 0, "Uthros Scanship");
-    act(&mut g, Action::Activate(s, 0));
-    run(&mut g, pick(vec![Target::Object(ship)]));
-    assert_eq!(zone(&g, ship), Zone::Battlefield);
-    assert_eq!(zone(&g, s), Zone::Graveyard);
 }
 
 #[test]
@@ -747,32 +708,17 @@ fn zombie_master_gives_other_zombies_swampwalk_and_regeneration() {
 #[test]
 fn field_tested_frying_pan_makes_a_halfling_that_grows_with_life_gain() {
     supported("Field-Tested Frying Pan");
-    let mut g = game_with(2, 2);
+    let mut g = game_with(2, 3);
     let pan = hand(&mut g, 0, "Field-Tested Frying Pan");
-    assert!(
-        cast_ok(&g, pan),
-        "{:?} {:?} {:?}",
-        g.def_of(pan).cost,
-        g.permanents(0).map(|x| g.def_of(x).name.clone()).collect::<Vec<_>>(),
-        g.legal_actions()
-    );
     act(&mut g, Action::Cast(pan));
     settle(&mut g);
     assert_eq!(tokens(&g, 0, "Food").len(), 1);
     let halfling = tokens(&g, 0, "Halfling")[0];
     assert_eq!(g.objects[pan.0 as usize].attached_to.map(|a| a.0), Some(halfling));
-    let salve = hand(&mut g, 0, "Healing Salve");
-    let a = cast_mode(&g, salve, 0);
-    act(&mut g, a);
-    run(&mut g, |g| {
-        let l = g.legal_actions();
-        for a in [Action::Mode(0), Action::Target(Target::Player(0))] {
-            if l.contains(&a) {
-                return a;
-            }
-        }
-        l[0]
-    });
+    // The Food: {2}, {T}, Sacrifice it: gain 3 life.
+    let food = tokens(&g, 0, "Food")[0];
+    act(&mut g, Action::Activate(food, 0));
+    run(&mut g, yes_or_first);
     assert_eq!((g.power(halfling), g.toughness(halfling)), (4, 4), "gained 3");
 }
 

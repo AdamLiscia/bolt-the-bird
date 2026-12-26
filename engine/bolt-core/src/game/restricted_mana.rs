@@ -88,9 +88,12 @@ impl Game {
             for (k, pips) in cost.twobrid.iter_mut().enumerate() {
                 take(pips, mask[k]);
             }
-            // Lane oth3's colorless restricted mana pays {C} pips (no other entry has no color).
-            take(&mut cost.colorless, mask == [false; 5]);
-            take(&mut cost.generic, !Game::w5co3_no_generic(e.1)); // game/w5c_oth3.rs
+            // Lane oth3 only (game/w5c_oth3.rs): its colorless entries pay {C} pips and its
+            // NotGeneric entries skip generic. Every other use pays exactly as before.
+            if matches!(e.1, RestrictedManaUse::W5cOth3(_)) {
+                take(&mut cost.colorless, mask == [false; 5]);
+            }
+            take(&mut cost.generic, !Game::w5co3_no_generic(e.1));
             used[i] = e.3 - left;
         }
         used
