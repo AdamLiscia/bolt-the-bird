@@ -335,6 +335,7 @@ fn returned_and_exiled_this_turn_end_with_the_turn() {
     });
     assert!(check(&mut g, W5cBranchIf::ReturnedToYourHandThisTurn));
     assert!(!check(&mut g, W5cBranchIf::CardsExiledThisTurn));
+    put(&mut g, 1, "Grizzly Bears"); // both bears went back: something to exile
     let s = sorcery(&mut g, vec![Filter::CREATURE], vec![Effect::Exile(0)]);
     act(&mut g, Action::Cast(s));
     run(&mut g, first);
