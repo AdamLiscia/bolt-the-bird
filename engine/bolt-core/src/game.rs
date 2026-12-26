@@ -5770,8 +5770,8 @@ impl Game {
                             Some(StaticCondition::W3cFArtifactEntered) => {
                                 self.w3cf.artifact_entered[so.controller] == self.turn
                             }
-                            // Ice-Fang Coatl (game/w5c_small.rs)
                             Some(StaticCondition::W5cScopeMonstrous) => self.w5csc_monstrous(src), // game/w5c_scope.rs
+                            // Ice-Fang Coatl (game/w5c_small.rs)
                             Some(StaticCondition::W5cSmallCountAtLeast(c, n)) => {
                                 self.w3ca_scale(c, src, src) >= n
                             }

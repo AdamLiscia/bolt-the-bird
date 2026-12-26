@@ -139,9 +139,12 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 anthem(d, &[Of { colors: WHITE, other: true, ..YOURS }], 1, 1, Keywords::NONE);
                 anthem(d, &[Of { colors: BLACK, other: true, ..YOURS }], 1, 1, Keywords::NONE);
-                may(d, When::YouCastColor(Color::White as usize), vec![CREATURE], vec![Effect::Tap(0)]);
+                // Simultaneous triggers stack in definition order, the last on top: the black (destroy)
+                // trigger is defined first so that, for a white-and-black spell, the tap resolves
+                // first and the destroy then sees the creature tapped.
                 let destroy = Effect::LaneW5cScope(W5cScopeEffect::DestroyTappedSlot(0));
                 may(d, When::YouCastColor(Color::Black as usize), vec![CREATURE], vec![destroy]);
+                may(d, When::YouCastColor(Color::White as usize), vec![CREATURE], vec![Effect::Tap(0)]);
             },
         ),
         "Glen Elendra Liege" => s(

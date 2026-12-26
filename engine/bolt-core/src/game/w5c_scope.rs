@@ -286,6 +286,11 @@ impl Game {
     /// the scope of each of their `untap_on_others` permanents. A stun counter is removed instead
     /// (CR 122.1d); "doesn't untap during its controller's untap step" doesn't apply (this isn't
     /// its controller's untap step). Behind `on`.
+    ///
+    /// Beside Seedborn Muse, Drumbellower or Unwinding Clock it never untaps a permanent twice:
+    /// they run first, and only permanents still tapped are touched here. Each is its own untap
+    /// instruction, so a stunned permanent loses its counter to the first and untaps to the
+    /// second (CR 122.1d), as two separate untaps would.
     pub(super) fn w5csc_untap_on_others(&mut self, o: PlayerId) {
         let sources: Vec<(ObjId, &'static [W5cScopeOf])> = self
             .w5csc_sources()

@@ -425,6 +425,20 @@ fn deathbringer_liege_taps_then_destroys_a_tapped_creature() {
 }
 
 #[test]
+fn deathbringer_liege_a_white_and_black_spell_taps_then_destroys() {
+    let mut g = game_with(4, 2);
+    put(&mut g, 0, "Deathbringer Liege");
+    let far = put(&mut g, 2, "Grizzly Bears");
+    let second = hand(&mut g, 0, "Deathbringer Liege");
+    cast(&mut g, second, aim(obj(far)));
+    assert_eq!(
+        zone(&g, far),
+        Zone::Graveyard,
+        "the tap resolves first, then the destroy"
+    );
+}
+
+#[test]
 fn glen_elendra_liege_pumps_other_blue_and_black() {
     let mut g = game_with(2, 1);
     let l = put(&mut g, 0, "Glen Elendra Liege");
@@ -774,6 +788,32 @@ fn hypersonic_dragon_and_wizards_of_thay_cast_sorceries_at_instant_speed() {
     let w = &set("CMD").unwrap().defs[cid("Wizards of Thay")];
     assert_eq!(w.mana_ext.myriad, 1);
     assert_eq!(w.mana_ext.instant_sorcery_discount, 1);
+}
+
+/// The flash grant reaches an Adventure's sorcery half (the Omen path) and a modal card's back face.
+#[test]
+fn sorcery_flash_reaches_an_adventure_half_and_artifact_flash_a_back_face() {
+    let mut g = game_with(2, 2);
+    let pair = hand(&mut g, 0, "Curious Pair // Treats to Share");
+    to_combat(&mut g);
+    assert!(!g.legal_actions().contains(&Action::CastOmen(pair)));
+    put(&mut g, 0, "Hypersonic Dragon");
+    assert!(
+        g.legal_actions().contains(&Action::CastOmen(pair)),
+        "Treats to Share, a sorcery"
+    );
+    assert!(!can_cast(&g, pair), "the creature half isn't a sorcery");
+
+    let mut g = game_with(2, 2);
+    let tergrid = hand(&mut g, 0, "Tergrid, God of Fright // Tergrid's Lantern");
+    to_combat(&mut g);
+    assert!(!g.legal_actions().contains(&Action::CastModal(tergrid, 1)));
+    put(&mut g, 0, "Shimmer Myr");
+    assert!(
+        g.legal_actions().contains(&Action::CastModal(tergrid, 1)),
+        "Tergrid's Lantern, an artifact"
+    );
+    assert!(!can_cast(&g, tergrid), "the front face isn't an artifact");
 }
 
 #[test]
