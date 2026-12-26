@@ -13862,16 +13862,6 @@ impl Game {
                 .filter(|&&x| self.types_of(x).instant || self.types_of(x).sorcery)
                 .count()
                 .min(255) as u8,
-            Some(Reduction::W5cStdm1PerInstantSorceryOrAdventureInGraveyard) => self.players[p]
-                .graveyard
-                .iter()
-                .filter(|&&x| {
-                    let t = self.types_of(x);
-                    t.instant || t.sorcery || self.def_of(x).adventure
-                })
-                .count()
-                .min(255)
-                as u8,
             Some(Reduction::TotalPowerOfYourCreatures) => self
                 .creatures(p)
                 .map(|x| self.power(x).max(0))
@@ -29981,6 +29971,9 @@ impl Game {
     /// CR 608.2c: effects happen in the order written; illegal targets are skipped (CR 608.2b).
     fn run_effect(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
         let src = item.source;
+        if self.w5csm.on {
+            self.w5csm.event += 1; // what leaves the battlefield together (game/w5c_stdm1.rs)
+        }
         let e = self.mppb_rewrite(item, e); // "that player" (game/mp_pb.rs; two players: as is)
         if self.n_players() > 2 && self.mppc_effect(item, legal, e) {
             return; // lane PC's cards at more than two players (game/mp_pc.rs)
@@ -43888,6 +43881,9 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
+        if self.w5csm.on {
+            self.w5csm.event += 1; // what leaves the battlefield together (game/w5c_stdm1.rs)
+        }
         if self.w5cp1.on {
             self.w5cp1_state(); // start your engines! (game/w5c_post1.rs)
         }

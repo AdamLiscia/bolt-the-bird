@@ -138,6 +138,13 @@ pub enum W5cStdm1Effect {
 pub struct W5cStdm1State {
     /// Some card in the game has lane text a hook reads (never cleared).
     pub on: bool,
+    /// Counts the events permanents leave the battlefield in: one per effect and one per check of
+    /// state-based actions (`Game::run_effect`, `Game::state_based_actions`).
+    pub event: u64,
+    /// The permanents that left the battlefield in event `.0`, with their last controllers: a
+    /// leaves-the-battlefield trigger looks back in time (CR 603.10a), so one that left with
+    /// them still sees them.
+    pub left_together: (u64, Vec<(ObjId, PlayerId)>),
 }
 
 impl Game {
@@ -226,7 +233,6 @@ impl Game {
         }
     }
 
-    /// Permanent `id` left the battlefield, last controlled by `p` (`Game::zone_triggers_once`).
     /// `c` was declared as an attacker: its "whenever this creature attacks while saddled".
     pub(super) fn w5csm_attacked(&mut self, c: ObjId) {
         let (zcc, turn) = (self.obj(c).zcc, self.turn);
@@ -244,16 +250,37 @@ impl Game {
         }
     }
 
+    /// Permanent `id` left the battlefield, last controlled by `p` (`Game::zone_triggers_once`).
     pub(super) fn w5csm_left(&mut self, id: ObjId, p: PlayerId) {
+        let event = self.w5csm.event;
+        if self.w5csm.left_together.0 != event {
+            self.w5csm.left_together = (event, Vec::new());
+        }
+        let together = self.w5csm.left_together.1.clone();
+        self.w5csm.left_together.1.push((id, p));
         if self.active != p || self.no_active_player() {
             return;
         }
+        let when = When::LaneW5cStdm1(W5cStdm1When::AnotherPermanentYouControlLeavesYourTurnOnce);
         let before = self.triggered.len();
-        self.fire(
-            p,
-            When::LaneW5cStdm1(W5cStdm1When::AnotherPermanentYouControlLeavesYourTurnOnce),
-            Some(id),
-        );
+        self.fire(p, when, Some(id));
+        // Looking back (CR 603.10a): a permanent with the trigger that left just before, with this
+        // one, still sees it leave. (One leaving after it was still here for `fire`.)
+        let sources: Vec<ObjId> = together.iter().filter(|e| e.1 == p).map(|e| e.0).collect();
+        for x in sources {
+            if self.obj(x).zone == Zone::Battlefield {
+                continue; // back as a new object: not the one that left
+            }
+            let whens: Vec<When> = self.def_of(x).triggers.iter().map(|t| t.when).collect();
+            for (n, w) in whens.into_iter().enumerate() {
+                if w == when {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        ..Game::casting(x, p)
+                    });
+                }
+            }
+        }
         for t in self.triggered.split_off(before) {
             if let StackKind::Trigger(n) = t.kind {
                 if self.first_trigger_this_turn(t.source, n) {
@@ -265,7 +292,6 @@ impl Game {
 
     // ---- blocking ----
 
-    /// Whether `attacker` can't be blocked by more than one creature by an Aura on it.
     /// `p`'s additional land plays from "as long as you control another [subtype]" permanents.
     pub(super) fn w5csm_extra_lands(&self, p: PlayerId) -> u8 {
         let mine: Vec<ObjId> = self.permanents(p).collect();
@@ -279,6 +305,7 @@ impl Game {
             .count() as u8
     }
 
+    /// Whether `attacker` can't be blocked by more than one creature by an Aura on it.
     pub(super) fn w5csm_max_one_blocker(&self, attacker: ObjId) -> bool {
         let zcc = self.obj(attacker).zcc;
         self.battlefield.iter().any(|&a| {

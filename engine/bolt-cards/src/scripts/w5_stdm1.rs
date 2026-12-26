@@ -6,9 +6,10 @@
 use super::*;
 use bolt_core::effect::{LpPdCheck, W3cHKinds};
 use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAStat, W3cATo, W3cAWhat, W3cAWho};
+use bolt_core::game::w3c_d::{W3cDAmount, W3cDCount};
 use bolt_core::{
-    G13Effect, LpPbEffect, W5cMeta6Effect, W5cPost1Count, W5cSmallCond, W5cStdm1Check, W5cStdm1Effect,
-    W5cStdm1StaticCond, W5cStdm1When,
+    G13Effect, LpPbEffect, W5cM4Count, W5cMeta6Effect, W5cPost1Count, W5cSmallCond, W5cStdm1Check,
+    W5cStdm1Effect, W5cStdm1StaticCond, W5cStdm1When,
 };
 
 fn lane(e: W5cStdm1Effect) -> Effect {
@@ -208,7 +209,9 @@ pub fn script(name: &str) -> Option<Script> {
                 "Omen: Discard your hand, then draw two cards.",
             ],
             |d, _| {
-                d.reduction = Some(Reduction::W5cStdm1PerInstantSorceryOrAdventureInGraveyard);
+                // Lane D's reduction, which leaves the Adventure half at its own cost (meta4's count).
+                let count = W3cDCount::W5cMeta4(W5cM4Count::InstantSorceryOrAdventureCardsInYourGraveyard);
+                d.mana_ext.w3c_d.reduction = Some(W3cDAmount::Per(count, 1));
                 omen(d, Ability::new(vec![], vec![Effect::YouDiscardHand, draw(2)]));
                 d.adventure = true;
             },

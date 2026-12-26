@@ -521,7 +521,7 @@ fn meltstriders_resolve_fights_and_limits_blockers() {
 #[test]
 fn master_of_barbs_pumps_once_for_noncombat_damage_to_opponents() {
     supported("Master of Barbs");
-    let mut g = game_with(4, 2);
+    let mut g = game_with(4, 3);
     let m = put(&mut g, 0, "Master of Barbs");
     assert!(g.keywords(m).has(Keywords::MENACE));
     bolt(&mut g, 0, Target::Player(2));
@@ -530,12 +530,17 @@ fn master_of_barbs_pumps_once_for_noncombat_damage_to_opponents() {
     let bears = put(&mut g, 2, "Grizzly Bears");
     bolt(&mut g, 0, Target::Object(bears));
     assert_eq!(g.power(m), 3);
+    // Three opponents dealt damage at once: one trigger.
+    let wave = hand(&mut g, 0, "Boltwave");
+    cast_with(&mut g, wave, first);
+    assert_eq!(life(&g), vec![40, 37, 34, 37]);
+    assert_eq!(g.power(m), 4, "one more, not three");
 }
 
 #[test]
 fn chainsaw_hits_on_entering_and_revs_once_per_batch_of_deaths() {
     supported("Chainsaw");
-    let mut g = game_with(2, 2);
+    let mut g = game_with(2, 4);
     let bears = put(&mut g, 1, "Grizzly Bears");
     let saw = hand(&mut g, 0, "Chainsaw");
     cast_with(&mut g, saw, pick(vec![Target::Object(bears)]));
@@ -545,6 +550,17 @@ fn chainsaw_hits_on_entering_and_revs_once_per_batch_of_deaths() {
     act(&mut g, Action::Activate(saw, 0));
     run(&mut g, pick(vec![Target::Object(mine)]));
     assert_eq!(g.power(mine), 3);
+    // Three creatures die at once: one rev counter.
+    for _ in 0..3 {
+        put(&mut g, 1, "Grizzly Bears");
+    }
+    for _ in 0..4 {
+        put(&mut g, 0, "Plains");
+    }
+    let w = hand(&mut g, 0, "Wrath of God");
+    cast_with(&mut g, w, first);
+    assert_eq!(zone(&g, mine), Zone::Graveyard);
+    assert_eq!(g.objects[saw.0 as usize].kind_counters, 2, "one batch");
 }
 
 #[test]
@@ -559,6 +575,36 @@ fn suki_pumps_others_and_makes_one_ally_a_turn_on_your_turn() {
     bolt(&mut g, 0, Target::Object(a));
     bolt(&mut g, 0, Target::Object(b));
     assert_eq!(tokens(&g, 0, "Ally").len(), 1, "once each turn");
+}
+
+/// Leaving looks back (CR 603.10a): Suki destroyed together with your other creatures still
+/// sees them leave, whichever leaves first.
+#[test]
+fn suki_triggers_when_she_leaves_with_the_others_on_your_turn() {
+    let mut g = game_with(2, 2);
+    put(&mut g, 0, "Suki, Courageous Rescuer");
+    put(&mut g, 0, "Grizzly Bears");
+    let w = hand(&mut g, 0, "Wrath of God");
+    cast_with(&mut g, w, first);
+    assert_eq!(tokens(&g, 0, "Ally").len(), 1);
+    // The other order: the creature put first leaves first.
+    let mut g = game_with(2, 2);
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Suki, Courageous Rescuer");
+    let w = hand(&mut g, 0, "Wrath of God");
+    cast_with(&mut g, w, first);
+    assert_eq!(tokens(&g, 0, "Ally").len(), 1, "once, not once per Suki object");
+}
+
+#[test]
+fn suki_doesnt_trigger_on_an_opponents_turn() {
+    let mut g = game_with(2, 2);
+    put(&mut g, 0, "Suki, Courageous Rescuer");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    turn_of(&mut g, 4, 1);
+    bolt(&mut g, 1, Target::Object(bears));
+    assert_eq!(zone(&g, bears), Zone::Graveyard);
+    assert_eq!(tokens(&g, 0, "Ally").len(), 0);
 }
 
 #[test]
@@ -613,10 +659,12 @@ fn hearth_elemental_costs_less_for_instants_sorceries_and_adventures() {
     graveyard(&mut g, 0, "Grizzly Bears");
     graveyard(&mut g, 1, "Lightning Bolt");
     let h = hand(&mut g, 0, "Hearth Elemental // Stoke Genius");
-    // Three count: {5}{R} costs {2}{R}, so three lands cast it and two don't.
-    for _ in 0..2 {
-        put(&mut g, 0, "Mountain");
-    }
+    // Three count: {5}{R} costs {2}{R}, so three lands cast it and two don't. Stoke Genius keeps
+    // its full {1}{R}: one land doesn't cast it, two do.
+    put(&mut g, 0, "Mountain");
+    assert!(!legal(&g, Action::CastOmen(h)), "no discount on the Adventure");
+    put(&mut g, 0, "Mountain");
+    assert!(legal(&g, Action::CastOmen(h)));
     assert!(!legal(&g, Action::Cast(h)));
     put(&mut g, 0, "Mountain");
     assert!(legal(&g, Action::Cast(h)));
@@ -678,12 +726,17 @@ fn bulwark_ox_counters_only_when_it_attacks_saddled() {
     attack_seat(&mut g, &[ox], 1);
     assert_eq!(counters(&g, ox) + counters(&g, lions), 1);
     // The sacrifice: creatures you control with counters gain hexproof and indestructible.
+    g.objects[lions.0 as usize].counters = 1;
+    let bears = put(&mut g, 0, "Grizzly Bears");
     act(&mut g, Action::Activate(ox, 0));
     run(&mut g, first);
     assert_eq!(zone(&g, ox), Zone::Graveyard);
-    if counters(&g, lions) == 1 {
-        assert!(g.keywords(lions).has(Keywords::INDESTRUCTIBLE));
-    }
+    assert!(g.keywords(lions).has(Keywords::INDESTRUCTIBLE));
+    assert!(g.keywords(lions).has(Keywords::HEXPROOF));
+    assert!(
+        !g.keywords(bears).has(Keywords::INDESTRUCTIBLE),
+        "no counter on it"
+    );
 }
 
 /// 4 seats: seat 2's creature dies and seat 2 amasses; your own creature also draws you a card.
@@ -754,7 +807,8 @@ fn only_lane_w5_stdm1_cards_use_the_stdm1_pieces() {
         let uses = faces.iter().any(|f| {
             f.lp_pb.w5c_stdm1 != Default::default() || {
                 let s = format!(
-                    "{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
+                    "{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
+                    f.reduction,
                     f.spell,
                     f.kicked_spell,
                     f.modes,

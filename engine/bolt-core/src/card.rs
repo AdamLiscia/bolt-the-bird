@@ -210,9 +210,6 @@ pub enum Reduction {
     PerYouControl(&'static str),
     /// ... {1} less for each instant and sorcery card in your graveyard.
     PerInstantSorceryInGraveyard,
-    /// ... {X} less, X the cards in your graveyard that are instant cards, sorcery cards and/or
-    /// have an Adventure (Hearth Elemental; core lane stdm1).
-    W5cStdm1PerInstantSorceryOrAdventureInGraveyard,
     /// ... {X} less, X the total power of creatures you control.
     TotalPowerOfYourCreatures,
     /// ... {1} less for each attacking creature you control.
