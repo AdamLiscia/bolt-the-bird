@@ -4242,6 +4242,8 @@ pub enum Effect {
     LaneW5cCond(crate::game::w5c_cond::W5cCondEffect),
     /// Push 5 core, lane post1: speed (game/w5c_post1.rs).
     LaneW5cPost1(crate::game::w5c_post1::W5cPost1Effect),
+    /// Push 5 core, lane branch: "if ..., otherwise", optional sacrifices (game/w5c_branch.rs).
+    LaneW5cBranch(crate::game::w5c_branch::W5cBranchEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5697,6 +5699,9 @@ pub enum Condition {
     W5cCondNot(Box<Condition>),
     /// Push 5 core, lane post1: max speed (game/w5c_post1.rs).
     W5cPost1(crate::game::w5c_post1::W5cPost1Cond),
+    /// Push 5 core, lane branch: what happened this turn, the source spell, the top card
+    /// (game/w5c_branch.rs).
+    W5cBranch(crate::game::w5c_branch::W5cBranchIf),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
