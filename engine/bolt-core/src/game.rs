@@ -41805,13 +41805,14 @@ impl Game {
             self.w4cp2_refresh(); // "until your next turn" (game/w4c_p2.rs)
         }
         // CR 500.4: mana empties from each pool as a step or phase ends.
+        let birgi = self.lpd_birgi_keep(); // lane D: Birgi's mana stays until end of turn
+        let kept = self.g9_mana_keep(); // Radha, Savage Ventmaw (game/grow9.rs)
+                                        // Firebending takes what's left after those (so its short-lived mana is the mana spent).
         let fire = if self.w5ckwt2.on {
-            self.w5ckwt2_fire_keep(step) // firebending: until end of combat (game/w5c_kwt2.rs)
+            self.w5ckwt2_fire_keep(step, &birgi, &kept) // until end of combat (game/w5c_kwt2.rs)
         } else {
             [0; MAX_SEATS]
         };
-        let birgi = self.lpd_birgi_keep(); // lane D: Birgi's mana stays until end of turn
-        let kept = self.g9_mana_keep(); // Radha, Savage Ventmaw (game/grow9.rs)
         let omnath: Vec<bool> = (0..self.n_players())
             .map(|q| {
                 self.permanents(q)
@@ -41854,11 +41855,12 @@ impl Game {
             }
         }
         self.lpd_birgi_restore(birgi);
-        if self.w5ckwt2.on {
-            self.w5ckwt2_fire_restore(fire); // game/w5c_kwt2.rs
-        }
         if !kept.is_empty() && step != Step::Cleanup {
             self.g9_mana_restore(kept); // "until end of turn" ends in the cleanup step (CR 514.2)
+        }
+        // Last: the others top up to their own counts, firebending puts back exactly its share.
+        if self.w5ckwt2.on {
+            self.w5ckwt2_fire_restore(fire); // game/w5c_kwt2.rs
         }
         let a = self.active;
         match step {

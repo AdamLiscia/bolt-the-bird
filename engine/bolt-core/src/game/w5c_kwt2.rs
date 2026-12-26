@@ -170,6 +170,9 @@ impl Game {
     }
 
     /// Whether `item`'s condition was checked as it triggered only (not again on resolution).
+    /// If "attacks while saddled" sits anywhere inside a `Condition::Both`, the whole `Both` is
+    /// skipped on resolution, including its other half. No lane card pairs it with another
+    /// condition today. A card that needs the other half rechecked needs a split here first.
     pub(super) fn w5ckwt2_checked_as_triggered(&self, item: &StackItem) -> bool {
         fn saddled(c: &Condition) -> bool {
             match c {
@@ -183,7 +186,12 @@ impl Game {
 
     /// A step begins (`Game::enter`, before the pools empty): the red mana each player's
     /// firebending keeps, if combat goes on.
-    pub(super) fn w5ckwt2_fire_keep(&mut self, step: Step) -> [u32; MAX_SEATS] {
+    pub(super) fn w5ckwt2_fire_keep(
+        &mut self,
+        step: Step,
+        birgi: &[u32; MAX_SEATS],
+        g9: &[(PlayerId, ManaSource, u32)],
+    ) -> [u32; MAX_SEATS] {
         let combat = matches!(
             step,
             Step::DeclareBlockers | Step::FirstStrikeDamage | Step::CombatDamage | Step::EndCombat
@@ -195,7 +203,11 @@ impl Game {
             let (n, t) = self.w5ckwt2.fire[q];
             if combat && t == turn && n > 0 {
                 let have = self.players[q].pool.iter().filter(|&&m| m == red).count() as u32;
-                *k = n.min(have);
+                // Red the longer-lasting keepers hold back (each tops up to its own count, so
+                // what survives for them is the larger of the two).
+                let g9_red: u32 = g9.iter().filter(|e| e.0 == q && e.1 == red).map(|e| e.2).sum();
+                let others = birgi[q].max(g9_red);
+                *k = n.min(have.saturating_sub(others));
             }
             self.w5ckwt2.fire[q] = if *k > 0 { (*k, t) } else { (0, 0) };
             // Set aside while the pools empty, so nothing that changes emptying mana sees it.

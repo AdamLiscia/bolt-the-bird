@@ -810,6 +810,87 @@ fn sun_warriors_firebending_counts_your_creatures() {
     assert_eq!(tokens(&g, 0, "Ally").len(), 1);
 }
 
+/// Red mana only (Savage Ventmaw also adds green).
+fn red_only(g: &Game, p: usize) -> usize {
+    let red = bolt_core::ManaSource::of(&[bolt_core::Color::Red]);
+    g.players[p].pool.iter().filter(|&&m| m == red).count()
+}
+
+/// Seat 0 attacks with `attackers` and stops at priority in the declare blockers step.
+fn attack_to_blockers(g: &mut Game, attackers: &[ObjId]) {
+    to_attacks(g);
+    for &a in attackers {
+        declare(g, a, 1);
+    }
+    act(g, Action::FinishAttacks);
+    advance(g, |g| {
+        g.step == Step::DeclareBlockers && g.pending == Pending::Priority(0)
+    });
+}
+
+fn to_end_combat(g: &mut Game) {
+    advance(g, |g| {
+        g.step == Step::EndCombat && g.pending == Pending::Priority(0)
+    });
+}
+
+#[test]
+fn firebending_with_a_grow9_keeper_keeps_both_and_spends_the_combat_mana_first() {
+    supported("Savage Ventmaw");
+    // Nothing spent: Ventmaw's RRR and firebending's RRR all stay through combat.
+    let mut g = game_with(2, 2);
+    let z = put(&mut g, 0, "Zuko, Exiled Prince");
+    let v = put(&mut g, 0, "Savage Ventmaw");
+    attack_to_blockers(&mut g, &[z, v]);
+    assert_eq!(red_only(&g, 0), 6, "RRR + RRR");
+    to_end_combat(&mut g);
+    assert_eq!(red_only(&g, 0), 6, "neither keeper tops up over the other");
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(red_only(&g, 0), 3, "Ventmaw's until end of turn");
+    // One red spent: it was the firebending mana.
+    let mut g = game_with(2, 2);
+    let z = put(&mut g, 0, "Zuko, Exiled Prince");
+    let v = put(&mut g, 0, "Savage Ventmaw");
+    attack_to_blockers(&mut g, &[z, v]);
+    bolt(&mut g, Target::Player(1));
+    assert_eq!(red_only(&g, 0), 5);
+    to_end_combat(&mut g);
+    assert_eq!(red_only(&g, 0), 5, "RRR + RR");
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(red_only(&g, 0), 3, "all of Ventmaw's red is left");
+}
+
+#[test]
+fn firebending_with_birgi_keeps_both_and_spends_the_combat_mana_first() {
+    supported("Birgi, God of Storytelling // Harnfel, Horn of Bounty");
+    // Nothing spent: Birgi's R and firebending's RRR.
+    let mut g = game_with(2, 2);
+    put(&mut g, 0, "Birgi, God of Storytelling // Harnfel, Horn of Bounty");
+    let z = put(&mut g, 0, "Zuko, Exiled Prince");
+    let m = hand(&mut g, 0, "Memnite");
+    cast_with(&mut g, m, first);
+    assert_eq!(red_only(&g, 0), 1, "Birgi");
+    attack_to_blockers(&mut g, &[z]);
+    assert_eq!(red_only(&g, 0), 4);
+    to_end_combat(&mut g);
+    assert_eq!(red_only(&g, 0), 4);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(red_only(&g, 0), 1, "Birgi's until end of turn");
+    // One red spent in combat (Birgi adds another for that spell): the spent one was firebending's.
+    let mut g = game_with(2, 2);
+    put(&mut g, 0, "Birgi, God of Storytelling // Harnfel, Horn of Bounty");
+    let z = put(&mut g, 0, "Zuko, Exiled Prince");
+    let m = hand(&mut g, 0, "Memnite");
+    cast_with(&mut g, m, first);
+    attack_to_blockers(&mut g, &[z]);
+    bolt(&mut g, Target::Player(1));
+    assert_eq!(red_only(&g, 0), 4, "1 + 3 - 1 + 1");
+    to_end_combat(&mut g);
+    assert_eq!(red_only(&g, 0), 4);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(red_only(&g, 0), 2, "both of Birgi's red are left");
+}
+
 // ---- -1/-1 counters ----
 
 #[test]
