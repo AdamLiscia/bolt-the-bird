@@ -43900,10 +43900,8 @@
 },
 {
 "name": "Muraganda Raceway",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Null Elemental Blast",
@@ -62890,7 +62888,7 @@
 },
 {
 "name": "Chief Warg's Company",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -66329,7 +66327,7 @@
 },
 {
 "name": "Technodrome",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -68537,7 +68535,7 @@
 },
 {
 "name": "The Lion-Turtle",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -69660,7 +69658,7 @@
 },
 {
 "name": "Platypus-Bear",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -70513,10 +70511,8 @@
 },
 {
 "name": "Doc Ock, Sinister Scientist",
-"source": "text",
-"tags": [
-"targets_opponents"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Doc Ock's Henchmen",
@@ -71645,7 +71641,7 @@
 },
 {
 "name": "Lashwhip Predator",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -73782,10 +73778,8 @@
 },
 {
 "name": "The Speed Demon",
-"source": "text",
-"tags": [
-"draw"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Chandra, Spark Hunter",
@@ -73798,7 +73792,7 @@
 },
 {
 "name": "Hazoret, Godseeker",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -73942,10 +73936,8 @@
 },
 {
 "name": "Vnwxt, Verbose Host",
-"source": "text",
-"tags": [
-"draw"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Waxen Shapethief",
@@ -74071,7 +74063,7 @@
 },
 {
 "name": "Far Fortune, End Boss",
-"source": "text",
+"source": "script",
 "tags": [
 "damage"
 ]
@@ -74090,12 +74082,12 @@
 },
 {
 "name": "Mendicant Core, Guidelight",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Samut, the Driving Force",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -74110,7 +74102,7 @@
 },
 {
 "name": "Zahur, Glory's Past",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -74176,12 +74168,12 @@
 },
 {
 "name": "Nesting Bot",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Pride of the Road",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -74208,7 +74200,7 @@
 },
 {
 "name": "Aether Syphon",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -74255,14 +74247,14 @@
 },
 {
 "name": "Slick Imitator",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
 },
 {
 "name": "Spikeshell Harrier",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
 "targets_opponents"
@@ -74294,8 +74286,10 @@
 },
 {
 "name": "Gastal Raider",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"targets_opponents"
+]
 },
 {
 "name": "Hellish Sideswipe",
@@ -74307,7 +74301,7 @@
 },
 {
 "name": "Hour of Victory",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -74336,7 +74330,7 @@
 },
 {
 "name": "Risen Necroregent",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -74372,7 +74366,7 @@
 },
 {
 "name": "Endrider Spikespitter",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -74394,7 +74388,7 @@
 },
 {
 "name": "Outpace Oblivion",
-"source": "text",
+"source": "script",
 "tags": [
 "damage"
 ]
@@ -74497,10 +74491,8 @@
 },
 {
 "name": "Point the Way",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Rise from the Wreck",
@@ -74558,14 +74550,15 @@
 },
 {
 "name": "Embalmed Ascendant",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Gastal Thrillseeker",
-"source": "text",
+"source": "script",
 "tags": [
-"damage"
+"damage",
+"targets_opponents"
 ]
 },
 {
@@ -74641,7 +74634,7 @@
 },
 {
 "name": "Racers' Scoreboard",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -74653,10 +74646,8 @@
 },
 {
 "name": "Amonkhet Raceway",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Country Roads",
@@ -74717,7 +74708,7 @@
 },
 {
 "name": "Leonin Surveyor",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -74731,7 +74722,7 @@
 },
 {
 "name": "Lightwheel Enhancements",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -74753,7 +74744,7 @@
 },
 {
 "name": "Swiftwing Assailant",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -74780,7 +74771,7 @@
 },
 {
 "name": "Glitch Ghost Surveyor",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -74852,7 +74843,7 @@
 },
 {
 "name": "Chitin Gravestalker",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -74886,7 +74877,7 @@
 },
 {
 "name": "Mutant Surveyor",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -74917,7 +74908,7 @@
 },
 {
 "name": "Streaking Oilgorger",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -74961,7 +74952,7 @@
 },
 {
 "name": "Endrider Catalyzer",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -74983,14 +74974,14 @@
 },
 {
 "name": "Goblin Surveyor",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
 },
 {
 "name": "Kickoff Celebrations",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -75039,7 +75030,7 @@
 },
 {
 "name": "Loxodon Surveyor",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -75121,7 +75112,7 @@
 },
 {
 "name": "Starting Column",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -75136,7 +75127,7 @@
 },
 {
 "name": "Walking Sarcophagus",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -75148,10 +75139,9 @@
 },
 {
 "name": "Avishkar Raceway",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {

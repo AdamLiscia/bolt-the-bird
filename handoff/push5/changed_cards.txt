@@ -2088,6 +2088,49 @@ Mistveil Plains	w5_pf
 Invisible Force Field	w5_pf
 Franklin Richards, Ascendant	w5_pf
 Iron Man, Armored Avenger	w5_pf
+Hazoret, Godseeker	w5_post1
+The Speed Demon	w5_post1
+Far Fortune, End Boss	w5_post1
+Mendicant Core, Guidelight	w5_post1
+Muraganda Raceway	w5_post1
+Samut, the Driving Force	w5_post1
+Vnwxt, Verbose Host	w5_post1
+Zahur, Glory's Past	w5_post1
+Aether Syphon	w5_post1
+Amonkhet Raceway	w5_post1
+Embalmed Ascendant	w5_post1
+Endrider Spikespitter	w5_post1
+Gastal Raider	w5_post1
+Gastal Thrillseeker	w5_post1
+Hour of Victory	w5_post1
+Nesting Bot	w5_post1
+Outpace Oblivion	w5_post1
+Point the Way	w5_post1
+Pride of the Road	w5_post1
+Racers' Scoreboard	w5_post1
+Risen Necroregent	w5_post1
+Slick Imitator	w5_post1
+Spikeshell Harrier	w5_post1
+Avishkar Raceway	w5_post1
+Endrider Catalyzer	w5_post1
+Glitch Ghost Surveyor	w5_post1
+Goblin Surveyor	w5_post1
+Loxodon Surveyor	w5_post1
+Leonin Surveyor	w5_post1
+Mutant Surveyor	w5_post1
+Kickoff Celebrations	w5_post1
+Lightwheel Enhancements	w5_post1
+Starting Column	w5_post1
+Streaking Oilgorger	w5_post1
+Swiftwing Assailant	w5_post1
+Walking Sarcophagus	w5_post1
+Chief Warg's Company	w5_post1
+Technodrome	w5_post1
+The Lion-Turtle	w5_post1
+Platypus-Bear	w5_post1
+Doc Ock, Sinister Scientist	w5_post1
+Lashwhip Predator	w5_post1
+Chitin Gravestalker	w5_post1
 Leap	w5_q
 Cloak of Feathers	w5_q
 Hamato Ninpō	w5_q
