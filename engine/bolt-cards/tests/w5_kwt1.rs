@@ -565,6 +565,34 @@ fn sigil_captain_grows_only_one_one_creatures() {
     assert_eq!(counters(&g, b), 0);
 }
 
+/// The counters a creature enters with are on it as it enters (CR 614.1c, 614.12): Walking
+/// Ballista for X=1 is a 1/1 then, and gets Sigil Captain's two.
+#[test]
+fn sigil_captain_sees_the_counters_it_enters_with_ballista() {
+    let mut g = game2();
+    put(&mut g, 0, "Sigil Captain");
+    let b = hand(&mut g, 0, "Walking Ballista");
+    act(&mut g, Action::CastX(b, 1));
+    settle(&mut g);
+    assert_eq!(zone(&g, b), Zone::Battlefield);
+    assert_eq!(counters(&g, b), 3);
+    assert_eq!((g.power(b), g.toughness(b)), (3, 3));
+}
+
+/// A 1/1 that enters with Metallic Mimic's counter is a 2/2 as it enters: nothing.
+#[test]
+fn sigil_captain_sees_the_counters_it_enters_with_mimic() {
+    let mut g = game2();
+    put(&mut g, 0, "Sigil Captain");
+    let mimic = put(&mut g, 0, "Metallic Mimic");
+    g.objects[mimic.0 as usize].chosen_type = Some("Elf".to_string());
+    let e = hand(&mut g, 0, "Llanowar Elves");
+    act(&mut g, Action::Cast(e));
+    settle(&mut g);
+    assert_eq!(counters(&g, e), 1, "only Mimic's");
+    assert_eq!((g.power(e), g.toughness(e)), (2, 2));
+}
+
 /// "If that creature is 1/1" is checked again on resolution.
 #[test]
 fn sigil_captain_checks_the_size_again_on_resolution() {

@@ -313,6 +313,7 @@ impl Game {
                     if self.lost_abilities(x) {
                         continue;
                     }
+                    let opponent = self.opponents(q).any(|o| o == p); // the caster, to x's controller
                     let hits: Vec<usize> = self
                         .def_of(x)
                         .triggers
@@ -320,7 +321,7 @@ impl Game {
                         .enumerate()
                         .filter(|(_, t)| match t.when {
                             When::LaneW5cKwt1(W5cKwt1When::PlayerCastsSpentLessThanMv) => cheap,
-                            When::LaneW5cKwt1(W5cKwt1When::OpponentCastsMvAtMost(n)) => q != p && mv <= n,
+                            When::LaneW5cKwt1(W5cKwt1When::OpponentCastsMvAtMost(n)) => opponent && mv <= n,
                             _ => false,
                         })
                         .map(|(n, _)| n)
@@ -484,13 +485,14 @@ impl Game {
                 if self.lost_abilities(x) {
                     continue;
                 }
+                let opponent = self.opponents(q).any(|o| o == p); // the activator, to x's controller
                 let hits: Vec<usize> = self
                     .def_of(x)
                     .triggers
                     .iter()
                     .enumerate()
                     .filter(|(_, t)| match t.when {
-                        When::LaneW5cKwt1(W5cKwt1When::OpponentActivatesLoyalty) => q != p,
+                        When::LaneW5cKwt1(W5cKwt1When::OpponentActivatesLoyalty) => opponent,
                         When::LaneW5cKwt1(W5cKwt1When::YouActivateLoyaltyRemovingAtLeast(n)) => {
                             q == p && removed >= i32::from(n)
                         }
@@ -560,6 +562,11 @@ impl Game {
                 };
                 while let Some(&c) = self.players[q].library.last() {
                     self.move_to(c, Zone::Exile);
+                    match self.obj(c).zone {
+                        Zone::Exile => {}
+                        Zone::Library => break, // it couldn't leave: stop rather than loop
+                        _ => continue,          // replaced elsewhere: not exiled, so keep going
+                    }
                     if !self.types_of(c).land {
                         self.obj_mut(c).cast_free = true;
                         self.w4fc_allow(&[c], FreeLimit::ANY);

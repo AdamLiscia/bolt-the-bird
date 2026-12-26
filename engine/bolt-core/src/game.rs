@@ -10139,9 +10139,6 @@ impl Game {
             for t in &mut self.triggered[entering..] {
                 t.extra = Some(id); // the entering permanent (Kodama of the East Tree)
             }
-            if self.w5ckw.on {
-                self.w5ckw_entered(id); // game/w5c_kwt1.rs
-            }
             if self.types_of(id).creature || self.types_of(id).artifact {
                 self.fire(c, When::AnotherCreatureOrArtifactYouControlEnters, Some(id));
                 // Weftstalker
@@ -10385,7 +10382,11 @@ impl Game {
                 self.enter_add_counters(id, extra);
             }
             self.lpv_entered(id); // lane V: bloodthirst, Welcoming Vampire
-                                  // Hall of the Bandit Lord: a creature spell its mana paid for gains haste.
+            if self.w5ckw.on {
+                // After the counters it enters with: an "if it's 1/1" sees them (CR 614.12, 603.4).
+                self.w5ckw_entered(id); // game/w5c_kwt1.rs
+            }
+            // Hall of the Bandit Lord: a creature spell its mana paid for gains haste.
             if let Some(pos) = self.haste_from_mana.iter().position(|&e| e == (id, zcc)) {
                 self.haste_from_mana.remove(pos);
                 self.obj_mut(id).suspend_haste = true;
@@ -22489,13 +22490,12 @@ impl Game {
                     .chain(disguise)
                     .chain(tarrasque)
                     .chain(rith)
-                    .chain(self.g9_granted_ward(id))
+                    .chain(self.g9_granted_ward(id)) // Giant Ankheg (game/grow9.rs)
                     .chain(if self.w5ckw.on {
                         self.w5ckw_granted_ward(id) // Thorin Oakenshield (game/w5c_kwt1.rs)
                     } else {
                         Vec::new()
                     })
-                // Giant Ankheg (game/grow9.rs)
                 {
                     // Codsworth: commanders' ward (game/lp_f.rs)
                     self.triggered.push(StackItem {
