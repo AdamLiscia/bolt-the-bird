@@ -232,6 +232,9 @@ pub mod w5c_meta;
 pub mod w5c_cond;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
+// Push 5 core, round 2, lane oth4: damage prevention, "plus N" damage, target checks, prepare a
+// target (game/w5c_oth4.rs).
+pub mod w5c_oth4;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3801,6 +3804,8 @@ pub struct Game {
     pub w5ccond: w5c_cond::W5cCondState,
     /// Push 5 core, lane post1's state (game/w5c_post1.rs).
     pub w5cp1: w5c_post1::W5cPost1State,
+    /// Push 5 core, round 2, lane oth4's state (game/w5c_oth4.rs).
+    pub w5co4: w5c_oth4::W5cOth4State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4339,6 +4344,7 @@ impl Game {
             w5cm: w5c_meta::W5cMetaState::default(),
             w5ccond: w5c_cond::W5cCondState::default(),
             w5cp1: w5c_post1::W5cPost1State::default(),
+            w5co4: w5c_oth4::W5cOth4State::default(),
         }
     }
 
@@ -4563,6 +4569,7 @@ impl Game {
         self.w5cm_note_def(def); // game/w5c_meta.rs
         self.w5ccond_note_def(def); // game/w5c_cond.rs
         self.w5cp1_note_def(def); // game/w5c_post1.rs
+        self.w5co4_note_def(def); // game/w5c_oth4.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5738,6 +5745,18 @@ impl Game {
                             Scope::W5cSmallYourAnyOf(subs) => {
                                 mine && creature && subs.iter().any(|s| self.w3ck_lord_subtype(id, s))
                             }
+                            // Harmonious Archon, On the Shoulders of Giants, Kirri (game/w5c_oth4.rs).
+                            Scope::W5cOth4NonSubtypeCreatures(sub) => {
+                                creature && !self.w3ck_lord_subtype(id, sub)
+                            }
+                            Scope::W5cOth4YourHistoricCreatures => {
+                                mine && creature && self.w5co4_historic(id)
+                            }
+                            Scope::W5cOth4OtherYourAnyOf(subs) => {
+                                mine && creature
+                                    && src != id
+                                    && subs.iter().any(|s| self.w3ck_lord_subtype(id, s))
+                            }
                         };
                         if !applies {
                             // The condition only matters where the scope does; reading it anyway
@@ -5871,6 +5890,10 @@ impl Game {
                             ) => self.lpv_condition(c, so.controller),
                             // Keen-Eyed Curator (game/w5c_meta.rs)
                             Some(StaticCondition::W5cMeta(c)) => self.w5cm_static_condition(c, src),
+                            // Bristlebane Outrider (game/w5c_oth4.rs)
+                            Some(StaticCondition::W5cOth4OtherCreatureEntered) => {
+                                self.w5co4_other_entered(src)
+                            }
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -6834,6 +6857,11 @@ impl Game {
         }
         if let (true, Some((_, p, t, _))) = (o.prototyped, d.mana_ext.prototype) {
             return (p, t); // prototype (CR 702.160)
+        }
+        if self.w5co4.on {
+            if let Some(pt) = self.w5co4_base_pt(id) {
+                return pt; // Harmonious Archon (game/w5c_oth4.rs)
+            }
         }
         // "During your turn, this creature has base power and toughness 5/2." (Snowmelt Stag)
         if let Some(pt) = self
@@ -8941,6 +8969,10 @@ impl Game {
         if to == Zone::Graveyard && self.lppb.lock_seen && self.lppb_exiled_instead(id, owner) {
             to = Zone::Exile;
         }
+        // Dryad Militant: an instant or sorcery card (game/w5c_oth4.rs).
+        if to == Zone::Graveyard && self.w5co4.on && self.w5co4_exiled_instead(id) {
+            to = Zone::Exile;
+        }
         if to == Zone::Graveyard && self.grpc.on && self.grpc11_exiled_instead(owner) {
             to = Zone::Exile; // Necrodominance (game/gr_pc11.rs)
         }
@@ -9390,6 +9422,9 @@ impl Game {
         }
         if self.w3cf.on && to == Zone::Battlefield && from != Zone::Battlefield {
             self.w3cf_entered(id); // squad (game/w3c_f.rs)
+        }
+        if self.w5co4.on && to == Zone::Battlefield && from != Zone::Battlefield {
+            self.w5co4_entered(id); // Bristlebane Outrider (game/w5c_oth4.rs)
         }
         if self.w4cp910.on {
             self.w4cp910_moved(id, from, to, last_controller); // game/w4c_p910.rs
@@ -11658,6 +11693,9 @@ impl Game {
     fn filter_extras_ok(&self, f: &Filter, controller: PlayerId, id: ObjId) -> bool {
         if f.w5c_cond != w5c_cond::W5cCondCheck::None && !self.w5ccond_check(f.w5c_cond, controller, id) {
             return false; // game/w5c_cond.rs
+        }
+        if f.w5c_oth4 != w5c_oth4::W5cOth4Check::None && !self.w5co4_check(f.w5c_oth4, id) {
+            return false; // game/w5c_oth4.rs
         }
         if f.lppa_owner_poison_at_least > 0
             && self.players[self.obj(id).owner].poison < f.lppa_owner_poison_at_least
@@ -23593,6 +23631,8 @@ impl Game {
                     }
                     SearchFor::LpPaSnowLand => d.types.snow && d.types.land,
                     SearchFor::W5cSmallAnyOf(k) => k.matches(d), // game/w5c_small.rs
+                    // Mystical Teachings (game/w5c_oth4.rs)
+                    SearchFor::W5cOth4InstantOrFlash => d.types.instant || d.keywords.has(Keywords::FLASH),
                     SearchFor::LpPaSameNameAs(x) => d.name == self.def_of(x).name,
                     SearchFor::LpPaArtifactMvAtMostX
                     | SearchFor::LpPaSharesColorWithYourLegendaryCreature => {
@@ -36716,6 +36756,7 @@ impl Game {
             Effect::LaneW5cMeta(e) => self.w5cm_effect(item, legal, e),       // game/w5c_meta.rs
             Effect::LaneW5cCond(e) => self.w5ccond_effect(item, e),           // game/w5c_cond.rs
             Effect::LaneW5cPost1(e) => self.w5cp1_effect(item, legal, e),     // game/w5c_post1.rs
+            Effect::LaneW5cOth4(e) => self.w5co4_effect(item, legal, e),      // game/w5c_oth4.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -43301,8 +43342,9 @@ impl Game {
                 && self
                     .permanents(self.obj(source).controller)
                     .any(|x| self.def_of(x).your_combat_damage_cant_be_prevented && !self.lost_abilities(x)))
-            || (self.grpc.on && self.grpc_unpreventable()); // Leyline of Punishment (game/gr_pc.rs)
-                                                            // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
+            || (self.grpc.on && self.grpc_unpreventable()) // Leyline of Punishment (game/gr_pc.rs)
+            || (self.w5co4.on && self.w5co4_unpreventable()); // Impractical Joke (game/w5c_oth4.rs)
+                                                              // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
         if let (false, Target::Player(q), true) = (unpreventable, target, amount > 0) {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until)
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)
@@ -43378,6 +43420,11 @@ impl Game {
                 }
             }
         }
+        if !unpreventable && self.w5co4.on && self.w5co4_prevents(source, target, amount) {
+            // Seraph of the Sword, Fog Bank, Emmara Tandris, The Wanderer, Loyal Unicorn, Pack
+            // Leader, Chant of Vitu-Ghazi (game/w5c_oth4.rs)
+            return self.lpns_damage_prevented(target, amount);
+        }
         if let (false, Target::Player(q)) = (unpreventable, target) {
             if self.protects_from_chosen_type(q, source) {
                 // Serra's Emissary: damage to you from that card type is prevented
@@ -43448,6 +43495,11 @@ impl Game {
         } else {
             amount
         };
+        let amount = if amount > 0 && self.w5co4.on {
+            self.w5co4_damage_plus(source, target, amount) // Tomik, Hawkeye, Fated Firepower (game/w5c_oth4.rs)
+        } else {
+            amount
+        };
         // Gisela: any source's damage to her controller's opponent or their permanents is doubled.
         let owner = match target {
             Target::Player(p) => p,
@@ -43460,11 +43512,20 @@ impl Game {
         let amount = amount << doublers.min(10);
         // Ojer Axonil (game/lp_pb.rs): after the other replacements (CR 616.1, see there).
         let amount = self.lppb_at_least_power(source, target, amount);
+        if !unpreventable && amount > 0 && self.w5co4.on && self.w5co4_damage_becomes_counters(target, amount)
+        {
+            return; // Panther Habit (game/w5c_oth4.rs)
+        }
         let before_prevention = amount;
         let amount = if unpreventable {
             amount
         } else {
             self.prevent_damage_replacements(target, amount)
+        };
+        let amount = if !unpreventable && self.w5co4.on {
+            self.w5co4_all_but_one(target, amount) // Temple Altisaur (game/w5c_oth4.rs)
+        } else {
+            amount
         };
         if before_prevention > amount.max(0) {
             // Gisela's half (CR 615.7): only the prevented part (game/lp_ns.rs).

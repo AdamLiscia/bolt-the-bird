@@ -324,6 +324,8 @@ pub struct Filter {
     /// Push 5 core, lane cond: one more check on the object, in `Game::filter_extras_ok`
     /// (game/w5c_cond.rs).
     pub w5c_cond: crate::game::w5c_cond::W5cCondCheck,
+    /// Push 5 core, round 2, lane oth4: a further check on the target (game/w5c_oth4.rs).
+    pub w5c_oth4: crate::game::w5c_oth4::W5cOth4Check,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -520,6 +522,7 @@ impl Filter {
         w4c_p910_first_targets_graveyard: false,
         w5c_meta5: crate::game::w5c_meta5::W5cMeta5Target::None,
         w5c_cond: crate::game::w5c_cond::W5cCondCheck::None,
+        w5c_oth4: crate::game::w5c_oth4::W5cOth4Check::None,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4242,6 +4245,8 @@ pub enum Effect {
     LaneW5cCond(crate::game::w5c_cond::W5cCondEffect),
     /// Push 5 core, lane post1: speed (game/w5c_post1.rs).
     LaneW5cPost1(crate::game::w5c_post1::W5cPost1Effect),
+    /// Push 5 core, round 2, lane oth4 (game/w5c_oth4.rs).
+    LaneW5cOth4(crate::game::w5c_oth4::W5cOth4Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4884,6 +4889,9 @@ pub enum SearchFor {
     GrPdArtifactMvExactly(u32),
     /// Push 5 core, lane small3: a card of any of these kinds ("up to two planeswalker cards").
     W5cSmallAnyOf(crate::game::w5c_small::W5cSmallKinds),
+    /// Push 5 core, round 2, lane oth4: an instant card or a card with flash (printed; Mystical
+    /// Teachings).
+    W5cOth4InstantOrFlash,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5055,6 +5063,15 @@ pub enum Scope {
     /// Push 5 core, lane small3: creatures you control with any of these subtypes, each counted
     /// once ("Skeletons, Vampires, and Zombies you control").
     W5cSmallYourAnyOf(&'static [&'static str]),
+    /// Push 5 core, round 2, lane oth4: creatures without this subtype, anyone's (Harmonious
+    /// Archon: "Non-Archon creatures"), by printed creature types and changeling (game/w5c_oth4.rs).
+    W5cOth4NonSubtypeCreatures(&'static str),
+    /// Push 5 core, round 2, lane oth4: historic creatures you control (artifact, legendary or
+    /// Saga; CR 700.6).
+    W5cOth4YourHistoricCreatures,
+    /// Push 5 core, round 2, lane oth4: other creatures you control with any of these subtypes,
+    /// each counted once ("Other Plants and Treefolk you control").
+    W5cOth4OtherYourAnyOf(&'static [&'static str]),
 }
 
 /// What a scaled static ability counts.
@@ -5244,6 +5261,9 @@ pub enum StaticCondition {
     W5cSmallCountAtLeast(&'static crate::game::w3c_a::W3cACount, i32),
     /// Push 5 core, lane meta1: card types among cards exiled with the source (game/w5c_meta.rs).
     W5cMeta(crate::game::w5c_meta::W5cMetaStaticCond),
+    /// Push 5 core, round 2, lane oth4: "as long as another creature entered the battlefield under
+    /// your control this turn" (game/w5c_oth4.rs).
+    W5cOth4OtherCreatureEntered,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
