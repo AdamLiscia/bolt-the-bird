@@ -1465,6 +1465,7 @@ mod tests {
             scripts::W5_OTH2_SCRIPTED,
             scripts::W5_OTH3_SCRIPTED,
             scripts::W5_OTH4_SCRIPTED,
+            scripts::W5_OTH5_SCRIPTED,
             scripts::W4_C_P2_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,

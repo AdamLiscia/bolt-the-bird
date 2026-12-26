@@ -257,6 +257,8 @@ pub mod w5c_oth3;
 // Push 5 core, round 2, lane oth4: damage prevention, "plus N" damage, target checks, prepare a
 // target (game/w5c_oth4.rs).
 pub mod w5c_oth4;
+// Push 5 core, round 2, lane oth5: protection, reveal/search pieces, type changes (game/w5c_oth5.rs).
+pub mod w5c_oth5;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -708,6 +710,9 @@ pub struct TypeChange {
     /// Lane stdm2: "becomes a [subtype]": that creature type replaces its others (CR 205.1b);
     /// nothing else changes (game/w5c_stdm2.rs).
     pub w5csm2_only_type: Option<&'static str>,
+    /// "Becomes an artifact creature" (core lane oth5, game/w5c_oth5.rs): its card types become
+    /// exactly artifact and creature (layer 4, CR 205.1a); supertypes, creature and artifact types stay.
+    pub w5co5_only: bool,
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
@@ -2822,6 +2827,8 @@ pub enum LpPbWhy {
     W5cMod1(w5c_mod1::W5cMod1Ask),
     /// Push 5 core, lane mod2 (game/w5c_mod2.rs).
     W5cMod2(w5c_mod2::W5cMod2Ask),
+    /// Push 5 core, round 2, lane oth5 (game/w5c_oth5.rs).
+    W5cOth5(w5c_oth5::W5cOth5Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3857,6 +3864,8 @@ pub struct Game {
     pub w5co3: w5c_oth3::W5cOth3State,
     /// Push 5 core, round 2, lane oth4's state (game/w5c_oth4.rs).
     pub w5co4: w5c_oth4::W5cOth4State,
+    /// Push 5 core, round 2, lane oth5's state (game/w5c_oth5.rs).
+    pub w5co5: w5c_oth5::W5cOth5State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4407,6 +4416,7 @@ impl Game {
             w5co2: w5c_oth2::W5cOth2State::default(),
             w5co3: w5c_oth3::W5cOth3State::default(),
             w5co4: w5c_oth4::W5cOth4State::default(),
+            w5co5: w5c_oth5::W5cOth5State::default(),
         }
     }
 
@@ -4643,6 +4653,7 @@ impl Game {
         self.w5cc2_note_def(def); // game/w5c_cost2.rs
         self.w5co2_note_def(def); // game/w5c_oth2.rs
         self.w5co4_note_def(def); // game/w5c_oth4.rs
+        self.w5co5_note_def(def); // game/w5c_oth5.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4986,6 +4997,17 @@ impl Game {
                 creature: true,
                 legendary: t.legendary,
                 snow: t.snow,
+                ..Types::default()
+            };
+        }
+        if self.w5co5.on && self.w5co5_types_set(id) {
+            // I Am Iron Man: "becomes an artifact creature" (CR 205.1a; supertypes stay).
+            t = Types {
+                artifact: true,
+                creature: true,
+                legendary: t.legendary,
+                snow: t.snow,
+                basic: t.basic,
                 ..Types::default()
             };
         }
@@ -5540,6 +5562,9 @@ impl Game {
             return self.has_base_subtype(id, s);
         };
         let creature_type = !NONCREATURE_SUBTYPES.contains(&s);
+        if !creature_type && self.w5co5.on && self.w5co5_lost_subtype(id, s) {
+            return false; // "becomes an artifact creature": its land and enchantment types go (game/w5c_oth5.rs)
+        }
         if self.obj(id).bestowed {
             // CR 702.103b: the Aura subtype, and no creature types.
             if s == "Aura" {
@@ -5978,6 +6003,7 @@ impl Game {
                             Some(StaticCondition::W5cOth4OtherCreatureEntered) => {
                                 self.w5co4_other_entered(src)
                             }
+                            Some(StaticCondition::W5cOth5(w)) => self.w5co5_while(w, src), // game/w5c_oth5.rs
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -6277,6 +6303,9 @@ impl Game {
     /// `protected_from`, with `spare`: `source` is an Aura or Equipment attached to `id`, and the
     /// chosen-color grants that don't remove it are left out (CR 702.16d; game/lp_e.rs).
     fn protected_from_but(&self, id: ObjId, source: ObjId, spare: bool) -> bool {
+        if self.w5co5.on && self.w5co5_protected(id, source) {
+            return true; // protection from creatures / multicolored / your opponents (game/w5c_oth5.rs)
+        }
         if self.w3cc.watch && self.w3cc_spell_protected(id, source) {
             return true; // Sword of Wealth and Power (game/w3c_c.rs)
         }
@@ -24109,6 +24138,7 @@ impl Game {
                     SearchFor::W5cStdm2AnyOfMvAtMost(k, mv) => k.matches(d) && d.cost.mana_value() <= mv, // game/w5c_stdm2.rs
                     // Mystical Teachings (game/w5c_oth4.rs)
                     SearchFor::W5cOth4InstantOrFlash => d.types.instant || d.keywords.has(Keywords::FLASH),
+                    SearchFor::W5cOth5(k) => k.matches(d),       // game/w5c_oth5.rs
                     SearchFor::LpPaSameNameAs(x) => d.name == self.def_of(x).name,
                     SearchFor::LpPaArtifactMvAtMostX
                     | SearchFor::LpPaSharesColorWithYourLegendaryCreature => {
@@ -37303,6 +37333,7 @@ impl Game {
             Effect::LaneW5cOth2(e) => self.w5co2_effect(item, legal, e),      // game/w5c_oth2.rs
             Effect::LaneW5cOth3(e) => self.w5co3_effect(item, e),             // game/w5c_oth3.rs
             Effect::LaneW5cOth4(e) => self.w5co4_effect(item, legal, e),      // game/w5c_oth4.rs
+            Effect::LaneW5cOth5(e) => self.w5co5_effect(item, legal, e),      // game/w5c_oth5.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;

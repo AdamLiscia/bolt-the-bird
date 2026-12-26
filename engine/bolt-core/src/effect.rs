@@ -4297,6 +4297,8 @@ pub enum Effect {
     LaneW5cOth3(crate::game::w5c_oth3::W5cOth3Effect),
     /// Push 5 core, round 2, lane oth4 (game/w5c_oth4.rs).
     LaneW5cOth4(crate::game::w5c_oth4::W5cOth4Effect),
+    /// Push 5 core, round 2, lane oth5 (game/w5c_oth5.rs).
+    LaneW5cOth5(crate::game::w5c_oth5::W5cOth5Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4949,6 +4951,8 @@ pub enum SearchFor {
     /// Push 5 core, round 2, lane oth4: an instant card or a card with flash (printed; Mystical
     /// Teachings).
     W5cOth4InstantOrFlash,
+    /// Push 5 core, round 2, lane oth5: a card of this kind (game/w5c_oth5.rs).
+    W5cOth5(crate::game::w5c_oth5::W5cOth5Card),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5330,6 +5334,8 @@ pub enum StaticCondition {
     /// Push 5 core, round 2, lane oth4: "as long as another creature entered the battlefield under
     /// your control this turn" (game/w5c_oth4.rs).
     W5cOth4OtherCreatureEntered,
+    /// Push 5 core, round 2, lane oth5: "as long as it's attacking" (game/w5c_oth5.rs).
+    W5cOth5(crate::game::w5c_oth5::W5cOth5While),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
