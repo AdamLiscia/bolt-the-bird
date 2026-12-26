@@ -1,16 +1,13 @@
 //! Cards push 5, lane kwt2: the cards core lane kwt2's pieces unlock (bolt-core
 //! game/w5c_kwt2.rs): void, "whenever this creature attacks while saddled", becoming saddled or an
 //! artifact creature, "whenever you activate an exhaust ability", "whenever this creature saddles a
-//! Mount or crews a Vehicle during your main phase" and firebending. Two speed cards borrow core
-//! lane post1's pieces and two -1/-1 counter precon cards core lane H's. Card text:
+//! Mount or crews a Vehicle during your main phase" and firebending. Two -1/-1 counter precon cards
+//! borrow core lane H's pieces. Card text:
 //! assets/CMD_oracle.json and assets/CMD_oracle_ext.json. Tests: tests/w5_kwt2.rs.
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::game::w3c_a::W3cACount;
-use bolt_core::{
-    G9Effect, G9Hook, LpPbEffect, W5cKwt2Cond, W5cKwt2Effect, W5cKwt2When, W5cPost1Cond, W5cPost1Count,
-};
+use bolt_core::{G9Effect, G9Hook, LpPbEffect, W5cKwt2Cond, W5cKwt2Effect, W5cKwt2When};
 use bolt_core::{W3cHCount as Count, W3cHEffect as Op, W3cHFrom as At, W3cHKinds as Kinds, W3cHWhen};
 
 /// Void, as an intervening "if".
@@ -18,15 +15,6 @@ const VOID: Condition = Condition::W5cKwt2(W5cKwt2Cond::Void);
 
 /// "Whenever this creature attacks while saddled" (checked as it triggers).
 const SADDLED: Condition = Condition::W5cKwt2(W5cKwt2Cond::SourceSaddled);
-
-/// "Your speed" (core lane post1).
-static SPEED: W3cACount = W3cACount::W5cPost1(W5cPost1Count::Speed);
-
-/// "Max speed" for an activated ability (core lane post1).
-const MAX: Condition = Condition::W5cPost1(W5cPost1Cond::MaxSpeed);
-
-/// "Max speed" for a static ability (core lane post1).
-const MAX_STATIC: StaticCondition = StaticCondition::W5cSmallCountAtLeast(&SPEED, 4);
 
 /// A Mount or Vehicle (anyone's).
 const MOUNT_OR_VEHICLE: Filter = Filter {
@@ -83,11 +71,6 @@ fn crew(d: &mut CardDef, n: u8) {
     d.activated[k].crew = n;
 }
 
-/// "Start your engines!" (core lane post1).
-fn engines(d: &mut CardDef) {
-    d.lp_pb.w5c_post1.start_engines = true;
-}
-
 const fn dmg(amount: i32, slot: u8) -> Effect {
     Effect::Damage {
         amount,
@@ -110,18 +93,6 @@ pub fn script(name: &str) -> Option<Script> {
                 const THREE: &[Effect] = &[dmg(3, 0)];
                 const TWO: &[Effect] = &[dmg(2, 0)];
                 spell(d, vec![Filter::ANY], vec![if_void(THREE, TWO)]);
-            },
-        ),
-        "Tragic Trajectory" => s(
-            &[
-                "Target creature gets -2/-2 until end of turn.",
-                "Void — That creature gets -10/-10 until end of turn instead if a nonland permanent left the battlefield this turn or a spell was warped this turn.",
-            ],
-            |d, _| {
-                void(d);
-                const BIG: &[Effect] = &[Effect::Pump { slot: 0, power: -10, toughness: -10 }];
-                const SMALL: &[Effect] = &[Effect::Pump { slot: 0, power: -2, toughness: -2 }];
-                spell(d, vec![CREATURE], vec![if_void(BIG, SMALL)]);
             },
         ),
         "Hymn of the Faller" => s(
@@ -170,18 +141,6 @@ pub fn script(name: &str) -> Option<Script> {
                 let card = Filter { artifact_or_creature_card: true, ..graveyard_cards(false, Controller::You) };
                 on(d, When::Enters, vec![card], vec![Effect::Bounce(0)]);
                 void_end_step(d, vec![], vec![Effect::CountersSelf { n: 1 }]);
-            },
-        ),
-        "Elegy Acolyte" => s(
-            &[
-                "Whenever one or more creatures you control deal combat damage to a player, you draw a card and lose 1 life.",
-                "Void — At the beginning of your end step, if a nonland permanent left the battlefield this turn or a spell was warped this turn, create a 2/2 colorless Robot artifact creature token.",
-            ],
-            |d, t| {
-                let lose = Effect::LoseLife { who: Who::You, n: 1 };
-                on(d, When::YourCreaturesDealCombatDamageToPlayer, vec![], vec![draw(1), lose]);
-                let robot = Effect::CreateToken { who: Who::You, def: t.grown("robot_2_2_artifact"), n: 1 };
-                void_end_step(d, vec![], vec![robot]);
             },
         ),
         "Hylderblade" => s(
@@ -462,54 +421,18 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::W3cH(theirs), vec![that_card], vec![Effect::StopIfDoneThisTurn, ask]);
             },
         ),
-        // ---- speed (core lane post1's pieces) ----
-        "Burnout Bashtronaut" => s(
-            &[
-                "Start your engines!",
-                "{2}: This creature gets +1/+0 until end of turn.",
-                "Max speed — This creature has double strike.",
-            ],
-            |d, _| {
-                engines(d);
-                activated(d, "{2}", false, vec![], vec![Effect::PumpSelf { power: 1, toughness: 0 }]);
-                static_on(d, Scope::This, false, Keywords::DOUBLE_STRIKE);
-                d.statics.last_mut().expect("just added").condition = Some(MAX_STATIC);
-            },
-        ),
-        "Perilous Snare" => s(
-            &[
-                "Start your engines!",
-                "When this artifact enters, exile target nonland permanent an opponent controls until this artifact leaves the battlefield.",
-                "Max speed — {T}: Put a +1/+1 counter on target creature or Vehicle you control. Activate only as a sorcery.",
-            ],
-            |d, _| {
-                engines(d);
-                on(d, When::Enters, vec![OPP_NONLAND], vec![Effect::ExileUntilSourceLeaves(0)]);
-                let yours = Filter {
-                    artifacts: true,
-                    grpc_creature_or_vehicle: true,
-                    controller: Controller::You,
-                    ..CREATURE
-                };
-                let n = activated(d, "", true, vec![yours], vec![Effect::Counters { slot: 0, n: 1 }]);
-                d.activated[n].lpa_only_if = Some(MAX);
-                d.activated[n].sorcery = true;
-            },
-        ),
         _ => None,
     }
 }
 
 pub const W5_KWT2_SCRIPTED: &[&str] = &[
     "Plasma Bolt",
-    "Tragic Trajectory",
     "Hymn of the Faller",
     "Decode Transmissions",
     "Voidforged Titan",
     "Insatiable Skittermaw",
     "Kavaron Skywarden",
     "Interceptor Mechan",
-    "Elegy Acolyte",
     "Hylderblade",
     "Roving Actuator",
     "Guardian Sunmare",
@@ -533,6 +456,4 @@ pub const W5_KWT2_SCRIPTED: &[&str] = &[
     "Zuko, Exiled Prince",
     "The Scorpion God",
     "The Reaper, King No More",
-    "Burnout Bashtronaut",
-    "Perilous Snare",
 ];

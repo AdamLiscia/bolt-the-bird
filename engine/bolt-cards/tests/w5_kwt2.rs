@@ -206,10 +206,6 @@ fn attack_seat(g: &mut Game, attackers: &[ObjId], q: usize) {
     advance(g, |g| g.step == Step::Main2);
 }
 
-fn set_speed(g: &mut Game, p: usize, n: u8) {
-    g.w5cp1.speed[p] = n;
-}
-
 /// Casts `card` from hand, answering with `f`, and resolves everything.
 fn cast_with(g: &mut Game, card: ObjId, f: impl FnMut(&Game) -> Action) {
     act(g, Action::Cast(card));
@@ -324,21 +320,6 @@ fn plasma_bolt_deals_three_with_void() {
 }
 
 #[test]
-fn tragic_trajectory_is_minus_ten_with_void() {
-    supported("Tragic Trajectory");
-    let mut g = game_with(2, 3);
-    let angel = put(&mut g, 1, "Serra Angel");
-    let t = hand(&mut g, 0, "Tragic Trajectory");
-    cast_with(&mut g, t, pick(vec![obj(angel)]));
-    assert_eq!(zone(&g, angel), Zone::Battlefield, "-2/-2 on a 4/4");
-    assert_eq!(g.toughness(angel), 2);
-    make_void(&mut g, 1);
-    let t = hand(&mut g, 0, "Tragic Trajectory");
-    cast_with(&mut g, t, pick(vec![obj(angel)]));
-    assert_eq!(zone(&g, angel), Zone::Graveyard, "-10/-10 instead");
-}
-
-#[test]
 fn hymn_of_the_faller_draws_another_with_void() {
     supported("Hymn of the Faller");
     let mut g = game_with(2, 3);
@@ -419,28 +400,6 @@ fn interceptor_mechan_returns_an_artifact_and_grows_with_void() {
     make_void(&mut g, 1);
     past_end_step(&mut g);
     assert_eq!(counters(&g, m), 1);
-}
-
-#[test]
-fn elegy_acolyte_draws_on_combat_damage_and_makes_a_robot_with_void() {
-    supported("Elegy Acolyte");
-    // Four players: the creature hits the non-adjacent opponent.
-    let mut g = game_with(4, 2);
-    let a = put(&mut g, 0, "Elegy Acolyte");
-    let lib = library(&g, 0);
-    attack_seat(&mut g, &[a], 2);
-    assert_eq!(library(&g, 0), lib - 1, "draws a card");
-    assert_eq!(life(&g), vec![43, 40, 36, 40], "lifelink 4, then loses 1");
-    past_end_step(&mut g);
-    assert!(tokens(&g, 0, "Robot").is_empty(), "no void");
-    let mut g = game_with(2, 2);
-    put(&mut g, 0, "Elegy Acolyte");
-    make_void(&mut g, 1);
-    past_end_step(&mut g);
-    let robots = tokens(&g, 0, "Robot");
-    assert_eq!(robots.len(), 1);
-    assert_eq!((g.power(robots[0]), g.toughness(robots[0])), (2, 2));
-    assert!(g.types_of(robots[0]).artifact);
 }
 
 #[test]
@@ -893,40 +852,6 @@ fn the_reaper_takes_one_dying_creature_with_a_minus_counter_each_turn() {
     assert_eq!(g.obj(a).controller, 0, "under your control");
     bolt(&mut g, obj(b));
     assert_eq!(zone(&g, b), Zone::Graveyard, "only once each turn");
-}
-
-// ---- speed ----
-
-#[test]
-fn burnout_bashtronaut_has_double_strike_at_max_speed() {
-    supported("Burnout Bashtronaut");
-    let mut g = game_with(2, 2);
-    let b = put(&mut g, 0, "Burnout Bashtronaut");
-    settle(&mut g);
-    assert!(!g.keywords(b).has(Keywords::DOUBLE_STRIKE));
-    act(&mut g, Action::Activate(b, 0));
-    settle(&mut g);
-    assert_eq!(g.power(b), 2);
-    set_speed(&mut g, 0, 4);
-    assert!(g.keywords(b).has(Keywords::DOUBLE_STRIKE));
-}
-
-#[test]
-fn perilous_snare_exiles_and_counters_at_max_speed() {
-    supported("Perilous Snare");
-    let mut g = game_with(2, 2);
-    let ring = put(&mut g, 1, "Sol Ring");
-    let s = hand(&mut g, 0, "Perilous Snare");
-    cast_with(&mut g, s, pick(vec![obj(ring)]));
-    assert_eq!(zone(&g, ring), Zone::Exile);
-    assert_eq!(g.speed(0), 1, "start your engines");
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    g.objects[s.0 as usize].since_turn = 0;
-    assert!(!legal(&g, Action::Activate(s, 0)), "not at speed 1");
-    set_speed(&mut g, 0, 4);
-    act(&mut g, Action::Activate(s, 0));
-    run(&mut g, pick(vec![obj(bear)]));
-    assert_eq!(counters(&g, bear), 1);
 }
 
 #[test]
