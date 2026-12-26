@@ -164,6 +164,11 @@ impl Game {
                 if let Some(v) = self.lppa_cost_objects(p, source, n, chosen) {
                     return v; // Baba Lysaga (game/lp_pa.rs)
                 }
+                if self.w5ccost1.on {
+                    if let Some(v) = self.w5ccost1_cost_objects(p, source, n, chosen) {
+                        return v; // an object cost (game/w5c_cost1.rs)
+                    }
+                }
                 if self.w5cm6.on {
                     if let Some(mut v) = self.w5cm6_cost_objects(p, source, n, chosen) {
                         if self.w5cmod1.on {

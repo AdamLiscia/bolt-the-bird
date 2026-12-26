@@ -5755,6 +5755,8 @@ pub enum Condition {
     W5cPost1(crate::game::w5c_post1::W5cPost1Cond),
     /// Push 5 core, round 2 lane stdm2: void (game/w5c_stdm2.rs).
     W5cStdm2(crate::game::w5c_stdm2::W5cStdm2If),
+    /// Push 5 core, lane cost1: "if its sneak cost was paid" (game/w5c_cost1.rs).
+    W5cCost1(crate::game::w5c_cost1::W5cCost1If),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
