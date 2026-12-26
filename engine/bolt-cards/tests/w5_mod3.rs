@@ -1030,7 +1030,6 @@ fn cosis_trickster_sees_shuffle_instead_and_shape_anews_shuffle() {
 }
 
 #[test]
-#[ignore = "gr_pc11 SecondBlue offers the first pitched card; separate fix"]
 fn soul_spike_second_pick_does_not_offer_the_first_card() {
     let mut g = with_lands(2, &[]);
     let spike = hand(&mut g, 0, "Soul Spike");

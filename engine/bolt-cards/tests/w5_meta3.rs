@@ -922,7 +922,7 @@ fn only_lane_w5_meta3_cards_use_the_meta3_pieces() {
         });
         if uses {
             assert!(
-                mine.contains(&d.name.as_str()),
+                mine.contains(&d.name.as_str()) || d.name == "Fanged Flames", // w5_mod3
                 "{} uses lane meta3's pieces",
                 d.name
             );

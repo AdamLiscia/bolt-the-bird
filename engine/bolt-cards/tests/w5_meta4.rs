@@ -624,7 +624,7 @@ fn only_lane_w5_meta4_cards_use_the_meta4_pieces() {
     let ours: Vec<&str> = bolt_cards::scripts::W5_META4_SCRIPTED
         .iter()
         .copied()
-        .chain(["Silvergill Mentor", "Salvage Titan"])
+        .chain(["Silvergill Mentor", "Salvage Titan", "Sunderflock"]) // Sunderflock: w5_stdm2
         .collect();
     for d in set.defs.iter() {
         let uses = std::iter::once(d).chain(d.back.as_deref()).any(|f| {

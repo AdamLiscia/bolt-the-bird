@@ -948,7 +948,8 @@ fn only_lane_w5_post1_cards_use_the_post1_pieces() {
         });
         if uses {
             assert!(
-                mine.contains(&d.name.as_str()),
+                mine.contains(&d.name.as_str())
+                    || ["Perilous Snare", "Eddymurk Crab"].contains(&d.name.as_str()), // w5_stdm2
                 "{} uses lane post1's pieces",
                 d.name
             );
