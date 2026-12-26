@@ -4242,6 +4242,8 @@ pub enum Effect {
     LaneW5cCond(crate::game::w5c_cond::W5cCondEffect),
     /// Push 5 core, lane post1: speed (game/w5c_post1.rs).
     LaneW5cPost1(crate::game::w5c_post1::W5cPost1Effect),
+    /// Push 5 core, lane zone1: casting from a hand, library, graveyard or exile (game/w5c_zone1.rs).
+    LaneW5cZone1(crate::game::w5c_zone1::W5cZone1Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5352,6 +5354,9 @@ pub enum Pick {
     W5cMeta2NonAvatarCreatureOrPlaneswalker,
     /// Push 5 core, lane meta3: a colorless card (Ancient Stirrings; game/w5c_meta3.rs).
     W5cMeta3Colorless,
+    /// Push 5 core, lane zone1: a Plains card or a nonland permanent card with mana value 3 or less
+    /// (There's Coffee in that Nebula; game/w5c_zone1.rs).
+    W5cZone1PlainsOrSmallPermanent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -6782,6 +6787,8 @@ pub enum When {
     LaneW5cSmall(crate::game::w5c_small::W5cSmallWhen),
     /// Push 5 core, lane meta6 (game/w5c_meta6.rs).
     LaneW5cMeta6(crate::game::w5c_meta6::W5cMeta6When),
+    /// Push 5 core, lane zone1 (game/w5c_zone1.rs).
+    LaneW5cZone1(crate::game::w5c_zone1::W5cZone1When),
     /// Push 5 core, lane meta1's triggers (game/w5c_meta.rs).
     LaneW5cMeta(crate::game::w5c_meta::W5cMetaWhen),
 }
