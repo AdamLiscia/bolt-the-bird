@@ -979,7 +979,8 @@ impl Game {
                             && (self.def_of(c).must_attack
                                 || forced
                                 || self.is_goaded(c)
-                                || self.mpmb_must_attack(c))
+                                || self.mpmb_must_attack(c)
+                                || self.w5cmod1_must_attack(c)) // game/w5c_mod1.rs
                             && left(c)
                     });
                     if !other {

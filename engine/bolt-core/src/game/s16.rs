@@ -165,7 +165,11 @@ impl Game {
                     return v; // Baba Lysaga (game/lp_pa.rs)
                 }
                 if self.w5cm6.on {
-                    if let Some(v) = self.w5cm6_cost_objects(p, source, n, chosen) {
+                    if let Some(mut v) = self.w5cm6_cost_objects(p, source, n, chosen) {
+                        if self.w5cmod1.on {
+                            v.retain(|&c| self.w5cmod1_graveyard_cost_ok(source, c));
+                            // game/w5c_mod1.rs
+                        }
                         return v; // "Exile N cards from your graveyard" (game/w5c_meta6.rs)
                     }
                 }
