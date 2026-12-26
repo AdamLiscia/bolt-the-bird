@@ -128,7 +128,7 @@ pub struct W5cMeta2State {
     /// A card with one of the lane's texts on it is in the game.
     pub on: bool,
     /// The cards whose opening-hand reveal has been asked.
-    asked: Vec<ObjId>,
+    pub(super) asked: Vec<ObjId>,
     /// The cards being looked at (still in the looking player's library), and who looks.
     looked: Vec<ObjId>,
     looker: Option<PlayerId>,

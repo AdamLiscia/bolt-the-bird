@@ -230,6 +230,8 @@ pub mod w5c_meta4;
 pub mod w5c_meta;
 // Push 5 core, lane cond: conditions, target checks, cost reductions (game/w5c_cond.rs).
 pub mod w5c_cond;
+// Push 5 core, lane mod2: the Modern meta decks' parked pieces (game/w5c_mod2.rs).
+pub mod w5c_mod2;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
 // Push 5 core, lane mod1: Modern meta pieces (game/w5c_mod1.rs).
@@ -2794,6 +2796,8 @@ pub enum LpPbWhy {
     W5cMeta6(w5c_meta6::W5cMeta6Ask),
     /// Push 5 core, lane mod1 (game/w5c_mod1.rs).
     W5cMod1(w5c_mod1::W5cMod1Ask),
+    /// Push 5 core, lane mod2 (game/w5c_mod2.rs).
+    W5cMod2(w5c_mod2::W5cMod2Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3807,6 +3811,8 @@ pub struct Game {
     pub w5cp1: w5c_post1::W5cPost1State,
     /// Push 5 core, lane mod1's state (game/w5c_mod1.rs).
     pub w5cmod1: w5c_mod1::W5cMod1State,
+    /// Push 5 core, lane mod2's state (game/w5c_mod2.rs).
+    pub w5cmod2: w5c_mod2::W5cMod2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4346,6 +4352,7 @@ impl Game {
             w5ccond: w5c_cond::W5cCondState::default(),
             w5cp1: w5c_post1::W5cPost1State::default(),
             w5cmod1: w5c_mod1::W5cMod1State::default(),
+            w5cmod2: w5c_mod2::W5cMod2State::default(),
         }
     }
 
@@ -4571,6 +4578,7 @@ impl Game {
         self.w5ccond_note_def(def); // game/w5c_cond.rs
         self.w5cp1_note_def(def); // game/w5c_post1.rs
         self.w5cmod1_note_def(def); // game/w5c_mod1.rs
+        self.w5cmod2_note_def(def); // game/w5c_mod2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5510,7 +5518,7 @@ impl Game {
             }
             if self.blood_mooned(id) {
                 // Its other land types are gone, but for what a newer effect adds.
-                return s == "Mountain" || self.every_basic_type(id);
+                return s == self.landtypes_moon_type(id).0 || self.every_basic_type(id);
             }
         }
         if s == "Food" && self.ygra_food(id) && self.types_of(id).creature {
@@ -5745,6 +5753,12 @@ impl Game {
                             // Push 5 core, lane small3 (game/w5c_small.rs).
                             Scope::W5cSmallYourAnyOf(subs) => {
                                 mine && creature && subs.iter().any(|s| self.w3ck_lord_subtype(id, s))
+                            }
+                            // Push 5 core, lane mod2 (game/w5c_mod2.rs).
+                            Scope::W5cMod2OtherYourAnyOf(subs) => {
+                                mine && creature
+                                    && src != id
+                                    && subs.iter().any(|s| self.w3ck_lord_subtype(id, s))
                             }
                         };
                         if !applies {
@@ -7654,6 +7668,9 @@ impl Game {
         if self.grpd.on {
             self.grpd_vigil_fire(); // Thran Vigil (game/gr_pd.rs)
         }
+        if self.w5cmod2.on {
+            self.w5cmod2_flush_left_graveyard(); // Dredger's Insight (game/w5c_mod2.rs)
+        }
         for p in self.seats() {
             if !std::mem::take(&mut self.graveyard_leave_pending[p]) {
                 continue;
@@ -8074,6 +8091,7 @@ impl Game {
             || self.lpj_cant_cast_in_combat(p) // Marisi, Breaker of the Coil (game/lp_j.rs)
             || self.lppb_one_spell_locked(p) // Rule of Law, Archon of Emeria (game/lp_pb.rs)
             || (self.w5cmod1.on && self.w5cmod1_cast_locked(p)) // Irencrag Feat (game/w5c_mod1.rs)
+            || (self.w5cmod2.on && self.w5cmod2_only_own_turn(p)) // Dosan (game/w5c_mod2.rs)
             || self.active != p
                 && self
                     .permanents(self.active)
@@ -8544,6 +8562,9 @@ impl Game {
         if self.lppb_players_cant_gain_life() {
             return;
         }
+        if self.w5cmod2.on && self.w5cmod2_no_gain(p) {
+            return; // Roiling Vortex (game/w5c_mod2.rs)
+        }
         // Archfiend of Despair: "Your opponents can't gain life."
         if self
             .opponents_permanents(p)
@@ -8877,7 +8898,8 @@ impl Game {
         if to == Zone::Battlefield && self.lppb.lock_seen && self.lppb_caged(id) {
             return;
         }
-        let to = if to == Zone::Battlefield && self.lpb_contained(id) {
+        let mist = self.w5cmod2.on && to == Zone::Battlefield && self.w5cmod2_mistcalled(id); // Mistcaller (game/w5c_mod2.rs)
+        let to = if to == Zone::Battlefield && (self.lpb_contained(id) || mist) {
             if self.obj(id).zone == Zone::Exile {
                 return;
             }
@@ -9161,6 +9183,9 @@ impl Game {
             }
         }
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
+            if self.w5cmod2.on {
+                self.w5cmod2_to_graveyard(id, owner); // descend (game/w5c_mod2.rs)
+            }
             self.fire_source(id, When::PutIntoGraveyardFromAnywhere);
             if !self.lppa.watch.is_empty() {
                 self.lppa_card_to_graveyard(id); // Energy Field (game/lp_pa.rs)
@@ -9181,6 +9206,9 @@ impl Game {
         {
             if self.grpd.on && self.active == owner {
                 self.grpd_left_graveyard(owner, id); // Thran Vigil (game/gr_pd.rs)
+            }
+            if self.w5cmod2.on {
+                self.w5cmod2_left_graveyard(owner, id); // Dredger's Insight (game/w5c_mod2.rs)
             }
             self.graveyard_left_this_turn[owner] = true;
             self.graveyard_leave_any_pending[owner] = true;
@@ -9533,6 +9561,9 @@ impl Game {
         if self.w3ch.on && from == Zone::Battlefield && to != Zone::Battlefield {
             self.w3ch_left(id, to, last_controller); // game/w3c_h.rs
         }
+        if self.w5cmod2.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w5cmod2_left_battlefield(id, last_controller); // Thief of Existence (game/w5c_mod2.rs)
+        }
         if dies && !self.grpd.paragon.is_empty() {
             self.grpd_paragon_died(id, last_controller); // Serra Paragon's granted trigger (game/gr_pd.rs)
         }
@@ -9857,11 +9888,15 @@ impl Game {
             self.delayed_slot_dies
                 .retain(|&(c, z, ..)| !(c == id && z + 1 == zcc));
             for (_, _, src, n, who, _) in hits {
-                self.triggered.push(StackItem {
+                let mut t = StackItem {
                     kind: StackKind::Trigger(n),
                     amount: self.obj(id).last_power.max(0),
                     ..Game::casting(src, who)
-                });
+                };
+                if self.w5cmod2.on && self.w5cmod2_dies_about_controller(src) {
+                    t.about = Some(last_controller); // Searing Blood (game/w5c_mod2.rs)
+                }
+                self.triggered.push(t);
             }
             // "Whenever a creature of the chosen type dies", as it last existed.
             let last = self.obj(id).last_subtypes.clone();
@@ -12019,6 +12054,9 @@ impl Game {
         if f.w5c_meta5 != w5c_meta5::W5cMeta5Target::None && !self.w5cm5_slot_ok(item, f, t) {
             return false; // mana value at most a count (game/w5c_meta5.rs)
         }
+        if f.w5c_mod2_other_than_first && self.w5cmod2_is_first_target(item, t) {
+            return false; // "any other target" (game/w5c_mod2.rs)
+        }
         if let Target::Player(q) = t {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until) {
                 return false; // The One Ring: protection from everything
@@ -12050,6 +12088,9 @@ impl Game {
         }
         if self.protected_from(x, item.source) {
             return false; // CR 702.16c
+        }
+        if self.w5cmod2.on && Game::w5cmod2_is_spell(item) && self.w5cmod2_spell_protected(x, item.source) {
+            return false; // Emrakul, the Aeons Torn: a colored spell can't target it (game/w5c_mod2.rs)
         }
         if self.n_players() > 2 && !self.mppc_slot_ok(item, x) {
             return false; // "that player"'s, by the card (game/mp_pc.rs)
@@ -13207,6 +13248,7 @@ impl Game {
                 .filter(|&m| !(def.last_mode_needs_commander && m == last && !commander))
                 .filter(|&m| self.lppa_mode_ok(p, def, m)) // Flame of Anor (game/lp_pa.rs)
                 .filter(|&m| m != last || self.opponent_graveyard_allows_both(p, def))
+                .filter(|&m| m != last || !self.w5cmod2.on || self.w5cmod2_last_mode_ok(p, def)) // Molten Collapse
                 .filter(|&m| !(blight_both && m == last))
                 .filter(|&m| {
                     // An X spell's mode may need X for its targets (Kozilek's Command): offered only
@@ -13584,7 +13626,9 @@ impl Game {
                     && (!def.mana_ext.spectacle || self.opponents(p).any(|q| self.life_lost_this_turn[q]))
                     && (!def.mana_ext.prowl || self.lpd_prowl_ok(p, c)) // lane D
                     // Mindbreak Trap (game/gr_pd.rs)
-                    && (!def.gr_pd.alt_cost_if_opponent_cast_three || self.opponents(p).any(|q| self.spells_cast[q] >= 3));
+                    && (!def.gr_pd.alt_cost_if_opponent_cast_three || self.opponents(p).any(|q| self.spells_cast[q] >= 3))
+                    // Archive Trap (game/w5c_mod2.rs)
+                    && (!def.lp_pb.w5c_mod2.alt_cost_if_opponent_searched || self.w5cmod2_opponent_searched(p));
                 if let (Some((_, needed)), true) = (def.alt_cost, commander_ok) {
                     let creatures = self
                         .battlefield
@@ -17805,8 +17849,9 @@ impl Game {
                     return Some((id, ManaSource::of(&[crate::Color::Black]))); // Infernal Darkness
                 }
                 if self.blood_mooned(id) && !self.landtypes_imprisoned(id) {
-                    // Blood Moon: a Mountain's "{T}: Add {R}" (plus Urborg's Swamp, if one applies).
-                    let mut m = ManaSource::of(&[crate::Color::Red]);
+                    // Blood Moon: a Mountain's "{T}: Add {R}" (plus Urborg's Swamp, if one applies);
+                    // Harbinger of the Seas: an Island's {U} (game/w5c_mod2.rs).
+                    let mut m = ManaSource::of(&[self.landtypes_moon_type(id).1]);
                     m.colors[crate::Color::Black as usize] |= self.urborged(id);
                     if self.every_basic_type(id) {
                         m.colors = [true; 5]; // a newer Dryad of the Ilysian Grove
@@ -20457,6 +20502,9 @@ impl Game {
     /// The pregame actions that are choices (CR 103.6): Gemstone Caverns, for the non-starting
     /// player, one copy at a time (`Decision::GemstoneCaverns`); then the first turn begins.
     fn pregame_actions(&mut self) {
+        if self.w5cmod2.on && self.w5cmod2_pregame() {
+            return; // an opening-hand reveal (game/w5c_mod2.rs)
+        }
         if self.w5cm2_pregame() {
             return; // an opening-hand reveal (game/w5c_meta2.rs)
         }
@@ -21424,6 +21472,12 @@ impl Game {
             self.noncreature_casts[p] = (self.turn, if t == self.turn { n.saturating_add(1) } else { 1 });
         }
         self.cast_creature_noncreature[p][usize::from(!is_creature)] = true;
+        if self.w5cmod2.on && is_creature {
+            self.w5cmod2_creature_spell_cast(p); // Vengevine (game/w5c_mod2.rs)
+        }
+        if self.w5cmod2.on {
+            self.w5cmod2_spell_cast(p, card); // Roiling Vortex (game/w5c_mod2.rs)
+        }
         if self.creatures_uncounterable_turn[p] == self.turn
             && self.turn > 0
             && self.w3ck_cast_types(card, cast_mode).creature
@@ -23524,11 +23578,17 @@ impl Game {
         if self.grpc.on {
             self.grpc_search_locked(p, &d); // Stranglehold (game/gr_pc.rs)
         }
+        if self.w5cmod2.on {
+            self.w5cmod2_search_locked(p, &d); // Ashiok, Shadow of Doubt (game/w5c_mod2.rs)
+        }
         if self.lppd.seen2 & lp_pd::SEEN2_ARBITER != 0 && self.lppd_arbiter_stashes(p, &d) {
             return; // asked once Leonin Arbiter's {2} is answered (game/lp_pd.rs)
         }
         if self.lppb.lock_seen && self.lppb_censor_search(p, &d) {
             self.lppb_search_asked(p); // Aven Mindcensor's top four (game/lp_pb.rs)
+        }
+        if self.w5cmod2.on {
+            self.w5cmod2_search_asked(p, &d); // searched this turn: Archive Trap (game/w5c_mod2.rs)
         }
         self.decision = Some(d);
         self.pending = Pending::Decide(p);
@@ -25680,6 +25740,16 @@ impl Game {
         {
             if Game::w5cm2_outside_resolution(k) {
                 return self.w5cm2_decide(source, player, k, a); // game/w5c_meta2.rs
+            }
+        }
+        if let Decision::LpPbAsk {
+            source,
+            player,
+            why: LpPbWhy::W5cMod2(k),
+        } = d
+        {
+            if Game::w5cmod2_outside_resolution(k) {
+                return self.w5cmod2_decide(source, player, k, a); // game/w5c_mod2.rs
             }
         }
         if let Decision::W3cE { cost: true, .. } = d {
@@ -29023,7 +29093,7 @@ impl Game {
             }; // a Mountain that lost its mana ability (game/w4c_landtypes.rs)
         }
         if self.blood_mooned(l) {
-            add(&mut m, ManaSource::of(&[crate::Color::Red]));
+            add(&mut m, ManaSource::of(&[self.landtypes_moon_type(l).1]));
             return m; // CR 613.1d, 305.7: Blood Moon removes every other ability.
         }
         if self.lost_abilities(l) {
@@ -36769,6 +36839,7 @@ impl Game {
             Effect::LaneW5cCond(e) => self.w5ccond_effect(item, e),           // game/w5c_cond.rs
             Effect::LaneW5cPost1(e) => self.w5cp1_effect(item, legal, e),     // game/w5c_post1.rs
             Effect::LaneW5cMod1(e) => self.w5cmod1_effect(item, legal, e),    // game/w5c_mod1.rs
+            Effect::LaneW5cMod2(e) => self.w5cmod2_effect(item, legal, e),    // game/w5c_mod2.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -42386,6 +42457,9 @@ impl Game {
                         ..Game::casting(src, q)
                     });
                 }
+                if self.w5cmod2.on {
+                    self.w5cmod2_opening_due(a, false); // Chancellor of the Dross (game/w5c_mod2.rs)
+                }
                 self.fire(a, When::Upkeep { your_turn_only: true }, None);
                 self.fire_upkeep_token_copies(a); // Progenitor Mimic
                                                   // "if [this] is in the command zone" (Oloro): its owner's cards there.
@@ -42470,6 +42544,9 @@ impl Game {
                 }
                 self.t8_rad_trigger(a); // rad counters (Nuclear Fallout)
                 self.fire(a, When::FirstMainPhaseYourTurn, None); // Black Market Connections
+                if self.w5cmod2.on {
+                    self.w5cmod2_opening_due(a, true); // Chancellor of the Tangle (game/w5c_mod2.rs)
+                }
                 self.lpgu_first_main(); // Blinkmoth Urn (game/lp_gu.rs)
                 match self.paradigm_offer(a, Vec::new()) {
                     Some(d) => self.ask(a, d),
@@ -43443,6 +43520,12 @@ impl Game {
             }
             if self.protected_from(id, source) {
                 return; // CR 702.16e: damage from a source of that color is prevented
+            }
+            if self.w5cmod2.on
+                && self.w5cmod2_damage_from_spell(source)
+                && self.w5cmod2_spell_protected(id, source)
+            {
+                return; // Emrakul, the Aeons Torn: damage from a colored spell (game/w5c_mod2.rs)
             }
             let zcc = self.obj(id).zcc;
             if self.in_combat_damage && self.combat_damage_prevented.contains(&(id, zcc)) {

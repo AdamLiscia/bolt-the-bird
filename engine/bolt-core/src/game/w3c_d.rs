@@ -89,6 +89,9 @@ pub enum W3cDCount {
     /// comes from as its source ("for each artifact and/or creature card in your graveyard",
     /// "where X is your speed"; game/w5c_post1.rs).
     W5cPost1(&'static crate::game::w3c_a::W3cACount),
+    /// Push 5 core, lane mod2: any lane A count, for you ("for each land your opponents control
+    /// that could produce {C}"; game/w5c_mod2.rs).
+    W5cMod2(&'static crate::game::w3c_a::W3cACount),
 }
 
 /// Permanents a lane D count counts.
@@ -543,6 +546,7 @@ impl Game {
             W3cDCount::YourExperienceCounters => self.grpd.experience[p] as usize,
             W3cDCount::PlusCountersOnSource => self.obj(source).counters.max(0) as usize,
             W3cDCount::W5cPost1(c) => self.w3ca_count_now(c, p, source).max(0) as usize, // game/w5c_post1.rs
+            W3cDCount::W5cMod2(c) => self.w3ca_count_now(c, p, source).max(0) as usize,  // game/w5c_mod2.rs
             W3cDCount::PowerOfTarget => match targets.first() {
                 Some(&Chosen::Object(x, z)) if self.obj(x).zcc == z => self.power(x).max(0) as usize,
                 _ => 0,
