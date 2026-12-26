@@ -231,6 +231,7 @@ pub mod w5c_meta;
 // Push 5 core, lane cond: conditions, target checks, cost reductions (game/w5c_cond.rs).
 pub mod w5c_cond;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
+pub mod w5c_choice;
 pub mod w5c_post1;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
@@ -2790,6 +2791,8 @@ pub enum LpPbWhy {
     W5cMeta2(w5c_meta2::W5cMeta2Ask),
     /// Push 5 core, lane meta6 (game/w5c_meta6.rs).
     W5cMeta6(w5c_meta6::W5cMeta6Ask),
+    /// Push 5 core round 2, lane choice (game/w5c_choice.rs).
+    W5cChoice(w5c_choice::W5cChoiceAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3801,6 +3804,7 @@ pub struct Game {
     pub w5ccond: w5c_cond::W5cCondState,
     /// Push 5 core, lane post1's state (game/w5c_post1.rs).
     pub w5cp1: w5c_post1::W5cPost1State,
+    pub w5cch: w5c_choice::W5cChoiceState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4339,6 +4343,7 @@ impl Game {
             w5cm: w5c_meta::W5cMetaState::default(),
             w5ccond: w5c_cond::W5cCondState::default(),
             w5cp1: w5c_post1::W5cPost1State::default(),
+            w5cch: w5c_choice::W5cChoiceState::default(),
         }
     }
 
@@ -4563,6 +4568,7 @@ impl Game {
         self.w5cm_note_def(def); // game/w5c_meta.rs
         self.w5ccond_note_def(def); // game/w5c_cond.rs
         self.w5cp1_note_def(def); // game/w5c_post1.rs
+        self.w5cch_note_def(def); // game/w5c_choice.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8645,6 +8651,9 @@ impl Game {
         }
         if self.w5cm6.on {
             pinned.extend(self.w5cm6_pinned(viewer)); // looked at or revealed (game/w5c_meta6.rs)
+        }
+        if self.w5cch.on {
+            pinned.extend(self.w5cch_pinned(viewer)); // looked at (game/w5c_choice.rs)
         }
         pinned.extend(self.w4cp3.cards()); // revealed or exiled face up (game/w4c_p3.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
@@ -13761,6 +13770,12 @@ impl Game {
         if let (Behold::OrPay(extra), false) = (def.behold, mode.kicked) {
             cost = add_costs(&cost, &extra);
         }
+        // "Behold a [subtype] or pay {2}" with the beheld object named (game/w5c_choice.rs).
+        if self.w5cch.on {
+            if let Some(extra) = self.w5cch_behold_or_pay(c, mode) {
+                cost = add_costs(&cost, &extra);
+            }
+        }
         // CR 903.8: commander tax.
         let tax = if o.zone == Zone::Command {
             o.command_zone_casts.saturating_mul(2)
@@ -18277,8 +18292,12 @@ impl Game {
             .copied()
             .filter(|&e| self.obj(e).attached_to == Some((c, zcc)))
             .collect();
+        let before = self.triggered.len();
         for e in gear {
             self.fire_source(e, When::EquippedAttacks);
+        }
+        if self.w5cch.on {
+            self.w5cch_equipped_attacked(c, before); // Hunter's Axe (game/w5c_choice.rs)
         }
         self.lpf_creature_attacks(c); // Nahiri (game/lp_f.rs)
         self.lpa_commander_event(c); // Tome of Legends (game/lp_a.rs)
@@ -21338,6 +21357,9 @@ impl Game {
                         self.triggered.push(t);
                     }
                 }
+            }
+            if self.w5cch.on {
+                self.w5cch_opponent_cast(p, card, mv); // Gollum (game/w5c_choice.rs)
             }
         }
         for (owner, kind, card) in self.emblems.clone() {
@@ -36716,6 +36738,7 @@ impl Game {
             Effect::LaneW5cMeta(e) => self.w5cm_effect(item, legal, e),       // game/w5c_meta.rs
             Effect::LaneW5cCond(e) => self.w5ccond_effect(item, e),           // game/w5c_cond.rs
             Effect::LaneW5cPost1(e) => self.w5cp1_effect(item, legal, e),     // game/w5c_post1.rs
+            Effect::LaneW5cChoice(e) => self.w5cch_effect(item, legal, e),    // game/w5c_choice.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
