@@ -138,6 +138,7 @@ pub use game::w5c_mod2::{W5cMod2Count, W5cMod2Effect, W5cMod2Ext, W5cMod2Opening
 pub use game::w5c_mod3::{W5cMod3Check, W5cMod3Effect, W5cMod3Ext};
 pub use game::w5c_post1::{W5cPost1Cond, W5cPost1Count, W5cPost1Effect, W5cPost1Ext, MAX_SPEED};
 pub use game::w5c_scope::{W5cFlashFor, W5cScopeEffect, W5cScopeExt, W5cScopeOf, W5cWhose};
+pub use game::w5c_attack::{W5cAttackAct, W5cAttackEffect, W5cAttackOnly, W5cAttackWhen};
 pub use game::w5c_small::{
     W5cSmallCond, W5cSmallDiscard, W5cSmallEffect, W5cSmallExt, W5cSmallKinds, W5cSmallWhen,
 };

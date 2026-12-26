@@ -1558,6 +1558,11 @@ impl Game {
         self.w3ca_count(*c, &at).max(0)
     }
 
+    /// Push 5 core, lane attack: the count for a stack entry, taken now (0 or more).
+    pub(super) fn w3ca_count_for_w5ca(&self, c: W3cACount, item: &StackItem, legal: &[bool]) -> i32 {
+        self.w3ca_count(c, &Game::w3ca_at(item, legal)).max(0)
+    }
+
     /// Sets this lane's gates for card `def` and its back.
     pub(super) fn w3ca_note_def(&mut self, def: usize) {
         let d = &self.defs[def];
