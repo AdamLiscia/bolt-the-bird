@@ -322,6 +322,19 @@ pub fn script(name: &str) -> Option<Script> {
     }
 }
 
+/// The lane's beam me up cards (core lane meta4's flashback object cost).
+pub const W5_ZONE1_BEAM_ME_UP: &[&str] = &[
+    "Federation Resupply",
+    "Adversary by Algorithm",
+    "Energize",
+    "There's Coffee in that Nebula",
+    "Transporter Malfunction",
+    "Boarding Action",
+    "Open Communications",
+    "Pattern Buffer Preservation",
+    "Pure Energy",
+];
+
 pub const W5_ZONE1_SCRIPTED: &[&str] = &[
     "Federation Resupply",
     "Adversary by Algorithm",

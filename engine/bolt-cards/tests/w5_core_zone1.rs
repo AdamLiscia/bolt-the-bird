@@ -197,6 +197,87 @@ fn the_gate_stays_off_without_lane_cards() {
 }
 
 #[test]
+fn the_gate_on_without_lane_permanents_changes_no_action() {
+    let mut g = game_with(2, 2);
+    put(&mut g, 0, "Grizzly Bears");
+    hand(&mut g, 0, "Lightning Bolt");
+    hand(&mut g, 0, "Exsanguinate");
+    hand(&mut g, 0, "Divination");
+    g.add_card(0, cid("Lightning Bolt"), Zone::Graveyard);
+    top(&mut g, 0, "Sol Ring");
+    assert!(!g.w5cz1.on);
+    let off = g.legal_actions();
+    g.w5cz1.on = true;
+    assert_eq!(g.legal_actions(), off);
+}
+
+#[test]
+fn a_free_hand_permission_offers_x_zero_only() {
+    let mut g = game_with(2, 2);
+    let once = W5cZ1Once {
+        zone: W5cZ1Zone::Hand,
+        cards: W3cECards::InstantOrSorcery,
+        free: true,
+        finality: false,
+    };
+    let def = permission(&mut g, once);
+    let x = put_def(&mut g, 0, def);
+    let fb = hand(&mut g, 0, "Exsanguinate");
+    assert!(legal(&g, Action::CastX(fb, 1)), "paid normally, X 1");
+    assert!(legal(&g, Action::CastWith(fb, x)));
+    act(&mut g, Action::CastWith(fb, x));
+    assert!(matches!(g.pending, Pending::FreeCast(0)));
+    assert!(
+        !legal(&g, Action::CastX(fb, 1)) && !legal(&g, Action::CastX(fb, 2)),
+        "free: X is 0"
+    );
+    assert!(legal(&g, Action::CastX(fb, 0)));
+}
+
+#[test]
+fn free_from_hand_by_creature_count_isnt_free_with_x_above_zero() {
+    let mut g = game_with(2, 0);
+    let mut d = CardDef::spell("Test Presence", "{0}", false, Ability::new(vec![], vec![]));
+    d.spell = None;
+    d.types.sorcery = false;
+    d.types.enchantment = true;
+    d.lp_pb.w5c_zone1.free_from_hand_mv_at_most_creatures = true;
+    let def = made_up(&mut g, d);
+    put_def(&mut g, 0, def);
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Llanowar Elves");
+    put(&mut g, 0, "Swamp");
+    let ex = hand(&mut g, 0, "Exsanguinate");
+    assert!(legal(&g, Action::CastX(ex, 0)), "X 0: mana value 2, free");
+    assert!(
+        !legal(&g, Action::CastX(ex, 1)),
+        "X 1 is paid: {{1}}{{B}}{{B}} with one land"
+    );
+}
+
+#[test]
+fn a_free_cast_now_window_offers_x_zero_only() {
+    let mut g = game_with(2, 3);
+    let s = sorcery(
+        &mut g,
+        cast_now(
+            W5cZ1Pool::Hand,
+            W3cECards::Any,
+            W5cZ1Mv::Any,
+            false,
+            W5cZ1Then::Nothing,
+        ),
+    );
+    let fb = hand(&mut g, 0, "Exsanguinate");
+    let c = g.add_card(0, s, Zone::Hand);
+    act(&mut g, Action::Cast(c));
+    run(&mut g, first);
+    assert!(matches!(g.pending, Pending::FreeCast(0)));
+    assert!(!legal(&g, Action::CastX(fb, 1)));
+    assert!(legal(&g, Action::CastX(fb, 0)));
+}
+
+#[test]
 fn a_hand_permission_casts_free_at_the_cards_own_timing_once_each_turn() {
     let mut g = game_with(2, 0);
     let once = W5cZ1Once {
@@ -286,8 +367,6 @@ fn free_from_hand_by_creature_count() {
     assert!(!legal(&g, Action::Cast(bolt)), "no creatures");
     put(&mut g, 0, "Grizzly Bears");
     assert!(legal(&g, Action::Cast(bolt)));
-    let fireball = hand(&mut g, 0, "Fireball");
-    assert!(!legal(&g, Action::CastX(fireball, 1)), "an X spell's X is 0");
 }
 
 #[test]

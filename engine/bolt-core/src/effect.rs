@@ -6787,10 +6787,10 @@ pub enum When {
     LaneW5cSmall(crate::game::w5c_small::W5cSmallWhen),
     /// Push 5 core, lane meta6 (game/w5c_meta6.rs).
     LaneW5cMeta6(crate::game::w5c_meta6::W5cMeta6When),
-    /// Push 5 core, lane zone1 (game/w5c_zone1.rs).
-    LaneW5cZone1(crate::game::w5c_zone1::W5cZone1When),
     /// Push 5 core, lane meta1's triggers (game/w5c_meta.rs).
     LaneW5cMeta(crate::game::w5c_meta::W5cMetaWhen),
+    /// Push 5 core, lane zone1 (game/w5c_zone1.rs).
+    LaneW5cZone1(crate::game::w5c_zone1::W5cZone1When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

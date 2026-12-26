@@ -5933,7 +5933,7 @@ pub use w5_cond::W5_COND_SCRIPTED;
 mod w5_post1;
 pub use w5_post1::W5_POST1_SCRIPTED;
 mod w5_zone1;
-pub use w5_zone1::W5_ZONE1_SCRIPTED;
+pub use w5_zone1::{W5_ZONE1_BEAM_ME_UP, W5_ZONE1_SCRIPTED};
 mod w4_c_p2;
 pub use w4_c_p2::W4_C_P2_SCRIPTED;
 mod w3_tok;

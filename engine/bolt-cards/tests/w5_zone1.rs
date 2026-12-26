@@ -773,6 +773,68 @@ fn suspend_aggression_lets_each_owner_play_their_card() {
 }
 
 #[test]
+fn overflow_submatrix_pays_for_a_creature_that_costs_mana() {
+    let mut g = game_with(2, 0);
+    let o = put(&mut g, 0, "Overflow Submatrix");
+    let myr = graveyard(&mut g, 0, "Myr Retriever");
+    put(&mut g, 0, "Plains");
+    assert!(!legal(&g, Action::CastWith(myr, o)), "{{2}} with one land");
+    put(&mut g, 0, "Plains");
+    assert!(legal(&g, Action::CastWith(myr, o)));
+    act(&mut g, Action::CastWith(myr, o));
+    act(&mut g, Action::Cast(myr));
+    run(&mut g, first);
+    assert_eq!(zone(&g, myr), Zone::Battlefield);
+    assert!(g.objects[myr.0 as usize].finality);
+    assert!(g
+        .permanents(0)
+        .filter(|&l| g.types_of(l).land)
+        .all(|l| g.objects[l.0 as usize].tapped));
+}
+
+#[test]
+fn omnipresence_casts_an_adventure_by_the_half_cast() {
+    let mut g = game_with(2, 0);
+    put(&mut g, 0, "Omnipresence");
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Llanowar Elves");
+    put(&mut g, 1, "Sol Ring"); // Petty Theft's target
+    let bb = hand(&mut g, 0, "Brazen Borrower // Petty Theft");
+    assert!(legal(&g, Action::CastOmen(bb)), "Petty Theft: mana value 2, free");
+    assert!(
+        !legal(&g, Action::Cast(bb)),
+        "Brazen Borrower: mana value 3, no lands"
+    );
+}
+
+#[test]
+fn suspend_aggression_runs_out_after_the_owners_next_turn() {
+    let mut g = game_with(4, 2);
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    let s = hand(&mut g, 0, "Suspend Aggression");
+    top(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(s));
+    run(&mut g, pick(vec![Target::Object(theirs)]));
+    let start = g.turn;
+    advance(&mut g, |g| {
+        g.active == 2 && g.turn > start && g.step == Step::Main1 && matches!(g.pending, Pending::Priority(2))
+    });
+    let theirs_turn = g.turn;
+    assert!(legal(&g, Action::Cast(theirs)));
+    advance(&mut g, |g| {
+        g.active == 2
+            && g.turn > theirs_turn
+            && g.step == Step::Main1
+            && matches!(g.pending, Pending::Priority(2))
+    });
+    assert_eq!(zone(&g, theirs), Zone::Exile);
+    assert!(
+        !legal(&g, Action::Cast(theirs)),
+        "only until the end of their next turn"
+    );
+}
+
+#[test]
 fn every_lane_w5_zone1_card_is_supported() {
     for name in bolt_cards::scripts::W5_ZONE1_SCRIPTED {
         supported(name);

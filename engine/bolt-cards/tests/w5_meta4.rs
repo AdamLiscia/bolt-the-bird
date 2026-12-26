@@ -622,7 +622,7 @@ fn only_lane_w5_meta4_cards_use_the_meta4_pieces() {
     let set = bolt_cards::set("CMD").unwrap();
     let mut ours: Vec<&str> = bolt_cards::scripts::W5_META4_SCRIPTED.to_vec();
     // Beam me up is meta4's flashback object cost (core lane zone1's cards).
-    ours.extend(bolt_cards::scripts::W5_ZONE1_SCRIPTED);
+    ours.extend(bolt_cards::scripts::W5_ZONE1_BEAM_ME_UP);
     for d in set.defs.iter() {
         let uses = std::iter::once(d).chain(d.back.as_deref()).any(|f| {
             let text = format!(

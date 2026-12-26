@@ -293,10 +293,23 @@ impl Game {
             .collect()
     }
 
-    /// Whether the casting action goes with a permission: no second alternative cost and no X when
-    /// it's free.
-    fn w5cz1_allows(free: bool, a: &Action) -> bool {
-        !free || !matches!(a, Action::CastAlternative(_) | Action::CastX(_, 1..))
+    /// Whether the casting action goes with a permission: when it's free, no alternative cost
+    /// (CR 118.9a: not with another alternative cost, so no sneak or web-slinging either) and no X
+    /// above 0 (CR 107.3b).
+    fn w5cz1_allows(&self, p: PlayerId, free: bool, a: &Action) -> bool {
+        if matches!(a, Action::CastFlashback(_)) {
+            return false; // flashback is a permission of its own, not this one
+        }
+        if !free {
+            return true;
+        }
+        match *a {
+            Action::CastAlternative(_) | Action::CastX(_, 1..) => false,
+            Action::CastWith(c, x) => {
+                !(self.lppb_sneaks(c) || (self.grpd.web && self.grpd_web_slings(p, c, x)))
+            }
+            _ => true,
+        }
     }
 
     /// `Action::CastWith(card, permanent)` for each card a once-each-turn permission lets `p` cast
@@ -305,30 +318,63 @@ impl Game {
         if self.w5cz1.trial.is_some() || self.cant_cast_now(p) {
             return;
         }
+        // The cheap checks first (on your turn, unused this turn, a covered card where it must be,
+        // not the card's own use of that permanent), so a copy is made only when there is a card to
+        // price; one copy prices every permission whose cards don't overlap.
+        let mut open: Vec<(ObjId, W5cZ1Once, Vec<ObjId>)> = Vec::new();
         for (x, once) in self.w5cz1_open_permissions(p) {
-            let cards = self.w5cz1_covered(p, once);
-            if cards.is_empty() {
-                continue;
+            let graveyard = once.zone == W5cZ1Zone::Graveyard;
+            let cards: Vec<ObjId> = self
+                .w5cz1_covered(p, once)
+                .into_iter()
+                .filter(|&c| {
+                    // the card's own use of that permanent (see the caps)
+                    !self
+                        .cast_modes(p, c, graveyard)
+                        .iter()
+                        .any(|m| m.0 == Action::CastWith(c, x))
+                })
+                .collect();
+            if !cards.is_empty() {
+                open.push((x, once, cards));
             }
+        }
+        if open.is_empty() {
+            return;
+        }
+        let mut all: Vec<ObjId> = open.iter().flat_map(|e| e.2.iter().copied()).collect();
+        let n = all.len();
+        all.sort_unstable();
+        all.dedup();
+        let groups: Vec<Vec<usize>> = if all.len() == n {
+            vec![(0..open.len()).collect()]
+        } else {
+            (0..open.len()).map(|i| vec![i]).collect()
+        };
+        for group in groups {
             let mut g = self.clone();
-            g.w5cz1.trial = Some(cards.clone());
-            if once.free {
-                for &c in &cards {
-                    g.obj_mut(c).cast_free = true;
+            let mut trial = Vec::new();
+            for &i in &group {
+                let (_, once, cards) = &open[i];
+                if once.free {
+                    for &c in cards {
+                        g.obj_mut(c).cast_free = true;
+                    }
                 }
+                g.w4fc_allow(cards, FreeLimit::spells(once.cards));
+                trial.extend(cards.iter().copied());
             }
-            g.w4fc_allow(&cards, FreeLimit::spells(once.cards));
+            g.w5cz1.trial = Some(trial);
             let casts = g.priority_actions(p);
-            for &c in &cards {
-                let base = self.cast_modes(p, c, false);
-                if base.iter().any(|m| m.0 == Action::CastWith(c, x)) {
-                    continue; // the card's own use of that permanent (see the caps)
-                }
-                let ok = casts
-                    .iter()
-                    .any(|a| cast_card(a) == Some(c) && Game::w5cz1_allows(once.free, a));
-                if ok && !v.contains(&Action::CastWith(c, x)) {
-                    v.push(Action::CastWith(c, x));
+            for &i in &group {
+                let (x, once, cards) = &open[i];
+                for &c in cards {
+                    let ok = casts
+                        .iter()
+                        .any(|a| cast_card(a) == Some(c) && self.w5cz1_allows(p, once.free, a));
+                    if ok && !v.contains(&Action::CastWith(c, *x)) {
+                        v.push(Action::CastWith(c, *x));
+                    }
                 }
             }
         }
@@ -345,7 +391,7 @@ impl Game {
         self.w5cz1_open_permissions(p).iter().any(|e| e.0 == x)
             && self.w5cz1_covered(p, once).contains(&c)
             && !self
-                .cast_modes(p, c, false)
+                .cast_modes(p, c, once.zone == W5cZ1Zone::Graveyard)
                 .iter()
                 .any(|m| m.0 == Action::CastWith(c, x))
     }
@@ -395,6 +441,7 @@ impl Game {
                 .sum();
             if n > 0 {
                 self.obj_mut(id).kind_counters += n;
+                self.counters_placed(p, n);
             }
         }
     }
@@ -407,7 +454,7 @@ impl Game {
         if owner == p || self.types_of(id).land || !self.opponents(p).any(|q| q == owner) {
             return;
         }
-        let mv = self.def_of(id).cost.mana_value() as i32;
+        let mv = self.w4cmass_mana_value(id); // its mana value as it is now
         let when = When::LaneW5cZone1(W5cZone1When::OpponentOwnedNonlandEntersUnderYou);
         for s in self.permanents(p).collect::<Vec<_>>() {
             if self.lost_abilities(s) {
@@ -434,6 +481,9 @@ impl Game {
         if mode.x != 0 || mode.alt || mode.flashback {
             return false;
         }
+        if self.obj(c).transformed {
+            return false; // a modal double-faced card's back face, priced as paid (see the caps)
+        }
         let def = self.def_of(c);
         let mv = if mode.mode == Some(OMEN_MODE) {
             def.omen.as_ref().map(|o| o.cost.mana_value())
@@ -459,13 +509,15 @@ impl Game {
                 || self.w5cz1.using.is_some_and(|u| u.once.zone == W5cZ1Zone::Top))
     }
 
-    /// A free window's casting actions: no alternative cost and no X.
+    /// A window's casting actions: never flashback; when free, no alternative cost and no X.
     pub(super) fn w5cz1_window_filter(&self, v: &mut Vec<Action>) {
+        if self.w5cz1.window.is_none() && self.w5cz1.using.is_none() {
+            return;
+        }
         let free = self.w5cz1.window.as_ref().is_some_and(|w| w.free)
             || self.w5cz1.using.is_some_and(|u| u.once.free);
-        if free {
-            v.retain(|a| Game::w5cz1_allows(true, a));
-        }
+        let p = self.free_caster;
+        v.retain(|a| self.w5cz1_allows(p, free, a));
     }
 
     /// `card` is about to be put on the stack as `p` casts it. Whether it's exiled instead of going to
