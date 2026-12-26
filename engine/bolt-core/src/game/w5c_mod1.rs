@@ -61,6 +61,9 @@ pub struct W5cMod1Ext {
     /// "This creature enters with a +1/+1 counter on it for each instant and sorcery card exiled
     /// with it." (Murktide Regent's delve).
     pub counters_per_delved_instant_sorcery: bool,
+    /// "As long as you have N or more life, damage that would reduce your life total to less than
+    /// N reduces it to N instead." (Elderscale Wurm: 7; 0 for none).
+    pub damage_floor: i32,
 }
 
 impl W5cMod1Ext {
@@ -159,6 +162,8 @@ pub enum W5cMod1Effect {
     ProcessThenShrink(u8),
     /// "You can cast only one more spell this turn." (Irencrag Feat).
     OnlyOneMoreSpellThisTurn,
+    /// "your life total becomes N" (Elderscale Wurm, behind an intervening "if").
+    YourLifeBecomes(i32),
 }
 
 /// What a `LpPbWhy::W5cMod1` question is (public: every seat sees it).
@@ -363,6 +368,20 @@ impl Game {
         }
     }
 
+    /// Life `p` loses from `loss` damage, with Elderscale Wurm's floor.
+    pub(super) fn w5cmod1_damage_loss(&self, p: PlayerId, loss: i32) -> i32 {
+        let life = self.players[p].life;
+        let floor = (self.permanents(p))
+            .filter(|&x| !self.lost_abilities(x))
+            .map(|x| self.def_of(x).lp_pb.w5c_mod1.damage_floor)
+            .filter(|&n| n > 0 && life >= n)
+            .max();
+        match floor {
+            Some(n) => loss.min(life - n),
+            None => loss,
+        }
+    }
+
     /// `p` just activated a loyalty ability (its costs paid).
     pub(super) fn w5cmod1_loyalty_activated(&mut self, p: PlayerId) {
         self.fire(p, When::LaneW5cMod1(W5cMod1When::YouActivateLoyaltyAbility), None);
@@ -513,6 +532,14 @@ impl Game {
                 }
                 self.w5cmod1.shrink = Some((c, self.obj(c).zcc));
                 self.w5cmod1_ask(p, src, W5cMod1Ask::ExileToGraveyard);
+            }
+            W5cMod1Effect::YourLifeBecomes(n) => {
+                let life = self.players[p].life;
+                if life < n {
+                    self.gain_life(p, n - life);
+                } else if life > n {
+                    self.lose_life(p, life - n);
+                }
             }
             W5cMod1Effect::OnlyOneMoreSpellThisTurn => {
                 let (turn, n) = (self.turn, self.spells_cast[p] + 1);

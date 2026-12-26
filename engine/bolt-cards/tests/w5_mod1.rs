@@ -990,6 +990,33 @@ fn murktide_regent_grows_for_delved_instants_and_sorceries_and_when_they_leave()
     assert_eq!(g.power(mt), 6);
 }
 
+// ---- Elderscale Wurm ----
+
+#[test]
+fn elderscale_wurm_sets_life_to_seven_and_floors_damage_at_seven() {
+    let mut g = game_with(2, 8); // three Bolts' {R} after the Wurm
+    g.players[0].life = 3;
+    let w = hand(&mut g, 0, "Elderscale Wurm");
+    act(&mut g, Action::Cast(w));
+    settle(&mut g);
+    assert_eq!(g.players[0].life, 7, "less than 7: becomes 7");
+    let bolt_self = |g: &mut Game| {
+        let bolt = hand(g, 0, "Lightning Bolt");
+        act(g, Action::Cast(bolt));
+        run(g, answer(vec![Target::Player(0)], vec![]));
+    };
+    // 9 -> 7 -> 7.
+    g.players[0].life = 9;
+    bolt_self(&mut g);
+    assert_eq!(g.players[0].life, 7);
+    bolt_self(&mut g);
+    assert_eq!(g.players[0].life, 7);
+    // Below 7 it doesn't apply.
+    g.players[0].life = 5;
+    bolt_self(&mut g);
+    assert_eq!(g.players[0].life, 2);
+}
+
 #[test]
 fn every_lane_w5_mod1_card_is_supported() {
     for name in bolt_cards::scripts::W5_MOD1_SCRIPTED {

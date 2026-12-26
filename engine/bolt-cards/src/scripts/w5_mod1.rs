@@ -324,6 +324,18 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, when, vec![], vec![Effect::CountersSelf { n: 1 }]);
             },
         ),
+        // ---- Elderscale Wurm ----
+        "Elderscale Wurm" => s(
+            &[
+                "When this creature enters, if your life total is less than 7, your life total becomes 7.",
+                "As long as you have 7 or more life, damage that would reduce your life total to less than 7 reduces it to 7 instead.",
+            ],
+            |d, _| {
+                let below = Condition::W5cCondNot(Box::new(Condition::LifeAtLeast(7)));
+                on_if(d, below, vec![], vec![lane(W5cMod1Effect::YourLifeBecomes(7))]);
+                d.lp_pb.w5c_mod1.damage_floor = 7;
+            },
+        ),
         _ => None,
     }
 }
@@ -349,4 +361,5 @@ pub const W5_MOD1_SCRIPTED: &[&str] = &[
     "Wasteland Strangler",
     "Irencrag Feat",
     "Murktide Regent",
+    "Elderscale Wurm",
 ];

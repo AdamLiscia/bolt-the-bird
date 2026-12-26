@@ -43660,6 +43660,11 @@ impl Game {
                 } else {
                     self.g5_grace_loss(p, amount)
                 };
+                let loss = if self.w5cmod1.on {
+                    self.w5cmod1_damage_loss(p, loss) // Elderscale Wurm (game/w5c_mod1.rs)
+                } else {
+                    loss
+                };
                 self.lose_life(p, loss);
                 if amount > 0 {
                     self.lpo_player_dealt_damage(source, p, amount); // Darien (game/lp_o.rs)
