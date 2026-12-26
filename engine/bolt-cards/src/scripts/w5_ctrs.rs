@@ -24,11 +24,6 @@ fn lane_h(d: &mut CardDef) {
 }
 
 const DRAW_ONE: Effect = Effect::Draw { who: Who::You, n: 1 };
-const DAMAGE_EACH_OPPONENT: Effect = Effect::Damage {
-    amount: 0,
-    kicked: None,
-    to: Recipient::EachOpponent,
-};
 const TWO_TO_EACH_OPPONENT: Effect = Effect::Damage {
     amount: 2,
     kicked: None,
@@ -126,23 +121,6 @@ pub fn script(name: &str) -> Option<Script> {
                 monstrosity(d, "{6}{R}{R}", 3);
                 let e = lane(W5cCtrsEffect::OpponentsNonFliersCantBlockThisTurn);
                 on(d, When::LpHBecomesMonstrous, vec![], vec![e]);
-            },
-        ),
-        "Giggling Skitterspike" => s(
-            &[
-                "Whenever this creature attacks, blocks, or becomes the target of a spell, it deals damage equal to its power to each opponent.",
-                "{5}: Monstrosity 5.",
-            ],
-            |d, _| {
-                d.keywords = d.keywords.with(Keywords::INDESTRUCTIBLE);
-                let hit = h(W3cHEffect::With {
-                    count: W3cHCount::SourcePower,
-                    e: &DAMAGE_EACH_OPPONENT,
-                });
-                for when in [When::Attacks, When::Blocks, When::BecomesTargetOfSpell] {
-                    on(d, when, vec![], vec![hit]);
-                }
-                monstrosity(d, "{5}", 5);
             },
         ),
         // ---- counters that lane meta6's sunburst and the existing costs already cover ----
@@ -252,7 +230,7 @@ pub fn script(name: &str) -> Option<Script> {
                 d.keywords = d.keywords.with(Keywords::INDESTRUCTIBLE);
                 let knights = Effect::CreateToken {
                     who: Who::You,
-                    def: t.knight,
+                    def: t.grown("knight_2_2_white"),
                     n: 3,
                 };
                 for n in 1..=4 {
@@ -421,26 +399,6 @@ pub fn script(name: &str) -> Option<Script> {
                 conditional(d, When::EndStep { your_turn_only: false }, quiet, vec![], vec![PUT_OWN, burn]);
             },
         ),
-        "Captain America, Super-Soldier" => s(
-            &[
-                "Captain America enters with a shield counter on him.",
-                "As long as Captain America has a shield counter on him, you and other Heroes you control have hexproof.",
-            ],
-            |d, _| {
-                lane_h(d);
-                d.keywords = d.keywords.with(Keywords::FIRST_STRIKE);
-                d.lp_pb.w3c_h.enters_with = Some((W3cHKinds::SHIELD, 1));
-                let shielded = W5cCtrsStatic::HasCounter(12);
-                static_with(
-                    d,
-                    Scope::OtherYourSubtype("Hero"),
-                    Some(StaticCondition::W5cCtrs(shielded)),
-                    0,
-                    Keywords::HEXPROOF,
-                );
-                d.lp_pb.w5c_ctrs.player_hexproof_if = Some(shielded);
-            },
-        ),
         // ---- "you put +1/+1 counters" ----
         "Earth Kingdom General" => s(
             &[
@@ -580,13 +538,48 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Never, vec![small], vec![Effect::Reanimate(0)]); // trigger 1: "when you do"
             },
         ),
+        "Buzzard-Wasp Colony" => s(
+            &[
+                "When this creature enters, you may sacrifice an artifact or creature. If you do, draw a card.",
+                "Whenever another creature you control dies, if it had counters on it, put its counters on this creature.",
+            ],
+            |d, _| {
+                lane_h(d);
+                d.keywords = d.keywords.with(Keywords::FLYING);
+                on(d, When::Enters, vec![], vec![Effect::MaySacrificeArtifactOrCreature, DRAW_ONE]);
+                let when = When::LaneW5cCtrs(W5cCtrsWhen::AnotherCreatureYouControlDiesWithCounters);
+                let put = lane(W5cCtrsEffect::PutCountersOf {
+                    of: W5cCtrsOf::Event,
+                    on: W5cCtrsOf::Source,
+                });
+                on(d, when, vec![], vec![put]);
+            },
+        ),
+        // As Fleetwheel Cruiser, with Relentless X-ATM092's return.
+        "Gastal Thrillroller" => s(
+            &[
+                "When this Vehicle enters, it becomes an artifact creature until end of turn.",
+                "Crew 2",
+                "{2}{R}, Discard a card: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                d.keywords = d.keywords.with(Keywords::TRAMPLE).with(Keywords::HASTE);
+                on(d, When::Enters, vec![], vec![Effect::CrewedSelf]);
+                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+                d.activated[n].crew = 2;
+                let back = finality(W5cCtrsOf::Source, false, false, false);
+                let n = activated(d, "{2}{R}", false, vec![], vec![back]);
+                d.activated[n].from_graveyard = true;
+                d.activated[n].discard_cost = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
         _ => None,
     }
 }
 
 pub const W5_CTRS_SCRIPTED: &[&str] = &[
     "Stoneshock Giant",
-    "Giggling Skitterspike",
     "Etched Oracle",
     "Pentad Prism",
     "Beckett Mariner, Impetuous Ensign",
@@ -606,7 +599,6 @@ pub const W5_CTRS_SCRIPTED: &[&str] = &[
     "Procrastinate",
     "Crescendo of War",
     "Charging Cinderhorn",
-    "Captain America, Super-Soldier",
     "Earth Kingdom General",
     "Knight of Wundagore",
     "Beast, Erudite Aerialist",
@@ -617,4 +609,6 @@ pub const W5_CTRS_SCRIPTED: &[&str] = &[
     "Grim Reaper, Lethal Legionnaire",
     "Aligned Heart",
     "Slumbering Walker",
+    "Buzzard-Wasp Colony",
+    "Gastal Thrillroller",
 ];

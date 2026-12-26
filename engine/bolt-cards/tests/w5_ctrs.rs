@@ -289,22 +289,6 @@ fn stoneshock_giant_monstrosity_three_and_opponents_non_fliers_cant_block() {
     assert_eq!(o(&g, giant).counters, 3);
 }
 
-#[test]
-fn giggling_skitterspike_hits_each_opponent_for_its_power() {
-    supported("Giggling Skitterspike");
-    let mut g = game_with(4, 3);
-    let s = put(&mut g, 0, "Giggling Skitterspike");
-    act(&mut g, Action::Activate(s, 0));
-    settle(&mut g);
-    assert_eq!(g.power(s), 6);
-    // Becoming the target of a spell: 6 to each opponent (it's indestructible).
-    cast_at(&mut g, "Lightning Bolt", Target::Object(s));
-    assert_eq!(life(&g), vec![40, 34, 34, 34]);
-    assert_eq!(zone(&g, s), Zone::Battlefield);
-    attack_seat(&mut g, &[s], 2);
-    assert_eq!(life(&g), vec![40, 28, 22, 28]);
-}
-
 // ---- costs and sunburst ----
 
 #[test]
@@ -370,7 +354,7 @@ fn beckett_mariner_third_promotion_counter_burns_each_opponent() {
 #[test]
 fn dual_sun_technique_draws_only_with_a_plus_counter() {
     supported("Dual-Sun Technique");
-    let mut g = game_with(2, 2);
+    let mut g = game_with(2, 8);
     let bear = put(&mut g, 0, "Grizzly Bears");
     let lib = library(&g, 0);
     cast_at(&mut g, "Dual-Sun Technique", Target::Object(bear));
@@ -474,7 +458,7 @@ fn dockworker_drone_puts_its_counters_on_a_creature_you_control() {
 #[test]
 fn scolding_administrator_gives_its_counters_only_if_it_had_some() {
     supported("Scolding Administrator");
-    let mut g = game_with(4, 2);
+    let mut g = game_with(4, 8);
     let s = put(&mut g, 0, "Scolding Administrator");
     let theirs = put(&mut g, 2, "Grizzly Bears");
     // Repartee: an instant that targets a creature.
@@ -482,11 +466,12 @@ fn scolding_administrator_gives_its_counters_only_if_it_had_some() {
     assert_eq!(o(&g, s).counters, 1);
     om(&mut g, s).keyword_counters = Keywords::MENACE;
     murder(&mut g, s);
-    // "up to one target creature": any creature, here seat 2's.
-    assert_eq!(o(&g, theirs).counters, 1);
+    // Murder is an instant that targets a creature too: a second counter, then both move to seat 2's.
+    // ("up to one target creature": any creature.)
+    assert_eq!(o(&g, theirs).counters, 2);
     assert!(o(&g, theirs).keyword_counters.has(Keywords::MENACE));
     // No counters: no trigger.
-    let mut g = game_with(2, 2);
+    let mut g = game_with(2, 8);
     let s = put(&mut g, 0, "Scolding Administrator");
     murder(&mut g, s);
     assert!(g.items.is_empty() && g.triggered.is_empty());
@@ -548,6 +533,7 @@ fn teyo_gives_hexproof_and_a_counter_by_type() {
     assert_eq!(o(&g, bear).counters, 1);
     let mut g = game_with(2, 2);
     let walker = put(&mut g, 0, "Ajani Goldmane");
+    om(&mut g, walker).loyalty = 4;
     let l = o(&g, walker).loyalty;
     let t = hand(&mut g, 0, "Teyo, Lightshield Expert");
     cast_with(&mut g, t, pick(vec![Target::Object(walker)]));
@@ -684,33 +670,17 @@ fn charging_cinderhorn_does_nothing_after_an_attack() {
     assert_eq!(life(&g), vec![40, 36]);
 }
 
-#[test]
-fn captain_america_shields_you_and_other_heroes() {
-    supported("Captain America, Super-Soldier");
-    let mut g = game_with(4, 3);
-    let cap = hand(&mut g, 0, "Captain America, Super-Soldier");
-    cast_with(&mut g, cap, yes_or_first);
-    assert_eq!(o(&g, cap).shield_counters, 1);
-    let hero = put(&mut g, 0, "Spider-Punk");
-    let you = Filter::PLAYER;
-    assert!(!g.target_ok(&you, 2, Target::Player(0)), "you have hexproof");
-    assert!(g.target_ok(&you, 0, Target::Player(0)), "from opponents only");
-    assert!(g.keywords(hero).has(Keywords::HEXPROOF));
-    assert!(!g.keywords(cap).has(Keywords::HEXPROOF), "other Heroes");
-    om(&mut g, cap).shield_counters = 0;
-    assert!(g.target_ok(&you, 2, Target::Player(0)));
-    assert!(!g.keywords(hero).has(Keywords::HEXPROOF));
-}
-
 // ---- "you put +1/+1 counters" ----
 
 #[test]
 fn earth_kingdom_general_gains_that_much_life_once_each_turn() {
     supported("Earth Kingdom General");
-    let mut g = game_with(2, 3);
+    let mut g = game_with(2, 8);
     put(&mut g, 0, "Earth Kingdom General");
     let theirs = put(&mut g, 1, "Grizzly Bears");
-    counter_by_trooper(&mut g, theirs);
+    let doctor = hand(&mut g, 0, "The Doctor, EMH");
+    cast_with(&mut g, doctor, pick(vec![Target::Object(theirs)]));
+    assert_eq!(o(&g, theirs).counters, 1);
     assert_eq!(g.players[0].life, 41, "any creature");
     let bear = put(&mut g, 0, "Grizzly Bears");
     counter_by_trooper(&mut g, bear);
@@ -719,7 +689,7 @@ fn earth_kingdom_general_gains_that_much_life_once_each_turn() {
 
 #[test]
 fn earth_kingdom_general_declined_stays_unused() {
-    let mut g = game_with(2, 3);
+    let mut g = game_with(2, 8);
     put(&mut g, 0, "Earth Kingdom General");
     let bear = put(&mut g, 0, "Grizzly Bears");
     let t = hand(&mut g, 0, "Rayblade Trooper");
@@ -740,14 +710,14 @@ fn earth_kingdom_general_declined_stays_unused() {
 #[test]
 fn knight_of_wundagore_grows_once_each_turn_for_another_creature() {
     supported("Knight of Wundagore");
-    let mut g = game_with(2, 4);
+    let mut g = game_with(2, 8);
     let k = put(&mut g, 0, "Knight of Wundagore");
-    let theirs = put(&mut g, 1, "Grizzly Bears");
-    counter_by_trooper(&mut g, theirs);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    counter_by_trooper(&mut g, bear);
     assert_eq!(o(&g, k).counters, 1);
-    counter_by_trooper(&mut g, theirs);
+    counter_by_trooper(&mut g, bear);
     assert_eq!(o(&g, k).counters, 1, "only once each turn");
-    let mut g = game_with(2, 4);
+    let mut g = game_with(2, 8);
     let k = put(&mut g, 0, "Knight of Wundagore");
     counter_by_trooper(&mut g, k);
     assert_eq!(o(&g, k).counters, 1, "not for itself");
@@ -788,7 +758,7 @@ fn kid_loki_hexproofs_the_creatures_you_put_counters_on_this_turn() {
 #[test]
 fn oath_of_gideon_makes_allies_and_one_more_loyalty() {
     supported("Oath of Gideon");
-    let mut g = game_with(2, 3);
+    let mut g = game_with(2, 8);
     let oath = hand(&mut g, 0, "Oath of Gideon");
     cast_with(&mut g, oath, yes_or_first);
     let allies = tokens(&g, 0, "Kor Ally");
@@ -797,7 +767,7 @@ fn oath_of_gideon_makes_allies_and_one_more_loyalty() {
     cast_with(&mut g, ajani, yes_or_first);
     assert_eq!(o(&g, ajani).loyalty, 5, "4 printed + 1");
     // An opponent's planeswalker: none.
-    let mut g = game_with(2, 3);
+    let mut g = game_with(2, 8);
     put(&mut g, 1, "Oath of Gideon");
     let ajani = hand(&mut g, 0, "Ajani Goldmane");
     cast_with(&mut g, ajani, yes_or_first);
@@ -826,7 +796,7 @@ fn caradora_adds_one_on_creatures_and_noncreature_vehicles() {
 #[test]
 fn relentless_x_atm092_returns_tapped_with_finality_then_is_exiled() {
     supported("Relentless X-ATM092");
-    let mut g = game_with(2, 3);
+    let mut g = game_with(2, 8);
     let r = graveyard(&mut g, 0, "Relentless X-ATM092");
     act(&mut g, Action::Activate(r, 0));
     settle(&mut g);
@@ -901,6 +871,47 @@ fn slumbering_walker_may_remove_a_counter_to_reanimate_a_small_creature() {
     assert_eq!(zone(&g, small), Zone::Battlefield);
     assert_eq!(zone(&g, big), Zone::Graveyard);
     assert_eq!(g.power(w), 3, "one -1/-1 counter removed");
+}
+
+#[test]
+fn buzzard_wasp_colony_sacrifices_to_draw_and_takes_counters() {
+    supported("Buzzard-Wasp Colony");
+    let mut g = game_with(2, 6);
+    let food = put(&mut g, 0, "Memnite");
+    let lib = library(&g, 0);
+    let b = hand(&mut g, 0, "Buzzard-Wasp Colony");
+    cast_with(&mut g, b, |g: &Game| {
+        let l = g.legal_actions();
+        l.iter()
+            .copied()
+            .find(|&a| a == Action::Pick(food))
+            .unwrap_or_else(|| yes_or_first(g))
+    });
+    assert_eq!(zone(&g, food), Zone::Graveyard);
+    assert_eq!(library(&g, 0), lib - 1);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    om(&mut g, bear).counters = 2;
+    om(&mut g, bear).keyword_counters = Keywords::DEATHTOUCH;
+    murder(&mut g, bear);
+    assert_eq!(o(&g, b).counters, 2);
+    assert!(o(&g, b).keyword_counters.has(Keywords::DEATHTOUCH));
+}
+
+#[test]
+fn gastal_thrillroller_returns_with_finality_for_a_discard() {
+    supported("Gastal Thrillroller");
+    let mut g = game_with(2, 2);
+    let v = graveyard(&mut g, 0, "Gastal Thrillroller");
+    let card = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(v, 1, card));
+    settle(&mut g);
+    assert_eq!(zone(&g, card), Zone::Graveyard);
+    assert_eq!(zone(&g, v), Zone::Battlefield);
+    assert!(o(&g, v).finality);
+    assert!(
+        g.types_of(v).creature,
+        "it becomes an artifact creature as it enters"
+    );
 }
 
 // ---- the lane ----
