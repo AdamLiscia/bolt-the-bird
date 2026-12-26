@@ -230,8 +230,9 @@ pub mod w5c_meta4;
 pub mod w5c_meta;
 // Push 5 core, lane cond: conditions, target checks, cost reductions (game/w5c_cond.rs).
 pub mod w5c_cond;
-// Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
+// Push 5 core, lane mod2: the Modern meta decks' parked pieces (game/w5c_mod2.rs).
 pub mod w5c_mod2;
+// Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
@@ -6199,9 +6200,6 @@ impl Game {
         {
             return true;
         }
-        if self.w5cmod2.on && self.w5cmod2_spell_protected(id, source) {
-            return true; // Emrakul, the Aeons Torn (game/w5c_mod2.rs)
-        }
         if self.def_of(id).mana_ext.pa_protection_from_instants
             && self.obj(id).zone == Zone::Battlefield
             && !self.lost_abilities(id)
@@ -12054,6 +12052,9 @@ impl Game {
         }
         if self.protected_from(x, item.source) {
             return false; // CR 702.16c
+        }
+        if self.w5cmod2.on && Game::w5cmod2_is_spell(item) && self.w5cmod2_spell_protected(x, item.source) {
+            return false; // Emrakul, the Aeons Torn: a colored spell can't target it (game/w5c_mod2.rs)
         }
         if self.n_players() > 2 && !self.mppc_slot_ok(item, x) {
             return false; // "that player"'s, by the card (game/mp_pc.rs)
@@ -20464,17 +20465,6 @@ impl Game {
             return; // an opening-hand reveal (game/w5c_mod2.rs)
         }
         if self.w5cm2_pregame() {
-            if self.w5cmod2.on {
-                // Seen by this lane's seat order (game/w5c_mod2.rs).
-                if let Some(Decision::LpPbAsk {
-                    source,
-                    why: LpPbWhy::W5cMeta2(_),
-                    ..
-                }) = self.decision
-                {
-                    self.w5cmod2.meta2_asked.push(source);
-                }
-            }
             return; // an opening-hand reveal (game/w5c_meta2.rs)
         }
         // Each player but the starting player, in turn order.
@@ -43477,6 +43467,12 @@ impl Game {
             }
             if self.protected_from(id, source) {
                 return; // CR 702.16e: damage from a source of that color is prevented
+            }
+            if self.w5cmod2.on
+                && self.w5cmod2_damage_from_spell(source)
+                && self.w5cmod2_spell_protected(id, source)
+            {
+                return; // Emrakul, the Aeons Torn: damage from a colored spell (game/w5c_mod2.rs)
             }
             let zcc = self.obj(id).zcc;
             if self.in_combat_damage && self.combat_damage_prevented.contains(&(id, zcc)) {

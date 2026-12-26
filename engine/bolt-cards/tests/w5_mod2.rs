@@ -957,6 +957,35 @@ fn opening(p: usize, card: &str) -> (Game, ObjId) {
 }
 
 #[test]
+fn chancellor_and_a_lane_meta2_reveal_are_both_asked_in_seat_order() {
+    supported("Chancellor of the Dross");
+    for (a, b) in [
+        ("Devourer of Destiny", "Chancellor of the Dross"),
+        ("Chancellor of the Dross", "Devourer of Destiny"),
+    ] {
+        let plains = vec![cid("Plains"); 60];
+        let mut g = Game::new(set("CMD").unwrap().defs.clone(), [&plains, &plains], 7, 0);
+        g.auto_pass = false;
+        let c0 = g.add_card(0, cid(a), Zone::Hand);
+        let c1 = g.add_card(1, cid(b), Zone::Hand);
+        act(&mut g, Action::Keep);
+        act(&mut g, Action::Keep);
+        for (p, c) in [(0, c0), (1, c1)] {
+            assert_eq!(g.pending, Pending::Decide(p), "{a} then {b}");
+            assert!(
+                matches!(g.decision, Some(Decision::LpPbAsk { source, .. }) if source == c),
+                "{a} then {b}: seat {p}'s reveal"
+            );
+            act(&mut g, Action::Yes);
+        }
+        assert!(
+            !matches!(g.decision, Some(Decision::LpPbAsk { .. })),
+            "nothing asked twice"
+        );
+    }
+}
+
+#[test]
 fn chancellor_of_the_dross_revealed_drains_at_the_games_first_upkeep() {
     supported("Chancellor of the Dross");
     // The second player's: at the starting player's first upkeep.

@@ -23,7 +23,8 @@
 //!   effect applies in layer 4, before an ability-removing effect (layer 6) is applied, so a
 //!   Harbinger that lost its abilities still makes them Islands (CR 613.1, 613.6).
 //! - **Statics**: [`W5cMod2Ext::protection_from_colored_spells`] (Emrakul, the Aeons Torn: CR
-//!   702.16, from a colored spell or copy on the stack only: targeting and damage);
+//!   702.16, from a colored spell or copy of one only, not an ability whose source is that spell
+//!   (a cast trigger): its targets in `Game::slot_ok`, its damage in `Game::deal_damage`);
 //!   [`W5cMod2Ext::spells_only_own_turn`] (Dosan: in `Game::cant_cast_now`, so every way to cast is
 //!   covered).
 //! - **"When that creature dies this turn"** about the creature's controller as it died
@@ -245,8 +246,6 @@ pub struct W5cMod2State {
     pub aoc_left_pending: Seats<bool>,
     /// The cards the resolving mill put into the graveyard, with their zcc there.
     pub milled: Vec<(ObjId, u32)>,
-    /// Lane meta2's opening-hand reveals asked so far (`Game::pregame_actions` records them).
-    pub meta2_asked: Vec<ObjId>,
 }
 
 impl Game {
@@ -325,6 +324,18 @@ impl Game {
             && !self.lost_abilities(id)
             && self.obj(source).zone == Zone::Stack
             && self.colors_of(source).iter().any(|&c| c)
+    }
+
+    /// A spell or a copy of one, not an ability (a cast trigger's source is the spell too).
+    pub(super) fn w5cmod2_is_spell(item: &StackItem) -> bool {
+        matches!(item.kind, StackKind::Spell | StackKind::SpellCopy)
+    }
+
+    /// Damage from `source` is dealt by the spell `source` itself as it resolves.
+    pub(super) fn w5cmod2_damage_from_spell(&self, source: ObjId) -> bool {
+        self.resolving
+            .as_ref()
+            .is_some_and(|r| r.item.source == source && Game::w5cmod2_is_spell(&r.item))
     }
 
     /// Dosan the Falling Leaf: a player can cast spells only during their own turn.
@@ -444,7 +455,7 @@ impl Game {
             // Caverns) come before the next player's.
             let others = self.players[q].hand.iter().any(|&c| {
                 let d = self.def_of(c);
-                (d.lp_pb.w5c_meta2.opening_hand_reveal.is_some() && !self.w5cmod2.meta2_asked.contains(&c))
+                (d.lp_pb.w5c_meta2.opening_hand_reveal.is_some() && !self.w5cm2.asked.contains(&c))
                     || (q != self.first
                         && d.begins_game_with_luck_counter
                         && !self.pregame_asked.contains(&c))

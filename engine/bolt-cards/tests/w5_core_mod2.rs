@@ -608,6 +608,45 @@ fn protection_from_colored_spells_not_colorless_ones() {
 }
 
 #[test]
+fn protection_from_colored_spells_not_from_a_colored_spells_cast_trigger() {
+    let mut g = game_with(4, 1);
+    let mut d = CardDef::creature("Test Titan", "{1}", 5, 5, Keywords::NONE);
+    d.lp_pb.w5c_mod2.protection_from_colored_spells = true;
+    let x = made_up(&mut g, d);
+    let t = put_def(&mut g, 2, x);
+    // A red creature spell: "When you cast this spell, it deals 3 damage to target creature."
+    let mut c = CardDef::creature("Test Caster", "{R}", 1, 1, Keywords::NONE);
+    c.colors = [false, false, false, true, false];
+    let hit = Effect::Damage {
+        amount: 3,
+        kicked: None,
+        to: bolt_core::effect::Recipient::Target(0),
+    };
+    c.triggers.push(Trigger {
+        when: When::CastThisSpell,
+        ability: Ability::new(vec![Filter::CREATURE], vec![hit]),
+    });
+    let y = made_up(&mut g, c);
+    let h = hand_def(&mut g, 0, y);
+    act(&mut g, Action::Cast(h));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.iter().any(|a| matches!(a, Action::Target(_))) {
+            assert!(
+                l.contains(&Action::Target(Target::Object(t))),
+                "an ability can target it"
+            );
+            return Action::Target(Target::Object(t));
+        }
+        first(g)
+    });
+    assert_eq!(
+        g.objects[t.0 as usize].damage, 3,
+        "the trigger's damage isn't prevented"
+    );
+}
+
+#[test]
 fn spells_only_during_their_casters_own_turn() {
     let mut g = game_with(4, 1);
     let mut d = CardDef::creature("Test Monk", "{1}", 1, 1, Keywords::NONE);
