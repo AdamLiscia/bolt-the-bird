@@ -31,8 +31,6 @@
 //! - **"Whenever this creature attacks while saddled"** ([`W5cStdm1When::AttacksWhileSaddled`]).
 //! - **"Destroy ... Its controller amasses [subtype] X"** ([`W5cStdm1Effect::DestroyControllerAmasses`]):
 //!   the amass is that player's, X the creature's last known power; the draw only if you controlled it.
-//! - **"Whenever you activate a loyalty ability"** ([`W5cStdm1When::YouActivateLoyalty`], at both
-//!   places a loyalty cost is paid: with and without targets).
 //! - **Target check** ([`W5cStdm1Check`] on `Filter::lp_pd_check`): "other than that creature"
 //!   (the trigger's `extra`).
 //! - **"Whenever a creature you control becomes the target of a spell or ability an opponent
@@ -92,8 +90,6 @@ pub enum W5cStdm1When {
     YourCreatureBecomesOpponentsTarget,
     /// "Whenever this creature attacks while saddled" (CR 702.171b: saddled until end of turn).
     AttacksWhileSaddled,
-    /// "Whenever you activate a loyalty ability" (as its cost is paid and it's put on the stack).
-    YouActivateLoyalty,
 }
 
 /// The lane's target checks (`LpPdCheck::W5cStdm1`).
@@ -246,11 +242,6 @@ impl Game {
                 });
             }
         }
-    }
-
-    /// `p` activated a loyalty ability.
-    pub(super) fn w5csm_loyalty_activated(&mut self, p: PlayerId) {
-        self.fire(p, When::LaneW5cStdm1(W5cStdm1When::YouActivateLoyalty), None);
     }
 
     pub(super) fn w5csm_left(&mut self, id: ObjId, p: PlayerId) {

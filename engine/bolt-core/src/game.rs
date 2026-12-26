@@ -15890,9 +15890,6 @@ impl Game {
         if ability.targets.is_empty() {
             self.w3cd_pay_loyalty_tax(p, id, n); // game/w3c_d.rs
             self.pay_loyalty(id, cost);
-            if self.w5csm.on {
-                self.w5csm_loyalty_activated(p); // Way of the Paradox (game/w5c_stdm1.rs)
-            }
             self.push_item(item);
             self.give_priority(p);
         } else {
@@ -22168,9 +22165,6 @@ impl Game {
             self.w3cd_note_ability_targets(&c.item); // game/w3c_d.rs
             if let Some((pw, cost)) = c.loyalty {
                 self.pay_loyalty(pw, cost);
-                if self.w5csm.on {
-                    self.w5csm_loyalty_activated(c.item.controller); // game/w5c_stdm1.rs
-                }
             }
             if let Some((n, victim)) = c.pay {
                 if self.activated_of(c.item.source, n).less_per_target_color {

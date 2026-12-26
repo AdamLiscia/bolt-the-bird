@@ -264,19 +264,6 @@ pub fn script(name: &str) -> Option<Script> {
                 d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![other], vec![fx]) });
             },
         ),
-        // Empower Jace as Fatehold Charm's.
-        "Way of the Paradox" => s(
-            &[
-                "When Way of the Paradox enters, empower Jace 5.",
-                "Whenever you activate a loyalty ability, you gain 1 life. You may play an additional land this turn.",
-            ],
-            |d, t| {
-                let empower = Effect::LaneLpPb(LpPbEffect::G13(G13Effect::EmpowerJace { n: 5, def: t.grown("jace_empower") }));
-                on(d, When::Enters, vec![], vec![empower]);
-                let when = When::LaneW5cStdm1(W5cStdm1When::YouActivateLoyalty);
-                on(d, when, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }, Effect::ExtraLandThisTurn]);
-            },
-        ),
         _ => None,
     }
 }
@@ -303,5 +290,4 @@ pub const W5_STDM1_SCRIPTED: &[&str] = &[
     "Thought-Stalker Warlock",
     "Bulwark Ox",
     "Azog, Moria's Ruin",
-    "Way of the Paradox",
 ];

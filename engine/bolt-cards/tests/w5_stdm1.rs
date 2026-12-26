@@ -714,35 +714,6 @@ fn azog_makes_the_destroyed_creatures_controller_amass() {
 }
 
 #[test]
-fn way_of_the_paradox_empowers_jace_and_rewards_loyalty_activations() {
-    supported("Way of the Paradox");
-    let mut g = game_with(2, 2);
-    let w = hand(&mut g, 0, "Way of the Paradox");
-    cast_with(&mut g, w, first);
-    let jace: Vec<ObjId> = g
-        .permanents(0)
-        .filter(|&x| g.is_token(x) && g.def_of(x).subtypes.iter().any(|s| s == "Jace"))
-        .collect();
-    assert_eq!(jace.len(), 1);
-    assert_eq!(g.objects[jace[0].0 as usize].loyalty, 5);
-    let ajani = put(&mut g, 0, "Ajani Goldmane");
-    g.objects[ajani.0 as usize].loyalty = 4;
-    let lands: Vec<ObjId> = (0..3).map(|_| hand(&mut g, 0, "Forest")).collect();
-    act(&mut g, Action::PlayLand(lands[0]));
-    assert!(!legal(&g, Action::PlayLand(lands[1])));
-    let before = g.players[0].life;
-    act(&mut g, Action::Loyalty(ajani, 0));
-    run(&mut g, first);
-    assert_eq!(g.players[0].life, before + 3, "Ajani's 2 and the Way's 1");
-    assert!(
-        legal(&g, Action::PlayLand(lands[1])),
-        "an additional land this turn"
-    );
-    act(&mut g, Action::PlayLand(lands[1]));
-    assert!(!legal(&g, Action::PlayLand(lands[2])));
-}
-
-#[test]
 fn every_lane_w5_stdm1_card_is_supported() {
     for name in bolt_cards::scripts::W5_STDM1_SCRIPTED {
         supported(name);
