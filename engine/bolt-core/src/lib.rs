@@ -122,6 +122,7 @@ pub use game::w4c_zonecast2::{
     W4cZonecast2Effect, W4cZonecast2Ext, W4zc2Cards, W4zc2From, W4zc2If, W4zc2Spells, W4zc2While, W4zc2Why,
 };
 pub use game::w5c_attack::{W5cAttackAct, W5cAttackEffect, W5cAttackOnly, W5cAttackWhen};
+pub use game::w5c_cnt1::{W5cCnt1Count, W5cCnt1Effect, W5cCnt1Ext, W5cCnt1If};
 pub use game::w5c_cond::{W5cCondCheck, W5cCondCost, W5cCondEffect, W5cCondExt, W5cCondIf};
 pub use game::w5c_cost1::{
     W5cCost1Act, W5cCost1Count, W5cCost1Do, W5cCost1Ext, W5cCost1From, W5cCost1If, W5cCost1Kind,

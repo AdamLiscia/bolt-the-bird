@@ -4299,6 +4299,8 @@ pub enum Effect {
     LaneW5cOth4(crate::game::w5c_oth4::W5cOth4Effect),
     /// Push 5 core, round 2, lane oth5 (game/w5c_oth5.rs).
     LaneW5cOth5(crate::game::w5c_oth5::W5cOth5Effect),
+    /// Push 5 core, lane cnt1 (game/w5c_cnt1.rs).
+    LaneW5cCnt1(crate::game::w5c_cnt1::W5cCnt1Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5113,6 +5115,8 @@ pub enum Scope {
     W4cP910YourCreaturesWithAnyCounter,
     /// Push 4 core, lane ready5: other legendary creatures you control (Arvad the Cursed).
     W4cReady5OtherYourLegendaryCreatures,
+    /// Push 5 core, lane cnt1: each legendary creature you control (Heroes' Podium).
+    W5cCnt1YourLegendaryCreatures,
     /// Lane small: tokens you control with this subtype, any card type ("Zombie tokens you control").
     W4cSmallYourSubtypeTokens(&'static str),
     /// Push 5 core, lane small: creatures you control with either subtype, each counted once
@@ -5449,6 +5453,8 @@ pub enum Pick {
     W5cAttackMust(&'static Pick),
     /// Push 5 core, lane oth3: a land card or a card with {X} in its mana cost (game/w5c_oth3.rs).
     W5cOth3LandOrX,
+    /// Push 5 core, lane cnt1: a legendary creature card (Heroes' Podium, Kolvori).
+    W5cCnt1LegendaryCreature,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5803,6 +5809,8 @@ pub enum Condition {
     W5cCost1(crate::game::w5c_cost1::W5cCost1If),
     /// Push 5 core, lane cost2: cast using web-slinging (game/w5c_cost2.rs).
     W5cCost2(crate::game::w5c_cost2::W5cCost2If),
+    /// Push 5 core, lane cnt1: several counts at least N (game/w5c_cnt1.rs).
+    W5cCnt1(crate::game::w5c_cnt1::W5cCnt1If),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
