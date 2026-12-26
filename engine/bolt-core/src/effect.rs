@@ -4324,6 +4324,8 @@ pub enum Effect {
     /// Push 5 core, round 2, lane zone2: casts and plays from a library, a graveyard or exile
     /// (game/w5c_zone2.rs).
     LaneW5cZone2(crate::game::w5c_zone2::W5cZone2Effect),
+    /// Push 5 core, round 2, lane ctrs: counter pieces (game/w5c_ctrs.rs).
+    LaneW5cCtrs(crate::game::w5c_ctrs::W5cCtrsEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5167,6 +5169,8 @@ pub enum Scope {
     /// Push 5 core, lane cnt2: artifact creatures and creatures with this subtype you control, each
     /// counted once ("Artifact creatures and Heroes you control"; game/w5c_cnt2.rs).
     W5cCnt2YourArtifactCreaturesOrSubtype(&'static str),
+    /// Push 5 core, round 2, lane ctrs (game/w5c_ctrs.rs).
+    W5cCtrs(crate::game::w5c_ctrs::W5cCtrsScope),
 }
 
 /// What a scaled static ability counts.
@@ -5370,6 +5374,8 @@ pub enum StaticCondition {
     W5cOth5(crate::game::w5c_oth5::W5cOth5While),
     /// Push 5 core, lane kwt1: you have an enduring story (game/w5c_kwt1.rs).
     W5cKwt1EnduringStory,
+    /// Push 5 core, round 2, lane ctrs: about the source (game/w5c_ctrs.rs).
+    W5cCtrs(crate::game::w5c_ctrs::W5cCtrsStatic),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -5851,6 +5857,8 @@ pub enum Condition {
     W5cBranch(crate::game::w5c_branch::W5cBranchIf),
     /// Push 5 core, lane kwt1: dilemmas, an enduring story (game/w5c_kwt1.rs).
     W5cKwt1(crate::game::w5c_kwt1::W5cKwt1Cond),
+    /// Push 5 core, round 2, lane ctrs (game/w5c_ctrs.rs).
+    W5cCtrs(crate::game::w5c_ctrs::W5cCtrsCond),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6957,6 +6965,8 @@ pub enum When {
     LaneW5cZone1(crate::game::w5c_zone1::W5cZone1When),
     /// Push 5 core, lane kwt1: new trigger shapes (game/w5c_kwt1.rs).
     LaneW5cKwt1(crate::game::w5c_kwt1::W5cKwt1When),
+    /// Push 5 core, round 2, lane ctrs' triggers (game/w5c_ctrs.rs).
+    LaneW5cCtrs(crate::game::w5c_ctrs::W5cCtrsWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

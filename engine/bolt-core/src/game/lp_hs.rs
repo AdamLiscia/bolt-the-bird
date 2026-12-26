@@ -31,7 +31,8 @@ impl Game {
     /// the engine always takes the order best for them, without asking:
     /// 1. every "that many plus one" (Hardened Scales and Ozolith on a creature its controller
     ///    controls, Lae'zel on a creature or planeswalker the putter controls), unless `with_plus`
-    ///    is false;
+    ///    is false; Caradora, Heart of Alacria on a creature or Vehicle its controller controls
+    ///    (game/w5c_ctrs.rs) applies with them;
     /// 2. then every doubler (Doubling Season, Corpsejack Menace, The Earth Crystal, Primal Vigor);
     /// 3. then Vorinclex, Monstrous Raider: doubled for each the putter controls, then halved
     ///    (rounded down) for each an opponent of the putter controls, last.
@@ -60,6 +61,12 @@ impl Game {
         // Lae'zel (lane S16): "that many plus one" on a creature or planeswalker the putter controls.
         let plus = if with_plus {
             plus + self.s16_laezel_plus(putter, id)
+        } else {
+            plus
+        };
+        // Caradora, Heart of Alacria (game/w5c_ctrs.rs): a creature or Vehicle you control.
+        let plus = if with_plus && self.w5cctrs.on {
+            plus + self.w5cctrs_plus_one(id)
         } else {
             plus
         };
