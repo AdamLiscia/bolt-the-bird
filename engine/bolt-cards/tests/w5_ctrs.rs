@@ -914,6 +914,45 @@ fn gastal_thrillroller_returns_with_finality_for_a_discard() {
     );
 }
 
+#[test]
+fn buzzard_wasp_colony_takes_a_persisted_creatures_old_counters() {
+    let mut g = game_with(2, 8);
+    let b = put(&mut g, 0, "Buzzard-Wasp Colony");
+    let finks = put(&mut g, 0, "Kitchen Finks");
+    om(&mut g, finks).counters = 1;
+    murder(&mut g, finks);
+    // Persist brings it back as a new object with a -1/-1 counter (CR 400.7); the Colony gets the
+    // +1/+1 counter it had as it died.
+    assert_eq!(zone(&g, finks), Zone::Battlefield);
+    assert_eq!(o(&g, finks).counters, -1);
+    assert_eq!(o(&g, b).counters, 1);
+}
+
+#[test]
+fn a_blinked_hei_bai_can_take_its_own_old_counters() {
+    let mut g = game_with(2, 2);
+    let hb = put(&mut g, 0, "Hei Bai, Spirit of Balance");
+    om(&mut g, hb).counters = 2;
+    let blink = hand(&mut g, 0, "Cloudshift");
+    act(&mut g, Action::Cast(blink));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Object(hb))) {
+            Action::Target(Target::Object(hb))
+        } else if l.contains(&Action::No) {
+            Action::No
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(zone(&g, hb), Zone::Battlefield);
+    assert_eq!(
+        o(&g, hb).counters,
+        2,
+        "the new Hei Bai gets the old one's two counters"
+    );
+}
+
 // ---- the lane ----
 
 #[test]

@@ -197,11 +197,10 @@ impl Game {
         &self.def_of(id).lp_pb.w5c_ctrs
     }
 
-    /// The counters `id` has now on the battlefield, or had as it last existed there.
+    /// The counters `id` had as it last existed on the battlefield (CR 608.2h), from lane H's memory
+    /// of its latest departure. Never its live counters: the "its counters" abilities trigger on it
+    /// leaving, and if it's back (persist, a blink) that's a new object (CR 400.7) with its own.
     fn w5cctrs_counters_of(&self, id: ObjId) -> Vec<(u8, i32)> {
-        if self.obj(id).zone == Zone::Battlefield {
-            return self.w3ch_counters(id);
-        }
         self.w3ch
             .last
             .iter()
@@ -234,7 +233,8 @@ impl Game {
                 let (Some(from), Some(to)) = (from, self.w5cctrs_object(on, item, legal)) else {
                     return;
                 };
-                if self.obj(to).zone != Zone::Battlefield || from == to {
+                // `to` may be `from`'s ObjId back as a new object (a blinked Hei Bai): a legal target.
+                if self.obj(to).zone != Zone::Battlefield {
                     return;
                 }
                 for (k, n) in self.w5cctrs_counters_of(from) {
@@ -400,8 +400,9 @@ impl Game {
         let one = self.vorinclex_scale(p, 1);
         let mut n = 0;
         if self.players[q].poison > 0 {
+            let before = self.players[q].poison;
             self.gain_poison(q, one, Some(src));
-            n += one;
+            n += self.players[q].poison - before; // none if Melira stops it
         }
         if self.players[q].energy > 0 {
             self.players[q].energy += one.max(0) as u32;
