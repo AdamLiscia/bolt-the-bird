@@ -88,6 +88,9 @@ pub enum W5cAttackEffect {
     ReturnCreatureToBattlefield,
     /// "Destroy each creature you don't control that was dealt damage this turn."
     DestroyOpponentsCreaturesDealtDamage,
+    /// The mana of a [`W5cAttackAct::PayAndSacrificeToken`], paid once the token is sacrificed
+    /// (pushed by the payment itself; no card uses it).
+    PayMana(crate::mana::ManaCost),
 }
 
 /// The lane's state on [`Game`].
@@ -240,7 +243,38 @@ impl Game {
         }
     }
 
-    /// Makes the payment (mana was paid with the `MayPay` answer): the sacrifice is asked.
+    /// "Yes" to lane B's `May` with this lane's payment. The sacrifice is asked first; a token is
+    /// offered only if the mana can still be paid without it (a Treasure can't be both), and the
+    /// mana is paid after it. With nothing to sacrifice the payment isn't made: `otherwise` runs.
+    pub(super) fn w5ca_yes(
+        &mut self,
+        item: &StackItem,
+        p: PlayerId,
+        a: W5cAttackAct,
+        then: &'static [Effect],
+        otherwise: &'static [Effect],
+    ) {
+        let cards = self.w5ca_act_victims(item, p, a);
+        let mut front: Vec<Effect> = Vec::new();
+        if !cards.is_empty() {
+            if let Some(cost) = self.w5ca_act_mana(a) {
+                front.push(Effect::LaneW5cAttack(W5cAttackEffect::PayMana(cost)));
+            }
+            front.extend(then.iter().copied());
+        } else {
+            front.extend(otherwise.iter().copied());
+        }
+        if let Some(r) = self.resolving.as_mut() {
+            for e in front.into_iter().rev() {
+                r.remaining.push_front(e);
+            }
+        }
+        if !cards.is_empty() {
+            self.ask(p, Decision::SacrificeOneOf { cards });
+        }
+    }
+
+    /// Makes the payment (the `Must` form): the sacrifice is asked.
     pub(super) fn w5ca_act_do(&mut self, item: &StackItem, p: PlayerId, a: W5cAttackAct) {
         let cards = self.w5ca_act_victims(item, p, a);
         if !cards.is_empty() {
@@ -256,7 +290,11 @@ impl Game {
                 W5cAttackAct::SacrificeAnother(k) => {
                     x != item.source && kinds_match(&k, &self.types_of(x), |s| self.has_subtype(x, s))
                 }
-                W5cAttackAct::PayAndSacrificeToken(_) => self.is_token(x),
+                // A token the mana can still be paid without (CR 601.2h: it can't pay and be
+                // sacrificed both).
+                W5cAttackAct::PayAndSacrificeToken(cost) => {
+                    self.is_token(x) && self.can_pay(p, &cost, Some(x))
+                }
             })
             .collect()
     }
@@ -274,6 +312,7 @@ impl Game {
                     }
                 }
             }
+            W5cAttackEffect::PayMana(cost) => self.pay_mana(p, &cost, None),
             W5cAttackEffect::Surveil(c) => {
                 let n = self.w3ca_count_for_w5ca(*c, item, legal);
                 if n > 0 {

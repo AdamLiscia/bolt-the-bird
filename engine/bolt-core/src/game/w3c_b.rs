@@ -118,6 +118,11 @@ impl Game {
         };
         let (item, legal) = (r.item.clone(), r.legal.clone());
         if a == Action::Yes {
+            if let W3cBAct::W5cAttack(x) = w.act {
+                // The sacrifice first, then the mana (game/w5c_attack.rs).
+                self.w5ca_yes(&item, p, x, w.then, w.otherwise);
+                return true;
+            }
             if let Decision::MayPay { cost } = w.decision {
                 self.pay_mana(p, &cost, None);
             }

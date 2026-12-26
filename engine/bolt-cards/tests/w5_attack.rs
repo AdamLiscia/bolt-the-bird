@@ -607,6 +607,23 @@ fn needle_drop_hits_only_what_was_dealt_damage_this_turn() {
     assert_eq!(hand_len(&g, 0), hand_before + 1);
 }
 
+/// A creature dealt damage this turn is a target; an undamaged one isn't.
+#[test]
+fn needle_drop_hits_a_damaged_creature() {
+    let mut g = game_n(2);
+    let n = hand(&mut g, 0, "Needle Drop");
+    let hurt = put(&mut g, 1, "Fire Elemental");
+    let fine = put(&mut g, 1, "Grizzly Bears");
+    let s = hand(&mut g, 0, "Shock");
+    cast_with(&mut g, s, pick(vec![target(hurt)]));
+    assert_eq!(g.obj(hurt).damage, 2);
+    act(&mut g, Action::Cast(n));
+    assert_eq!(object_targets(&g), vec![hurt]);
+    assert!(!object_targets(&g).contains(&fine) && player_targets(&g).is_empty());
+    run(&mut g, pick(vec![target(hurt)]));
+    assert_eq!(g.obj(hurt).damage, 3);
+}
+
 /// At four seats: the opponents' creatures dealt damage this turn die; yours doesn't.
 #[test]
 fn swift_demise_destroys_each_opponents_creature_dealt_damage_this_turn() {
@@ -740,6 +757,89 @@ fn killer_service_makes_food_per_opponent_and_trades_a_token_for_a_rhino() {
     assert_eq!((g.power(rhino[0]), g.toughness(rhino[0])), (4, 4));
 }
 
+/// Killer Service on the battlefield (no Food), its controller's lands tapped but `keep`, and the
+/// end step's trigger resolved answering yes and the first token offered. Whether it was asked,
+/// and the tokens offered.
+fn killer_end_step(g: &mut Game, keep: usize) -> (bool, Vec<ObjId>) {
+    put(g, 0, "Killer Service");
+    let lands: Vec<ObjId> = g.permanents(0).filter(|&x| g.types_of(x).land).collect();
+    for &x in lands.iter().skip(keep) {
+        g.objects[x.0 as usize].tapped = true;
+    }
+    advance(g, |g| {
+        g.step == Step::End && !(g.triggered.is_empty() && g.items.is_empty())
+    });
+    let (mut asked, mut offered) = (false, Vec::new());
+    run(g, |g| match &g.decision {
+        Some(Decision::MayPay { .. }) => {
+            asked = true;
+            Action::Yes
+        }
+        Some(Decision::SacrificeOneOf { cards }) => {
+            offered = cards.clone();
+            Action::Pick(cards[0])
+        }
+        _ => first(g),
+    });
+    (asked, offered)
+}
+
+fn treasure(g: &mut Game, p: usize) -> ObjId {
+    let def = g
+        .defs
+        .iter()
+        .position(|d| d.token && d.name == "Treasure")
+        .expect("Treasure");
+    g.add_card(p, def, Zone::Battlefield)
+}
+
+/// No untapped land and two Treasures, no other token: the {2} would need both Treasures, so no
+/// token is left to sacrifice. Not offered, and no Rhino.
+#[test]
+fn killer_service_cant_pay_with_the_token_it_sacrifices() {
+    let mut g = game_n(2);
+    let a = treasure(&mut g, 0);
+    let b = treasure(&mut g, 0);
+    let (asked, _) = killer_end_step(&mut g, 0);
+    assert!(!asked);
+    assert!(tokens(&g, 0, "Rhino Warrior").is_empty());
+    assert_eq!((zone(&g, a), zone(&g, b)), (Zone::Battlefield, Zone::Battlefield));
+}
+
+/// No untapped land and one Food: {2} can't be paid. Not offered, and no Rhino.
+#[test]
+fn killer_service_isnt_offered_without_the_mana() {
+    let mut g = game_n(2);
+    let food = g
+        .defs
+        .iter()
+        .position(|d| d.token && d.name == "Food")
+        .expect("Food");
+    let f = g.add_card(0, food, Zone::Battlefield);
+    let (asked, _) = killer_end_step(&mut g, 0);
+    assert!(!asked);
+    assert!(tokens(&g, 0, "Rhino Warrior").is_empty());
+    assert_eq!(zone(&g, f), Zone::Battlefield);
+}
+
+/// One untapped land and two Treasures: either Treasure can be sacrificed while the land and the
+/// other pay {2}. The Rhino is made and both Treasures are gone.
+#[test]
+fn killer_service_sacrifices_one_treasure_and_pays_with_the_other() {
+    let mut g = game_n(2);
+    let a = treasure(&mut g, 0);
+    let b = treasure(&mut g, 0);
+    let (asked, offered) = killer_end_step(&mut g, 1);
+    assert!(asked);
+    assert_eq!(offered, vec![a, b]);
+    assert!(tokens(&g, 0, "Treasure").is_empty());
+    assert_eq!(tokens(&g, 0, "Rhino Warrior").len(), 1);
+    assert!(g
+        .permanents(0)
+        .filter(|&x| g.types_of(x).land)
+        .all(|x| g.obj(x).tapped));
+}
+
 // ---- surveil X ----
 
 #[test]
@@ -797,10 +897,10 @@ fn lydia_frye_surveils_by_tapped_assassins_and_evades_big_blockers() {
     let mut g = game_n(2);
     let lydia = put(&mut g, 0, "Lydia Frye");
     let other = put(&mut g, 0, "Guul Draz Assassin");
-    g.objects[other.0 as usize].tapped = true;
     let big = put(&mut g, 1, "Fire Elemental");
     let small = put(&mut g, 1, "Grizzly Bears");
-    attack_with(&mut g, &[lydia], 1, first);
+    attack_with(&mut g, &[lydia, other], 1, first);
+    assert!(g.obj(other).tapped);
     let mut guard = 0;
     while !matches!(g.pending, Pending::DeclareBlockers(_)) {
         guard += 1;
@@ -829,12 +929,16 @@ fn lydia_frye_surveils_by_tapped_assassins_and_evades_big_blockers() {
             first(g)
         }
     });
-    assert_eq!(looked, 2, "Lydia (tapped by attacking) and the tapped Assassin");
+    assert_eq!(
+        looked, 2,
+        "Lydia and the other Assassin, both tapped by attacking"
+    );
 }
 
 // ---- combat ----
 
-/// Blocked by a 6/6 creature: the blocker survives the damage and is destroyed at end of combat.
+/// Blocked by a 5/4: the blocker survives the damage and is destroyed at end of combat (the Viper
+/// dies to it first).
 #[test]
 fn ohran_viper_destroys_a_creature_it_damaged_at_end_of_combat() {
     let mut g = game_n(2);
@@ -866,6 +970,88 @@ fn ohran_viper_destroys_a_creature_it_damaged_at_end_of_combat() {
         act(&mut g, a);
     }
     run(&mut g, first);
+    assert_eq!(zone(&g, big), Zone::Graveyard);
+}
+
+/// Attacks with `viper`, blocked by `blockers` in order, to the end of combat step, then resolves
+/// it. The most "destroy at end of combat" entries waiting at once, and whether every blocker was
+/// still on the battlefield as the end of combat step began.
+fn viper_combat(g: &mut Game, viper: ObjId, blockers: &[ObjId]) -> (usize, bool) {
+    attack_with(g, &[viper], 1, first);
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        guard += 1;
+        assert!(guard < 100);
+        act(g, Action::PassPriority);
+    }
+    for &b in blockers {
+        act(
+            g,
+            Action::Block {
+                blocker: b,
+                attacker: viper,
+            },
+        );
+    }
+    act(g, Action::FinishBlocks);
+    let mut most = 0;
+    while g.step != Step::EndCombat {
+        guard += 1;
+        assert!(guard < 300, "stuck at {:?}", g.pending);
+        most = most.max(g.lppb.destroy_at_end_of_combat.len());
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+    let alive = blockers.iter().all(|&b| zone(g, b) == Zone::Battlefield);
+    run(g, first);
+    (most, alive)
+}
+
+/// Blocked by two creatures, it damages both: one trigger for each, and each is destroyed at end
+/// of combat (the indestructible one survives it).
+#[test]
+fn ohran_viper_blocked_by_two_triggers_once_for_each() {
+    let mut g = game_n(2);
+    let viper = put(&mut g, 0, "Ohran Viper");
+    g.objects[viper.0 as usize].counters = 3; // 4/6: 1 to the Myr, 3 to the Elemental
+    let myr = put(&mut g, 1, "Darksteel Myr");
+    let big = put(&mut g, 1, "Fire Elemental");
+    let (most, alive) = viper_combat(&mut g, viper, &[myr, big]);
+    assert_eq!(most, 2);
+    assert!(alive);
+    assert_eq!(zone(&g, big), Zone::Graveyard);
+    assert_eq!(zone(&g, myr), Zone::Battlefield);
+    assert_eq!(zone(&g, viper), Zone::Battlefield);
+}
+
+/// Double strike: combat damage in both steps, one trigger each; destroyed once, at end of combat.
+#[test]
+fn ohran_viper_with_double_strike_triggers_in_both_damage_steps() {
+    let mut g = game_n(2);
+    let viper = put(&mut g, 0, "Ohran Viper");
+    g.objects[viper.0 as usize].keyword_counters = Keywords::DOUBLE_STRIKE;
+    let wall = put(&mut g, 1, "Wall of Omens");
+    let (most, alive) = viper_combat(&mut g, viper, &[wall]);
+    assert_eq!(most, 2);
+    assert!(alive, "0/4, dealt 2");
+    assert_eq!(zone(&g, wall), Zone::Graveyard);
+}
+
+/// First strike: its damage comes first; the blocker then kills it, and is still destroyed at end
+/// of combat.
+#[test]
+fn ohran_viper_with_first_strike_still_destroys_after_it_dies() {
+    let mut g = game_n(2);
+    let viper = put(&mut g, 0, "Ohran Viper");
+    g.objects[viper.0 as usize].keyword_counters = Keywords::FIRST_STRIKE;
+    let big = put(&mut g, 1, "Fire Elemental");
+    let (most, alive) = viper_combat(&mut g, viper, &[big]);
+    assert_eq!(most, 1);
+    assert!(alive);
+    assert_eq!(zone(&g, viper), Zone::Graveyard);
     assert_eq!(zone(&g, big), Zone::Graveyard);
 }
 
