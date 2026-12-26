@@ -4315,6 +4315,8 @@ pub enum Effect {
     LaneW5cChoice(crate::game::w5c_choice::W5cChoiceEffect),
     /// Push 5 core, lane kwt2: void branches, becomes saddled / an artifact creature (game/w5c_kwt2.rs).
     LaneW5cKwt2(crate::game::w5c_kwt2::W5cKwt2Effect),
+    /// Push 5 core, lane zone1: casting from a hand, library, graveyard or exile (game/w5c_zone1.rs).
+    LaneW5cZone1(crate::game::w5c_zone1::W5cZone1Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5474,6 +5476,9 @@ pub enum Pick {
     W5cOth3LandOrX,
     /// Push 5 core, lane cnt1: a legendary creature card (Heroes' Podium, Kolvori).
     W5cCnt1LegendaryCreature,
+    /// Push 5 core, lane zone1: a Plains card or a nonland permanent card with mana value 3 or less
+    /// (There's Coffee in that Nebula; game/w5c_zone1.rs).
+    W5cZone1PlainsOrSmallPermanent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -6934,6 +6939,8 @@ pub enum When {
     LaneW5cCnt2(crate::game::w5c_cnt2::W5cCnt2When),
     /// Push 5 core, lane kwt2's triggers (game/w5c_kwt2.rs).
     LaneW5cKwt2(crate::game::w5c_kwt2::W5cKwt2When),
+    /// Push 5 core, lane zone1 (game/w5c_zone1.rs).
+    LaneW5cZone1(crate::game::w5c_zone1::W5cZone1When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

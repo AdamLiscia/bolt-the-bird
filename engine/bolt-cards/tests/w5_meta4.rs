@@ -621,11 +621,13 @@ fn every_lane_w5_meta4_card_is_supported() {
 fn only_lane_w5_meta4_cards_use_the_meta4_pieces() {
     let set = bolt_cards::set("CMD").unwrap();
     // Lane mod1 reuses the object costs (Silvergill Mentor, Salvage Titan).
-    let ours: Vec<&str> = bolt_cards::scripts::W5_META4_SCRIPTED
+    let mut ours: Vec<&str> = bolt_cards::scripts::W5_META4_SCRIPTED
         .iter()
         .copied()
         .chain(["Silvergill Mentor", "Salvage Titan", "Sunderflock"]) // Sunderflock: w5_stdm2
         .collect();
+    // Beam me up is meta4's flashback object cost (core lane zone1's cards).
+    ours.extend(bolt_cards::scripts::W5_ZONE1_BEAM_ME_UP);
     for d in set.defs.iter() {
         let uses = std::iter::once(d).chain(d.back.as_deref()).any(|f| {
             let text = format!(

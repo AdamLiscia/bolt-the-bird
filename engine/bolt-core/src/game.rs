@@ -269,6 +269,8 @@ pub mod w5c_cnt2;
 pub mod w5c_copy;
 // Push 5 core, lane kwt2: void, attacks while saddled, exhaust and saddle/crew triggers (game/w5c_kwt2.rs).
 pub mod w5c_kwt2;
+// Push 5 core, lane zone1: casting from a hand, library, graveyard or exile (game/w5c_zone1.rs).
+pub mod w5c_zone1;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3888,6 +3890,8 @@ pub struct Game {
     pub w5cch: w5c_choice::W5cChoiceState,
     /// Push 5 core, lane kwt2's state (game/w5c_kwt2.rs).
     pub w5ckwt2: w5c_kwt2::W5cKwt2State,
+    /// Push 5 core, lane zone1's state (game/w5c_zone1.rs).
+    pub w5cz1: w5c_zone1::W5cZone1State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4444,6 +4448,7 @@ impl Game {
             w5ccopy: w5c_copy::W5cCopyState::default(),
             w5cch: w5c_choice::W5cChoiceState::default(),
             w5ckwt2: w5c_kwt2::W5cKwt2State::default(),
+            w5cz1: w5c_zone1::W5cZone1State::default(),
         }
     }
 
@@ -4686,6 +4691,7 @@ impl Game {
         self.w5ccopy_note_def(def); // game/w5c_copy.rs
         self.w5cch_note_def(def); // game/w5c_choice.rs
         self.w5ckwt2_note_def(def); // game/w5c_kwt2.rs
+        self.w5cz1_note_def(def); // game/w5c_zone1.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -9621,6 +9627,9 @@ impl Game {
             if self.def_of(id).lp_pb.w4c_mass_fresh_kind_counters {
                 self.obj_mut(id).kind_counters = 0; // game/w4c_mass.rs
             }
+            if self.w5cz1.on && from != Zone::Battlefield {
+                self.w5cz1_entered_with(id); // Zefram Cochrane's charge counters (game/w5c_zone1.rs)
+            }
         }
         if self.w3cc.watch {
             self.w3cc_keep_choices(id); // game/w3c_c.rs
@@ -9634,6 +9643,9 @@ impl Game {
             self.w3cf_moved(id, from, to, last_controller); // celebration, revolt (game/w3c_f.rs)
         }
         self.zone_triggers_once(id, from, to, last_controller);
+        if self.w5cz1.on && to == Zone::Battlefield && from != Zone::Battlefield {
+            self.w5cz1_entered(id); // Brainstealer Dragon (game/w5c_zone1.rs)
+        }
         if self.w3cc.watch {
             self.w3cc_zone_triggers(id, from, to, last_controller); // game/w3c_c.rs
         }
@@ -12796,6 +12808,14 @@ impl Game {
                     .flatten()
                     .map(|c| (c, false)),
             ) // game/w3c_e.rs
+            .chain(
+                self.w5cz1
+                    .on
+                    .then(|| self.w5cz1_trial_cards(p))
+                    .into_iter()
+                    .flatten()
+                    .map(|c| (c, false)),
+            ) // a permission being priced (game/w5c_zone1.rs)
             .collect();
         let cant_cast = self.cant_cast_now(p);
         for (c, from_graveyard) in candidates {
@@ -13071,6 +13091,9 @@ impl Game {
         if !cant_cast {
             self.lppa_kess_actions(p, sorcery_timing, &mut v); // game/lp_pa.rs
             self.lppa_rivaz_actions(p, sorcery_timing, &mut v); // Rivaz of the Claw (game/lp_pa.rs)
+        }
+        if self.w5cz1.on {
+            self.w5cz1_priority(p, &mut v); // once-each-turn permissions (game/w5c_zone1.rs)
         }
         // Disturb (CR 702.146a): cast transformed from your graveyard (game/lp_dk.rs).
         if !cant_cast {
@@ -14046,6 +14069,8 @@ impl Game {
             && mode.x == 0
             && !mode.alt
             && !mode.flashback;
+        // Omnipresence (game/w5c_zone1.rs).
+        let free = free || (self.w5cz1.on && in_hand && self.w5cz1_free_from_hand(p, c, mode));
         // Squad: x is how often an additional cost is paid, no {X} (game/w3c_f.rs).
         let free = free || (self.w3cf.on && self.w3cf_squad_free(p, c, mode, free_subtype || citadel));
         // A half paid for with life instead (game/w4c_zonecast2.rs).
@@ -18982,6 +19007,8 @@ impl Game {
                 .def_of(attacker)
                 .not_blocked_by_power_at_most
                 .is_some_and(|n| !self.lost_abilities(attacker) && self.power(blocker) <= n)
+            || (self.w5cz1.on && self.w5cz1_not_blocked_by(blocker, attacker))
+        // game/w5c_zone1.rs
         {
             return false;
         }
@@ -19991,6 +20018,11 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
+            (Pending::Priority(p), Action::CastWith(c, x))
+                if self.w5cz1.on && self.w5cz1_casts_with(p, c, x) =>
+            {
+                self.w5cz1_use(p, c, x); // a once-each-turn permission (game/w5c_zone1.rs)
+            }
             (Pending::Priority(p), Action::CastWith(c, x))
                 if self.w5cm4.on && self.w5cm4_casts_with(p, c, x) =>
             {
@@ -21418,10 +21450,15 @@ impl Game {
         }
         // Lane E's ways and windows (game/w3c_e.rs).
         let any_graveyard = (self.w3ce.on && self.w3ce_cast(p, card)) || any_graveyard;
+        // Lane zone1's permissions and windows (game/w5c_zone1.rs).
+        let any_graveyard = (self.w5cz1.on && self.w5cz1_cast(p, card)) || any_graveyard;
         if self.w4zc2.on {
             self.w4zc2_window_cast(p, card, mode); // game/w4c_zonecast2.rs
         }
         self.move_to(card, Zone::Stack);
+        if self.w5cz1.on {
+            self.w5cz1_on_stack(card); // a finality permission (game/w5c_zone1.rs)
+        }
         if mode.alt && self.def_of(card).mana_ext.bestow {
             self.obj_mut(card).bestowed = true; // CR 702.103b
         }
@@ -22567,6 +22604,8 @@ impl Game {
         };
         // The top of your library, or graveyards, for lane zonecast2 (game/w4c_zonecast2.rs).
         let free_zone = |z: Zone| free_zone(z) || self.w4zc2_window_zone(z);
+        // The top of your library, for lane zone1 (game/w5c_zone1.rs).
+        let free_zone = |z: Zone| free_zone(z) || (self.w5cz1.on && self.w5cz1_window_zone(z));
         if self.free_casts_one && self.free_casts.iter().any(|&c| !free_zone(self.obj(c).zone)) {
             return v; // one spell, already cast (Rishkar's Expertise)
         }
@@ -22627,6 +22666,9 @@ impl Game {
         if self.w4cs.on {
             self.w4cs_filter_casts(&mut v); // a guessed card (game/w4c_small.rs)
         }
+        if self.w5cz1.on {
+            self.w5cz1_window_filter(&mut v); // game/w5c_zone1.rs
+        }
         v
     }
 
@@ -22654,6 +22696,9 @@ impl Game {
         self.lpns.miracle_casts.clear(); // game/lp_ns.rs
         if self.lppc.rashmi_card.is_some() {
             self.lppc_free_casts_closing(); // Rashmi (game/lp_pc.rs)
+        }
+        if self.w5cz1.on {
+            self.w5cz1_window_closing(); // game/w5c_zone1.rs
         }
         self.library_free_casts_to_bottom(); // Descendants' Path, game/zones.rs
         if !self.grpc.tinybones.is_empty() {
@@ -23852,6 +23897,7 @@ impl Game {
             Pick::NoncreatureNonland => !d.types.creature && !d.types.land,
             Pick::W5cMeta3Colorless => !self.colors_of(c).iter().any(|&k| k), // Ancient Stirrings
             Pick::W5cCnt1LegendaryCreature => d.types.creature && d.types.legendary, // game/w5c_cnt1.rs
+            Pick::W5cZone1PlainsOrSmallPermanent => self.w5cz1_picks(c),      // game/w5c_zone1.rs
             Pick::NonHumanCreatureManaValueAtMost(n) => {
                 d.types.creature
                     && d.cost.mana_value() <= n
@@ -37450,6 +37496,7 @@ impl Game {
             Effect::LaneW5cCopy(e) => self.w5ccopy_effect(item, legal, e),    // game/w5c_copy.rs
             Effect::LaneW5cChoice(e) => self.w5cch_effect(item, legal, e),    // game/w5c_choice.rs
             Effect::LaneW5cKwt2(e) => self.w5ckwt2_effect(item, legal, e),    // game/w5c_kwt2.rs
+            Effect::LaneW5cZone1(e) => self.w5cz1_effect(item, legal, e),     // game/w5c_zone1.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
