@@ -278,18 +278,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::AnotherCreatureYouControlEnters, vec![], vec![lane(nth)]);
             },
         ),
-        // ---- last-known X (core lane cond's) ----
-        "Ajani's Anguish" => s(
-            &[
-                "When this enchantment enters, it deals X damage to any target.",
-                "Creatures you control have trample.",
-            ],
-            |d, _| {
-                d.lp_pb.w5c_cond.enters_x_last_known = true;
-                on(d, When::Enters, vec![Filter::ANY], vec![run(N::X, Do::Damage(To::Slot(0)))]);
-                static_on(d, Scope::YourCreatures, false, Keywords::TRAMPLE);
-            },
-        ),
         // ---- counted win conditions ----
         "Liliana's Contract" => s(
             &[
@@ -407,6 +395,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 activated(d, "", true, vec![], vec![lane(W5cCnt1Effect::CounterOnEachEnteredUnderYou)]);
+                d.modal_back = true;
                 let b = d.back.as_mut().expect("Embrose, Dean of Shadow");
                 let another = Filter { other: true, ..CREATURE };
                 let effects = vec![
@@ -521,7 +510,6 @@ pub const W5_CNT1_SCRIPTED: &[&str] = &[
     "Geometer's Arthropod",
     "Deekah, Fractal Theorist",
     "Rumor Gatherer",
-    "Ajani's Anguish",
     "Liliana's Contract",
     "Biovisionary",
     "Happily Ever After",

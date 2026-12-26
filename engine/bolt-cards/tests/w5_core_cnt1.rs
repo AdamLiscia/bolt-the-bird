@@ -364,7 +364,12 @@ fn card_types_and_mana_value_discarded_this_way() {
     let mut g = game_with(2, 3);
     let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Hand);
     let bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Hand);
-    let want = vec![Action::Pick(bears), Action::Pick(bolt)];
+    let want = vec![
+        Action::Pick(bears),
+        Action::Pick(bolt),
+        Action::Discard(bears),
+        Action::Discard(bolt),
+    ];
     let types = N::Sum(leak([N::Fixed(0), N::W5cCnt1(C::DiscardedTypes)]));
     let d = sorcery(
         "Test Discard",

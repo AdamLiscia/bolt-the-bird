@@ -533,20 +533,6 @@ fn rumor_gatherer_draws_instead_on_the_second_resolution() {
     assert_eq!(library(&g, 0), lib - 1);
 }
 
-// ---- last-known X ----
-
-#[test]
-fn ajanis_anguish_deals_x_and_grants_trample() {
-    let mut g = game_with(2, 3);
-    let bears = put(&mut g, 0, "Grizzly Bears");
-    let a = hand(&mut g, 0, "Ajani's Anguish");
-    let before = g.players[1].life;
-    act(&mut g, Action::CastX(a, 3));
-    run(&mut g, pick(vec![Target::Player(1)]));
-    assert_eq!(g.players[1].life, before - 3);
-    assert!(g.keywords(bears).has(Keywords::TRAMPLE));
-}
-
 // ---- win conditions ----
 
 #[test]
@@ -638,7 +624,11 @@ fn thought_sponge_enters_with_the_most_an_opponent_drew_and_draws_its_power() {
     let h = hand_len(&g, 0);
     bolt(&mut g, Target::Object(sp));
     assert_eq!(zone(&g, sp), Zone::Graveyard);
-    assert_eq!(hand_len(&g, 0), h + 3, "its power as it last existed: a 1/1 with two counters");
+    assert_eq!(
+        hand_len(&g, 0),
+        h + 3,
+        "its power as it last existed: a 1/1 with two counters"
+    );
 }
 
 #[test]
@@ -758,12 +748,23 @@ fn embrose_counters_and_burns_another_creature_and_draws_when_a_countered_one_di
             l[0]
         }
     });
-    assert!(!offered.contains(&Action::Target(Target::Object(e))), "another target creature");
-    assert_eq!((counters(&g, bears), g.obj(bears).damage), (1, 2), "the counter, then 2 damage");
+    assert!(
+        !offered.contains(&Action::Target(Target::Object(e))),
+        "another target creature"
+    );
+    assert_eq!(
+        (counters(&g, bears), g.obj(bears).damage),
+        (1, 2),
+        "the counter, then 2 damage"
+    );
     assert_eq!(g.obj(bears).zone, Zone::Battlefield, "a 3/3 with 2 damage lives");
     let before = hand_len(&g, 0);
     bolt(&mut g, Target::Object(bears));
-    assert_eq!(hand_len(&g, 0), before + 1, "a creature you control with a +1/+1 counter died");
+    assert_eq!(
+        hand_len(&g, 0),
+        before + 1,
+        "a creature you control with a +1/+1 counter died"
+    );
     g.objects[theirs.0 as usize].counters = 1;
     let before = hand_len(&g, 0);
     bolt(&mut g, Target::Object(theirs));
