@@ -431,6 +431,73 @@ fn hunters_axe_gone_before_resolution_still_grants_the_attacker() {
     assert!(g.keywords(bears).has(Keywords::TRAMPLE));
 }
 
+#[test]
+fn hunters_axe_stolen_creature_asks_its_new_controller_at_four_seats() {
+    let mut g = game_with(4, 2);
+    let axe = put(&mut g, 1, "Hunter's Axe");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let zcc = g.objects[bears.0 as usize].zcc;
+    g.objects[axe.0 as usize].attached_to = Some((bears, zcc));
+    g.objects[bears.0 as usize].controller = 2; // stolen before seat 2's turn
+    turn_of(&mut g, 4, 2);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlayer(bears, 0));
+    act(&mut g, Action::FinishAttacks);
+    pass_until(&mut g, |g| matches!(g.pending, Pending::Decide(_)));
+    assert!(
+        matches!(g.decision, Some(Decision::LpPbAsk { player: 2, .. })),
+        "the creature's controller"
+    );
+    act(&mut g, Action::Mode(0));
+    run(&mut g, first);
+    assert!(g.keywords(bears).has(Keywords::TRAMPLE));
+}
+
+#[test]
+fn hunters_axe_attacker_without_abilities_does_not_trigger() {
+    let mut g = game_with(2, 2);
+    put(&mut g, 0, "Dress Down");
+    let axe = put(&mut g, 0, "Hunter's Axe");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let zcc = g.objects[bears.0 as usize].zcc;
+    g.objects[axe.0 as usize].attached_to = Some((bears, zcc));
+    attack(&mut g, &[bears]);
+    run(&mut g, |g: &Game| {
+        assert!(
+            !matches!(g.decision, Some(Decision::LpPbAsk { .. })),
+            "no granted trigger"
+        );
+        first(g)
+    });
+    assert!(!g.keywords(bears).has(Keywords::TRAMPLE));
+    assert!(!g.keywords(bears).has(Keywords::DEATHTOUCH));
+}
+
+#[test]
+fn hunters_axe_blinked_attacker_gets_nothing() {
+    let mut g = game_with(2, 2);
+    let axe = put(&mut g, 0, "Hunter's Axe");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let zcc = g.objects[bears.0 as usize].zcc;
+    g.objects[axe.0 as usize].attached_to = Some((bears, zcc));
+    attack(&mut g, &[bears]);
+    pass_until(&mut g, |g| {
+        !g.items.is_empty() && matches!(g.pending, Pending::Priority(0))
+    });
+    let shift = hand(&mut g, 0, "Cloudshift");
+    act(&mut g, Action::Cast(shift));
+    run(&mut g, |g: &Game| {
+        assert!(
+            !matches!(g.decision, Some(Decision::LpPbAsk { .. })),
+            "a new object"
+        );
+        pick(vec![obj(bears)])(g)
+    });
+    assert_ne!(g.objects[bears.0 as usize].zcc, zcc);
+    assert!(!g.keywords(bears).has(Keywords::TRAMPLE));
+    assert!(!g.keywords(bears).has(Keywords::DEATHTOUCH));
+}
+
 // ---- Teval's Judgment ----
 
 #[test]
@@ -730,6 +797,43 @@ fn selective_obliteration_keeps_only_each_controllers_color() {
     assert_eq!(zone(&g, my_angel), Zone::Exile);
     assert_eq!(zone(&g, their_angel), Zone::Battlefield);
     assert_eq!(zone(&g, ring), Zone::Battlefield);
+}
+
+#[test]
+fn infernal_offering_only_players_who_sacrificed_draw() {
+    let mut g = game_with(2, 2);
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 1, "Sigarda, Host of Herons"); // your spells can't make them sacrifice
+    let h = [hand_len(&g, 0), hand_len(&g, 1)];
+    let c = hand(&mut g, 0, "Infernal Offering");
+    cast(&mut g, c, decide_with(Action::ChoosePlayer(1)));
+    assert_eq!(hand_len(&g, 0), h[0] + 2);
+    assert_eq!(hand_len(&g, 1), h[1]);
+}
+
+#[test]
+fn trade_secrets_offers_no_repeat_once_the_opponents_library_is_empty() {
+    let mut g = game_with(2, 2);
+    let lib1 = g.players[1].library.clone();
+    for c in lib1.into_iter().skip(4) {
+        g.move_card(c, Zone::Exile);
+    }
+    let c = hand(&mut g, 0, "Trade Secrets");
+    let mut asks = 0;
+    cast(&mut g, c, |g: &Game| match asked(g) {
+        Some(1) => {
+            asks += 1;
+            if g.players[1].library.is_empty() {
+                assert_eq!(g.legal_actions(), vec![Action::No]);
+                return Action::No;
+            }
+            Action::Yes
+        }
+        Some(_) => Action::Amount(0),
+        None => first(g),
+    });
+    assert_eq!(asks, 2);
+    assert!(g.players[1].library.is_empty());
 }
 
 #[test]

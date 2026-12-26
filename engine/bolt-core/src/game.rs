@@ -230,8 +230,9 @@ pub mod w5c_meta4;
 pub mod w5c_meta;
 // Push 5 core, lane cond: conditions, target checks, cost reductions (game/w5c_cond.rs).
 pub mod w5c_cond;
-// Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
+// Push 5 core, lane choice: player choices from existing decisions (game/w5c_choice.rs).
 pub mod w5c_choice;
+// Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
@@ -3804,6 +3805,7 @@ pub struct Game {
     pub w5ccond: w5c_cond::W5cCondState,
     /// Push 5 core, lane post1's state (game/w5c_post1.rs).
     pub w5cp1: w5c_post1::W5cPost1State,
+    /// Push 5 core, lane choice's state (game/w5c_choice.rs).
     pub w5cch: w5c_choice::W5cChoiceState,
 }
 
@@ -13769,12 +13771,6 @@ impl Game {
         // Caustic Exhale: "behold a Dragon or pay {1}": not beheld, pay it.
         if let (Behold::OrPay(extra), false) = (def.behold, mode.kicked) {
             cost = add_costs(&cost, &extra);
-        }
-        // "Behold a [subtype] or pay {2}" with the beheld object named (game/w5c_choice.rs).
-        if self.w5cch.on {
-            if let Some(extra) = self.w5cch_behold_or_pay(c, mode) {
-                cost = add_costs(&cost, &extra);
-            }
         }
         // CR 903.8: commander tax.
         let tax = if o.zone == Zone::Command {

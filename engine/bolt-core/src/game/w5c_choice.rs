@@ -8,8 +8,11 @@
 //! - **Keyword choice** ([`W5cChoiceEffect::GainKeywordChoice`]): "[it] gains your choice of A, B,
 //!   or C until end of turn", asked as the ability resolves (`Mode(i)`, the options in printed
 //!   order). "It" is the source, a target, or (Hunter's Axe's granted "whenever this creature
-//!   attacks") the creature that attacked ([`W5cChoiceExt::equipped_attacker`]: the attacker is put
-//!   in the trigger's `extra` as it triggers, so it's still that creature if the Equipment moves).
+//!   attacks") the creature that attacked ([`W5cChoiceExt::equipped_attacker`]: the granted
+//!   trigger is the creature's, so its controller controls it (CR 603.3a) and a creature that has
+//!   lost its abilities doesn't trigger; the attacker and its zone-change count go in the
+//!   trigger's `extra` and `amount`, so it's still that creature if the Equipment moves, and a
+//!   blinked attacker is a new object that gets nothing, CR 400.7).
 //! - **"You may [sacrifice / return] another [permanent]. If you do / When you do, ..."**
 //!   ([`W5cChoiceEffect::MayAnother`]): `Pick` one (never the source), or `No` and the rest of the
 //!   ability doesn't happen.
@@ -26,19 +29,16 @@
 //!   `Mode(0)` odd, `Mode(1)` even, kept in `Object::chosen_mode`) and
 //!   [`W5cChoiceWhen::OpponentCastsChosenParity`]: "Whenever an opponent casts a spell with mana
 //!   value of the chosen quality".
-//! - **"Behold a [subtype] or pay {cost}"** ([`W5cChoiceExt::behold_or_pay`], with the existing
-//!   `ExtraCost::LpPaMayBehold`): cast with `Action::CastWith` naming the beheld permanent or
-//!   card (the player's choice of which), or cast plainly and pay the extra mana.
 
 use super::*;
 
 /// The lane's text on a card (`LpPbExt::w5c_choice`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct W5cChoiceExt {
-    /// Its `When::EquippedAttacks` triggers carry the attacking creature in `extra`.
+    /// Its `When::EquippedAttacks` triggers are the equipped creature's granted ability: controlled
+    /// by the creature's controller, none if it lost its abilities, the attacker in `extra` and its
+    /// zone-change count in `amount`.
     pub equipped_attacker: bool,
-    /// "Behold a [subtype] or pay {this}": the extra mana when it's cast without a beheld object.
-    pub behold_or_pay: Option<ManaCost>,
 }
 
 impl W5cChoiceExt {
@@ -306,8 +306,8 @@ impl Game {
         });
     }
 
-    fn w5cch_ext(&self, id: ObjId) -> &W5cChoiceExt {
-        &self.def_of(id).lp_pb.w5c_choice
+    fn w5cch_equipped_attacker(&self, src: ObjId) -> bool {
+        self.def_of(src).lp_pb.w5c_choice.equipped_attacker
     }
 
     fn w5cch_ask(&mut self, p: PlayerId, source: ObjId, k: W5cChoiceAsk) {
@@ -337,14 +337,28 @@ impl Game {
 
     // ---- hooks (each called only with `w5cch.on`) ----
 
-    /// `c` attacked: its Equipment's new `EquippedAttacks` triggers from `from` on remember it.
+    /// `c` attacked: its Equipment's new `EquippedAttacks` triggers from `from` on are the
+    /// creature's granted ability (CR 603.3a): its controller's, gone if it lost its abilities, and
+    /// they remember that creature (`extra`) as that object (`amount`, its zone-change count).
     pub(super) fn w5cch_equipped_attacked(&mut self, c: ObjId, from: usize) {
         let from = from.min(self.triggered.len());
-        for i in from..self.triggered.len() {
+        let (controller, zcc, lost) = (self.obj(c).controller, self.obj(c).zcc, self.lost_abilities(c));
+        let mut i = from;
+        while i < self.triggered.len() {
             let src = self.triggered[i].source;
-            if self.def_of(src).lp_pb.w5c_choice.equipped_attacker {
-                self.triggered[i].extra = Some(c);
+            if !self.w5cch_equipped_attacker(src) {
+                i += 1;
+                continue;
             }
+            if lost {
+                self.triggered.remove(i);
+                continue;
+            }
+            let t = &mut self.triggered[i];
+            t.controller = controller;
+            t.extra = Some(c);
+            t.amount = zcc as i32;
+            i += 1;
         }
     }
 
@@ -372,14 +386,6 @@ impl Game {
         }
     }
 
-    /// The extra mana a "behold or pay" spell costs in `mode` (none when something is beheld).
-    pub(super) fn w5cch_behold_or_pay(&self, c: ObjId, mode: CastMode) -> Option<ManaCost> {
-        if mode.extra.is_some() {
-            return None;
-        }
-        self.w5cch_ext(c).behold_or_pay
-    }
-
     /// What determinize must leave where it is for `viewer`: the library cards they're looking at.
     pub(super) fn w5cch_pinned(&self, viewer: PlayerId) -> Vec<ObjId> {
         if self.w5cch.looker == Some(viewer) {
@@ -399,7 +405,8 @@ impl Game {
                 let x = match who {
                     W5cChoiceWho::Source => Some(src),
                     W5cChoiceWho::Slot(n) => Game::slot_object(item, legal, n),
-                    W5cChoiceWho::Extra => item.extra,
+                    // The attacker, only while it's the same object (CR 400.7).
+                    W5cChoiceWho::Extra => item.extra.filter(|&x| self.obj(x).zcc as i32 == item.amount),
                 };
                 let Some(x) = x.filter(|&x| self.obj(x).zone == Zone::Battlefield) else {
                     return;
@@ -750,12 +757,15 @@ impl Game {
         v
     }
 
-    fn w5cch_sacrifice(&mut self, x: ObjId) {
-        if self.obj(x).zone == Zone::Battlefield && !self.cant_be_sacrificed(x) {
-            let q = self.obj(x).controller;
-            self.move_to(x, Zone::Graveyard);
-            self.sacrificed(x, q);
+    /// Sacrifices `x` if it can be; whether it was.
+    fn w5cch_sacrifice(&mut self, x: ObjId) -> bool {
+        if self.obj(x).zone != Zone::Battlefield || self.cant_be_sacrificed(x) {
+            return false;
         }
+        let q = self.obj(x).controller;
+        self.move_to(x, Zone::Graveyard);
+        self.sacrificed(x, q);
+        true
     }
 
     fn w5cch_discard(&mut self, c: ObjId) {
@@ -972,9 +982,13 @@ impl Game {
             return self.w5cch_ask(q, src, W5cChoiceAsk::SacrificeCreature);
         }
         let chosen = std::mem::take(&mut self.w5cch.chosen);
-        let mut who: Vec<PlayerId> = chosen.iter().map(|&x| self.obj(x).controller).collect();
+        // Only players whose sacrifice happened draw.
+        let mut who: Vec<PlayerId> = Vec::new();
         for x in chosen {
-            self.w5cch_sacrifice(x);
+            let q = self.obj(x).controller;
+            if self.w5cch_sacrifice(x) {
+                who.push(q);
+            }
         }
         if self.w5cch.draw_after > 0 {
             // "Each player who sacrificed a creature this way draws two cards." (turn order)
@@ -1280,6 +1294,8 @@ impl Game {
                 .collect(),
             W5cChoiceAsk::Color => (0..5).map(Action::Mode).collect(),
             W5cChoiceAsk::CreatureOrLand => vec![Action::Mode(0), Action::Mode(1)],
+            // Trade Secrets: no repeating once the opponent's library is empty (the loop ends).
+            W5cChoiceAsk::Repeat if self.players[p].library.is_empty() => vec![Action::No],
             W5cChoiceAsk::Redraw | W5cChoiceAsk::Repeat | W5cChoiceAsk::TopOrBottom => {
                 vec![Action::Yes, Action::No]
             }
