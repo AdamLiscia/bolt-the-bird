@@ -406,7 +406,7 @@ impl Game {
     // ---------------------------------------------------------------------------- token copies
 
     /// Token copies of `of` for `p` (doubled like any token), and `last_created` is all of them.
-    fn w3cc_token_copies(
+    pub(super) fn w3cc_token_copies(
         &mut self,
         p: PlayerId,
         of: ObjId,
@@ -931,7 +931,7 @@ impl Game {
     // ------------------------------------------------------------------------ becoming a copy
 
     /// `id` becomes a copy of `of`.
-    fn w3cc_become(
+    pub(super) fn w3cc_become(
         &mut self,
         id: ObjId,
         of: ObjId,

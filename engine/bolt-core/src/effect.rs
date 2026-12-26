@@ -347,6 +347,9 @@ pub struct Filter {
     pub w5c_oth3: crate::game::w5c_oth3::W5cOth3Only,
     /// Push 5 core, round 2, lane oth4: a further check on the target (game/w5c_oth4.rs).
     pub w5c_oth4: crate::game::w5c_oth4::W5cOth4Check,
+    /// Push 5 core, lane copy: one more check (an ability's source), in `Game::filter_extras_ok`
+    /// (game/w5c_copy.rs).
+    pub w5c_copy: crate::game::w5c_copy::W5cCopyOnly,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -555,6 +558,7 @@ impl Filter {
         w5c_oth2: crate::game::w5c_oth2::W5cOth2Only::Any,
         w5c_oth3: crate::game::w5c_oth3::W5cOth3Only::Any,
         w5c_oth4: crate::game::w5c_oth4::W5cOth4Check::None,
+        w5c_copy: crate::game::w5c_copy::W5cCopyOnly::None,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4305,6 +4309,8 @@ pub enum Effect {
     LaneW5cCnt1(crate::game::w5c_cnt1::W5cCnt1Effect),
     /// Push 5 core, lane cnt2: count-driven effects (game/w5c_cnt2.rs).
     LaneW5cCnt2(crate::game::w5c_cnt2::W5cCnt2Effect),
+    /// Push 5 core, lane copy (game/w5c_copy.rs).
+    LaneW5cCopy(crate::game::w5c_copy::W5cCopyEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6901,6 +6907,9 @@ pub enum When {
     LaneW4cSmall(crate::game::w4c_small::W4cSmallWhen),
     /// Push 5 core, lane small's triggers (game/w5c_small.rs).
     LaneW5cSmall(crate::game::w5c_small::W5cSmallWhen),
+    /// Push 5 core, lane copy: "whenever you cycle a card", "whenever this creature evolves"
+    /// (game/w5c_copy.rs).
+    LaneW5cCopy(crate::game::w5c_copy::W5cCopyWhen),
     /// Push 5 core, lane meta6 (game/w5c_meta6.rs).
     LaneW5cMeta6(crate::game::w5c_meta6::W5cMeta6When),
     /// Push 5 core, lane meta1's triggers (game/w5c_meta.rs).
