@@ -232,6 +232,8 @@ pub mod w5c_meta;
 pub mod w5c_cond;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
+// Push 5 core, round 2 lane stdm2: Standard meta pieces (game/w5c_stdm2.rs).
+pub mod w5c_stdm2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -680,6 +682,9 @@ pub struct TypeChange {
     /// "Becomes a [color] [subtype] creature" (Oko, Thief of Crowns' +1): it loses all other card
     /// types and creature types (layer 4, CR 205.1b); supertypes and other subtypes stay.
     pub creature_form: Option<&'static str>,
+    /// Lane stdm2: "becomes a [subtype]": that creature type replaces its others (CR 205.1b);
+    /// nothing else changes (game/w5c_stdm2.rs).
+    pub w5csm2_only_type: Option<&'static str>,
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
@@ -3801,6 +3806,8 @@ pub struct Game {
     pub w5ccond: w5c_cond::W5cCondState,
     /// Push 5 core, lane post1's state (game/w5c_post1.rs).
     pub w5cp1: w5c_post1::W5cPost1State,
+    /// Push 5 core, round 2 lane stdm2's state (game/w5c_stdm2.rs).
+    pub w5csm2: w5c_stdm2::W5cStdm2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4339,6 +4346,7 @@ impl Game {
             w5cm: w5c_meta::W5cMetaState::default(),
             w5ccond: w5c_cond::W5cCondState::default(),
             w5cp1: w5c_post1::W5cPost1State::default(),
+            w5csm2: w5c_stdm2::W5cStdm2State::default(),
         }
     }
 
@@ -4563,6 +4571,7 @@ impl Game {
         self.w5cm_note_def(def); // game/w5c_meta.rs
         self.w5ccond_note_def(def); // game/w5c_cond.rs
         self.w5cp1_note_def(def); // game/w5c_post1.rs
+        self.w5csm2_note_def(def); // game/w5c_stdm2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5470,7 +5479,11 @@ impl Game {
             }
         }
         if creature_type {
-            if let Some(only) = self.type_changes(id).filter_map(|c| c.creature_form).last() {
+            if let Some(only) = self
+                .type_changes(id)
+                .filter_map(|c| c.creature_form.or(c.w5csm2_only_type))
+                .last()
+            {
                 return s == only; // Oko's +1: "a green Elk creature" (no other creature types)
             }
             if let Some(only) = self.attached_creature_type(id) {
@@ -5871,6 +5884,8 @@ impl Game {
                             ) => self.lpv_condition(c, so.controller),
                             // Keen-Eyed Curator (game/w5c_meta.rs)
                             Some(StaticCondition::W5cMeta(c)) => self.w5cm_static_condition(c, src),
+                            // Stoic Sphinx, Essence Channeler (game/w5c_stdm2.rs)
+                            Some(StaticCondition::W5cStdm2(c)) => self.w5csm2_static_condition(c, src),
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -8535,6 +8550,10 @@ impl Game {
         if self.lppb_players_cant_gain_life() {
             return;
         }
+        // "Players can't gain life this turn." (game/w5c_stdm2.rs)
+        if self.w5csm2_no_life_gain() {
+            return;
+        }
         // Archfiend of Despair: "Your opponents can't gain life."
         if self
             .opponents_permanents(p)
@@ -9036,6 +9055,9 @@ impl Game {
         if from == Zone::Battlefield {
             let p = self.power(id);
             self.obj_mut(id).last_power = p;
+            if self.w5csm2.on && !self.types_of(id).land {
+                self.w5csm2.nonland_left_turn = Some(self.turn); // void (game/w5c_stdm2.rs)
+            }
             let t = self.toughness(id);
             self.obj_mut(id).last_toughness = t;
             if self.w3ch.on && to != Zone::Battlefield {
@@ -10194,6 +10216,7 @@ impl Game {
                 || self.mana_ext_enters_tapped(id, controller_now)
                 || self.lppd_enters_tapped(id, controller_now) // the Annexes and Commons (game/lp_pd.rs)
                 || self.w5cs_enters_tapped(id) // "unless a player has 13 or less life" (game/w5c_small.rs)
+                || (self.w5csm2.on && self.w5csm2_enters_tapped(id, controller_now)) // game/w5c_stdm2.rs
                 || self.lpf_enters_tapped(id, controller_now)
                 || (!self.lppa.watch.is_empty() && self.lppa_censor_taps(id))
             // Phyrexian Censor
@@ -11659,6 +11682,9 @@ impl Game {
         if f.w5c_cond != w5c_cond::W5cCondCheck::None && !self.w5ccond_check(f.w5c_cond, controller, id) {
             return false; // game/w5c_cond.rs
         }
+        if f.w5c_stdm2 != w5c_stdm2::W5cStdm2Only::Any && !self.w5csm2_filter_ok(f.w5c_stdm2, id) {
+            return false; // game/w5c_stdm2.rs
+        }
         if f.lppa_owner_poison_at_least > 0
             && self.players[self.obj(id).owner].poison < f.lppa_owner_poison_at_least
         {
@@ -12770,6 +12796,9 @@ impl Game {
         if self.grpd.web {
             self.grpd_web_actions(p, &mut v); // web-slinging (game/gr_pd.rs)
         }
+        if self.w5csm2.on {
+            self.w5csm2_web_actions(p, &mut v); // printed web-slinging (game/w5c_stdm2.rs)
+        }
         if self.grpd.on {
             self.grpd_paragon_actions(p, &mut v); // Serra Paragon (game/gr_pd.rs)
             self.grpd_tomb_actions(p, &mut v); // The Tomb of Aclazotz (game/gr_pd.rs)
@@ -13665,6 +13694,9 @@ impl Game {
         } else if mode.alt {
             match def.alt_cost {
                 Some((c, _)) => c,
+                None if def.lp_pb.w5c_stdm2.web_slinging.is_some() => {
+                    def.lp_pb.w5c_stdm2.web_slinging.expect("web-slinging") // game/w5c_stdm2.rs
+                }
                 None if def.lp_pb.sneak.is_some() => def.lp_pb.sneak.expect("sneak"), // game/lp_pb.rs
                 None if self.grpd.web && self.grpd_web_cost(p, c).is_some() => {
                     self.grpd_web_cost(p, c).expect("web-slinging") // game/gr_pd.rs
@@ -16472,6 +16504,16 @@ impl Game {
                             })
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
+                } else if a.w5csm2_discard_legendary {
+                    // Solitary Cell (game/w5c_stdm2.rs)
+                    v.extend(
+                        self.players[p]
+                            .hand
+                            .iter()
+                            .copied()
+                            .filter(|&c| self.def_of(c).types.legendary)
+                            .map(|c| Action::ActivateWith(id, n, c)),
+                    );
                 } else if a.discard_land_card {
                     v.extend(
                         self.players[p]
@@ -17121,6 +17163,7 @@ impl Game {
                 || a.discard_any_card
                 || a.discard_land_card
                 || a.lppb_discard_land_or_subtype.is_some()
+                || a.w5csm2_discard_legendary
             {
                 if self.obj(v).zone == Zone::Hand {
                     self.move_to(v, Zone::Graveyard); // discarded
@@ -19462,6 +19505,22 @@ impl Game {
                 self.cast(p, c, CastMode::default())
             }
             (Pending::Priority(p), Action::CastWith(c, x))
+                if self.w5csm2.on && self.w5csm2_web_slings(p, c, x) =>
+            {
+                // Printed web-slinging: return the tapped creature as part of the cost (game/w5c_stdm2.rs).
+                if self.obj(x).zone == Zone::Battlefield {
+                    self.move_to(x, Zone::Hand);
+                }
+                self.cast(
+                    p,
+                    c,
+                    CastMode {
+                        alt: true,
+                        ..CastMode::default()
+                    },
+                )
+            }
+            (Pending::Priority(p), Action::CastWith(c, x))
                 if self.grpd.web && self.grpd_web_slings(p, c, x) =>
             {
                 // Web-slinging: return the tapped creature as part of the cost (game/gr_pd.rs).
@@ -20248,7 +20307,8 @@ impl Game {
                 || a.discard_cost
                 || a.discard_any_card
                 || a.discard_land_card
-                || a.lppb_discard_land_or_subtype.is_some())
+                || a.lppb_discard_land_or_subtype.is_some()
+                || a.w5csm2_discard_legendary)
             && !(a.lppb_return_self
                 || a.exile_self
                 || a.exile_creature_card
@@ -21110,6 +21170,12 @@ impl Game {
         }
         if item.alt && self.def_of(card).warp.is_some() && self.def_of(card).mana_ext.warp_life > 0 {
             self.pay_life(p, self.def_of(card).mana_ext.warp_life); // Timeline Culler's warp
+        }
+        if self.w5csm2.on
+            && item.alt
+            && (self.def_of(card).warp.is_some() || self.lppb.g5.warp_casts.contains(&card))
+        {
+            self.w5csm2.warped_turn = Some(self.turn); // void (game/w5c_stdm2.rs)
         }
         let veyran_from = self.triggered.len(); // Veyran (game/lp_pa.rs)
         if self.w3ck_cast_types(card, cast_mode).is_permanent() && self.def_of(card).colors[4] {
@@ -22660,7 +22726,9 @@ impl Game {
             && !(self.condition_holds(self.ability_of(&item), item.controller, source)
                 && self.mppa_condition_ok(self.ability_of(&item), &item))
             // Max speed is checked as it triggers only (game/w5c_post1.rs).
-            && !(self.w5cp1.on && self.w5cp1_checked_as_triggered(&item));
+            && !(self.w5cp1.on && self.w5cp1_checked_as_triggered(&item))
+            // Attack conditions checked as they trigger (game/w5c_stdm2.rs).
+            && !(self.w5csm2.on && self.w5csm2_checked_as_triggered(&item));
         if fizzled && !condition_failed {
             self.events.push(Event::Fizzled { source });
         }
@@ -23593,6 +23661,7 @@ impl Game {
                     }
                     SearchFor::LpPaSnowLand => d.types.snow && d.types.land,
                     SearchFor::W5cSmallAnyOf(k) => k.matches(d), // game/w5c_small.rs
+                    SearchFor::W5cStdm2AnyOfMvAtMost(k, mv) => k.matches(d) && d.cost.mana_value() <= mv, // game/w5c_stdm2.rs
                     SearchFor::LpPaSameNameAs(x) => d.name == self.def_of(x).name,
                     SearchFor::LpPaArtifactMvAtMostX
                     | SearchFor::LpPaSharesColorWithYourLegendaryCreature => {
@@ -36716,6 +36785,7 @@ impl Game {
             Effect::LaneW5cMeta(e) => self.w5cm_effect(item, legal, e),       // game/w5c_meta.rs
             Effect::LaneW5cCond(e) => self.w5ccond_effect(item, e),           // game/w5c_cond.rs
             Effect::LaneW5cPost1(e) => self.w5cp1_effect(item, legal, e),     // game/w5c_post1.rs
+            Effect::LaneW5cStdm2(e) => self.w5csm2_effect(item, legal, e),    // game/w5c_stdm2.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40670,6 +40740,7 @@ impl Game {
                 !self.condition_holds(&inner, controller, source)
             }
             Some(Condition::W5cPost1(c)) => self.w5cp1_condition(*c, controller), // game/w5c_post1.rs
+            Some(Condition::W5cStdm2(c)) => self.w5csm2_condition(*c, controller, source), // game/w5c_stdm2.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
@@ -41746,6 +41817,9 @@ impl Game {
             }
         }
         self.until_your_next_turn.retain(|e| e.3 != active);
+        if self.w5csm2.on {
+            self.w5csm2_turn_began(active); // stagger ends (game/w5c_stdm2.rs)
+        }
         if self.w4ctc.on {
             self.w4ctc_turn_began(active); // Don't Move ends (game/w4c_trigcond.rs)
         }
@@ -43065,9 +43139,13 @@ impl Game {
             for (c, z, src, n, t) in self.granted_combat_damage.clone() {
                 if c == a && z == zcc && t == turn {
                     let controller = self.obj(a).controller;
+                    // "That player" of a lane-stdm2 granted trigger (game/w5c_stdm2.rs).
+                    let about = (self.w5csm2.on && self.def_of(src).lp_pb.w5c_stdm2.granted_that_player)
+                        .then(|| self.defending_player(a));
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
                         amount,
+                        about,
                         ..Game::casting(src, controller)
                     });
                 }
@@ -43262,6 +43340,8 @@ impl Game {
             * self.lpo_duo_doubling(target) // Fiendish Duo (game/lp_o.rs)
             * self.lppb_doubling(source, target) // Solphim (game/lp_pb.rs)
             * if self.grpc.on { self.grpc_damage_doubling() } else { 1 } // Dictate (game/gr_pc.rs)
+            * if self.w5csm2.on { self.w5csm2_damage_doubling(target) } else { 1 }
+        // stagger (game/w5c_stdm2.rs)
     }
 
     fn opponent_damage_doubling(&self, source: ObjId, target: Target) -> i32 {
@@ -43301,8 +43381,9 @@ impl Game {
                 && self
                     .permanents(self.obj(source).controller)
                     .any(|x| self.def_of(x).your_combat_damage_cant_be_prevented && !self.lost_abilities(x)))
-            || (self.grpc.on && self.grpc_unpreventable()); // Leyline of Punishment (game/gr_pc.rs)
-                                                            // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
+            || (self.grpc.on && self.grpc_unpreventable()) // Leyline of Punishment (game/gr_pc.rs)
+            || self.w5csm2_unpreventable(); // "this turn" (game/w5c_stdm2.rs)
+                                            // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
         if let (false, Target::Player(q), true) = (unpreventable, target, amount > 0) {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until)
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)
@@ -43575,6 +43656,10 @@ impl Game {
         }
         let k = self.keywords(source);
         let infect = self.has_infect(source);
+        // Wolverine: the other damage is healed as this damage is dealt (game/w5c_stdm2.rs).
+        if let (true, true, Target::Object(id)) = (self.w5csm2.on, amount > 0, target) {
+            self.w5csm2_before_damage(id);
+        }
         match target {
             Target::Player(p) if infect => {
                 let by = self.obj(source).controller;

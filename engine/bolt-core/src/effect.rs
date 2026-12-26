@@ -324,6 +324,9 @@ pub struct Filter {
     /// Push 5 core, lane cond: one more check on the object, in `Game::filter_extras_ok`
     /// (game/w5c_cond.rs).
     pub w5c_cond: crate::game::w5c_cond::W5cCondCheck,
+    /// Push 5 core, round 2 lane stdm2: one more restriction, in `Game::filter_extras_ok`
+    /// (game/w5c_stdm2.rs).
+    pub w5c_stdm2: crate::game::w5c_stdm2::W5cStdm2Only,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -520,6 +523,7 @@ impl Filter {
         w4c_p910_first_targets_graveyard: false,
         w5c_meta5: crate::game::w5c_meta5::W5cMeta5Target::None,
         w5c_cond: crate::game::w5c_cond::W5cCondCheck::None,
+        w5c_stdm2: crate::game::w5c_stdm2::W5cStdm2Only::Any,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4242,6 +4246,8 @@ pub enum Effect {
     LaneW5cCond(crate::game::w5c_cond::W5cCondEffect),
     /// Push 5 core, lane post1: speed (game/w5c_post1.rs).
     LaneW5cPost1(crate::game::w5c_post1::W5cPost1Effect),
+    /// Push 5 core, round 2 lane stdm2 (game/w5c_stdm2.rs).
+    LaneW5cStdm2(crate::game::w5c_stdm2::W5cStdm2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4884,6 +4890,9 @@ pub enum SearchFor {
     GrPdArtifactMvExactly(u32),
     /// Push 5 core, lane small3: a card of any of these kinds ("up to two planeswalker cards").
     W5cSmallAnyOf(crate::game::w5c_small::W5cSmallKinds),
+    /// Push 5 core, round 2 lane stdm2: a card of any of these kinds with mana value at most this
+    /// ("artifact, creature, and/or enchantment cards with mana value 1 or less").
+    W5cStdm2AnyOfMvAtMost(crate::game::w5c_small::W5cSmallKinds, u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5244,6 +5253,9 @@ pub enum StaticCondition {
     W5cSmallCountAtLeast(&'static crate::game::w3c_a::W3cACount, i32),
     /// Push 5 core, lane meta1: card types among cards exiled with the source (game/w5c_meta.rs).
     W5cMeta(crate::game::w5c_meta::W5cMetaStaticCond),
+    /// Push 5 core, round 2 lane stdm2: "as long as you haven't cast a spell this turn", "as long as
+    /// you've lost life this turn" (game/w5c_stdm2.rs).
+    W5cStdm2(crate::game::w5c_stdm2::W5cStdm2Static),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -5697,6 +5709,8 @@ pub enum Condition {
     W5cCondNot(Box<Condition>),
     /// Push 5 core, lane post1: max speed (game/w5c_post1.rs).
     W5cPost1(crate::game::w5c_post1::W5cPost1Cond),
+    /// Push 5 core, round 2 lane stdm2: void (game/w5c_stdm2.rs).
+    W5cStdm2(crate::game::w5c_stdm2::W5cStdm2If),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
