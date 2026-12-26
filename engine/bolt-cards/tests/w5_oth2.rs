@@ -227,6 +227,18 @@ fn pick_card(g: &Game) -> Action {
         .unwrap_or(l[0])
 }
 
+/// As `pick`, but each wanted target is used once, in order (separate "target" words may repeat).
+fn pick_each(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    let mut left = want;
+    move |g: &Game| {
+        let l = g.legal_actions();
+        if let Some(i) = left.iter().position(|&t| l.contains(&Action::Target(t))) {
+            return Action::Target(left.remove(i));
+        }
+        yes_or_first(g)
+    }
+}
+
 /// Adds a made-up card to the game's definitions; its index.
 fn made_up(g: &mut Game, d: CardDef) -> usize {
     let mut all = g.defs.to_vec();
@@ -778,14 +790,89 @@ fn megatons_fate_detonate_hits_each_creature_and_gives_rad() {
     assert_eq!(tokens(&g, 0, "Treasure").len(), 4);
 }
 
+// ---- repeated modes ----
+
+#[test]
+fn cabaretti_confluence_copies_exiles_and_pumps() {
+    supported("Cabaretti Confluence");
+    let mut g = game_with(4, 2);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let stone = put(&mut g, 2, "Mind Stone");
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Cabaretti Confluence");
+    // Mode 4: one of each (copy, exile, pump seat 2's creatures).
+    cast_mode(
+        &mut g,
+        c,
+        4,
+        pick(vec![
+            Target::Object(bear),
+            Target::Object(stone),
+            Target::Player(2),
+        ]),
+    );
+    assert_eq!(zone(&g, stone), Zone::Exile);
+    let copy = tokens(&g, 0, "Grizzly Bears");
+    assert_eq!(copy.len(), 1);
+    assert!(g.keywords(copy[0]).has(Keywords::HASTE));
+    assert_eq!(g.power(theirs), 3);
+    assert!(g.keywords(theirs).has(Keywords::FIRST_STRIKE));
+    assert_eq!(g.power(bear), 2, "seat 0's creatures aren't pumped");
+    advance(&mut g, |g| g.active == 1);
+    assert!(
+        tokens(&g, 0, "Grizzly Bears").is_empty(),
+        "sacrificed at the end step"
+    );
+}
+
+#[test]
+fn cabaretti_confluence_may_copy_the_same_creature_twice() {
+    let mut g = game_with(2, 2);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Cabaretti Confluence");
+    cast_mode(&mut g, c, 0, pick(vec![Target::Object(bear)]));
+    assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 3);
+}
+
+#[test]
+fn maestros_confluence_returns_monocolored_shrinks_and_goads() {
+    supported("Maestros Confluence");
+    let mut g = game_with(4, 2);
+    let bolt_card = graveyard(&mut g, 0, "Lightning Bolt");
+    let div = graveyard(&mut g, 0, "Divination");
+    let gold = graveyard(&mut g, 0, "Lightning Helix");
+    let dread = put(&mut g, 2, "Colossal Dreadmaw");
+    let c = hand(&mut g, 0, "Maestros Confluence");
+    let mut offered_gold = false;
+    // Mode 2: two cards back, then goad seat 2's creatures.
+    let mut answer = pick_each(vec![
+        Target::Object(bolt_card),
+        Target::Object(div),
+        Target::Player(2),
+    ]);
+    cast_mode(&mut g, c, 2, |g: &Game| {
+        offered_gold |= g.legal_actions().contains(&Action::Target(Target::Object(gold)));
+        answer(g)
+    });
+    assert!(!offered_gold, "multicolored");
+    assert_eq!((zone(&g, bolt_card), zone(&g, div)), (Zone::Hand, Zone::Hand));
+    assert!(g.is_goaded(dread));
+    // Mode 6: -3/-3 three times.
+    let mut g = game_with(2, 2);
+    let dread = put(&mut g, 1, "Colossal Dreadmaw");
+    let c = hand(&mut g, 0, "Maestros Confluence");
+    cast_mode(&mut g, c, 6, pick(vec![Target::Object(dread)]));
+    assert_eq!(zone(&g, dread), Zone::Graveyard);
+}
+
 // ---- the lane ----
 
 // Still parked, by the piece each needs (one line each in their own lanes' files):
 // - another lane: Chief Warg's Company (already scripted by w5_post1); Alpha Deathclaw, Shipbreaker
 //   Kraken, Stormbreath Dragon (fixed monstrosity N) and Guardian Augmenter (commander scope) sit
 //   with core-scope.
-// - [needs:choice]: Predict (name a card), Turtles Forever (outside the game), the Confluences'
-//   repeated modes for Riveteers (a land from hand or graveyard), Neheb and Jaya (any number).
+// - [needs:choice]: Predict (name a card), Turtles Forever (outside the game), Neheb and Jaya (any
+//   number). Riveteers Confluence: "a land card from your hand or graveyard" has no piece yet.
 // - layers: Amoeboid Changeling ("loses all creature types"), Polymorphist's Jest, Minimus
 //   Containment, The Flesh Is Weak, Koh, Grell Philosopher, Majestic Myriarch, Concerted Effort.
 // - linked exile / Sagas / control for as long as: All Good Things..., Roads Go Ever, Ever On, The

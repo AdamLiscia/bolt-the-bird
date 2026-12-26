@@ -7,7 +7,7 @@
 use super::*;
 use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAWhat, W3cAWho};
 use bolt_core::{
-    LpNEffect, T8Effect, W5cMeta5Cond, W5cMeta5Effect, W5cOth2Effect, W5cOth2Only, W5cOth2Sources,
+    LpNEffect, LpPaEffect, T8Effect, W5cMeta5Cond, W5cMeta5Effect, W5cOth2Effect, W5cOth2Only, W5cOth2Sources,
 };
 
 fn lane(e: W5cOth2Effect) -> Effect {
@@ -53,6 +53,29 @@ static AURAS: W3cACount = W3cACount::Permanents(W3cAWho::Everyone, W3cAWhat::sub
 /// Wizards you control.
 static WIZARDS: W3cACount = W3cACount::Permanents(W3cAWho::You, W3cAWhat::sub(&["Wizard"]));
 static FOUR_WIZARDS: W5cMeta5Cond = W5cMeta5Cond::CountAtLeast(&WIZARDS, 4);
+
+/// "Choose three. You may choose the same mode more than once.": every multiset of three of the
+/// three modes is one mode (10), as Wretched Confluence (scripts/pre_rb.rs). `part(i, slot)` is mode
+/// `i` on target slot `slot`; neighbouring slots alternate `other` (a no-op for a spell's targets)
+/// so a mode chosen twice keeps two "target" words and may name the same object twice.
+fn confluence(d: &mut CardDef, part: impl Fn(usize, u8, bool) -> (Filter, Vec<Effect>)) {
+    let mut sets = Vec::new();
+    for a in 0..3 {
+        for b in a..3 {
+            for c in b..3 {
+                let mut targets = Vec::new();
+                let mut effects = Vec::new();
+                for (k, i) in [a, b, c].into_iter().enumerate() {
+                    let (f, e) = part(i, k as u8, k % 2 == 1);
+                    targets.push(f);
+                    effects.extend(e);
+                }
+                sets.push(Ability::new(targets, effects));
+            }
+        }
+    }
+    modes(d, sets);
+}
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -311,6 +334,57 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Never, vec![], vec![Effect::LaneT8(T8Effect::RadMill)]);
             },
         ),
+        // ---- repeated modes ----
+        "Cabaretti Confluence" => s(
+            &[
+                "Choose three. You may choose the same mode more than once.",
+                "\u{2022} Create a token that's a copy of target creature you control. It gains haste. Sacrifice it at the beginning of the next end step.",
+                "\u{2022} Exile target artifact or enchantment.",
+                "\u{2022} Creatures target player controls get +1/+1 and gain first strike until end of turn.",
+            ],
+            |d, _| {
+                confluence(d, |i, slot, other| match i {
+                    0 => (
+                        Filter { other, ..YOUR_CREATURE },
+                        vec![Effect::CopyToken { slot: Some(slot), haste_and_sacrifice: true, extra_subtype: None }],
+                    ),
+                    1 => (Filter { other, ..ARTIFACT_OR_ENCHANTMENT }, vec![Effect::Exile(slot)]),
+                    _ => (
+                        Filter { other, ..Filter::PLAYER },
+                        vec![
+                            Effect::PumpAll { who: Who::TargetPlayer(slot), power: 1, toughness: 1 },
+                            Effect::GrantAll { who: Who::TargetPlayer(slot), keywords: Keywords::FIRST_STRIKE },
+                        ],
+                    ),
+                });
+            },
+        ),
+        "Maestros Confluence" => s(
+            &[
+                "Choose three. You may choose the same mode more than once.",
+                "\u{2022} Return target monocolored instant or sorcery card from your graveyard to your hand.",
+                "\u{2022} Target creature gets -3/-3 until end of turn.",
+                "\u{2022} Goad each creature target player controls.",
+            ],
+            |d, _| {
+                confluence(d, |i, slot, other| match i {
+                    0 => (
+                        Filter {
+                            other,
+                            instant_or_sorcery: true,
+                            monocolored: true,
+                            ..graveyard_cards(false, Controller::You)
+                        },
+                        vec![Effect::Bounce(slot)],
+                    ),
+                    1 => (Filter { other, ..CREATURE }, vec![Effect::Pump { slot, power: -3, toughness: -3 }]),
+                    _ => (
+                        Filter { other, ..Filter::PLAYER },
+                        vec![Effect::LaneLpPa(LpPaEffect::GoadAllOfSlotPlayer(slot))],
+                    ),
+                });
+            },
+        ),
         _ => None,
     }
 }
@@ -340,4 +414,6 @@ pub const W5_OTH2_SCRIPTED: &[&str] = &[
     "Rhonas the Indomitable",
     "Faith's Fetters",
     "Megaton's Fate",
+    "Cabaretti Confluence",
+    "Maestros Confluence",
 ];
