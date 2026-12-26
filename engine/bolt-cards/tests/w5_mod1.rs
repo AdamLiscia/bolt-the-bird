@@ -424,6 +424,32 @@ fn basics(g: &Game, p: usize) -> usize {
 }
 
 #[test]
+fn field_of_ruin_skips_a_player_who_left_the_game() {
+    let mut g = game_with(4, 1);
+    g.concede(3);
+    let mine = put(&mut g, 0, "Field of Ruin");
+    let theirs = put(&mut g, 2, "Field of Ruin");
+    let before: Vec<usize> = (0..4).map(|p| basics(&g, p)).collect();
+    act(&mut g, Action::Activate(mine, 0));
+    let mut searched = Vec::new();
+    run(&mut g, |g: &Game| {
+        if let Some(Decision::Search { .. }) = &g.decision {
+            if let Pending::Decide(q) = g.pending {
+                searched.push(q);
+            }
+            return picks(g).first().map_or(Action::No, |&c| Action::Pick(c));
+        }
+        answer(vec![obj(theirs)], vec![])(g)
+    });
+    assert_eq!(
+        searched,
+        vec![0, 1, 2],
+        "each live player once, from the active player"
+    );
+    assert_eq!(basics(&g, 0), before[0] + 1, "the active player searched once");
+}
+
+#[test]
 fn field_of_ruin_destroys_a_nonbasic_land_then_each_player_finds_a_basic() {
     supported("Field of Ruin");
     let mut g = game_with(4, 1);
@@ -531,43 +557,6 @@ fn inundated_archive_enters_tapped_and_taps_for_blue_or_black() {
     assert_eq!(m.colors.iter().filter(|&&c| c).count(), 2);
 }
 
-// ---- Brightglass Gearhulk ----
-
-#[test]
-fn brightglass_gearhulk_finds_up_to_two_cheap_artifacts_creatures_or_enchantments() {
-    supported("Brightglass Gearhulk");
-    let mut g = game2();
-    let memnite = library(&mut g, 0, "Memnite");
-    let elves = library(&mut g, 0, "Llanowar Elves");
-    let ring = library(&mut g, 0, "Sol Ring");
-    let bolt = library(&mut g, 0, "Lightning Bolt");
-    let bears = library(&mut g, 0, "Grizzly Bears");
-    let c = hand(&mut g, 0, "Brightglass Gearhulk");
-    act(&mut g, Action::Cast(c));
-    let mut offered = Vec::new();
-    let mut n = 0;
-    run(&mut g, |g: &Game| {
-        if let Some(Decision::Search { .. }) = &g.decision {
-            n += 1;
-            if n == 1 {
-                offered = picks(g);
-            }
-            return if n == 1 {
-                Action::Pick(memnite)
-            } else {
-                Action::Pick(ring)
-            };
-        }
-        first(g)
-    });
-    for x in [memnite, elves, ring] {
-        assert!(offered.contains(&x));
-    }
-    assert!(!offered.contains(&bolt) && !offered.contains(&bears));
-    assert_eq!(n, 2, "up to two");
-    assert_eq!((zone(&g, memnite), zone(&g, ring)), (Zone::Hand, Zone::Hand));
-}
-
 // ---- Void Mirror ----
 
 #[test]
@@ -601,6 +590,22 @@ fn void_mirror_sees_every_players_spells() {
     act(&mut g, Action::Cast(m));
     settle(&mut g);
     assert_eq!(zone(&g, m), Zone::Graveyard, "seat 2's free spell");
+}
+
+#[test]
+fn void_mirror_triggers_once_with_a_player_gone() {
+    let mut g = game_with(4, 1);
+    g.concede(3);
+    put(&mut g, 0, "Void Mirror");
+    let m = hand(&mut g, 0, "Memnite");
+    act(&mut g, Action::Cast(m));
+    assert_eq!(
+        g.triggered.len() + g.items.len().saturating_sub(1),
+        1,
+        "one Mirror trigger"
+    );
+    settle(&mut g);
+    assert_eq!(zone(&g, m), Zone::Graveyard);
 }
 
 // ---- Lithomantic Barrage ----

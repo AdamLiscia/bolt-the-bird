@@ -16,7 +16,6 @@ use bolt_cards::set;
 use bolt_core::effect::{
     Condition, Filter, Recipient, SearchFor, SearchTo, StaticCondition, Trigger, When, Who,
 };
-use bolt_core::game::w5c_small::W5cSmallKinds;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{
     Ability, Action, CardDef, CommanderOptions, Decision, Effect, Game, Keywords, ObjId, Pending, Step,
@@ -334,23 +333,11 @@ fn search_kinds_find_instants_flash_and_cheap_kinds() {
     };
     let opt = g.add_card(0, cid("Opt"), Zone::Library);
     let snap = g.add_card(0, cid("Snapcaster Mage"), Zone::Library);
-    let memnite = g.add_card(0, cid("Memnite"), Zone::Library);
-    let pacifism = g.add_card(0, cid("Pacifism"), Zone::Library);
+    let _memnite = g.add_card(0, cid("Memnite"), Zone::Library);
+    let _pacifism = g.add_card(0, cid("Pacifism"), Zone::Library);
     let mut want = vec![opt, snap];
     want.sort();
     assert_eq!(found(&mut g, W5cMod1Search::InstantOrFlash), want);
-    let kinds = W5cSmallKinds {
-        artifact: true,
-        enchantment: true,
-        ..W5cSmallKinds::default()
-    };
-    assert_eq!(
-        found(&mut g, W5cMod1Search::KindsMvAtMost(kinds, 1)),
-        vec![memnite]
-    );
-    let mut want = vec![memnite, pacifism];
-    want.sort();
-    assert_eq!(found(&mut g, W5cMod1Search::KindsMvAtMost(kinds, 2)), want);
 }
 
 // ---- each player searches ----

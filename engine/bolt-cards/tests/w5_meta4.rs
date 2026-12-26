@@ -623,8 +623,8 @@ fn only_lane_w5_meta4_cards_use_the_meta4_pieces() {
     // Lane mod1 reuses the object costs (Silvergill Mentor, Salvage Titan).
     let ours: Vec<&str> = bolt_cards::scripts::W5_META4_SCRIPTED
         .iter()
-        .chain(bolt_cards::scripts::W5_MOD1_SCRIPTED)
         .copied()
+        .chain(["Silvergill Mentor", "Salvage Titan"])
         .collect();
     for d in set.defs.iter() {
         let uses = std::iter::once(d).chain(d.back.as_deref()).any(|f| {

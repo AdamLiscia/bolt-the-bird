@@ -45,7 +45,6 @@
 //!   player reveals the chosen card, puts it on the bottom of their library, then draws a card."
 
 use super::*;
-use crate::game::w5c_small::W5cSmallKinds;
 
 /// The lane's text on a card (`LpPbExt::w5c_mod1`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -87,8 +86,6 @@ pub enum W5cMod1Check {
 pub enum W5cMod1Search {
     /// "an instant card or a card with flash".
     InstantOrFlash,
-    /// A card of one of these kinds with mana value at most this.
-    KindsMvAtMost(W5cSmallKinds, u32),
 }
 
 impl W5cMod1Search {
@@ -96,7 +93,6 @@ impl W5cMod1Search {
     pub fn matches(&self, d: &CardDef) -> bool {
         match *self {
             W5cMod1Search::InstantOrFlash => d.types.instant || d.keywords.has(Keywords::FLASH),
-            W5cMod1Search::KindsMvAtMost(k, mv) => k.matches(d) && d.cost.mana_value() <= mv,
         }
     }
 }
@@ -299,8 +295,8 @@ impl Game {
         if self.colors_spent(card) != 0 {
             return;
         }
-        let mut q = p;
-        for _ in 0..self.n_players() {
+        // Each live player's Mirrors, in APNAP order.
+        for q in self.apnap() {
             let before = self.triggered.len();
             self.fire(
                 q,
@@ -310,7 +306,6 @@ impl Game {
             for t in &mut self.triggered[before..] {
                 t.extra = Some(card); // "that spell"
             }
-            q = self.next_seat(q);
         }
     }
 
@@ -446,13 +441,10 @@ impl Game {
                 self.w5cmod1_begin_search(p, src, controller, name, true);
             }
             W5cMod1Effect::EachPlayerSearchesBasicLand(k) => {
-                if k as usize >= self.n_players() {
+                // The k-th live player in APNAP order (players who left the game don't search).
+                let Some(q) = self.apnap().nth(k as usize) else {
                     return;
-                }
-                let mut q = self.active;
-                for _ in 0..k {
-                    q = self.next_seat(q);
-                }
+                };
                 self.ask(
                     q,
                     Decision::Search {

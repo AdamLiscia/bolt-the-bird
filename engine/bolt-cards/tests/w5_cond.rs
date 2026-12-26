@@ -1143,8 +1143,7 @@ fn only_lane_w5_cond_cards_use_the_cond_pieces() {
         if uses {
             assert!(
                 // Lane mod1 reuses "if your life total is less than N" (Elderscale Wurm).
-                mine.contains(&d.name.as_str())
-                    || bolt_cards::scripts::W5_MOD1_SCRIPTED.contains(&d.name.as_str()),
+                mine.contains(&d.name.as_str()) || d.name == "Elderscale Wurm",
                 "{} uses lane cond's pieces",
                 d.name
             );

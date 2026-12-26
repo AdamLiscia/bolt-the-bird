@@ -6,7 +6,6 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::game::w5c_small::W5cSmallKinds;
 use bolt_core::{G13Effect, LpPaEffect, LpPbEffect};
 use bolt_core::{W5cM4Act, W5cM4Cost, W5cM4Kind, W5cM4Need, W5cM4Way, W5cM4What};
 use bolt_core::{W5cMod1Check, W5cMod1Effect, W5cMod1Search, W5cMod1When};
@@ -153,24 +152,6 @@ pub fn script(name: &str) -> Option<Script> {
                 let b = d.back.as_mut().expect("Inundated Archive");
                 b.enters_tapped = true;
                 b.mana = Some(ManaSource::of(&[Color::Blue, Color::Black]));
-            },
-        ),
-        "Brightglass Gearhulk" => s(
-            &["When this creature enters, you may search your library for up to two artifact, creature, and/or enchantment cards with mana value 1 or less, reveal them, put them into your hand, then shuffle."],
-            |d, _| {
-                let kinds = W5cSmallKinds {
-                    artifact: true,
-                    creature: true,
-                    enchantment: true,
-                    ..W5cSmallKinds::default()
-                };
-                let find = Effect::Search {
-                    what: SearchFor::W5cMod1(W5cMod1Search::KindsMvAtMost(kinds, 1)),
-                    to: SearchTo::Hand,
-                    n: 2,
-                    kicked_n: None,
-                };
-                on(d, When::Enters, vec![], vec![find]);
             },
         ),
         // ---- Void Mirror ----
@@ -348,7 +329,6 @@ pub const W5_MOD1_SCRIPTED: &[&str] = &[
     "Field of Ruin",
     "Practiced Offense",
     "Waterlogged Teachings // Inundated Archive",
-    "Brightglass Gearhulk",
     "Void Mirror",
     "Lithomantic Barrage",
     "Vendilion Clique",
