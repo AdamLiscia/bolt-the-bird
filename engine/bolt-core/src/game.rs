@@ -7630,6 +7630,9 @@ impl Game {
                 self.fire_source(id, When::EntersUntapped);
             }
         }
+        if self.w5csm2.on {
+            self.w5csm2_flush(); // permanent cards to your graveyard (game/w5c_stdm2.rs)
+        }
         for p in self.seats() {
             if std::mem::take(&mut self.graveyard_leave_any_pending[p]) {
                 self.fire(p, When::CardsLeaveYourGraveyard, None);
@@ -9154,6 +9157,9 @@ impl Game {
             if self.def_of(id).types.land {
                 self.land_to_graveyard_pending[owner] = true;
             }
+            if self.w5csm2.on {
+                self.w5csm2_to_graveyard(id, owner); // game/w5c_stdm2.rs
+            }
             if from == Zone::Library && self.def_of(id).types.creature {
                 self.creatures_milled_pending[owner] = true;
             }
@@ -10321,6 +10327,9 @@ impl Game {
             if def.enters_with_x_counters {
                 let x = self.obj(id).x as i32;
                 self.enter_add_counters(id, x);
+            }
+            if self.w5csm2.on {
+                self.w5csm2_entered(id); // Sensational Save (game/w5c_stdm2.rs)
             }
             if self.w3cg.on {
                 self.w3cg_entered(id); // Neverwinter Hydra (game/w3c_g.rs)
@@ -19508,17 +19517,7 @@ impl Game {
                 if self.w5csm2.on && self.w5csm2_web_slings(p, c, x) =>
             {
                 // Printed web-slinging: return the tapped creature as part of the cost (game/w5c_stdm2.rs).
-                if self.obj(x).zone == Zone::Battlefield {
-                    self.move_to(x, Zone::Hand);
-                }
-                self.cast(
-                    p,
-                    c,
-                    CastMode {
-                        alt: true,
-                        ..CastMode::default()
-                    },
-                )
+                self.w5csm2_web_cast(p, c, x)
             }
             (Pending::Priority(p), Action::CastWith(c, x))
                 if self.grpd.web && self.grpd_web_slings(p, c, x) =>

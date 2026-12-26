@@ -47,6 +47,15 @@
 //! - **Becomes a creature type** ([`W5cStdm2Effect::BecomeTypeBaseEot`]): "until end of turn, target
 //!   creature becomes a Citizen with base power and toughness 1/1": the new creature type replaces
 //!   all its creature types (CR 205.1b); card types, supertypes and colors stay.
+//! - **Sensational Save** ([`W5cStdm2Ext::web_counters`]): "If this was cast using web-slinging,
+//!   it enters with X +1/+1 counters on it, where X is the mana value of the returned creature":
+//!   the returned creature's mana value is kept with the spell as web-slinging's cost is paid.
+//! - **Tap and stun the others** ([`W5cStdm2Effect::TapStunUnlessYours`]): "tap X target
+//!   creatures. Put a stun counter on each of those creatures you don't control."
+//! - **A batch trigger** ([`W5cStdm2When::PermanentCardsToYourGraveyard`]): "Whenever one or more
+//!   permanent cards are put into your graveyard from anywhere": once per batch (flushed with the
+//!   other graveyard batches), cards only (not tokens); with [`W5cStdm2If::HasMinusCounter`] as a
+//!   condition checked as it triggers ("while this creature has a -1/-1 counter on it").
 //! - **Enters tapped if it's not your turn** ([`W5cStdm2Ext::enters_tapped_unless_your_turn`]).
 //! - **Healing damage** ([`W5cStdm2Ext::damage_heals_other_damage`]): "If damage would be dealt to
 //!   [this creature], instead that damage is dealt, but all other damage already dealt to him is
@@ -72,6 +81,9 @@ pub struct W5cStdm2Ext {
     /// Its granted combat-damage triggers (`Effect::GrantCombatDamageTrigger`) know "that player":
     /// the damaged player is the trigger's `about`.
     pub granted_that_player: bool,
+    /// Sensational Save: cast with web-slinging, it enters with +1/+1 counters equal to the
+    /// returned creature's mana value.
+    pub web_counters: bool,
     /// "Web-slinging [cost]" printed on the card.
     pub web_slinging: Option<ManaCost>,
     /// "This creature enters tapped if it's not your turn."
@@ -93,6 +105,7 @@ impl W5cStdm2Ext {
             || self.trigger_time_checks
             || self.web_slinging.is_some()
             || self.granted_that_player
+            || self.web_counters
     }
 }
 
@@ -130,6 +143,15 @@ pub enum W5cStdm2If {
     /// You control a creature with power at least N ("attacks while you control a creature with
     /// power 4 or greater"), checked as the trigger triggers.
     YouControlPowerAtLeast(i32),
+    /// The source has a -1/-1 counter on it, checked as the trigger triggers.
+    HasMinusCounter,
+}
+
+/// The lane's triggers (`When::LaneW5cStdm2`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W5cStdm2When {
+    /// "Whenever one or more permanent cards are put into your graveyard from anywhere."
+    PermanentCardsToYourGraveyard,
 }
 
 /// The lane's effects ([`Effect::LaneW5cStdm2`]).
@@ -168,6 +190,16 @@ pub enum W5cStdm2Effect {
     /// The creature in `slot` gets +X/+X until end of turn, X the source's power, as it last
     /// existed on the battlefield if it has left (CR 608.2h).
     PumpBySourcePowerLastKnown(u8),
+    /// Sacrifice the source (an Equipment); if it's sacrificed, trigger number `n` (a reflexive
+    /// "when you do") goes on the stack with the creature it was attached to as `extra`.
+    SacrificeSourceReflexiveWithAttached(usize),
+    /// The creature in `extra` deals `n` damage to the target in `slot` (it's the source even if
+    /// it has left the battlefield since).
+    ExtraDealsDamageToSlot { slot: u8, n: i32 },
+    /// Remove a -1/-1 counter from the source, if it has one.
+    RemoveMinusCounterFromSelf,
+    /// Tap the creature in `slot`; put a stun counter on it if you don't control it.
+    TapStunUnlessYours(u8),
     /// Stagger: until your next turn, damage to "that player" or a permanent they control is
     /// doubled.
     StaggerThatPlayer,
@@ -199,15 +231,20 @@ pub struct W5cStdm2State {
     /// Stagger instances: (the player whose damage is doubled, the controller whose next turn ends
     /// it).
     pub stagger: Vec<(PlayerId, PlayerId)>,
+    /// Spells cast with printed web-slinging: (card, its zone count on the stack, the returned
+    /// creature's mana value).
+    pub web_cast: Vec<(ObjId, u32, u32)>,
+    /// Permanent cards put into each player's graveyard since the last batch.
+    pub permanent_cards_to_graveyard: [bool; MAX_SEATS],
 }
 
 impl Game {
     /// Card `def` is in the game (`Game::note_def_gates`).
     pub(super) fn w5csm2_note_def(&mut self, def: usize) {
         let d = &self.defs[def];
-        self.w5csm2.on |= std::iter::once(d)
-            .chain(d.back.as_deref())
-            .any(|f| f.lp_pb.w5c_stdm2.any());
+        self.w5csm2.on |= std::iter::once(d).chain(d.back.as_deref()).any(|f| {
+            f.lp_pb.w5c_stdm2.any() || f.triggers.iter().any(|t| matches!(t.when, When::LaneW5cStdm2(_)))
+        });
     }
 
     /// Whether damage can't be prevented now (a resolved "this turn" effect).
@@ -256,6 +293,43 @@ impl Game {
                 .cast_modes(p, c, false)
                 .iter()
                 .any(|(a, _)| *a == Action::CastWith(c, x))
+    }
+
+    /// Pays printed web-slinging's cost for `c` (returning `x`) and casts it, keeping the returned
+    /// creature's mana value for Sensational Save.
+    pub(super) fn w5csm2_web_cast(&mut self, p: PlayerId, c: ObjId, x: ObjId) {
+        let mv = self.def_of(x).cost.mana_value();
+        if self.obj(x).zone == Zone::Battlefield {
+            self.move_to(x, Zone::Hand);
+        }
+        self.cast(
+            p,
+            c,
+            CastMode {
+                alt: true,
+                ..CastMode::default()
+            },
+        );
+        if self.def_of(c).lp_pb.w5c_stdm2.web_counters && self.obj(c).zone == Zone::Stack {
+            let zcc = self.obj(c).zcc;
+            self.w5csm2.web_cast.retain(|e| e.0 != c);
+            self.w5csm2.web_cast.push((c, zcc, mv));
+        }
+    }
+
+    /// `id` entered the battlefield: Sensational Save's counters, if it was cast with web-slinging.
+    pub(super) fn w5csm2_entered(&mut self, id: ObjId) {
+        let zcc = self.obj(id).zcc;
+        let Some(pos) = self
+            .w5csm2
+            .web_cast
+            .iter()
+            .position(|e| e.0 == id && e.1 + 1 == zcc)
+        else {
+            return;
+        };
+        let (_, _, mv) = self.w5csm2.web_cast.remove(pos);
+        self.enter_add_counters(id, mv as i32);
     }
 
     /// Printed web-slinging casts `p` could make now (`Game::priority_actions`).
@@ -314,6 +388,26 @@ impl Game {
         self.w5csm2.stagger.retain(|e| e.1 != active);
     }
 
+    /// Card `id` was put into `owner`'s graveyard from another zone.
+    pub(super) fn w5csm2_to_graveyard(&mut self, id: ObjId, owner: PlayerId) {
+        if self.def_of(id).types.is_permanent() {
+            self.w5csm2.permanent_cards_to_graveyard[owner] = true;
+        }
+    }
+
+    /// The batch triggers, once per player whose graveyard got permanent cards.
+    pub(super) fn w5csm2_flush(&mut self) {
+        for p in self.seats() {
+            if std::mem::take(&mut self.w5csm2.permanent_cards_to_graveyard[p]) {
+                self.fire(
+                    p,
+                    When::LaneW5cStdm2(W5cStdm2When::PermanentCardsToYourGraveyard),
+                    None,
+                );
+            }
+        }
+    }
+
     /// The lane's conditions.
     pub(super) fn w5csm2_condition(&self, c: W5cStdm2If, p: PlayerId, src: ObjId) -> bool {
         let most = self
@@ -331,6 +425,10 @@ impl Game {
             }),
             W5cStdm2If::YouHaveMostLife => self.players[p].life >= most,
             W5cStdm2If::YouControlPowerAtLeast(n) => self.creatures(p).any(|c| self.power(c) >= n),
+            W5cStdm2If::HasMinusCounter => {
+                let o = self.obj(src);
+                o.zone == Zone::Battlefield && o.counters < 0
+            }
             W5cStdm2If::Void => {
                 let now = Some(self.turn);
                 self.w5csm2.nonland_left_turn == now || self.w5csm2.warped_turn == now
@@ -346,6 +444,7 @@ impl Game {
                 W5cStdm2If::AttacksPlayerWithMostLife
                     | W5cStdm2If::YouHaveMostLife
                     | W5cStdm2If::YouControlPowerAtLeast(_)
+                    | W5cStdm2If::HasMinusCounter
             ))
         )
     }
@@ -532,6 +631,68 @@ impl Game {
                         keywords: Keywords::NONE,
                         dies: None,
                     });
+                }
+            }
+            W5cStdm2Effect::TapStunUnlessYours(slot) => {
+                let Some(id) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                if self.obj(id).controller == p {
+                    self.run_effect(item, legal, Effect::Tap(slot));
+                } else {
+                    self.run_effect(item, legal, Effect::TapAndStun(slot));
+                }
+            }
+            W5cStdm2Effect::SacrificeSourceReflexiveWithAttached(n) => {
+                let o = self.obj(src);
+                if o.zone != Zone::Battlefield
+                    || item.source_zcc.is_some_and(|z| z != o.zcc)
+                    || self.cant_be_sacrificed(src)
+                {
+                    return;
+                }
+                let creature = o
+                    .attached_to
+                    .filter(|&(c, z)| self.obj(c).zcc == z)
+                    .map(|(c, _)| c);
+                self.move_to(src, Zone::Graveyard);
+                self.sacrificed(src, p);
+                let Some(c) = creature else {
+                    return; // nothing was equipped: no creature to deal the damage
+                };
+                self.triggered.push(StackItem {
+                    source: src,
+                    controller: p,
+                    kind: StackKind::Trigger(n),
+                    targets: Vec::new(),
+                    kicked: false,
+                    flashback: false,
+                    extra: Some(c),
+                    mode: None,
+                    amount: 0,
+                    alt: false,
+                    x: 0,
+                    division: Vec::new(),
+                    source_zcc: None,
+                    about: None,
+                });
+            }
+            W5cStdm2Effect::ExtraDealsDamageToSlot { slot, n } => {
+                let (Some(c), true) = (item.extra, legal.get(slot as usize).copied().unwrap_or(false)) else {
+                    return;
+                };
+                let to = match item.targets.get(slot as usize) {
+                    Some(&Chosen::Player(q)) => Target::Player(q),
+                    Some(&Chosen::Object(id, _)) => Target::Object(id),
+                    None => return,
+                };
+                self.deal_damage(c, to, n);
+            }
+            W5cStdm2Effect::RemoveMinusCounterFromSelf => {
+                let o = self.obj(src);
+                if o.zone == Zone::Battlefield && item.source_zcc.is_none_or(|z| z == o.zcc) && o.counters < 0
+                {
+                    self.obj_mut(src).counters += 1;
                 }
             }
             W5cStdm2Effect::StaggerThatPlayer => {

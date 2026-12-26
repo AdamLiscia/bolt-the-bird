@@ -1220,11 +1220,172 @@ fn hemosymbic_mite_pumps_by_its_power_even_once_gone() {
 }
 
 #[test]
+fn lost_in_the_maze_taps_x_and_stuns_only_the_others() {
+    supported("Lost in the Maze");
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let a = put(&mut g, 1, "Llanowar Elves");
+    let b = put(&mut g, 1, "Serra Angel");
+    let maze = hand(&mut g, 0, "Lost in the Maze");
+    if !can(&g, Action::CastX(maze, 2)) {
+        act(&mut g, Action::Cast(maze));
+    }
+    act(&mut g, Action::CastX(maze, 2));
+    let mut want = vec![mine, a];
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            assert!(!l.contains(&Action::No) || want.is_empty(), "exactly X");
+            if let Some(x) = want.first().copied() {
+                want.remove(0);
+                return Action::Target(obj(x));
+            }
+        }
+        l[0]
+    });
+    assert!(o(&g, mine).tapped && o(&g, a).tapped && !o(&g, b).tapped);
+    assert_eq!((o(&g, mine).stun, o(&g, a).stun), (0, 1), "yours isn't stunned");
+    assert!(g.keywords(mine).has(Keywords::HEXPROOF), "tapped and yours");
+    assert!(!g.keywords(a).has(Keywords::HEXPROOF));
+}
+
+#[test]
+fn scarlet_spider_web_slings_and_enters_with_the_returned_creatures_mana_value() {
+    supported("Scarlet Spider, Ben Reilly");
+    let mut g = with_lands(2, &["Mountain", "Forest"]);
+    let angel = put(&mut g, 0, "Serra Angel");
+    g.objects[angel.0 as usize].tapped = true;
+    let spider = hand(&mut g, 0, "Scarlet Spider, Ben Reilly");
+    assert!(!can(&g, Action::Cast(spider)), "{{1}}{{R}}{{G}} with two lands");
+    act(&mut g, Action::CastWith(spider, angel));
+    settle(&mut g);
+    assert_eq!(zone(&g, angel), Zone::Hand);
+    assert_eq!(o(&g, spider).counters, 5, "Serra Angel's mana value");
+    // Cast normally: no counters.
+    let mut g = game2();
+    let spider = hand(&mut g, 0, "Scarlet Spider, Ben Reilly");
+    cast_at(&mut g, Action::Cast(spider), vec![]);
+    assert_eq!(o(&g, spider).counters, 0);
+}
+
+#[test]
+fn moonshadow_sheds_a_counter_per_batch_of_permanent_cards_to_your_graveyard() {
+    supported("Moonshadow");
+    let mut g = game2();
+    for _ in 0..4 {
+        put(&mut g, 0, "Swamp");
+    }
+    let m = hand(&mut g, 0, "Moonshadow");
+    cast_at(&mut g, Action::Cast(m), vec![]);
+    assert_eq!((g.power(m), g.toughness(m)), (1, 1), "six -1/-1 counters");
+    // A creature card dies: one counter off.
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let murder = hand(&mut g, 0, "Murder");
+    cast_at(&mut g, Action::Cast(murder), vec![obj(bears)]);
+    assert_eq!(
+        g.power(m),
+        2,
+        "the Bears: one counter (Murder isn't a permanent card)"
+    );
+    // An opponent's card going to their graveyard doesn't count.
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_at(&mut g, Action::Cast(bolt), vec![obj(theirs)]);
+    assert_eq!(g.power(m), 2);
+    // No -1/-1 counter left: nothing more (it can't become 8/8).
+    g.objects[m.0 as usize].counters = 0;
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let murder = hand(&mut g, 0, "Murder");
+    cast_at(&mut g, Action::Cast(murder), vec![obj(bears)]);
+    assert_eq!(g.power(m), 7);
+}
+
+#[test]
+fn sunfire_torch_is_sacrificed_for_the_equipped_creature_to_deal_two() {
+    supported("Sunfire Torch");
+    for yes in [true, false] {
+        let mut g = game2();
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let torch = put(&mut g, 0, "Sunfire Torch");
+        act(&mut g, Action::Activate(torch, 0));
+        run(&mut g, pick(vec![obj(bears)]));
+        assert_eq!(g.power(bears), 3);
+        advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(0)));
+        act(&mut g, Action::Attack(bears));
+        act(&mut g, Action::FinishAttacks);
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Target(Target::Player(1))) {
+                return Action::Target(Target::Player(1));
+            }
+            if l.contains(&Action::Yes) {
+                return if yes { Action::Yes } else { Action::No };
+            }
+            l[0]
+        });
+        let want = if yes { 38 } else { 40 };
+        assert_eq!(life(&g)[1], want, "before combat damage");
+        assert_eq!(zone(&g, torch) == Zone::Graveyard, yes);
+    }
+}
+
+#[test]
 fn every_lane_w5_stdm2_card_is_supported() {
     for name in bolt_cards::scripts::W5_STDM2_SCRIPTED {
         supported(name);
     }
-    // Still parked (each needs more than these pieces): see the lane report.
+    // Still parked (each needs more than these pieces):
+    // Deadly Cover-Up: [needs:cost][needs:other] collect evidence; search graveyard, hand and library for the same name.
+    // Jace's Machinations: [needs:other] loyalty abilities at instant speed.
+    // Storm, Windrider: [needs:other] fliers can't attack you or block; a trigger on what a spell targets.
+    // Uldaros Theorix: [needs:copy] cast copies of exiled cards within a total mana value.
+    // Pinnacle Starcage: [needs:other] mass exile until it leaves, then those cards to graveyards for Robots.
+    // Q, Stacking the Deck: [needs:copy] a granted copy ability on an exiled card.
+    // Hydro-Man, Fluid Felon: [needs:other] becomes a land with a mana ability until your next turn.
+    // The Legend of Roku // Avatar Roku: [needs:multiplayer] ExileTopToPlayAll's window closes early with 3+ players.
+    // Abhorrent Oculus: [needs:cost][needs:other] exile six graveyard cards as a cost; manifest dread each opponent's upkeep.
+    // Zack Fair: [needs:other] move all its counters and an Equipment to the target as it's sacrificed.
+    // Vren, the Relentless: [needs:count][needs:token=1/1 black Rat creature token with "This token gets +1/+1 for each other Rat you control"].
+    // Thorin, Mountain-king: [needs:choice] attach any number of target Equipment.
+    // Chandra, Chill of Compliance: [needs:branch] conditional surveil to hand.
+    // Garruk, Veiled Butcher: [needs:branch][needs:count][needs:multiplayer] sacrifice-gated token; per-opponent discard count.
+    // Chandra, Spark Hunter: [needs:branch][needs:other][needs:token=3/2 colorless Vehicle artifact with crew 1].
+    // North Wind Avatar: [needs:other] cards from outside the game.
+    // Carnage, Crimson Chaos: [needs:other] lasting granted must-attack and sacrifice-on-damage on the returned creature.
+    // The Last Ronin's Technique: [needs:token=1/1 W Ninja Turtle Spirit creature][needs:branch].
+    // Oblivious Bookworm: [needs:branch] no record of a permanent entering face down or being turned face up this turn.
+    // Elektra, Daughter of the Hand: [needs:cost] sneak for creatures (enters tapped and attacking).
+    // Sanctum Lurker: [needs:other] planeswalkers not dying at 0 loyalty; empower.
+    // Syr Vondam, Sunstar Exemplar: [needs:other] "dies or is put into exile" triggers.
+    // Dr. Joseph M'Benga: [needs:counters] doubling every kind of counter put on your creatures.
+    // Town Greeter: [needs:choice][needs:branch] take a land from the milled cards; 2 life for a Town.
+    // Chandra, Torch of Defiance: [needs:zone-cast] "you may cast that card. If you don't" during resolution.
+    // Cecil, Dark Knight // Cecil, Redeemed Paladin: [needs:branch] half your starting life; transform on that much life lost.
+    // Anzrag's Rampage: [needs:count][needs:zone-cast] artifacts to graveyards this turn; an exiled creature onto the battlefield.
+    // Dark Leo & Shredder: [needs:other][needs:token=1/1 B Ninja] sneak on a permanent.
+    // Zhao, the Moon Slayer: [needs:counters] a counter-gated Blood Moon.
+    // Captain Jean-Luc Picard: [needs:other] search a Spacecraft onto the battlefield with seven charge counters.
+    // Simulacrum Synthesizer: [needs:other] a triggering slot checked only as it triggers.
+    // Mosswood Dreadknight // Dread Whispers: [needs:zone-cast] cast from the graveyard as an Adventure.
+    // Ajani Unrelenting: [needs:other] "whenever you activate a loyalty ability".
+    // Fireglass Mentor: [needs:other] "your second main phase" (once a turn, not each postcombat main); play it this turn only.
+    // Laughing Jasper Flint: [needs:count][needs:zone-cast] exile X of an opponent's cards and play them.
+    // Dredger's Insight: [needs:other] "cards leave your graveyard" on any turn.
+    // Scout for Survivors: [needs:counters] up to three targets with a total mana value cap.
+    // The Enigma Jewel // Locus of Enlightenment: [needs:cost] craft; mana only for activated abilities.
+    // Roaring Furnace // Steaming Sauna: [needs:other] no maximum hand size and an end-step draw.
+    // The Legend of Kuruk // Avatar Kuruk: [needs:cost][needs:token=1/1 colorless Spirit with "This token can't block or be blocked by non-Spirit creatures."].
+    // Bristlebud Farmer: [needs:branch] sacrifice a Food, mill three, return a permanent card.
+    // U.S.S. Enterprise-D, Galaxy-Class: [needs:counters] charge counters put on it the first time each turn.
+    // Ajani, Outland Chaperone: [needs:count] top X cards, X your life total.
+    // Aang's Iceberg: [needs:cost] waterbend as an activation cost.
+    // Weapons Manufacturing: [needs:token=colorless artifact named Munitions, "When this token leaves the battlefield, it deals 2 damage to any target."].
+    // Nexus of Becoming: [needs:copy] a token copy of a card in hand as a 3/3 Golem artifact.
+    // Sorceress's Schemes: [needs:other] an exile-zone target.
+    // Adagia, Windswept Bastion: [needs:copy] a token copy "except it's legendary".
+    // Nog, Ambitious Cadet: [needs:other] level-up type changes with gained abilities.
+    // Aang, Swift Savior // Aang and La, Ocean's Fury: [needs:cost] waterbend activation cost; airbend on a creature or spell.
+    // Proft, Sinister Mastermind: [needs:cost] "can't cast unless seven or more cards in your graveyard" must hold on every cast path.
 }
 
 /// Only this lane's cards use core lane stdm2's pieces (`Effect::LaneW5cStdm2`,

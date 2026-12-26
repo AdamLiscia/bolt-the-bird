@@ -18,7 +18,8 @@ use bolt_core::effect::{
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{
     Ability, Action, Activated, CardDef, CommanderOptions, Effect, Game, Keywords, ManaCost, ObjId, Pending,
-    Step, Target, W5cSmallKinds, W5cStdm2Effect, W5cStdm2If, W5cStdm2Only, W5cStdm2Static, Zone,
+    Step, Target, W5cSmallKinds, W5cStdm2Effect, W5cStdm2If, W5cStdm2Only, W5cStdm2Static, W5cStdm2When,
+    Zone,
 };
 use common::act;
 
@@ -662,4 +663,65 @@ fn note_the_hand_then_a_reflexive_trigger_per_nonland_discard() {
     cast_made_up(&mut g, d, vec![]);
     assert_eq!(g.players[0].hand.len(), 1, "one nonland card discarded: draw one");
     assert_eq!(g.players[0].library.len(), n - 1);
+}
+
+#[test]
+fn a_batch_of_permanent_cards_to_your_graveyard_triggers_once() {
+    let mut g = game_with(2, 1);
+    let mut d = CardDef::creature("Test Shade", "{0}", 1, 1, Keywords::NONE);
+    d.triggers.push(Trigger {
+        when: When::LaneW5cStdm2(W5cStdm2When::PermanentCardsToYourGraveyard),
+        ability: Ability::new(vec![], vec![gain(1)]),
+    });
+    let def = made_up(&mut g, d);
+    put_def(&mut g, 0, def);
+    assert!(g.w5csm2.on);
+    let mill2 = sorcery(
+        "Test Mill",
+        "{0}",
+        vec![],
+        vec![Effect::Mill { who: Who::You, n: 2 }],
+    );
+    cast_made_up(&mut g, mill2, vec![]);
+    assert_eq!(g.players[0].life, 41, "two Plains, one trigger");
+    let opt = sorcery("Test Cantrip", "{0}", vec![], vec![]);
+    cast_made_up(&mut g, opt, vec![]);
+    assert_eq!(g.players[0].life, 41, "a sorcery card isn't a permanent card");
+}
+
+#[test]
+fn tap_all_targets_stun_only_the_others() {
+    let mut g = game_with(2, 1);
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let e = vec![
+        lane(W5cStdm2Effect::TapStunUnlessYours(0)),
+        lane(W5cStdm2Effect::TapStunUnlessYours(1)),
+    ];
+    let both = sorcery("Test Freeze", "{0}", vec![Filter::CREATURE, Filter::CREATURE], e);
+    cast_made_up(&mut g, both, vec![Target::Object(mine), Target::Object(theirs)]);
+    assert!(g.objects[mine.0 as usize].tapped && g.objects[theirs.0 as usize].tapped);
+    assert_eq!(
+        (g.objects[mine.0 as usize].stun, g.objects[theirs.0 as usize].stun),
+        (0, 1)
+    );
+}
+
+#[test]
+fn discard_a_legendary_card_as_a_cost() {
+    let mut g = game_with(2, 1);
+    let mut d = CardDef::creature("Test Cell", "{0}", 1, 1, Keywords::NONE);
+    let mut a = ability(vec![], vec![gain(2)]);
+    a.w5csm2_discard_legendary = true;
+    d.activated.push(a);
+    let def = made_up(&mut g, d);
+    let x = put_def(&mut g, 0, def);
+    let plain = g.add_card(0, cid("Grizzly Bears"), Zone::Hand);
+    let legend = g.add_card(0, cid("Lightning, Army of One"), Zone::Hand);
+    assert!(!can(&g, Action::ActivateWith(x, 0, plain)));
+    assert!(!can(&g, Action::Activate(x, 0)));
+    act(&mut g, Action::ActivateWith(x, 0, legend));
+    run(&mut g, first);
+    assert_eq!(zone(&g, legend), Zone::Graveyard);
+    assert_eq!(g.players[0].life, 42);
 }

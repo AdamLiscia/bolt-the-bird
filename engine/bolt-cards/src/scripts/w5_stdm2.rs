@@ -9,7 +9,7 @@ use bolt_core::game::w3c_a::{W3cACount, W3cAWhat, W3cAWho};
 use bolt_core::{W3cBCond, W3cBEffect, W3cHCount, W3cHEffect, W3cHFrom};
 use bolt_core::{
     W3cDAmount, W3cDCount, W3cHKinds, W4cSmallEffect, W5cM4Count, W5cPost1Cond, W5cSmallKinds,
-    W5cStdm2Effect, W5cStdm2If, W5cStdm2Only, W5cStdm2Static,
+    W5cStdm2Effect, W5cStdm2If, W5cStdm2Only, W5cStdm2Static, W5cStdm2When,
 };
 
 fn lane(e: W5cStdm2Effect) -> Effect {
@@ -410,7 +410,61 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::BecomesTapped, vec![other], vec![lane(W5cStdm2Effect::PumpBySourcePowerLastKnown(0))]);
             },
         ),
+        // X as cast, remembered by the enters trigger (lane cond's flag); exactly X slots.
+        "Lost in the Maze" => s(
+            &[
+                "When this enchantment enters, tap X target creatures. Put a stun counter on each of those creatures you don't control.",
+                "Tapped creatures you control have hexproof.",
+            ],
+            |d, _| {
+                d.lp_pb.w5c_cond.enters_x_last_known = true;
+                const SLOTS: u8 = 20;
+                let effects = (0..SLOTS).map(|i| lane(W5cStdm2Effect::TapStunUnlessYours(i))).collect();
+                let mut a = Ability::new(vec![CREATURE; SLOTS as usize], effects);
+                a.targets_exactly_x = true;
+                d.triggers.push(Trigger { when: When::Enters, ability: a });
+                static_on(d, Scope::YourTappedCreatures, false, Keywords::HEXPROOF);
+            },
+        ),
+        "Moonshadow" => s(
+            &[
+                "This creature enters with six -1/-1 counters on it.",
+                "Whenever one or more permanent cards are put into your graveyard from anywhere while this creature has a -1/-1 counter on it, remove a -1/-1 counter from this creature.",
+            ],
+            |d, _| {
+                d.mana_ext.enters_with_minus_counters = 6;
+                d.lp_pb.w5c_stdm2.trigger_time_checks = true;
+                let when = When::LaneW5cStdm2(W5cStdm2When::PermanentCardsToYourGraveyard);
+                let has = Condition::W5cStdm2(W5cStdm2If::HasMinusCounter);
+                conditional(d, when, has, vec![], vec![lane(W5cStdm2Effect::RemoveMinusCounterFromSelf)]);
+            },
+        ),
+        // The granted attack trigger as an Equipment trigger; the equipped creature deals the damage.
+        "Sunfire Torch" => s(
+            &[
+                "Equipped creature gets +1/+0 and has \"Whenever this creature attacks, you may sacrifice Sunfire Torch. When you do, this creature deals 2 damage to any target.\"",
+                "Equip {1}",
+            ],
+            |d, _| {
+                attached(d, false, 1, 0, Keywords::NONE);
+                let reflexive = d.triggers.len() + 1;
+                may(d, When::EquippedAttacks, vec![], vec![lane(W5cStdm2Effect::SacrificeSourceReflexiveWithAttached(reflexive))]);
+                let deal = lane(W5cStdm2Effect::ExtraDealsDamageToSlot { slot: 0, n: 2 });
+                on(d, When::Never, vec![Filter::ANY], vec![deal]);
+                equip(d, "{1}");
+            },
+        ),
         // ---- printed web-slinging ----
+        "Scarlet Spider, Ben Reilly" => s(
+            &[
+                "Web-slinging {R}{G}",
+                "Sensational Save \u{2014} If Scarlet Spider was cast using web-slinging, he enters with X +1/+1 counters on him, where X is the mana value of the returned creature.",
+            ],
+            |d, _| {
+                d.lp_pb.w5c_stdm2.web_slinging = ManaCost::parse("{R}{G}");
+                d.lp_pb.w5c_stdm2.web_counters = true;
+            },
+        ),
         "Spider-Sense" => s(
             &["Web-slinging {U}", "Counter target instant spell, sorcery spell, or triggered ability."],
             |d, _| {
@@ -486,4 +540,8 @@ pub const W5_STDM2_SCRIPTED: &[&str] = &[
     "Secret Identity",
     "Solitary Cell",
     "Hemosymbic Mite",
+    "Lost in the Maze",
+    "Scarlet Spider, Ben Reilly",
+    "Moonshadow",
+    "Sunfire Torch",
 ];
