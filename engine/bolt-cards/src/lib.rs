@@ -1451,6 +1451,7 @@ mod tests {
             scripts::W5_META2_SCRIPTED,
             scripts::W5_NP_SCRIPTED,
             scripts::W5_META1_SCRIPTED,
+            scripts::W5_COND_SCRIPTED,
             scripts::W4_C_P2_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,

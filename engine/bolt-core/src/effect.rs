@@ -321,6 +321,9 @@ pub struct Filter {
     pub w5c_meta5: crate::game::w5c_meta5::W5cMeta5Target,
     /// Push 5 core, lane meta3: one more restriction (game/w5c_meta3.rs), in `Game::filter_extras_ok`.
     pub w5c_meta3: crate::game::w5c_meta3::W5cMeta3Only,
+    /// Push 5 core, lane cond: one more check on the object, in `Game::filter_extras_ok`
+    /// (game/w5c_cond.rs).
+    pub w5c_cond: crate::game::w5c_cond::W5cCondCheck,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -516,6 +519,7 @@ impl Filter {
         w5c_meta3: crate::game::w5c_meta3::W5cMeta3Only::Any,
         w4c_p910_first_targets_graveyard: false,
         w5c_meta5: crate::game::w5c_meta5::W5cMeta5Target::None,
+        w5c_cond: crate::game::w5c_cond::W5cCondCheck::None,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4234,6 +4238,8 @@ pub enum Effect {
     LaneW5cMeta4(crate::game::w5c_meta4::W5cM4Effect),
     /// Push 5 core, lane meta1: the Standard meta decks' last pieces (game/w5c_meta.rs).
     LaneW5cMeta(crate::game::w5c_meta::W5cMetaEffect),
+    /// Push 5 core, lane cond (game/w5c_cond.rs).
+    LaneW5cCond(crate::game::w5c_cond::W5cCondEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5681,6 +5687,12 @@ pub enum Condition {
     W5cMeta5(crate::game::w5c_meta5::W5cMeta5If),
     /// Push 5 core, lane meta1: animated for good by its own ability (game/w5c_meta.rs).
     W5cMeta(crate::game::w5c_meta::W5cMetaCond),
+    /// Push 5 core, lane cond: monarch, toughness, tokens, life and creature comparisons
+    /// (game/w5c_cond.rs).
+    W5cCond(crate::game::w5c_cond::W5cCondIf),
+    /// Push 5 core, lane cond: the inner condition doesn't hold ("if no creatures died this turn").
+    /// Only for conditions about the game as it is (game/w5c_cond.rs).
+    W5cCondNot(Box<Condition>),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

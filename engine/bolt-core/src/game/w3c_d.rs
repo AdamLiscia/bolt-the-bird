@@ -50,6 +50,8 @@ pub enum W3cDCond {
     YouCastNoncreatureThisTurn,
     /// Push 5 core, lane meta4 (game/w5c_meta4.rs).
     W5cMeta4(crate::game::w5c_meta4::W5cM4Cond),
+    /// Push 5 core, lane cond (game/w5c_cond.rs).
+    W5cCond(crate::game::w5c_cond::W5cCondCost),
 }
 
 /// "... for each ..." (see [`W3cDAmount::Per`]). "You" is the player casting the spell.
@@ -122,6 +124,9 @@ pub enum W3cDSpells {
     TargetsSource,
     /// Spells that target a permanent with this subtype the change's controller controls (Kopala).
     TargetsYour(&'static str),
+    /// Push 5 core, lane cond: spells that target an object passing the check, about the change's
+    /// controller ("Spells you cast that target a creature", game/w5c_cond.rs).
+    W5cTargets(crate::game::w5c_cond::W5cCondCheck),
 }
 
 /// Whose spells a permanent's lane D cost change is about, from its controller's side.
@@ -302,7 +307,10 @@ fn w3cd_cost_colors(cost: &ManaCost) -> [bool; 5] {
 impl W3cDSpells {
     /// Whether a spell's being one of these depends on its targets.
     fn by_target(self) -> bool {
-        matches!(self, W3cDSpells::TargetsSource | W3cDSpells::TargetsYour(_))
+        matches!(
+            self,
+            W3cDSpells::TargetsSource | W3cDSpells::TargetsYour(_) | W3cDSpells::W5cTargets(_)
+        )
     }
 }
 
@@ -313,7 +321,7 @@ impl W3cDAmount {
             self,
             W3cDAmount::If(W3cDCond::TargetsDamagedCreature, _)
                 | W3cDAmount::Per(W3cDCount::PowerOfTarget, _)
-        )
+        ) || matches!(self, W3cDAmount::If(W3cDCond::W5cCond(c), _) if c.by_target())
     }
 }
 
@@ -454,6 +462,7 @@ impl Game {
             }),
             W3cDCond::YouControlYourCommander => self.lpj_controls_commander(p),
             W3cDCond::W5cMeta4(c) => self.w5cm4_condition(p, c),
+            W3cDCond::W5cCond(c) => self.w5ccond_cost(p, c, targets), // game/w5c_cond.rs
         }
     }
 
@@ -630,6 +639,10 @@ impl Game {
             W3cDSpells::TargetsSource => {
                 let z = self.obj(source).zcc;
                 targets.contains(&Chosen::Object(source, z))
+            }
+            W3cDSpells::W5cTargets(check) => {
+                let you = self.obj(source).controller;
+                self.w5ccond_targets(check, you, targets) // game/w5c_cond.rs
             }
             W3cDSpells::TargetsYour(sub) => {
                 let you = self.obj(source).controller;

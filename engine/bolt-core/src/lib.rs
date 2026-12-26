@@ -131,6 +131,7 @@ pub use game::w5c_meta5::{
     W5cMeta5Cond, W5cMeta5Count, W5cMeta5Effect, W5cMeta5Ext, W5cMeta5If, W5cMeta5Reveal, W5cMeta5Target,
 };
 pub use game::w5c_meta6::{W5cMeta6Ask, W5cMeta6Effect, W5cMeta6Ext, W5cMeta6When};
+pub use game::w5c_cond::{W5cCondCheck, W5cCondCost, W5cCondEffect, W5cCondExt, W5cCondIf};
 pub use game::w5c_small::{
     W5cSmallCond, W5cSmallDiscard, W5cSmallEffect, W5cSmallExt, W5cSmallKinds, W5cSmallWhen,
 };

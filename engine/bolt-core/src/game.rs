@@ -228,6 +228,8 @@ pub mod w5c_meta3;
 pub mod w5c_meta4;
 // Push 5 core, lane meta1: the Standard meta decks' last pieces (game/w5c_meta.rs).
 pub mod w5c_meta;
+// Push 5 core, lane cond: conditions, target checks, cost reductions (game/w5c_cond.rs).
+pub mod w5c_cond;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3790,6 +3792,8 @@ pub struct Game {
     pub w5cm4: w5c_meta4::W5cMeta4State,
     /// Push 5 core, lane meta1's state (game/w5c_meta.rs).
     pub w5cm: w5c_meta::W5cMetaState,
+    /// Push 5 core, lane cond's state (game/w5c_cond.rs).
+    pub w5ccond: w5c_cond::W5cCondState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4326,6 +4330,7 @@ impl Game {
             w5cm3: w5c_meta3::W5cMeta3State::default(),
             w5cm4: w5c_meta4::W5cMeta4State::default(),
             w5cm: w5c_meta::W5cMetaState::default(),
+            w5ccond: w5c_cond::W5cCondState::default(),
         }
     }
 
@@ -4548,6 +4553,7 @@ impl Game {
         self.w5cm3_note_def(def); // game/w5c_meta3.rs
         self.w5cm4_note_def(def); // game/w5c_meta4.rs
         self.w5cm_note_def(def); // game/w5c_meta.rs
+        self.w5ccond_note_def(def); // game/w5c_cond.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -7028,7 +7034,14 @@ impl Game {
             {
                 continue;
             }
+            // "unless they're mana abilities" on the creature it's granted to (game/w5c_cond.rs).
+            let nonmana_stopped = self.w5ccond.on && self.w5ccond_nonmana_stopped(c);
             for (n, a) in self.def_of(aura).activated.iter().enumerate() {
+                if nonmana_stopped
+                    && !(a.ability.targets.is_empty() && a.ability.effects.iter().any(Game::adds_mana))
+                {
+                    continue;
+                }
                 if a.granted_to_attached
                     && (!a.tap_attached || self.can_tap(c))
                     && (!a.untap_attached || self.can_untap_for_cost(c))
@@ -10776,6 +10789,13 @@ impl Game {
             // Lane PB: "When this enters" abilities that exist only with more than two players.
             let mp_enters = when == When::MpPbEnters && enters && self.n_players() > 2;
             if (when == When::Dies && dies) || (when == When::Enters && enters) || own_death || mp_enters {
+                // The X it was cast with, or whether it was kicked and which object entered,
+                // remembered (game/w5c_cond.rs); 0 and 0 for every other card.
+                let (x, w5c_amount) = if self.w5ccond.on && when == When::Enters && enters {
+                    self.w5ccond_enters_x(id)
+                } else {
+                    (0, 0)
+                };
                 self.triggered.push(StackItem {
                     source: id,
                     controller,
@@ -10785,9 +10805,9 @@ impl Game {
                     flashback: false,
                     extra: None,
                     mode: None,
-                    amount: 0,
+                    amount: w5c_amount,
                     alt: false,
-                    x: 0,
+                    x,
                     division: Vec::new(),
                     source_zcc: None,
                     about: None,
@@ -11600,6 +11620,9 @@ impl Game {
     /// The filter restrictions lane d3 added (color, nonartifact, spell mana value and types, what a
     /// spell or ability targets). Each is off by default, so filters without them pass.
     fn filter_extras_ok(&self, f: &Filter, controller: PlayerId, id: ObjId) -> bool {
+        if f.w5c_cond != w5c_cond::W5cCondCheck::None && !self.w5ccond_check(f.w5c_cond, controller, id) {
+            return false; // game/w5c_cond.rs
+        }
         if f.lppa_owner_poison_at_least > 0
             && self.players[self.obj(id).owner].poison < f.lppa_owner_poison_at_least
         {
@@ -15620,6 +15643,8 @@ impl Game {
             let o = self.obj(id);
             if (o.loyalty_turn == self.turn && self.turn > 0 && !self.loyalty_use_left(id))
                 || self.activation_stopped(id)
+                || (self.w5ccond.on && self.w5ccond_nonmana_stopped(id))
+            // game/w5c_cond.rs
             {
                 continue;
             }
@@ -15989,6 +16014,9 @@ impl Game {
                 }
                 if self.w4cp2.on && self.w4cp2_lost_activated(id, n) {
                     continue; // given, and lost again (game/w4c_p2.rs)
+                }
+                if self.w5ccond.on && self.w5ccond_nonmana_stopped(id) && !self.is_mana_ability(id, n) {
+                    continue; // "unless they're mana abilities" (game/w5c_cond.rs)
                 }
                 if self.lacks_chapter_activated(id, n) {
                     continue; // Urza's Saga: not until its chapter grants it
@@ -36638,6 +36666,7 @@ impl Game {
             Effect::LaneW5cMeta3(e) => self.w5cm3_effect(item, legal, e),     // game/w5c_meta3.rs
             Effect::LaneW5cMeta4(e) => self.w5cm4_effect(item, e),            // game/w5c_meta4.rs
             Effect::LaneW5cMeta(e) => self.w5cm_effect(item, legal, e),       // game/w5c_meta.rs
+            Effect::LaneW5cCond(e) => self.w5ccond_effect(item, e),           // game/w5c_cond.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40582,6 +40611,15 @@ impl Game {
             Some(Condition::W5cSmall(c)) => self.w5cs_condition(*c, controller, source, None), // game/w5c_small.rs
             Some(Condition::W5cMeta5(c)) => self.w5cm5_condition(*c, controller, source), // game/w5c_meta5.rs
             Some(Condition::W5cMeta(c)) => self.w5cm_condition(*c, source),          // game/w5c_meta.rs
+            Some(Condition::W5cCond(c)) => self.w5ccond_condition(*c, controller), // game/w5c_cond.rs
+            Some(Condition::W5cCondNot(c)) => {
+                // game/w5c_cond.rs: the inner condition doesn't hold.
+                let inner = Ability {
+                    condition: Some((**c).clone()),
+                    ..Ability::default()
+                };
+                !self.condition_holds(&inner, controller, source)
+            }
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
