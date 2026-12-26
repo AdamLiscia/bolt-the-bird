@@ -16187,7 +16187,7 @@ impl Game {
                         && self.lppb_red_noncombat_this_turn(p) < a.lppb_min_red_noncombat_damage as i32)
                     || self.lpv_activation_blocked(p, id, &a.lp_v) // lane V
                     || self.players[p].life < a.life
-                    || (!self.can_pay_for(
+                    || !(self.can_pay_for(
                         p,
                         // Lane F's equip costs (game/lp_f.rs), for the best target.
                         &self.lpf_equip_cost(p, id, a, self.s13_ability_cost(
@@ -16220,7 +16220,7 @@ impl Game {
                         ), None),
                         uses_self.then_some(id),
                         PayFor::Ability(id),
-                    ) && !(self.w5cc2.on && self.w5cc2_ability_payable(p, id, a))) // waterbend (game/w5c_cost2.rs)
+                    ) || (self.w5cc2.on && self.w5cc2_ability_payable(p, id, a))) // waterbend (game/w5c_cost2.rs)
                     || (!a.sacrifice_mv_x
                         && !a.x_from_victim_mana_value // Kozilek: checked per discard below
                         && !a.grow_sacrifice_x_artifacts // Ruthless Technomancer: checked per X below
