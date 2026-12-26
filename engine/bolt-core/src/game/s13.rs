@@ -91,6 +91,9 @@ impl Game {
         if a.w5c_power_up {
             cost = self.w5cstd1_power_up_cost(p, source, cost); // power-up (game/w5c_std1.rs)
         }
+        if a.w5c_cost2.waterbend && self.w5cc2.on {
+            cost = self.w5cc2_ability_cost(source, cost); // waterbend's helpers (game/w5c_cost2.rs)
+        }
         if self.s13_spend_any_color(p) {
             cost = Game::s13_colored_as_generic(cost);
         }

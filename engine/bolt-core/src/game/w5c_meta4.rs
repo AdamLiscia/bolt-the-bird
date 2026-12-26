@@ -100,6 +100,8 @@ pub enum W5cM4Kind {
     Subtype(&'static str),
     /// Of this color (WUBRG index).
     Color(u8),
+    /// Push 5 core, lane cost2: a land, a legendary creature, a nonland permanent (game/w5c_cost2.rs).
+    W5cCost2(crate::game::w5c_cost2::W5cCost2Kind),
 }
 
 /// What paying does to the objects.
@@ -244,6 +246,7 @@ impl Game {
                 }
             }
             W5cM4Kind::Color(k) => self.colors_of(x)[k as usize],
+            W5cM4Kind::W5cCost2(k) => self.w5cc2_kind(x, k, permanent), // game/w5c_cost2.rs
         }
     }
 

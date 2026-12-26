@@ -1608,6 +1608,7 @@ impl Game {
         if self.obj(card).kicked
             && self.w5cstd1_teamwork(card) == 0
             && !(self.w5cm4.on && self.w5cm4_kicked_is_not_kicker(card))
+            && !(self.w5cc2.on && self.w5cc2_kicked_is_not_kicker(card))
         {
             // (a spell cast using teamwork, or that collected evidence, is marked kicked, but
             // isn't: game/w5c_std1.rs, game/w5c_meta4.rs)

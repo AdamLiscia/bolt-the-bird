@@ -41,6 +41,9 @@ pub enum ObjectsCost {
     /// Push 5 core, lane meta4: the objects for the source spell's object cost; `need` is how many
     /// or their total mana value (game/w5c_meta4.rs).
     W5cMeta4,
+    /// Push 5 core, lane cost2: the artifacts and creatures tapped to help pay the source's waterbend,
+    /// each paying {1} (game/w5c_cost2.rs).
+    W5cCost2Waterbend,
 }
 
 /// Lane S's round-16 state on [`Game`].
@@ -212,6 +215,7 @@ impl Game {
             ObjectsCost::GrPcWaterbend => self.grpc_waterbend_options(p, chosen),             // the Unagi
             ObjectsCost::W5cStd1Teamwork => self.w5cstd1_teamwork_options(p, source, chosen), // teamwork
             ObjectsCost::W5cMeta4 => self.w5cm4_options(p, source, chosen), // game/w5c_meta4.rs
+            ObjectsCost::W5cCost2Waterbend => self.w5cc2_options(p, chosen), // game/w5c_cost2.rs
         }
     }
 
@@ -308,9 +312,10 @@ impl Game {
             ObjectsCost::LpEcAltTap => self.lpec_alt_picked(p, source, 1, chosen),
             ObjectsCost::LpEcAltReturn => self.lpec_alt_picked(p, source, 2, chosen),
             ObjectsCost::LpPaSacrificeForX(x) => self.lppa_cast_x_with(p, source, x, chosen[0]),
-            ObjectsCost::GrPcWaterbend => {}   // answered in game/gr_pc.rs
-            ObjectsCost::W5cStd1Teamwork => {} // answered in game/w5c_std1.rs
-            ObjectsCost::W5cMeta4 => {}        // answered in game/w5c_meta4.rs
+            ObjectsCost::GrPcWaterbend => {}     // answered in game/gr_pc.rs
+            ObjectsCost::W5cStd1Teamwork => {}   // answered in game/w5c_std1.rs
+            ObjectsCost::W5cMeta4 => {}          // answered in game/w5c_meta4.rs
+            ObjectsCost::W5cCost2Waterbend => {} // answered in game/w5c_cost2.rs
         }
     }
 

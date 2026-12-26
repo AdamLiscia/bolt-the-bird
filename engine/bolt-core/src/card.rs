@@ -615,6 +615,8 @@ pub struct Activated {
     /// Core lane mass (cards push 4): "Remove X [kind] counters from this" in the cost, X from 0 to
     /// as many as it has (`Action::ActivateX`).
     pub w4c_mass_remove_x_kind_counters: bool,
+    /// Push 5 core, lane cost2: waterbend, and sacrifice and exile costs (game/w5c_cost2.rs).
+    pub w5c_cost2: crate::game::w5c_cost2::W5cCost2Act,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -4422,6 +4424,8 @@ pub struct LpPbExt {
     pub w5c_cond: crate::game::w5c_cond::W5cCondExt,
     /// Push 5 core, lane post1 (game/w5c_post1.rs).
     pub w5c_post1: crate::game::w5c_post1::W5cPost1Ext,
+    /// Push 5 core, lane cost2 (game/w5c_cost2.rs).
+    pub w5c_cost2: crate::game::w5c_cost2::W5cCost2Ext,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).

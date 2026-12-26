@@ -232,6 +232,8 @@ pub mod w5c_meta;
 pub mod w5c_cond;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
+// Push 5 core, lane cost2: waterbend, web-slinging and sneak casts, cost conditions (game/w5c_cost2.rs).
+pub mod w5c_cost2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3801,6 +3803,8 @@ pub struct Game {
     pub w5ccond: w5c_cond::W5cCondState,
     /// Push 5 core, lane post1's state (game/w5c_post1.rs).
     pub w5cp1: w5c_post1::W5cPost1State,
+    /// Push 5 core, lane cost2's state (game/w5c_cost2.rs).
+    pub w5cc2: w5c_cost2::W5cCost2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4339,6 +4343,7 @@ impl Game {
             w5cm: w5c_meta::W5cMetaState::default(),
             w5ccond: w5c_cond::W5cCondState::default(),
             w5cp1: w5c_post1::W5cPost1State::default(),
+            w5cc2: w5c_cost2::W5cCost2State::default(),
         }
     }
 
@@ -4563,6 +4568,7 @@ impl Game {
         self.w5cm_note_def(def); // game/w5c_meta.rs
         self.w5ccond_note_def(def); // game/w5c_cond.rs
         self.w5cp1_note_def(def); // game/w5c_post1.rs
+        self.w5cc2_note_def(def); // game/w5c_cost2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -12946,6 +12952,9 @@ impl Game {
         if self.w5cm4.on {
             self.w5cm4_modes(p, c, from_graveyard, &mut v); // object costs (game/w5c_meta4.rs)
         }
+        if self.w5cc2.on {
+            self.w5cc2_modes(c, &mut v); // an optional waterbend (game/w5c_cost2.rs)
+        }
         // Tannuk's warp, Leyline of Mutation's {W}{U}{B}{R}{G} (game/grow5.rs): an alternative
         // cost for a card in hand without one of its own (CR 118.9).
         if self.lppb.g5.alt_seen
@@ -13793,6 +13802,9 @@ impl Game {
         if let Some(m) = self.w5cm4.on.then(|| self.w5cm4_or_pay(c, mode)).flatten() {
             cost = add_costs(&cost, &m); // "[object] or pay [mana]" (game/w5c_meta4.rs)
         }
+        if self.w5cc2.on {
+            cost = self.w5cc2_spell_cost(c, mode, cost); // waterbend (game/w5c_cost2.rs)
+        }
         let less = match &def.reduction {
             Some(Reduction::IfYouControl(sub, n)) => {
                 let yes = self.permanents(p).any(|x| self.has_subtype(x, sub));
@@ -14388,6 +14400,14 @@ impl Game {
     fn mode_affordable(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
         if self.w5cm4.on && self.w5cm4_unpaid(c, mode) {
             return false; // a required object cost left out (game/w5c_meta4.rs)
+        }
+        if let Some(ok) = self
+            .w5cc2
+            .on
+            .then(|| self.w5cc2_spell_affordable(p, c, mode))
+            .flatten()
+        {
+            return ok; // waterbend's helpers counted (game/w5c_cost2.rs)
         }
         // Sephara: the creatures tapped for the alternative cost can't also make its mana, so
         // check the mana with them tapped (they're tapped first as it's paid, see `finish_cast`).
@@ -16167,7 +16187,7 @@ impl Game {
                         && self.lppb_red_noncombat_this_turn(p) < a.lppb_min_red_noncombat_damage as i32)
                     || self.lpv_activation_blocked(p, id, &a.lp_v) // lane V
                     || self.players[p].life < a.life
-                    || !self.can_pay_for(
+                    || (!self.can_pay_for(
                         p,
                         // Lane F's equip costs (game/lp_f.rs), for the best target.
                         &self.lpf_equip_cost(p, id, a, self.s13_ability_cost(
@@ -16200,7 +16220,7 @@ impl Game {
                         ), None),
                         uses_self.then_some(id),
                         PayFor::Ability(id),
-                    )
+                    ) && !(self.w5cc2.on && self.w5cc2_ability_payable(p, id, a))) // waterbend (game/w5c_cost2.rs)
                     || (!a.sacrifice_mv_x
                         && !a.x_from_victim_mana_value // Kozilek: checked per discard below
                         && !a.grow_sacrifice_x_artifacts // Ruthless Technomancer: checked per X below
@@ -16335,6 +16355,9 @@ impl Game {
                         }
                     }
                     continue;
+                }
+                if self.w5cc2.on && self.w5cc2_activate_with(p, id, n, a, &mut v) {
+                    continue; // a sacrifice or exile named first (game/w5c_cost2.rs)
                 }
                 if a.tap_x_untapped_tokens {
                     let tokens = self.untapped_tokens(p, id).len().min(30) as u8;
@@ -16965,6 +16988,7 @@ impl Game {
                     || a.sacrifice_subtype.is_some()
                     || a.sacrifice_artifact
                     || a.sacrifice_artifact_or_creature
+                    || a.w5c_cost2.sacrifice.is_some() // game/w5c_cost2.rs
             })
         };
         let mut cost = a.mana.with_x(x);
@@ -17040,6 +17064,9 @@ impl Game {
             victim.filter(|&v| a.tap_named_permanent.is_some() && self.obj(v).zone == Zone::Battlefield)
         {
             self.become_tapped(v);
+        }
+        if a.w5c_cost2.waterbend && self.w5cc2.on {
+            self.w5cc2_tap_helpers(source); // waterbend's helpers, before the mana (game/w5c_cost2.rs)
         }
         self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
         self.w3cd_ability_paid(); // game/w3c_d.rs
@@ -19331,6 +19358,8 @@ impl Game {
                     },
                 );
             }
+            (Pending::Priority(p), Action::Cast(c))
+                if self.w5cc2.on && self.w5cc2_asks_spell(p, c, CastMode::default()) => {} // waterbend (game/w5c_cost2.rs)
             (Pending::Priority(p), Action::Cast(c)) => self.cast(p, c, CastMode::default()),
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, DISSIDENT_CAST)) => {
                 // Dawnhand Dissident: the player picks the counters, then it's cast.
@@ -19441,6 +19470,16 @@ impl Game {
                     self.finish_cast(ch.item);
                 }
             }
+            (Pending::Priority(p), Action::CastKicked(c))
+                if self.w5cc2.on
+                    && self.w5cc2_asks_spell(
+                        p,
+                        c,
+                        CastMode {
+                            kicked: true,
+                            ..CastMode::default()
+                        },
+                    ) => {} // waterbend (game/w5c_cost2.rs)
             (Pending::Priority(p), Action::CastKicked(c)) => self.cast(
                 p,
                 c,
@@ -19476,6 +19515,9 @@ impl Game {
                 )
             }
             (Pending::Priority(p), Action::CastWith(c, x)) if self.lppb_sneaks(c) => {
+                if self.w5cc2.on {
+                    self.w5cc2_note_sneak(c, x); // a permanent spell enters attacking (game/w5c_cost2.rs)
+                }
                 // Sneak: return the unblocked attacker as part of the cost (game/lp_pb.rs).
                 self.lppb_pay_sneak(x);
                 self.cast(
@@ -19688,6 +19730,8 @@ impl Game {
                 self.unlock_door_paid(p, id, (n - ROOM_UNLOCK) as u8);
             }
             (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_commander(p, id, n) => {} // "Equip commander" with two
+            (Pending::Priority(p), Action::Activate(id, n))
+                if self.w5cc2.on && self.w5cc2_asks_ability(p, id, n) => {} // waterbend's helpers (game/w5c_cost2.rs)
             (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_counters(p, id, n) => {} // which kinds
             (Pending::Priority(p), Action::Activate(id, n))
                 if self.activated_of(id, n).w4c_p3_tap.is_some() =>
@@ -20980,6 +21024,9 @@ impl Game {
             mode: item.mode,
         };
         let cost = self.spell_cost(p, card, mode, &item.targets);
+        if self.w5cc2.on {
+            self.w5cc2_tap_helpers(card); // waterbend's helpers, before the mana (game/w5c_cost2.rs)
+        }
         // CR 601.2h: additional costs are paid with the mana. Mana first, so a creature can tap for
         // mana and then be sacrificed.
         // Harmonize: the creature tapped to lower the cost can't also tap for mana to pay it.
@@ -22811,7 +22858,13 @@ impl Game {
                 if self.w3cc_asks_as_cast(source, r.item.controller) {
                     return; // it enters once that's answered (game/w3c_c.rs)
                 }
+                if self.w5cc2.on {
+                    self.w5cc2_spell_entering(source, &r.item); // cast using web-slinging (game/w5c_cost2.rs)
+                }
                 self.move_to_under(source, r.item.controller);
+                if self.w5cc2.on {
+                    self.w5cc2_spell_entered(source, &r.item); // sneak (game/w5c_cost2.rs)
+                }
                 self.room_entered(source, r.item.mode == Some(OMEN_MODE));
                 if r.item.alt && self.defs[self.obj(source).def].mana_ext.prototype.is_some() {
                     self.obj_mut(source).prototyped = true; // prototype: its smaller size and color
@@ -23740,6 +23793,9 @@ impl Game {
                 }
                 if self.grpc_waterbend_done_ok(p, *cost, chosen) {
                     v.push(Action::Yes); // waterbend: mana pays the rest (game/gr_pc.rs)
+                }
+                if self.w5cc2.on && self.w5cc2_done_ok(p, *cost, chosen) {
+                    v.push(Action::Yes); // waterbend: mana pays the rest (game/w5c_cost2.rs)
                 }
                 v.push(Action::No);
                 v
@@ -25894,6 +25950,16 @@ impl Game {
             if self.decision.is_none() {
                 self.continue_resolving();
             }
+            return;
+        }
+        if let Decision::PayWithObjects {
+            source,
+            cost: s16::ObjectsCost::W5cCost2Waterbend,
+            chosen,
+            need,
+        } = d.clone()
+        {
+            self.w5cc2_answer(p, source, chosen, need, a); // waterbend (game/w5c_cost2.rs)
             return;
         }
         if let Decision::PayWithObjects {
@@ -36716,6 +36782,7 @@ impl Game {
             Effect::LaneW5cMeta(e) => self.w5cm_effect(item, legal, e),       // game/w5c_meta.rs
             Effect::LaneW5cCond(e) => self.w5ccond_effect(item, e),           // game/w5c_cond.rs
             Effect::LaneW5cPost1(e) => self.w5cp1_effect(item, legal, e),     // game/w5c_post1.rs
+            Effect::LaneW5cCost2(e) => self.w5cc2_effect(item, e),            // game/w5c_cost2.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40670,6 +40737,7 @@ impl Game {
                 !self.condition_holds(&inner, controller, source)
             }
             Some(Condition::W5cPost1(c)) => self.w5cp1_condition(*c, controller), // game/w5c_post1.rs
+            Some(Condition::W5cCost2(c)) => self.w5cc2.on && self.w5cc2_condition(*c, source), // game/w5c_cost2.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
