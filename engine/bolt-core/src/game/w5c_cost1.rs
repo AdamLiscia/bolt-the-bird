@@ -13,7 +13,13 @@
 //!   (`ObjectsCost::Activate`, `No`: nothing is paid), as Nezahal's discard. The ability is offered
 //!   only while enough objects exist. The objects are paid after the mana (CR 602.2b: a land may
 //!   tap for the mana and then be sacrificed), except that a permanent whose own mana ability
-//!   sacrifices it (a Treasure) can't also pay the mana when it's the one sacrificed.
+//!   sacrifices it (a Treasure) is sacrificed first when it's the one named, so it can't also pay
+//!   the mana; it's offered only if the rest of the mana, without it and without a source the
+//!   ability taps or sacrifices, still pays (looked at on a copy of the game). Only the first named
+//!   object gets that check: the rest of a several-object sacrifice are picked after it.
+//! - **"Kicker—Sacrifice an artifact or creature"**
+//!   (`ExtraCost::W5cCost1KickerSacrificeArtifactOrCreature`): `CastWith(card, x)` kicks it,
+//!   sacrificing `x`; a Treasure named is sacrificed before the mana, so it can't also pay.
 //! - **Sneak on a permanent** ([`W5cCost1Ext::sneak_enters_attacking`], with `LpPbExt::sneak`): a
 //!   permanent spell cast for its sneak cost enters tapped and attacking the player or planeswalker
 //!   the returned creature was attacking (as ninjutsu's, CR 702.49c). It was never declared as an
@@ -25,7 +31,10 @@
 //!   creatures you control; a count capped at a most ("This effect can't reduce the amount of mana
 //!   this spell costs by more than {5}"); whether a card left your graveyard this turn (1 or 0).
 //!
-//! Caps: the creature types counted are those the creatures have through their own type lines and
+//! Caps: "Untap N tapped creatures you control" (Halo Fountain) names creatures already tapped when
+//! the ability is activated; one tapped for this ability's own mana can't be among them, though
+//! the rules would allow it (the mana is paid after the objects are named). Fifteen are picked one
+//! at a time. The creature types counted are those the creatures have through their own type lines and
 //! every effect `Game::has_subtype` reads, tried for each type printed on a creature you control;
 //! a creature with every creature type (changeling, Maskwood Nexus) makes the count every creature
 //! type ([`ALL_CREATURE_TYPES`]). A type only another effect adds to a creature whose card doesn't
@@ -266,10 +275,8 @@ impl Game {
         firsts
             .into_iter()
             .filter(|&x| {
-                self.w5ccost1_not_a_mana_source(a, Some(x)).is_none() || {
-                    let (bill, exclude, _, _) = self.activation_bill(p, id, a, Some(x), 0, None);
-                    self.can_pay_for(p, &bill, exclude, PayFor::Ability(id))
-                }
+                self.w5ccost1_not_a_mana_source(a, Some(x)).is_none()
+                    || self.w5ccost1_payable_without(p, id, n, x)
             })
             .map(|x| Action::ActivateWith(id, n, x))
             .collect()
@@ -320,6 +327,33 @@ impl Game {
     }
 
     /// Pays ability `id`'s object cost: the named object and the others picked.
+    /// Whether the ability's mana can be paid once `x` (a Treasure named for its sacrifice) is gone:
+    /// a look at a copy of the game with `x` sacrificed, so neither it nor the source (when the
+    /// ability taps or sacrifices it) pays the mana (CR 601.2h, 602.2b). Only reached for a
+    /// sacrifice-for-mana permanent named for a lane cost.
+    fn w5ccost1_payable_without(&self, p: PlayerId, id: ObjId, n: usize, x: ObjId) -> bool {
+        let mut h = self.clone();
+        h.move_to(x, Zone::Graveyard);
+        let a = h.activated_of(id, n).clone();
+        let (bill, exclude, source, _) = h.activation_bill(p, id, &a, Some(x), 0, None);
+        h.can_pay_for(p, &bill, exclude, PayFor::Ability(source))
+    }
+
+    /// Before the mana: a Treasure named for the sacrifice goes first, so it can't also pay.
+    pub(super) fn w5ccost1_pay_first(&mut self, p: PlayerId, a: &Activated, victim: Option<ObjId>) {
+        if let Some(x) = self.w5ccost1_not_a_mana_source(a, victim) {
+            self.w5ccost1_do(p, x, W5cCost1Do::Sacrifice);
+        }
+    }
+
+    /// Before the mana: a Treasure named for "Kicker—Sacrifice an artifact or creature" goes first.
+    pub(super) fn w5ccost1_kicker_pay_first(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        if let Some(x) = self.w5ccost1_kicker_not_a_mana_source(card, mode) {
+            self.move_to(x, Zone::Graveyard);
+            self.sacrificed(x, p);
+        }
+    }
+
     pub(super) fn w5ccost1_pay(&mut self, p: PlayerId, id: ObjId, a: &Activated, victim: Option<ObjId>) {
         let Some(cost) = a.w5c_cost1 else {
             return;

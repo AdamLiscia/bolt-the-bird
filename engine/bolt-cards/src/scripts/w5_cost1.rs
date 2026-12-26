@@ -141,7 +141,7 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Dreaded Bat-Cloud" => s(&["This spell costs {3} less to cast if a creature died this turn."], |d, _| {
             static DIED: N = N::CreaturesDied(W::Everyone, false);
-                d.subsystems.w3c_a.counts_deaths = true;
+            d.subsystems.w3c_a.counts_deaths = true;
             less_if(d, &DIED, 1, 3);
         }),
         "Hour of Revelation" => s(

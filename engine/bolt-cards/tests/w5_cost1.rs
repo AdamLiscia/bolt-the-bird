@@ -614,6 +614,52 @@ fn marwyn_sacrifices_an_artifact_or_land_to_draw() {
     assert_eq!(zone(&g, ring), Zone::Graveyard);
 }
 
+fn treasure(g: &mut Game, p: usize) -> ObjId {
+    let def = g
+        .defs
+        .iter()
+        .position(|d| d.token && d.name == "Treasure")
+        .expect("Treasure token");
+    g.add_card(p, def, Zone::Battlefield)
+}
+
+/// Marwyn's {2}, {T}: a Treasure named for the sacrifice can't also pay the mana (CR 601.2h).
+#[test]
+fn marwyn_cant_sacrifice_a_treasure_that_pays_the_mana() {
+    let mut g = game_with(2, 0);
+    let m = put(&mut g, 0, "Marwyn, the Clearcutter");
+    put(&mut g, 0, "Mountain");
+    let t = treasure(&mut g, 0);
+    assert!(!victims(&g, m, 0).contains(&t), "one land and the Treasure");
+    put(&mut g, 0, "Mountain");
+    assert!(victims(&g, m, 0).contains(&t), "two lands pay {{2}}");
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::ActivateWith(m, 0, t));
+    settle(&mut g);
+    assert!(tokens(&g, 0, "Treasure").is_empty());
+    assert_eq!(g.players[0].hand.len(), before + 1);
+    assert!(g
+        .permanents(0)
+        .filter(|&x| g.def_of(x).name == "Mountain")
+        .all(|x| tapped(&g, x)));
+}
+
+/// Kicked by naming a Treasure, Eject the Warp Core's {1}{B} must come from other mana.
+#[test]
+fn eject_the_warp_core_cant_be_kicked_by_a_treasure_that_pays() {
+    let mut g = game_with(2, 0);
+    put(&mut g, 0, "Swamp");
+    let t = treasure(&mut g, 0);
+    let angel = put(&mut g, 1, "Serra Angel");
+    let card = hand(&mut g, 0, "Eject the Warp Core");
+    assert!(!legal(&g, Action::CastWith(card, t)), "{{B}} and the Treasure");
+    put(&mut g, 0, "Swamp");
+    act(&mut g, Action::CastWith(card, t));
+    run(&mut g, pick(vec![Target::Object(angel)]));
+    assert_eq!(zone(&g, angel), Zone::Graveyard, "kicked");
+    assert!(tokens(&g, 0, "Treasure").is_empty());
+}
+
 #[test]
 fn knight_of_the_last_breath_sacrifices_another_nontoken_creature() {
     let mut g = game_with(2, 1);

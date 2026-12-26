@@ -17081,6 +17081,9 @@ impl Game {
         {
             self.become_tapped(v);
         }
+        if a.w5c_cost1.is_some() {
+            self.w5ccost1_pay_first(p, &a, victim); // a Treasure named for the cost (game/w5c_cost1.rs)
+        }
         self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
         self.w3cd_ability_paid(); // game/w3c_d.rs
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
@@ -21068,6 +21071,9 @@ impl Game {
         if let Some(x) = self.w3cf_offered_treasure(card, item.extra) {
             self.move_to(x, Zone::Graveyard); // offering (game/w3c_f.rs)
             self.sacrificed(x, p);
+        }
+        if self.w5ccost1.on {
+            self.w5ccost1_kicker_pay_first(p, card, mode); // a Treasure kicker (game/w5c_cost1.rs)
         }
         self.pay_mana_for(p, &cost, harmonized, pay_for_spell(card, item.mode));
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
