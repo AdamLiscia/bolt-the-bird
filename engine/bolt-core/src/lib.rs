@@ -137,6 +137,7 @@ pub use game::w5c_cost2::{
     W5cCost2Kind, W5cCost2Sac, W5cCost2Waterbend,
 };
 pub use game::w5c_copy::{W5cCopyEffect, W5cCopyExt, W5cCopyOnly, W5cCopyWhen};
+pub use game::w5c_kwt2::{W5cKwt2Cond, W5cKwt2Effect, W5cKwt2Ext, W5cKwt2When};
 pub use game::w5c_meta::{W5cMetaCond, W5cMetaEffect, W5cMetaStaticCond, W5cMetaWhen};
 pub use game::w5c_meta2::{W5cMeta2Ask, W5cMeta2Effect, W5cMeta2Ext};
 pub use game::w5c_meta3::{W5cMeta3Effect, W5cMeta3Ext, W5cMeta3Only};

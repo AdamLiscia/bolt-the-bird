@@ -267,6 +267,8 @@ pub mod w5c_cnt1;
 pub mod w5c_cnt2;
 // Push 5 core, lane copy: ability copies, gravestorm, populate with a rider (game/w5c_copy.rs).
 pub mod w5c_copy;
+// Push 5 core, lane kwt2: void, attacks while saddled, exhaust and saddle/crew triggers (game/w5c_kwt2.rs).
+pub mod w5c_kwt2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3884,6 +3886,8 @@ pub struct Game {
     pub w5ccopy: w5c_copy::W5cCopyState,
     /// Push 5 core, lane choice's state (game/w5c_choice.rs).
     pub w5cch: w5c_choice::W5cChoiceState,
+    /// Push 5 core, lane kwt2's state (game/w5c_kwt2.rs).
+    pub w5ckwt2: w5c_kwt2::W5cKwt2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4439,6 +4443,7 @@ impl Game {
             w5ccnt2: w5c_cnt2::W5cCnt2State::default(),
             w5ccopy: w5c_copy::W5cCopyState::default(),
             w5cch: w5c_choice::W5cChoiceState::default(),
+            w5ckwt2: w5c_kwt2::W5cKwt2State::default(),
         }
     }
 
@@ -4680,6 +4685,7 @@ impl Game {
         self.w5ccnt2_note_def(def); // game/w5c_cnt2.rs
         self.w5ccopy_note_def(def); // game/w5c_copy.rs
         self.w5cch_note_def(def); // game/w5c_choice.rs
+        self.w5ckwt2_note_def(def); // game/w5c_kwt2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -9102,6 +9108,9 @@ impl Game {
             .then(|| self.obj(id).attached_to)
             .flatten();
         let (owner, from) = (self.obj(id).owner, self.obj(id).zone);
+        if self.w5ckwt2.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w5ckwt2_leaving(id); // void (game/w5c_kwt2.rs)
+        }
         // Replacement effects on going to a graveyard (CR 614.6).
         let mut to = to;
         // Dauthi Voidwalker: a card headed for its owner's graveyard while an opponent of that owner
@@ -17585,6 +17594,10 @@ impl Game {
                 for &c in &extra {
                     self.become_tapped(c); // the others picked with Decision::CrewTap
                 }
+                if self.w5ckwt2.on {
+                    let riders: Vec<ObjId> = std::iter::once(v).chain(extra.iter().copied()).collect();
+                    self.w5ckwt2_saddled_or_crewed(p, id, &riders); // game/w5c_kwt2.rs
+                }
                 if a.crew > 0 {
                     // Every creature that crewed it, for "each creature that crewed it this turn".
                     let (vz, turn) = (self.obj(id).zcc, self.turn);
@@ -17754,6 +17767,9 @@ impl Game {
         }
         if a.exhaust {
             self.lppd_exhaust(id, n); // lane PD (game/lp_pd.rs)
+            if self.w5ckwt2.on {
+                self.w5ckwt2_exhaust_activated(p); // game/w5c_kwt2.rs
+            }
         }
         if a.w5c_power_up {
             self.w5cstd1_power_up_activated(id, n); // power-up (game/w5c_std1.rs)
@@ -21512,6 +21528,9 @@ impl Game {
             return; // convoke: which creatures it taps (game/w3c_p.rs)
         }
         let (p, card) = (item.controller, item.source);
+        if self.w5ckwt2.on {
+            self.w5ckwt2_cast(&item); // void: a spell was warped (game/w5c_kwt2.rs)
+        }
         let flashback_cast = item.flashback;
         let sorcery_now = p == self.active
             && matches!(self.step, Step::Main1 | Step::Main2)
@@ -23269,7 +23288,9 @@ impl Game {
             // Max speed is checked as it triggers only (game/w5c_post1.rs).
             && !(self.w5cp1.on && self.w5cp1_checked_as_triggered(&item))
             // Attack conditions checked as they trigger (game/w5c_stdm2.rs).
-            && !(self.w5csm2.on && self.w5csm2_checked_as_triggered(&item));
+            && !(self.w5csm2.on && self.w5csm2_checked_as_triggered(&item))
+            // "Attacks while saddled" is checked as it triggers only (game/w5c_kwt2.rs).
+            && !(self.w5ckwt2.on && self.w5ckwt2_checked_as_triggered(&item));
         if fizzled && !condition_failed {
             self.events.push(Event::Fizzled { source });
         }
@@ -24185,6 +24206,10 @@ impl Game {
                     SearchFor::PermanentMvAtMostX => false, // resolved first
                     SearchFor::PermanentMvAtMost(mv) => d.types.is_permanent() && d.cost.mana_value() <= mv,
                     SearchFor::Permanent => d.types.is_permanent(),
+                    SearchFor::W5cKwt2NonlandPermanentMvAtMost(mv) => {
+                        d.types.is_permanent() && !d.types.land && d.cost.mana_value() <= mv
+                        // game/w5c_kwt2.rs
+                    }
                     SearchFor::GrPcCreatureToughnessAtMost(n) => d.types.creature && d.toughness <= n,
                     SearchFor::GrPcPermanentSubtype(sub) => {
                         d.types.is_permanent() && d.subtypes.iter().any(|s| s == sub)
@@ -37424,6 +37449,7 @@ impl Game {
             Effect::LaneW5cCnt2(e) => self.w5ccnt2_effect(item, legal, e),    // game/w5c_cnt2.rs
             Effect::LaneW5cCopy(e) => self.w5ccopy_effect(item, legal, e),    // game/w5c_copy.rs
             Effect::LaneW5cChoice(e) => self.w5cch_effect(item, legal, e),    // game/w5c_choice.rs
+            Effect::LaneW5cKwt2(e) => self.w5ckwt2_effect(item, legal, e),    // game/w5c_kwt2.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -41388,6 +41414,7 @@ impl Game {
             Some(Condition::W5cCost1(c)) => self.w5ccost1_condition(*c, source),  // game/w5c_cost1.rs
             Some(Condition::W5cCost2(c)) => self.w5cc2.on && self.w5cc2_condition(*c, source), // game/w5c_cost2.rs
             Some(Condition::W5cCnt1(c)) => self.w5ccnt1_condition(*c, controller, source), // game/w5c_cnt1.rs
+            Some(Condition::W5cKwt2(c)) => self.w5ckwt2_condition(*c, source),    // game/w5c_kwt2.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
@@ -42504,6 +42531,12 @@ impl Game {
         // CR 500.4: mana empties from each pool as a step or phase ends.
         let birgi = self.lpd_birgi_keep(); // lane D: Birgi's mana stays until end of turn
         let kept = self.g9_mana_keep(); // Radha, Savage Ventmaw (game/grow9.rs)
+                                        // Firebending takes what's left after those (so its short-lived mana is the mana spent).
+        let fire = if self.w5ckwt2.on {
+            self.w5ckwt2_fire_keep(step, &birgi, &kept) // until end of combat (game/w5c_kwt2.rs)
+        } else {
+            [0; MAX_SEATS]
+        };
         let omnath: Vec<bool> = (0..self.n_players())
             .map(|q| {
                 self.permanents(q)
@@ -42548,6 +42581,10 @@ impl Game {
         self.lpd_birgi_restore(birgi);
         if !kept.is_empty() && step != Step::Cleanup {
             self.g9_mana_restore(kept); // "until end of turn" ends in the cleanup step (CR 514.2)
+        }
+        // Last: the others top up to their own counts, firebending puts back exactly its share.
+        if self.w5ckwt2.on {
+            self.w5ckwt2_fire_restore(fire); // game/w5c_kwt2.rs
         }
         let a = self.active;
         match step {

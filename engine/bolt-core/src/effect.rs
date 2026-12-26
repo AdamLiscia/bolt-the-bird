@@ -4313,6 +4313,8 @@ pub enum Effect {
     LaneW5cCopy(crate::game::w5c_copy::W5cCopyEffect),
     /// Push 5 core round 2, lane choice (game/w5c_choice.rs).
     LaneW5cChoice(crate::game::w5c_choice::W5cChoiceEffect),
+    /// Push 5 core, lane kwt2: void branches, becomes saddled / an artifact creature (game/w5c_kwt2.rs).
+    LaneW5cKwt2(crate::game::w5c_kwt2::W5cKwt2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4967,6 +4969,8 @@ pub enum SearchFor {
     W5cOth4InstantOrFlash,
     /// Push 5 core, round 2, lane oth5: a card of this kind (game/w5c_oth5.rs).
     W5cOth5(crate::game::w5c_oth5::W5cOth5Card),
+    /// Push 5 core, lane kwt2: a nonland permanent card with mana value N or less (game/w5c_kwt2.rs).
+    W5cKwt2NonlandPermanentMvAtMost(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5826,6 +5830,8 @@ pub enum Condition {
     W5cCost2(crate::game::w5c_cost2::W5cCost2If),
     /// Push 5 core, lane cnt1: several counts at least N (game/w5c_cnt1.rs).
     W5cCnt1(crate::game::w5c_cnt1::W5cCnt1If),
+    /// Push 5 core, lane kwt2: void, attacks while saddled (game/w5c_kwt2.rs).
+    W5cKwt2(crate::game::w5c_kwt2::W5cKwt2Cond),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6926,6 +6932,8 @@ pub enum When {
     LaneW5cStdm1(crate::game::w5c_stdm1::W5cStdm1When),
     /// Push 5 core, lane cnt2's triggers (game/w5c_cnt2.rs).
     LaneW5cCnt2(crate::game::w5c_cnt2::W5cCnt2When),
+    /// Push 5 core, lane kwt2's triggers (game/w5c_kwt2.rs).
+    LaneW5cKwt2(crate::game::w5c_kwt2::W5cKwt2When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
