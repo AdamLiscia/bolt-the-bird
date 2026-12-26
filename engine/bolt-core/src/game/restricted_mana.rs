@@ -32,8 +32,8 @@ impl Game {
         self.rmana.pool.push((p, use_, mask, n, turn, step));
     }
 
-    /// Whether `use_` mana may pay for `spell`.
-    fn restricted_mana_ok(&self, use_: RestrictedManaUse, spell: PayFor) -> bool {
+    /// Whether `p`'s `use_` mana may pay for `spell`.
+    fn restricted_mana_ok(&self, p: PlayerId, use_: RestrictedManaUse, spell: PayFor) -> bool {
         match (use_, spell) {
             (RestrictedManaUse::DragonSpell | RestrictedManaUse::DragonSpellOrAbility, PayFor::Spell(c)) => {
                 self.has_subtype(c, "Dragon")
@@ -57,7 +57,7 @@ impl Game {
                 d.types.creature && (d.cost.mana_value() >= 4 || d.cost.x > 0)
             }
             // Push 5 core, lane oth3 (game/w5c_oth3.rs).
-            (RestrictedManaUse::W5cOth3(u), spell) => self.w5co3_mana_ok(u, spell),
+            (RestrictedManaUse::W5cOth3(u), spell) => self.w5co3_mana_ok(p, u, spell),
             _ => false,
         }
     }
@@ -68,7 +68,7 @@ impl Game {
         let (turn, step) = (self.turn, self.step);
         let mut used = vec![0; self.rmana.pool.len()];
         for (i, e) in self.rmana.pool.iter().enumerate() {
-            if e.0 != p || e.4 != turn || e.5 != step || !self.restricted_mana_ok(e.1, spell) {
+            if e.0 != p || e.4 != turn || e.5 != step || !self.restricted_mana_ok(p, e.1, spell) {
                 continue;
             }
             let (mask, mut left) = (e.2, e.3);

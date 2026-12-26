@@ -124,7 +124,7 @@ fn mask_of(bits: u8) -> [bool; 5] {
 
 impl Game {
     /// Whether this lane's `use_` mana may pay for `spell`.
-    pub(super) fn w5co3_mana_ok(&self, use_: W5cOth3Use, spell: PayFor) -> bool {
+    pub(super) fn w5co3_mana_ok(&self, p: PlayerId, use_: W5cOth3Use, spell: PayFor) -> bool {
         let ability = |s: ObjId| !self.obj(s).face_down; // not turning it face up
         match (use_, spell) {
             (W5cOth3Use::NotGeneric, _) => true,
@@ -157,8 +157,9 @@ impl Game {
             (W5cOth3Use::YourCommander, PayFor::Spell(c)) => {
                 self.is_commander(c) && self.obj(c).owner == self.obj(c).controller
             }
+            // "from your graveyard": `p` (the one paying) owns the card.
             (W5cOth3Use::SpellFromGraveyard, PayFor::Spell(c) | PayFor::OmenSpell(c)) => {
-                self.w5co3_cast_from(c, Zone::Graveyard)
+                self.w5co3_cast_from(c, Zone::Graveyard) && self.obj(c).owner == p
             }
             // A prepared permanent's copy is made in exile only to be cast (game/prepare.rs).
             (W5cOth3Use::SpellFromExile, PayFor::Spell(c) | PayFor::OmenSpell(c)) => {
@@ -168,6 +169,8 @@ impl Game {
             (W5cOth3Use::NotSpellFromHand, PayFor::Spell(c) | PayFor::OmenSpell(c)) => {
                 !self.w5co3_cast_from(c, Zone::Hand)
             }
+            // Only casting spells from hand is barred: abilities and other costs may use it (CR 106.6).
+            (W5cOth3Use::NotSpellFromHand, PayFor::Ability(_) | PayFor::Other) => true,
             _ => false,
         }
     }

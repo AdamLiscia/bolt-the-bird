@@ -383,6 +383,23 @@ fn lord_of_the_forsaken_pays_only_spells_from_a_graveyard() {
     act(&mut g, Action::Activate(lord, 1));
     let ring2 = hand(&mut g, 0, "Sol Ring");
     assert!(!cast_ok(&g, ring2));
+    // "Your graveyard": a card another player owns gets none of it.
+    for (mountains, owner, ok) in [(3, 1, true), (1, 1, false), (1, 0, true)] {
+        let mut g = game_with(2, 0);
+        let lord = put(&mut g, 0, "Lord of the Forsaken");
+        for _ in 0..mountains {
+            put(&mut g, 0, "Mountain");
+        }
+        let looting = graveyard(&mut g, 0, "Faithless Looting");
+        g.objects[looting.0 as usize].owner = owner;
+        act(&mut g, Action::Activate(lord, 1));
+        act(&mut g, Action::Activate(lord, 1));
+        assert_eq!(
+            legal(&g, Action::CastFlashback(looting)),
+            ok,
+            "{mountains} Mountains, owner {owner}"
+        );
+    }
 }
 
 #[test]
@@ -428,21 +445,34 @@ fn cryptic_trilobite_mana_pays_only_abilities() {
 }
 
 #[test]
-fn heartwood_crafter_mana_cant_cast_spells_from_hand() {
+fn heartwood_crafter_mana_pays_anything_but_a_spell_from_hand() {
     supported("Heartwood Crafter // Soul Tether");
     let mut g = game_with(2, 0);
     let c = put(&mut g, 0, "Heartwood Crafter // Soul Tether");
-    put(&mut g, 0, "Mountain");
-    put(&mut g, 0, "Mountain");
-    let maw = hand(&mut g, 0, "Mind Stone");
+    let ring = hand(&mut g, 0, "Sol Ring");
     let looting = graveyard(&mut g, 0, "Faithless Looting");
     act(&mut g, Action::Activate(c, 0));
     assert_eq!(restricted(&g, 0), 1);
-    // Mind Stone ({2}) from hand: the two Mountains pay it, the Crafter's {C} stays.
-    act(&mut g, Action::Cast(maw));
+    assert!(!cast_ok(&g, ring), "not a spell from hand");
+    // Flashback {2}{R} from the graveyard: two Mountains and the Crafter's {C}.
+    put(&mut g, 0, "Mountain");
+    put(&mut g, 0, "Mountain");
+    assert!(
+        legal(&g, Action::CastFlashback(looting)),
+        "a spell from the graveyard"
+    );
+    act(&mut g, Action::CastFlashback(looting));
     settle(&mut g);
-    assert_eq!(restricted(&g, 0), 1, "not spent on a spell from hand");
-    let _ = looting;
+    assert_eq!(restricted(&g, 0), 0, "spent");
+    // An activated ability (CR 106.6: only casting spells from hand is barred).
+    let mut g = game_with(2, 0);
+    let c = put(&mut g, 0, "Heartwood Crafter // Soul Tether");
+    act(&mut g, Action::Activate(c, 0));
+    let stone = put(&mut g, 0, "Mind Stone"); // {1}, {T}, Sacrifice: draw
+    assert!(legal(&g, Action::Activate(stone, 0)), "an ability");
+    act(&mut g, Action::Activate(stone, 0));
+    settle(&mut g);
+    assert_eq!(restricted(&g, 0), 0, "spent on the ability");
 }
 
 #[test]
