@@ -250,6 +250,8 @@ pub mod w5c_stdm1;
 pub mod w5c_cost1;
 // Push 5 core, lane cost2: waterbend, web-slinging and sneak casts, cost conditions (game/w5c_cost2.rs).
 pub mod w5c_cost2;
+// Push 5 core round 2, lane oth2: evasion, doublers, draws, casting turns, filters (game/w5c_oth2.rs).
+pub mod w5c_oth2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3844,6 +3846,8 @@ pub struct Game {
     pub w5ccost1: w5c_cost1::W5cCost1State,
     /// Push 5 core, lane cost2's state (game/w5c_cost2.rs).
     pub w5cc2: w5c_cost2::W5cCost2State,
+    /// Push 5 core round 2, lane oth2's state (game/w5c_oth2.rs).
+    pub w5co2: w5c_oth2::W5cOth2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4391,6 +4395,7 @@ impl Game {
             w5csm: w5c_stdm1::W5cStdm1State::default(),
             w5ccost1: w5c_cost1::W5cCost1State::default(),
             w5cc2: w5c_cost2::W5cCost2State::default(),
+            w5co2: w5c_oth2::W5cOth2State::default(),
         }
     }
 
@@ -4625,6 +4630,7 @@ impl Game {
         self.w5csm_note_def(def); // game/w5c_stdm1.rs
         self.w5ccost1_note_def(def); // game/w5c_cost1.rs
         self.w5cc2_note_def(def); // game/w5c_cost2.rs
+        self.w5co2_note_def(def); // game/w5c_oth2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -11085,6 +11091,31 @@ impl Game {
             }
             return;
         }
+        // Mr. Spock: each "draw two cards instead", with Vnwxt's and the Archive's when they apply
+        // (CR 616.1: each doubles the draw once; game/w5c_oth2.rs).
+        if self.w5co2.on && !self.draw_replacing {
+            let k = self.w5co2_draw_doublers(p);
+            if k > 0 {
+                let vnwxt = if self.w5cp1.on {
+                    self.w5cp1_draw_doublers(p)
+                } else {
+                    0
+                };
+                let archive = !self.in_draw_step_draw
+                    && self
+                        .permanents(p)
+                        .any(|x| self.def_of(x).extra_draws_doubled && !self.lost_abilities(x));
+                let k = (k + vnwxt + u32::from(archive)).min(6);
+                self.draw_replacing = true;
+                self.t9.no_defer += 1;
+                for _ in 0..(1u32 << k) {
+                    self.draw(p);
+                }
+                self.t9.no_defer -= 1;
+                self.draw_replacing = false;
+                return;
+            }
+        }
         // Vnwxt: each max speed "draw two instead", with the Archive's when it applies (CR 616.1:
         // each doubles the draw once; game/w5c_post1.rs).
         if self.w5cp1.on && !self.draw_replacing {
@@ -11858,6 +11889,9 @@ impl Game {
         if f.w5c_attack != w5c_attack::W5cAttackOnly::Any && !self.w5ca_object_ok(f.w5c_attack, id) {
             return false; // game/w5c_attack.rs
         }
+        if f.w5c_oth2 != w5c_oth2::W5cOth2Only::Any && !self.w5co2_target_ok(f.w5c_oth2, id) {
+            return false; // game/w5c_oth2.rs
+        }
         if f.loyalty_ability && !self.lpw_loyalty_ability_on_stack(id) {
             return false; // Verdant Command (game/lp_w.rs)
         }
@@ -12217,6 +12251,9 @@ impl Game {
         }
         if self.hexproof_from_colors_blocks(x, item) {
             return false; // Veil of Summer
+        }
+        if self.w5co2.on && self.w5co2_untargetable(item, x) {
+            return false; // Species 8472 (game/w5c_oth2.rs)
         }
         if self.creature_untargetable_by_color_spell(x, item) {
             return false; // Autumn's Veil
@@ -13141,6 +13178,9 @@ impl Game {
     }
 
     fn cast_modes(&self, p: PlayerId, c: ObjId, from_graveyard: bool) -> Vec<(Action, CastMode)> {
+        if self.w5co2.on && self.w5co2_cast_locked(p, c) {
+            return Vec::new(); // Serra Avenger (game/w5c_oth2.rs)
+        }
         let mut v = self.cast_modes_base(p, c, from_graveyard);
         if self.w5cstd1.on {
             self.w5cstd1_drop_both_modes(c, &mut v); // teamwork's both modes (game/w5c_std1.rs)
@@ -17040,6 +17080,9 @@ impl Game {
             return;
         }
         self.snapshot_activated(id, n);
+        if self.w5co2.on {
+            self.w5co2_activating(id, n); // Gomazoa (game/w5c_oth2.rs)
+        }
         let granted = self.activated_of(id, n).granted_to_attached;
         let extra = if granted {
             self.obj(id).attached_to.map(|(c, _)| c)
@@ -18692,6 +18735,9 @@ impl Game {
         }
         if self.w5csc.on && self.w5csc_cant_block(blocker, attacker) {
             return false; // Goblin King's mountainwalk, Ant-Man (game/w5c_scope.rs)
+        }
+        if self.w5co2.on && self.w5co2_cant_block(blocker, attacker) {
+            return false; // Dauthi Horror, Silhana Ledgewalker, Species 8472 (game/w5c_oth2.rs)
         }
         if self.lps_cant_attack_or_block(blocker) {
             return false; // Heliod's Punishment (game/lp_s.rs)
@@ -37183,6 +37229,7 @@ impl Game {
             Effect::LaneW5cAttack(e) => self.w5ca_effect(item, legal, e),     // game/w5c_attack.rs
             Effect::LaneW5cStdm1(e) => self.w5csm_effect(item, legal, e),     // game/w5c_stdm1.rs
             Effect::LaneW5cCost2(e) => self.w5cc2_effect(item, e),            // game/w5c_cost2.rs
+            Effect::LaneW5cOth2(e) => self.w5co2_effect(item, legal, e),      // game/w5c_oth2.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -42238,6 +42285,9 @@ impl Game {
         self.s13_turn_began(active);
         self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)
         self.lpu.turn_began[active] = self.turn; // O-Kagachi (lane U)
+        if self.w5co2.on {
+            self.w5co2_turn_began(active); // Serra Avenger (game/w5c_oth2.rs)
+        }
         self.events.push(Event::TurnBegan {
             turn: self.turn,
             active: self.active,
@@ -42592,6 +42642,9 @@ impl Game {
             }
             Step::End => {
                 self.monarch_end_step(); // the monarch draws (CR 724.2), game/zones.rs
+                if self.w5co2.on {
+                    self.w5co2_end_step(a); // Old Hob, Kav Landseeker (game/w5c_oth2.rs)
+                }
                 if self.w3ce.on {
                     self.w3ce_end_step(); // "until your next end step" (game/w3c_e.rs)
                 }
@@ -43766,6 +43819,7 @@ impl Game {
             * if self.grpc.on { self.grpc_damage_doubling() } else { 1 } // Dictate (game/gr_pc.rs)
             * if self.w5csm2.on { self.w5csm2_damage_doubling(target) } else { 1 }
         // stagger (game/w5c_stdm2.rs)
+            * if self.w5co2.on { self.w5co2_doubling(source) } else { 1 } // Angrath's Marauders (game/w5c_oth2.rs)
     }
 
     fn opponent_damage_doubling(&self, source: ObjId, target: Target) -> i32 {
@@ -44557,6 +44611,10 @@ impl Game {
                         _ if self.def_of(id).reanimating_aura => ty.creature,
                         Some(f) if f.with_another_aura && self.auras_attached_except(t, Some(id)) == 0 => {
                             false
+                        }
+                        // "Enchant permanent", "Enchant creature or Spacecraft" (game/w5c_oth2.rs).
+                        Some(f) if self.def_of(id).aura && f.w5c_oth2 != w5c_oth2::W5cOth2Only::Any => {
+                            self.w5co2_aura_fits(f.w5c_oth2, t)
                         }
                         Some(f) if self.def_of(id).aura => {
                             (ty.creature && f.creatures)

@@ -4432,6 +4432,8 @@ pub struct LpPbExt {
     pub w5c_meta4: crate::game::w5c_meta4::W5cMeta4Ext,
     /// Push 5 core, lane cond (game/w5c_cond.rs).
     pub w5c_cond: crate::game::w5c_cond::W5cCondExt,
+    /// Push 5 core round 2, lane oth2 (game/w5c_oth2.rs).
+    pub w5c_oth2: crate::game::w5c_oth2::W5cOth2Ext,
     /// Push 5 core, lane post1 (game/w5c_post1.rs).
     pub w5c_post1: crate::game::w5c_post1::W5cPost1Ext,
     /// Push 5 core, lane mod1 (game/w5c_mod1.rs).
