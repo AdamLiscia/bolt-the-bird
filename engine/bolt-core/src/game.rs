@@ -682,6 +682,9 @@ pub struct TypeChange {
     /// "Becomes a [color] [subtype] creature" (Oko, Thief of Crowns' +1): it loses all other card
     /// types and creature types (layer 4, CR 205.1b); supertypes and other subtypes stay.
     pub creature_form: Option<&'static str>,
+    /// "Becomes an artifact creature" (core lane oth5, game/w5c_oth5.rs): its card types become
+    /// exactly artifact and creature (layer 4, CR 205.1a); supertypes, creature and artifact types stay.
+    pub w5co5_only: bool,
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
@@ -4917,6 +4920,17 @@ impl Game {
                 ..Types::default()
             };
         }
+        if self.w5co5.on && self.w5co5_types_set(id) {
+            // I Am Iron Man: "becomes an artifact creature" (CR 205.1a; supertypes stay).
+            t = Types {
+                artifact: true,
+                creature: true,
+                legendary: t.legendary,
+                snow: t.snow,
+                basic: t.basic,
+                ..Types::default()
+            };
+        }
         if self.treasure_form(id) {
             // Vraska's -2: "loses all other card types" (supertypes stay, CR 205.1b).
             t = Types {
@@ -5468,6 +5482,9 @@ impl Game {
             return self.has_base_subtype(id, s);
         };
         let creature_type = !NONCREATURE_SUBTYPES.contains(&s);
+        if !creature_type && self.w5co5.on && self.w5co5_lost_subtype(id, s) {
+            return false; // "becomes an artifact creature": its land and enchantment types go (game/w5c_oth5.rs)
+        }
         if self.obj(id).bestowed {
             // CR 702.103b: the Aura subtype, and no creature types.
             if s == "Aura" {

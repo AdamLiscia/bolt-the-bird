@@ -430,15 +430,15 @@ fn search_zones_with_the_hand_too_takes_a_named_card_from_hand() {
             Some(Decision::LpPbAsk { .. }) if g.legal_actions().contains(&Action::Yes) => Action::No,
             Some(Decision::LpPbAsk { .. }) => {
                 legal = g.legal_actions();
-                first(g)
+                Action::Pick(held)
             }
             _ => first(g),
         }
     });
-    assert_eq!(
-        legal,
-        vec![Action::Pick(held)],
-        "the hand is a hidden zone to others, but searched here"
+    assert!(legal.contains(&Action::Pick(held)), "the hand is searched too");
+    assert!(
+        legal.contains(&Action::No),
+        "a hidden zone's card needn't be found"
     );
     assert_eq!(zone(&g, held), Zone::Battlefield);
 }

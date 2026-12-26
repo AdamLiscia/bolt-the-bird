@@ -292,7 +292,11 @@ impl Game {
         };
         let by_printed = match printed {
             W5cOth5Pro::None => false,
-            W5cOth5Pro::Creatures => self.types_of(source).creature,
+            // A creature source: a creature permanent or a creature spell (CR 109.2).
+            W5cOth5Pro::Creatures => {
+                matches!(self.obj(source).zone, Zone::Battlefield | Zone::Stack)
+                    && self.types_of(source).creature
+            }
             W5cOth5Pro::Multicolored => self.colors_of(source).iter().filter(|&&c| c).count() >= 2,
         };
         by_printed || {
@@ -423,8 +427,9 @@ impl Game {
                     .into_iter()
                     .filter(|&c| what.matches(self.def_of(c)))
                     .collect();
-                // A public zone's matching card must be found (CR 701.19b); a library's needn't.
-                let must = !library && !found.is_empty();
+                // The graveyard's matching card must be found (CR 701.19b); the library's and the
+                // hand's (hidden zones) needn't.
+                let must = !library && found.iter().any(|&c| self.obj(c).zone == Zone::Graveyard);
                 self.w5co5.cards = found;
                 self.w5co5.what = Some(what);
                 self.w5co5.left = 1;
@@ -584,6 +589,7 @@ impl Game {
                                 base_pt: Some((power, toughness)),
                                 artifact: true,
                                 creature: true,
+                                w5co5_only: true,
                                 ..TypeChange::default()
                             },
                         );
@@ -599,6 +605,7 @@ impl Game {
                             turn: u32::MAX,
                             artifact: true,
                             creature: true,
+                            w5co5_only: true,
                             ..TypeChange::default()
                         },
                     );
@@ -634,6 +641,7 @@ impl Game {
             if self.obj(src).zone == Zone::Battlefield {
                 return;
             }
+            self.sacrificed(src, p); // "whenever you sacrifice" and the sacrifice counts, as sacrifice_chosen
         }
         let need = match what {
             W5cOth5Until::TwoLandsSacrificeAtEnd => 2,
@@ -695,5 +703,48 @@ impl Game {
                 }
             }
         }
+    }
+}
+
+/// The artifact subtypes (CR 205.3g): the subtypes an object keeps when an effect makes it "an
+/// artifact creature" and so takes away its other card types (CR 205.1a, 205.3d). Creature types
+/// stay too; land and enchantment types go.
+const W5CO5_ARTIFACT_SUBTYPES: [&str; 24] = [
+    "Equipment",
+    "Vehicle",
+    "Food",
+    "Clue",
+    "Treasure",
+    "Attraction",
+    "Blood",
+    "Bobblehead",
+    "Book",
+    "Communicator",
+    "Contraption",
+    "Fortification",
+    "Gold",
+    "Heartwood",
+    "Incubator",
+    "Infinity",
+    "Junk",
+    "Lander",
+    "Map",
+    "Mutagen",
+    "Powerstone",
+    "Spacecraft",
+    "Stone",
+    "Vibranium",
+];
+
+impl Game {
+    /// Whether one of this lane's "becomes an artifact creature" changes is on `id` now (its card
+    /// types become exactly artifact and creature).
+    pub(super) fn w5co5_types_set(&self, id: ObjId) -> bool {
+        self.type_changes(id).any(|c| c.w5co5_only)
+    }
+
+    /// Whether noncreature subtype `s` was taken away by such a change (land and enchantment types).
+    pub(super) fn w5co5_lost_subtype(&self, id: ObjId, s: &str) -> bool {
+        !W5CO5_ARTIFACT_SUBTYPES.contains(&s) && self.w5co5_types_set(id)
     }
 }

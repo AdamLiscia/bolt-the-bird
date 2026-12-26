@@ -722,6 +722,7 @@ fn aspiring_champion_sacrifices_itself_for_a_creature_and_a_demon_hits_each_oppo
     supported("Aspiring Champion");
     let mut g = game_with(4, 1);
     let champ = put(&mut g, 0, "Aspiring Champion");
+    let briar = put(&mut g, 0, "Bloodbriar");
     let demon = on_top(&mut g, 0, "Archfiend of Despair");
     on_top(&mut g, 0, "Plains");
     combat(&mut g, &[champ], 2, &[]);
@@ -732,6 +733,7 @@ fn aspiring_champion_sacrifices_itself_for_a_creature_and_a_demon_hits_each_oppo
         vec![40, 34, 31, 34],
         "3 combat damage to seat 2, then 6 to each opponent"
     );
+    assert_eq!(g.power(briar), 3, "you sacrificed it: Bloodbriar's trigger");
 }
 
 // ---- graveyards into libraries ----
@@ -831,6 +833,32 @@ fn i_am_iron_man_animates_an_artifact_until_end_of_turn() {
     turn_of(&mut g, 4, 1);
     assert!(!g.types_of(ring).creature && !g.types_of(bear).artifact);
     assert_eq!(g.power(bear), 2);
+}
+
+#[test]
+fn becoming_an_artifact_creature_replaces_the_other_card_types() {
+    let mut g = game_with(2, 5);
+    let tree = put(&mut g, 0, "Tree of Tales");
+    assert!(g.types_of(tree).land);
+    let c = hand(&mut g, 0, "I Am Iron Man");
+    cast_at(&mut g, Action::Cast(c), vec![obj(tree)]);
+    let t = g.types_of(tree);
+    assert!(
+        t.artifact && t.creature && !t.land,
+        "no longer a land (CR 205.1a)"
+    );
+    let courser = put(&mut g, 1, "Courser of Kruphix");
+    assert!(g.types_of(courser).enchantment);
+    let c = hand(&mut g, 0, "Mind Transfer Protocol");
+    cast_at(&mut g, Action::Cast(c), vec![obj(courser)]);
+    let t = g.types_of(courser);
+    assert!(
+        t.artifact && t.creature && !t.enchantment,
+        "no longer an enchantment"
+    );
+    assert!(g.has_subtype(courser, "Centaur"), "creature types stay");
+    turn_of(&mut g, 4, 1);
+    assert!(g.types_of(tree).land && g.types_of(courser).enchantment);
 }
 
 #[test]
