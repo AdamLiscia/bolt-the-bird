@@ -452,3 +452,14 @@ fn no_max_hand_size_lasts_until_your_next_turn() {
     advance(&mut g, |g| g.turn == 6);
     assert!(hand_len(&g, 0) <= 7);
 }
+
+#[test]
+fn opponents_dealt_noncombat_damage_triggers_once_for_each_event() {
+    let mut g = game_with(4, 3);
+    let w = watcher(&mut g, W5cOth1When::OpponentsDealtNoncombatDamage);
+    put_def(&mut g, 0, w);
+    cast(&mut g, 0, "Shock", vec![Target::Player(0)]);
+    assert_eq!(life(&g)[0], 38, "damage to you: nothing");
+    cast(&mut g, 0, "Shock", vec![Target::Player(2)]);
+    assert_eq!(life(&g)[0], 39, "an opponent");
+}

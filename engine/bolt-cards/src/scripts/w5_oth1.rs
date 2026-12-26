@@ -220,14 +220,6 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{U}{R}", false, vec![Filter::ANY], vec![damage(1, Recipient::Target(0))]);
             },
         ),
-        // Menace from its oracle keywords.
-        "Master of Barbs" => s(
-            &["Whenever one or more opponents are dealt noncombat damage, creatures you control get +1/+0 until end of turn."],
-            |d, _| {
-                let pump = Effect::PumpAll { who: Who::You, power: 1, toughness: 0 };
-                on(d, when(OW::OpponentsDealtNoncombatDamage), vec![], vec![pump]);
-            },
-        ),
         // Flying and trample from its oracle keywords.
         "Blood Tyrant" => s(
             &[
@@ -388,7 +380,6 @@ pub const W5_OTH1_SCRIPTED: &[&str] = &[
     "Mold Adder",
     "Tuvasa the Sunlit",
     "Niv-Mizzet, Dracogenius",
-    "Master of Barbs",
     "Blood Tyrant",
     "Ajani Unrelenting",
     "Nanoform Sentinel",

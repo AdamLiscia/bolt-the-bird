@@ -115,7 +115,9 @@ fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
 }
 
 fn first(g: &Game) -> Action {
-    g.legal_actions()[0]
+    *g.legal_actions()
+        .first()
+        .unwrap_or_else(|| panic!("no legal action at {:?} {:?} {:?}", g.pending, g.step, g.decision))
 }
 
 fn can(g: &Game, a: Action) -> bool {
@@ -241,12 +243,12 @@ fn declare(g: &mut Game, attackers: &[ObjId], at: usize) {
     act(g, Action::FinishAttacks);
 }
 
-/// To the defending player's declare-blockers decision.
+/// To the defending player's declare-blockers decision (or to the second main phase, when no
+/// block was possible and the step was skipped).
 fn to_blocks(g: &mut Game, defender: usize) {
-    advance(
-        g,
-        |g| matches!(g.pending, Pending::DeclareBlockers(q) if q == defender),
-    );
+    advance(g, |g| {
+        matches!(g.pending, Pending::DeclareBlockers(q) if q == defender) || g.step == Step::Main2
+    });
 }
 
 fn is_decision(g: &Game, kind: &str) -> bool {
@@ -398,21 +400,15 @@ fn azure_fleet_admiral_cant_be_blocked_by_the_monarchs_creatures() {
     supported("Azure Fleet Admiral");
     let mut g = game2();
     let admiral = put(&mut g, 0, "Azure Fleet Admiral");
+    put(&mut g, 1, "Grizzly Bears");
     let blocker = put(&mut g, 1, "Grizzly Bears");
     g.monarch = Some((1, blocker));
     declare(&mut g, &[admiral], 1);
     to_blocks(&mut g, 1);
-    assert!(
-        !can(
-            &g,
-            Action::Block {
-                blocker,
-                attacker: admiral
-            }
-        ),
-        "the monarch's creature"
-    );
-    act(&mut g, Action::FinishBlocks);
+    // The defender's only creatures can't block it: the declare-blockers decision is skipped.
+    assert_eq!(g.step, Step::Main2, "the monarch's creatures");
+    assert_eq!(life(&g)[1], 37);
+    assert_eq!(g.monarch.map(|m| m.0), Some(0), "combat damage to the monarch");
     // Once seat 0 is the monarch, seat 1's creatures may block it.
     let mut g = game2();
     let admiral = put(&mut g, 0, "Azure Fleet Admiral");
@@ -428,8 +424,6 @@ fn azure_fleet_admiral_cant_be_blocked_by_the_monarchs_creatures() {
         }
     ));
 }
-
-// ---- enters triggers ----
 
 #[test]
 fn serra_redeemer_grows_small_creatures_that_enter() {
@@ -624,19 +618,6 @@ fn niv_mizzet_draws_when_it_damages_any_player() {
 }
 
 #[test]
-fn master_of_barbs_pumps_on_noncombat_damage_to_opponents() {
-    supported("Master of Barbs");
-    let mut g = game2();
-    let m = put(&mut g, 0, "Master of Barbs");
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    shock(&mut g, 0, face(1));
-    assert_eq!(g.power(m), 3);
-    assert_eq!(g.power(bear), 3);
-    shock(&mut g, 0, face(0));
-    assert_eq!(g.power(bear), 3, "damage to you: nothing");
-}
-
-#[test]
 fn blood_tyrant_counts_the_life_lost_and_a_player_losing() {
     supported("Blood Tyrant");
     let mut g = game_with(4, 3);
@@ -701,7 +682,10 @@ fn nanoform_sentinel_untaps_another_permanent_once_each_turn() {
     let land = g.permanents(0).find(|&x| g.def_of(x).name == "Island").unwrap();
     g.objects[land.0 as usize].tapped = true;
     let saddle = g.def_of(m).activated.len() - 1;
-    assert!(can(&g, Action::ActivateWith(m, saddle, s)), "saddle with the Sentinel");
+    assert!(
+        can(&g, Action::ActivateWith(m, saddle, s)),
+        "saddle with the Sentinel"
+    );
     act(&mut g, Action::ActivateWith(m, saddle, s));
     run(&mut g, pick(vec![obj(land)]));
     assert!(g.objects[s.0 as usize].tapped);
