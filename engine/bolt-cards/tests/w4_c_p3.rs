@@ -2288,6 +2288,7 @@ fn existing_piles_and_modal_triggers_are_unchanged() {
         "Merrow Bonegnawer",
         "Consuming Vapors",
         "Pick Your Poison",
+        "Tell Me What You See", // w5_kwt1: an opponent's offer
     ];
     let lane = names(&|d| format!("{d:?}").contains("LaneW4cP3") && !borrowers.contains(&d.name.as_str()));
     for name in borrowers {

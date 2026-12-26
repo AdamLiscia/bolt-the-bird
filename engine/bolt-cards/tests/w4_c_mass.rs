@@ -371,6 +371,7 @@ fn only_this_lanes_cards_use_its_effects_and_flags() {
         "Deluge",
         "Elvish Dreadlord",
         "Lita, Mechanical Engineer",
+        "Spirit Water Revival", // w5_cost2: no maximum hand size
     ]);
     for d in set("CMD").unwrap().defs.iter() {
         let text = format!("{d:?}");
