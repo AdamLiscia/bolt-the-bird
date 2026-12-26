@@ -324,6 +324,9 @@ pub struct Filter {
     /// Push 5 core, lane cond: one more check on the object, in `Game::filter_extras_ok`
     /// (game/w5c_cond.rs).
     pub w5c_cond: crate::game::w5c_cond::W5cCondCheck,
+    /// Push 5 core round 2, lane oth2: "creature or Spacecraft", "creature or enchantment card" ...,
+    /// in `Game::filter_extras_ok` (game/w5c_oth2.rs).
+    pub w5c_oth2: crate::game::w5c_oth2::W5cOth2Only,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -520,6 +523,7 @@ impl Filter {
         w4c_p910_first_targets_graveyard: false,
         w5c_meta5: crate::game::w5c_meta5::W5cMeta5Target::None,
         w5c_cond: crate::game::w5c_cond::W5cCondCheck::None,
+        w5c_oth2: crate::game::w5c_oth2::W5cOth2Only::Any,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4242,6 +4246,8 @@ pub enum Effect {
     LaneW5cCond(crate::game::w5c_cond::W5cCondEffect),
     /// Push 5 core, lane post1: speed (game/w5c_post1.rs).
     LaneW5cPost1(crate::game::w5c_post1::W5cPost1Effect),
+    /// Push 5 core round 2, lane oth2 (game/w5c_oth2.rs).
+    LaneW5cOth2(crate::game::w5c_oth2::W5cOth2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
