@@ -281,10 +281,13 @@ def text_tags(oracle_text: str) -> set[str]:
 
 # Pinned rows: none. Version 2 (2026-12-08, Adam: unpin at the next farm switch) dropped the four pins the phase-2
 # multiplayer lanes needed (Breena, It That Betrays, Kediss, Stalking Leonin), so their rows now follow their scripts.
+# Push 5 lane core-meta1: Rockface Village is frozen as text ["ramp"]; its script would add targets_yours (the pump's
+# "Lizard, Mouse, Otter, or Raccoon you control"), so it's pinned to keep the frozen inputs.
 PINNED: dict[str, dict[str, list[str]]] = {
     "CMD": {
         "Ox Drover": ["draw"],
         "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki": ["ramp"],
+        "Rockface Village": ["ramp"],
     }
 }
 

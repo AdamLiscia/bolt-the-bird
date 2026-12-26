@@ -4232,6 +4232,8 @@ pub enum Effect {
     LaneW5cMeta3(crate::game::w5c_meta3::W5cMeta3Effect),
     /// Push 5 core, lane meta4 (game/w5c_meta4.rs).
     LaneW5cMeta4(crate::game::w5c_meta4::W5cM4Effect),
+    /// Push 5 core, lane meta1: the Standard meta decks' last pieces (game/w5c_meta.rs).
+    LaneW5cMeta(crate::game::w5c_meta::W5cMetaEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4259,6 +4261,8 @@ pub enum RestrictedManaUse {
     CreatureMvFourOrX,
     /// Pool-grow r13: {B} for creature spells (Mudflat Village).
     G13BlackCreatureSpell,
+    /// Push 5 core, lane meta1: instant and sorcery spells (Great Hall of the Biblioplex).
+    W5cMetaInstantOrSorcerySpell,
 }
 
 /// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.
@@ -5230,6 +5234,8 @@ pub enum StaticCondition {
     /// Push 5 core, lane small3: the count (for the source's controller, `other` meaning not the
     /// source) is at least N ("as long as you control at least three other snow permanents").
     W5cSmallCountAtLeast(&'static crate::game::w3c_a::W3cACount, i32),
+    /// Push 5 core, lane meta1: card types among cards exiled with the source (game/w5c_meta.rs).
+    W5cMeta(crate::game::w5c_meta::W5cMetaStaticCond),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -5673,6 +5679,8 @@ pub enum Condition {
     W5cSmall(crate::game::w5c_small::W5cSmallCond),
     /// Push 5 core, lane meta5: a count at least N (game/w5c_meta5.rs).
     W5cMeta5(crate::game::w5c_meta5::W5cMeta5If),
+    /// Push 5 core, lane meta1: animated for good by its own ability (game/w5c_meta.rs).
+    W5cMeta(crate::game::w5c_meta::W5cMetaCond),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6758,6 +6766,8 @@ pub enum When {
     LaneW5cSmall(crate::game::w5c_small::W5cSmallWhen),
     /// Push 5 core, lane meta6 (game/w5c_meta6.rs).
     LaneW5cMeta6(crate::game::w5c_meta6::W5cMeta6When),
+    /// Push 5 core, lane meta1's triggers (game/w5c_meta.rs).
+    LaneW5cMeta(crate::game::w5c_meta::W5cMetaWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
