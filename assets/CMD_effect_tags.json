@@ -30467,7 +30467,7 @@
 },
 {
 "name": "Grave Venerations",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -30765,7 +30765,7 @@
 },
 {
 "name": "Killian, Ink Duelist",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -30871,7 +30871,7 @@
 },
 {
 "name": "Realmbreaker's Grasp",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -32706,7 +32706,7 @@
 },
 {
 "name": "Defenders of Humanity",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -33451,7 +33451,7 @@
 },
 {
 "name": "Destroy Evil",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -33825,7 +33825,7 @@
 },
 {
 "name": "Valorous Stance",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -34828,7 +34828,7 @@
 },
 {
 "name": "Linvala, the Preserver",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -34945,7 +34945,7 @@
 },
 {
 "name": "Skyline Despot",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -35882,7 +35882,7 @@
 },
 {
 "name": "Mortality Spear",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -35896,7 +35896,7 @@
 },
 {
 "name": "Pest Rescuer",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -36415,10 +36415,12 @@
 },
 {
 "name": "Savage Stomp",
-"source": "text",
+"source": "script",
 "tags": [
+"removal",
 "damage",
-"targets_yours"
+"targets_yours",
+"targets_opponents"
 ]
 },
 {
@@ -38674,10 +38676,8 @@
 },
 {
 "name": "Survival Cache",
-"source": "text",
-"tags": [
-"draw"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Sydri, Galvanic Genius",
@@ -39947,11 +39947,8 @@
 },
 {
 "name": "Titan Hunter",
-"source": "text",
-"tags": [
-"removal",
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Unlicensed Disintegration",
@@ -44117,11 +44114,10 @@
 },
 {
 "name": "Hindering Light",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
-"counterspell",
-"targets_yours"
+"counterspell"
 ]
 },
 {
@@ -46513,7 +46509,7 @@
 },
 {
 "name": "Price of Fame",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -46542,7 +46538,7 @@
 },
 {
 "name": "Desolation Giant",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
 "wipe"
@@ -47508,7 +47504,7 @@
 },
 {
 "name": "Elven Passage",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -47793,7 +47789,7 @@
 },
 {
 "name": "Rockface Village",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -50252,7 +50248,7 @@
 },
 {
 "name": "Baxter Building",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -50520,7 +50516,7 @@
 },
 {
 "name": "Ephara's Dispersal",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -62312,7 +62308,7 @@
 },
 {
 "name": "Surgical Precision",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
 "draw"
@@ -63281,7 +63277,7 @@
 },
 {
 "name": "Uneasy Partings",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -64577,7 +64573,7 @@
 },
 {
 "name": "Depower",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -65251,7 +65247,7 @@
 },
 {
 "name": "Great Hall of the Biblioplex",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -65934,7 +65930,7 @@
 },
 {
 "name": "Run Behind",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -71961,7 +71957,7 @@
 },
 {
 "name": "Dark Endurance",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -72480,7 +72476,7 @@
 },
 {
 "name": "Esper Origins // Summon: Esper Maduin",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -74160,7 +74156,7 @@
 },
 {
 "name": "Gallant Strike",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
 "draw"
@@ -74745,7 +74741,7 @@
 },
 {
 "name": "Ride's End",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -75062,9 +75058,8 @@
 },
 {
 "name": "Run Over",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "targets_yours",
 "targets_opponents"
 ]
@@ -81517,7 +81512,7 @@
 },
 {
 "name": "Court of Ardenvale",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -91614,8 +91609,10 @@
 },
 {
 "name": "This Town Ain't Big Enough",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Thorn of Amethyst",
@@ -93654,10 +93651,10 @@
 },
 {
 "name": "Animist's Might",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
-"targets_yours"
+"targets_yours",
+"targets_opponents"
 ]
 },
 {
@@ -93924,7 +93921,7 @@
 },
 {
 "name": "Keen-Eyed Curator",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -95076,7 +95073,7 @@
 },
 {
 "name": "Ghostfire Slice",
-"source": "text",
+"source": "script",
 "tags": [
 "damage"
 ]
@@ -95545,7 +95542,7 @@
 },
 {
 "name": "Gwaihir the Windlord",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -95910,10 +95907,12 @@
 },
 {
 "name": "Titanic Brawl",
-"source": "text",
+"source": "script",
 "tags": [
+"removal",
 "damage",
-"targets_yours"
+"targets_yours",
+"targets_opponents"
 ]
 },
 {
@@ -96945,7 +96944,7 @@
 },
 {
 "name": "Ill-Timed Explosion",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
 "wipe",
@@ -101948,8 +101947,9 @@
 },
 {
 "name": "Scalding Viper // Steam Clean",
-"source": "text",
+"source": "script",
 "tags": [
+"removal",
 "damage"
 ]
 },
@@ -109532,7 +109532,9 @@
 {
 "name": "Out of Air",
 "source": "script",
-"tags": []
+"tags": [
+"counterspell"
+]
 },
 {
 "name": "Vegetation Abomination",

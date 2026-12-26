@@ -914,6 +914,39 @@ Insidious Fungus	w5_c
 Phylath, World Sculptor	w5_c
 Steel Seraph	w5_c
 Monica Rambeau // Photon, Living Light	w5_c
+Valorous Stance	w5_cond
+Destroy Evil	w5_cond
+Surgical Precision	w5_cond
+Gallant Strike	w5_cond
+Baxter Building	w5_cond
+Hindering Light	w5_cond
+Grave Venerations	w5_cond
+Skyline Despot	w5_cond
+Court of Ardenvale	w5_cond
+Titan Hunter	w5_cond
+Pest Rescuer	w5_cond
+Survival Cache	w5_cond
+Linvala, the Preserver	w5_cond
+Price of Fame	w5_cond
+Savage Stomp	w5_cond
+Animist's Might	w5_cond
+Titanic Brawl	w5_cond
+Run Over	w5_cond
+Ephara's Dispersal	w5_cond
+Depower	w5_cond
+Run Behind	w5_cond
+Uneasy Partings	w5_cond
+Out of Air	w5_cond
+Dark Endurance	w5_cond
+Ride's End	w5_cond
+This Town Ain't Big Enough	w5_cond
+Mortality Spear	w5_cond
+Ghostfire Slice	w5_cond
+Gwaihir the Windlord	w5_cond
+Killian, Ink Duelist	w5_cond
+Defenders of Humanity	w5_cond
+Desolation Giant	w5_cond
+Realmbreaker's Grasp	w5_cond
 Pious Evangel // Wayward Disciple	w5_d
 Knight of the Ebon Legion	w5_d
 Seraph of the Scales	w5_d
@@ -1371,6 +1404,13 @@ Explore the Underdark	w5_m
 Tolarian Kraken	w5_m
 Terror of Towashi	w5_m
 Unseal the Necropolis	w5_m
+Elven Passage	w5_meta1
+Great Hall of the Biblioplex	w5_meta1
+Rockface Village	w5_meta1
+Esper Origins // Summon: Esper Maduin	w5_meta1
+Scalding Viper // Steam Clean	w5_meta1
+Keen-Eyed Curator	w5_meta1
+Ill-Timed Explosion	w5_meta1
 Birthing Ritual	w5_meta2
 Salt Vampire	w5_meta2
 Chalice of the Void	w5_meta2
