@@ -978,6 +978,21 @@ fn every_lane_w5_mod3_card_is_supported() {
     // Graveyard Trespasser, Outland Liberator: [needs:other] day and night.
     // Colossus Hammer: [needs:other] "loses flying" in timestamp order (layer 6).
     // Theorist's Sanctum: [needs:other] behold plus empower.
+    // Ob Nixilis, the Adversary; Superior Spider-Man; Q, Stacking the Deck; Saheeli Rai: [needs:copy].
+    // Abhorrent Oculus: [needs:cost] exile six graveyard cards as an additional cost.
+    // Sunken Citadel: [needs:choice] a chosen color; mana only for land abilities.
+    // Wrenn and Six, Halo Forager, Jack-o'-Lantern, Qasali Ambusher, Ugin's Binding: [needs:zone-cast].
+    // Plunge into Darkness: [needs:choice] any number of sacrifices or any amount of life.
+    // Liliana of the Veil: [needs:choice] piles.
+    // Shelldock Isle: [needs:other] hideaway.
+    // Chancellor of the Annex: [needs:other] opening-hand reveal.
+    // Warp Speed, Leonardo, Cutting Edge, Secluded Starforge, Asmoranomardicadaistinaculdacar:
+    // [needs:cost] their costs need pieces of their own.
+    // Scarscale Ritual: [needs:cost] blight 1 with no pay option on every cast path.
+    // Specter's Shriek, Extract the Truth: [needs:choice] an optional pick from a revealed hand.
+    // Kili the Resourceful: [needs:other] storied, a free first equip.
+    // Yggdrasil, Rebirth Engine: [needs:other] cards exiled with it.
+    // Umezawa's Jitte: [needs:counters] charge counters, modal removal.
 }
 
 /// Only this lane's cards use core lane mod3's pieces (`W5cMod3Ext`, `Effect::LaneW5cMod3`,
