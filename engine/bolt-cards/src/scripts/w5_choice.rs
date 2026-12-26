@@ -77,22 +77,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Never, vec![Filter::ANY], vec![damage(2, Recipient::Target(0))]);
             },
         ),
-        "Tomb Fortress" => s(
-            &[
-                "This land enters tapped.",
-                "{T}: Add {B}.",
-                "{2}{B}{B}{B}, {T}, Exile this land: Mill four cards, then return a creature card from your graveyard to the battlefield. Activate only as a sorcery.",
-            ],
-            |d, _| {
-                d.enters_tapped = true;
-                d.mana = Some(ManaSource::of(&[Color::Black]));
-                let back = take(W5cChoiceCard::Creature, false, W5cChoiceTo::Battlefield, 1, false);
-                let e = lane(W5cChoiceEffect::MillThenTake { n: 4, take: back });
-                let n = activated(d, "{2}{B}{B}{B}", true, vec![], vec![e]);
-                d.activated[n].exile_self = true;
-                d.activated[n].sorcery = true;
-            },
-        ),
         "Hungering Puppetbeast" => s(
             &[
                 "When this creature enters, create a Heartwood token.",
@@ -484,7 +468,6 @@ pub fn script(name: &str) -> Option<Script> {
 
 pub const W5_CHOICE_SCRIPTED: &[&str] = &[
     "Dahar Master",
-    "Tomb Fortress",
     "Hungering Puppetbeast",
     "Clash of Elements",
     "Wreck and Rebuild",

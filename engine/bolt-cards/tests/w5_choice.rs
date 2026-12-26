@@ -298,32 +298,6 @@ fn dahar_master_declined_deals_nothing() {
     assert_eq!(life(&g)[1], 40);
 }
 
-// ---- Tomb Fortress ----
-
-#[test]
-fn tomb_fortress_mills_four_and_returns_a_creature_card_of_your_choice() {
-    let mut g = game_with(2, 3);
-    let fortress = put(&mut g, 0, "Tomb Fortress");
-    let old = graveyard(&mut g, 0, "Serra Angel");
-    let milled = lib(&mut g, 0, "Grizzly Bears");
-    activate(&mut g, fortress, 0, |g: &Game| {
-        let l = g.legal_actions();
-        assert!(!l.contains(&Action::No), "the return is mandatory");
-        if l.contains(&Action::Pick(old)) {
-            assert!(
-                l.contains(&Action::Pick(milled)),
-                "any creature card in the graveyard"
-            );
-            Action::Pick(old)
-        } else {
-            l[0]
-        }
-    });
-    assert_eq!(zone(&g, fortress), Zone::Exile);
-    assert_eq!(zone(&g, old), Zone::Battlefield);
-    assert_eq!(zone(&g, milled), Zone::Graveyard);
-}
-
 // ---- Hungering Puppetbeast ----
 
 #[test]
@@ -463,9 +437,10 @@ fn hunters_axe_gone_before_resolution_still_grants_the_attacker() {
 fn tevals_judgment_offers_each_mode_once_each_turn() {
     let mut g = game_with(2, 3);
     put(&mut g, 0, "Teval's Judgment");
-    let fortress = put(&mut g, 0, "Tomb Fortress");
-    graveyard(&mut g, 0, "Serra Angel");
-    act(&mut g, Action::Activate(fortress, 0));
+    // Eerie Gravestone's milled creature card leaves the graveyard for the hand.
+    let stone = put(&mut g, 0, "Eerie Gravestone");
+    let bears = lib(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(stone, 0));
     let mut seen = None;
     run(&mut g, |g: &Game| {
         let l = g.legal_actions();
@@ -473,8 +448,12 @@ fn tevals_judgment_offers_each_mode_once_each_turn() {
             seen = Some(l.clone());
             return Action::Mode(1);
         }
+        if l.contains(&Action::Pick(bears)) {
+            return Action::Pick(bears);
+        }
         l[0]
     });
+    assert_eq!(zone(&g, bears), Zone::Hand);
     assert_eq!(
         seen,
         Some(vec![Action::Mode(0), Action::Mode(1), Action::Mode(2)])

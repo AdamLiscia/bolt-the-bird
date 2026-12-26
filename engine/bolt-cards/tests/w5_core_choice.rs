@@ -236,7 +236,7 @@ fn mill_then_take_up_to_two_from_among_the_milled_cards() {
 
 #[test]
 fn mill_then_take_mandatory_has_no_decline_and_nothing_to_take_asks_nothing() {
-    let mut g = game_with(2, 1);
+    let mut g = game_with(2, 2);
     let take = W5cChoiceTake {
         card: W5cChoiceCard::Artifact,
         from_milled: false,
