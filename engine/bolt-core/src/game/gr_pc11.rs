@@ -421,12 +421,17 @@ impl Game {
                 v.push(Action::No);
                 Some(v)
             }
-            (Ask11::SecondBlue(card), Decision::PickOneOf { .. }) => Some(
-                self.grpc11_blue_in_hand(p, *card)
-                    .into_iter()
-                    .map(Action::Pick)
-                    .collect(),
-            ),
+            (Ask11::SecondBlue(card), Decision::PickOneOf { .. }) => {
+                // Not the first pitched card again (it's exiled as the spell is cast).
+                let first = self.grpc.pending_cast.and_then(|(_, m)| m.extra);
+                Some(
+                    self.grpc11_blue_in_hand(p, *card)
+                        .into_iter()
+                        .filter(|&x| Some(x) != first)
+                        .map(Action::Pick)
+                        .collect(),
+                )
+            }
             (Ask11::FirestormDiscard(card, _), Decision::PickOneOf { .. }) => Some(
                 self.players[p]
                     .hand
