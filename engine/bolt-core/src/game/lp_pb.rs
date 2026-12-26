@@ -1757,11 +1757,12 @@ impl Game {
     /// Havoc Festival: "Players can't gain life."
     #[inline]
     pub(super) fn lppb_players_cant_gain_life(&self) -> bool {
-        self.lppb.no_gain_seen
+        (self.lppb.no_gain_seen
             && self
                 .battlefield
                 .iter()
-                .any(|&x| self.def_of(x).lp_pb.players_cant_gain_life && !self.lost_abilities(x))
+                .any(|&x| self.def_of(x).lp_pb.players_cant_gain_life && !self.lost_abilities(x)))
+            || (self.w5cmod3.on && self.w5cmod3_no_gain()) // Skullcrack (game/w5c_mod3.rs)
     }
 
     /// Permanents `p` controls with subtype `sub`, saturated for a cost reduction.
