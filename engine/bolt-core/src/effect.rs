@@ -5069,9 +5069,6 @@ pub enum Scope {
     /// Push 5 core, round 2, lane oth4: historic creatures you control (artifact, legendary or
     /// Saga; CR 700.6).
     W5cOth4YourHistoricCreatures,
-    /// Push 5 core, round 2, lane oth4: other creatures you control with any of these subtypes,
-    /// each counted once ("Other Plants and Treefolk you control").
-    W5cOth4OtherYourAnyOf(&'static [&'static str]),
 }
 
 /// What a scaled static ability counts.

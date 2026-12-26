@@ -19,12 +19,6 @@ const fn check(f: Filter, c: W5cOth4Check) -> Filter {
     Filter { w5c_oth4: c, ..f }
 }
 
-/// "target artifact or enchantment card from your graveyard".
-const ART_OR_ENCH_CARD: Filter = check(
-    graveyard_cards(false, Controller::You),
-    W5cOth4Check::ArtifactOrEnchantmentCard,
-);
-
 /// A static: `power`/`toughness` and `keywords` for `scope`, as `condition` holds.
 fn stat(
     scope: Scope,
@@ -171,28 +165,6 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         // ---- target checks ----
-        // Modes as Daily Bugle Reporters' (w3_s12).
-        "White Widow, Free Agent" => s(
-            &[
-                "When White Widow enters, choose one \u{2014}",
-                "\u{2022} Put a +1/+1 counter on each of up to two target creatures.",
-                "\u{2022} Return target artifact or enchantment card from your graveyard to your hand.",
-            ],
-            |d, _| {
-                let counters = vec![Effect::Counters { slot: 0, n: 1 }, Effect::Counters { slot: 1, n: 1 }];
-                let modes = vec![
-                    up_to(vec![CREATURE; 2], counters),
-                    Ability::new(vec![ART_OR_ENCH_CARD], vec![Effect::Bounce(0)]),
-                ];
-                on_modal(d, When::Enters, None, modes);
-            },
-        ),
-        "Hanna, Ship's Navigator" => s(
-            &["{1}{W}{U}, {T}: Return target artifact or enchantment card from your graveyard to your hand."],
-            |d, _| {
-                activated(d, "{1}{W}{U}", true, vec![ART_OR_ENCH_CARD], vec![Effect::Bounce(0)]);
-            },
-        ),
         "Obscura Charm" => s(
             &[
                 "Choose one \u{2014}",
@@ -332,18 +304,6 @@ pub fn script(name: &str) -> Option<Script> {
         "On the Shoulders of Giants" => s(&["Historic creatures you control have flying."], |d, _| {
             static_on(d, Scope::W5cOth4YourHistoricCreatures, false, Keywords::FLYING);
         }),
-        "Kirri, Talented Sprout" => s(
-            &[
-                "Other Plants and Treefolk you control get +2/+0.",
-                "At the beginning of each of your postcombat main phases, return target Plant, Treefolk, or land card from your graveyard to your hand.",
-            ],
-            |d, _| {
-                let plants: &'static [&'static str] = &["Plant", "Treefolk"];
-                d.statics.push(stat(Scope::W5cOth4OtherYourAnyOf(plants), 2, 0, Keywords::NONE, None));
-                let card = check(graveyard_cards(false, Controller::You), W5cOth4Check::LandOrAnyOf(plants));
-                on(d, When::PostcombatMainYourTurn, vec![card], vec![Effect::Bounce(0)]);
-            },
-        ),
         // "Can't be blocked by power 2 or less" as Steel Leaf Champion's (pre_pa).
         "Bristlebane Outrider" => s(
             &[
@@ -460,8 +420,6 @@ pub const W5_OTH4_SCRIPTED: &[&str] = &[
     "Tomik, Izzet Sparkmage",
     "Hawkeye, Young Avenger",
     "Fated Firepower",
-    "White Widow, Free Agent",
-    "Hanna, Ship's Navigator",
     "Obscura Charm",
     "Goblin Cratermaker",
     "Launch Mishap",
@@ -472,7 +430,6 @@ pub const W5_OTH4_SCRIPTED: &[&str] = &[
     "Skycoach Waypoint",
     "Harmonious Archon",
     "On the Shoulders of Giants",
-    "Kirri, Talented Sprout",
     "Bristlebane Outrider",
     "Dryad Militant",
     "Panther Pounce",

@@ -8,11 +8,11 @@
 //!   dealt to [and dealt by] this creature" (Seraph of the Sword, Fog Bank); "Prevent all damage
 //!   that would be dealt to creature tokens you control" (Emmara Tandris); "Prevent all noncombat
 //!   damage that would be dealt to you and other permanents you control" (The Wanderer).
-//! - **Prevention that reduces or replaces** (after the doublers and "plus N" effects: the affected
-//!   player orders replacement effects, CR 616.1, and this order is never worse for them): "If
+//! - **Prevention that reduces or replaces** (after the doublers and "plus N" effects): "If
 //!   equipped creature would be dealt damage, prevent that damage and put that many +1/+1 counters
-//!   on it" (Panther Habit); "If a source would deal damage to another Dinosaur you control,
-//!   prevent all but 1 of that damage" (Temple Altisaur).
+//!   on it" (Panther Habit, right after the affected player's own Chant); "If a source would deal
+//!   damage to another Dinosaur you control, prevent all but 1 of that damage" (Temple Altisaur,
+//!   before `prevent_damage_replacements`, so a "prevent the next N" shield isn't used up first).
 //! - **Prevention until end of turn** ([`W5cOth4Effect`]): "prevent all combat damage that would
 //!   be dealt to creatures you control this turn" (Loyal Unicorn), "... this turn to Dogs you
 //!   control" (Pack Leader); "Prevent all damage that would be dealt by creatures this turn. You
@@ -20,28 +20,27 @@
 //!   the damage is prevented, part of the same effect, not a trigger). Who is protected is checked
 //!   as the damage would be dealt (prevention isn't locked in, CR 611.2c covers only characteristic
 //!   and control changes). "Damage can't be prevented this turn." (Impractical Joke.)
-//!   Order among several prevention effects for one event: a Chant whose caster is the affected
-//!   player (the player dealt damage, or the damaged permanent's controller) is applied before this
-//!   lane's other prevention, else after it, so the Chant's life goes to the affected player
-//!   whenever they could choose that (CR 616.1). Among the engine's other prevention effects these
-//!   keep one fixed place in `deal_damage` (after the player shields, Fog and the like, before
-//!   protection), as every older prevention effect does.
+//!   Order (CR 615, 616.1: the affected player would choose; the engine fixes one order, as every
+//!   older prevention effect does): the statics and this-turn shields keep one place in
+//!   `deal_damage` (after the player shields, Fog and the like, before protection). A Chant whose
+//!   caster is the affected player (the player dealt damage, or the damaged permanent's
+//!   controller) applies after the damage doublers and before Panther Habit, Temple Altisaur and
+//!   the "prevent the next N" shields, so they gain the doubled amount. An opponent's Chant applies
+//!   last, to whatever damage remains after all of those (so Panther Habit's counters come first).
 //! - **"Plus N" replacements** (with Far Fortune's, after the doublers and Torbran's): "If a source
 //!   you control would deal noncombat damage to an opponent or a permanent an opponent controls, it
 //!   deals that much damage plus 1 instead" (Tomik, Izzet Sparkmage) / "plus X, where X is
 //!   Hawkeye's power" (Hawkeye: negative power adds nothing, CR 107.1b) / any damage, "plus the
 //!   number of fire counters on this enchantment" (Fated Firepower: its kind counters).
 //! - **Target checks** ([`W5cOth4Check`], `Filter::w5c_oth4`, in `Game::filter_extras_ok`: checked
-//!   as a target is chosen and again on resolution): "artifact or enchantment card", "multicolored
-//!   permanent card", "colorless nonland permanent", "creature or planeswalker spell", "creature or
+//!   as a target is chosen and again on resolution): "multicolored permanent card", "colorless nonland permanent", "creature or planeswalker spell", "creature or
 //!   planeswalker card", "red or white creature or planeswalker", "nonattacking creature".
 //! - **Prepare** ([`W5cOth4Effect::BecomePrepared`], [`W5cOth4Effect::BecomeUnprepared`]):
 //!   "Target creature becomes prepared / unprepared." (game/prepare.rs: only a creature with a
 //!   prepare spell can become prepared).
 //! - **Scopes** (`Scope::W5cOth4*`, read with the other scopes in `statics_on_giving`): creatures
 //!   without a subtype, anyone's (Harmonious Archon; printed creature types and changeling, as
-//!   `W5cSmallYourAnyOf` reads them); historic creatures you control (CR 700.6); other creatures
-//!   you control with any of these subtypes, each counted once (Kirri).
+//!   `W5cSmallYourAnyOf` reads them); historic creatures you control (CR 700.6).
 //! - **Static condition** (`StaticCondition::W5cOth4OtherCreatureEntered`): "as long as another
 //!   creature entered the battlefield under your control this turn" (Bristlebane Outrider), from
 //!   the creatures `move_to` records this turn while the lane is on (`W5cOth4State::entered`); the
@@ -64,9 +63,6 @@ pub enum W5cOth4Check {
     /// No check (every existing filter).
     #[default]
     None,
-    /// An artifact or enchantment card (either type: `artifact_cards` and `enchantment_cards`
-    /// together mean both).
-    ArtifactOrEnchantmentCard,
     /// A multicolored card or permanent.
     Multicolored,
     /// A colorless card or permanent.
@@ -77,8 +73,6 @@ pub enum W5cOth4Check {
     RedOrWhite,
     /// A creature that isn't attacking.
     Nonattacking,
-    /// A land card, or a card with any of these subtypes ("target Plant, Treefolk, or land card").
-    LandOrAnyOf(&'static [&'static str]),
 }
 
 /// The lane's text on a card (`LpPbExt::w5c_oth4`).
@@ -177,7 +171,6 @@ impl Game {
         let n = colors.iter().filter(|&&c| c).count();
         match check {
             W5cOth4Check::None => true,
-            W5cOth4Check::ArtifactOrEnchantmentCard => t.artifact || t.enchantment,
             W5cOth4Check::Multicolored => n >= 2,
             W5cOth4Check::Colorless => n == 0,
             W5cOth4Check::CreatureOrPlaneswalker => t.creature || t.planeswalker,
@@ -186,7 +179,6 @@ impl Game {
             W5cOth4Check::Nonattacking => {
                 t.creature && !self.combat.as_ref().is_some_and(|c| c.attackers.contains(&id))
             }
-            W5cOth4Check::LandOrAnyOf(subs) => t.land || subs.iter().any(|s| self.has_subtype(id, s)),
         }
     }
 
@@ -217,32 +209,31 @@ impl Game {
         if amount <= 0 {
             return false;
         }
-        let turn = self.turn;
-        let affected = self.w5co4_affected(target);
-        let by_creature = self.types_of(source).creature;
-        let chant = |g: &Game, mine: bool| {
-            g.w5co4
-                .chants
-                .iter()
-                .find(|c| c.1 == turn && (c.0 == affected) == mine)
-                .map(|c| c.0)
-        };
-        if by_creature {
-            if let Some(p) = chant(self, true) {
+        self.w5co4_static_prevents(source, target)
+    }
+
+    /// Chant of Vitu-Ghazi: whether a Chant cast this turn prevents `amount` damage `source` (a
+    /// creature) would deal to `target`, its caster gaining that much life. `mine`: a Chant whose
+    /// caster is the affected player (applied in `deal_damage` right after the doublers, before
+    /// the other prevention), else an opponent's (applied last, to what's left).
+    pub(super) fn w5co4_chant(&mut self, source: ObjId, target: Target, amount: i32, mine: bool) -> bool {
+        if amount <= 0 || !self.types_of(source).creature {
+            return false;
+        }
+        let (turn, affected) = (self.turn, self.w5co4_affected(target));
+        let caster = self
+            .w5co4
+            .chants
+            .iter()
+            .find(|c| c.1 == turn && (c.0 == affected) == mine)
+            .map(|c| c.0);
+        match caster {
+            Some(p) => {
                 self.gain_life(p, amount);
-                return true;
+                true
             }
+            None => false,
         }
-        if self.w5co4_static_prevents(source, target) {
-            return true;
-        }
-        if by_creature {
-            if let Some(p) = chant(self, false) {
-                self.gain_life(p, amount);
-                return true;
-            }
-        }
-        false
     }
 
     /// The statics and this-turn shields (not the Chant).

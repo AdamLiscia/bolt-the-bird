@@ -692,7 +692,7 @@ fn target_checks() {
     assert!(t.contains(&b) && !t.contains(&a));
 }
 
-/// Artifact or enchantment cards (either type) and creature or planeswalker cards in a graveyard;
+/// Creature or planeswalker cards in a graveyard;
 /// creature or planeswalker spells on the stack.
 #[test]
 fn card_and_spell_checks() {
@@ -725,27 +725,19 @@ fn card_and_spell_checks() {
     let c = mk(
         &mut g,
         Filter {
-            w5c_oth4: W5cOth4Check::ArtifactOrEnchantmentCard,
-            ..cards
-        },
-    );
-    act(&mut g, Action::Cast(c));
-    let mut t = object_targets(&g);
-    t.sort();
-    let mut want = vec![ring, pacifism];
-    want.sort();
-    assert_eq!(t, want);
-    run(&mut g, pick(vec![obj(ring)]));
-    let c = mk(
-        &mut g,
-        Filter {
             w5c_oth4: W5cOth4Check::CreatureOrPlaneswalker,
             ..cards
         },
     );
     act(&mut g, Action::Cast(c));
     let t = object_targets(&g);
-    assert!(t.contains(&bear) && t.contains(&jace) && !t.contains(&bolt_card) && !t.contains(&pacifism));
+    assert!(
+        t.contains(&bear)
+            && t.contains(&jace)
+            && !t.contains(&bolt_card)
+            && !t.contains(&pacifism)
+            && !t.contains(&ring)
+    );
     run(&mut g, pick(vec![obj(jace)]));
     assert_eq!(zone(&g, jace), Zone::Hand);
 }
@@ -803,7 +795,7 @@ fn static_of(scope: bolt_core::effect::Scope, p: i32, t: i32, k: Keywords) -> bo
 }
 
 #[test]
-fn scopes_non_subtype_historic_and_other_any_of() {
+fn scopes_non_subtype_and_historic() {
     use bolt_core::effect::Scope;
     let mut g = game_with(2, 1);
     let mut d = CardDef::creature("Test Lord", "{1}", 1, 1, Keywords::NONE);
@@ -820,31 +812,20 @@ fn scopes_non_subtype_historic_and_other_any_of() {
         0,
         Keywords::FLYING,
     ));
-    d.statics.push(static_of(
-        Scope::W5cOth4OtherYourAnyOf(&["Bear", "Dinosaur"]),
-        0,
-        1,
-        Keywords::NONE,
-    ));
     let lord = made_up(&mut g, d);
     let lord = put_def(&mut g, 0, lord);
     let bear = put(&mut g, 0, "Grizzly Bears");
     let ghalta = put(&mut g, 0, "Ghalta, Primal Hunger");
     let theirs = put(&mut g, 1, "Grizzly Bears");
     assert_eq!(g.power(lord), 1, "an Archon");
-    assert_eq!(
-        (g.power(bear), g.toughness(bear)),
-        (3, 3),
-        "non-Archon +1/+0 and a Bear +0/+1"
-    );
+    assert_eq!((g.power(bear), g.toughness(bear)), (3, 2), "non-Archon +1/+0");
     assert_eq!(
         (g.power(theirs), g.toughness(theirs)),
         (3, 2),
-        "anyone's non-Archon; only yours get the other"
+        "anyone's non-Archon"
     );
     assert!(g.keywords(ghalta).has(Keywords::FLYING) && !g.keywords(bear).has(Keywords::FLYING));
     assert!(g.keywords(lord).has(Keywords::FLYING) == g.types_of(lord).legendary);
-    assert_eq!(g.toughness(lord), 1, "not itself");
 }
 
 #[test]

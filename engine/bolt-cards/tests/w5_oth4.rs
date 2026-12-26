@@ -420,6 +420,49 @@ fn chant_of_vitu_ghazi_prevents_creature_damage_and_gains_that_much() {
     assert_eq!(life(&g)[0], 41, "a spell isn't a creature");
 }
 
+/// An opponent's Chant applies last: Panther Habit turns the blocker's damage into counters first,
+/// so the Chant's caster gains nothing from it (only from the Habit creature's own damage, which
+/// is prevented by their Chant as the affected player's).
+#[test]
+fn an_opponents_chant_applies_after_panther_habit() {
+    let mut g = game2();
+    let habit = put(&mut g, 0, "Panther Habit");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    cast_at(&mut g, Action::Activate(habit, 0), vec![obj(bear)]);
+    let goblin = put(&mut g, 1, "Goblin Guide");
+    let chant = hand(&mut g, 1, "Chant of Vitu-Ghazi");
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::Cast(chant));
+    settle(&mut g);
+    combat(&mut g, &[bear], 1, &[(goblin, bear)]);
+    assert_eq!(
+        (dmg(&g, bear), g.objects[bear.0 as usize].counters),
+        (0, 2),
+        "you get the counters"
+    );
+    assert_eq!(dmg(&g, goblin), 0);
+    assert_eq!(
+        life(&g)[1],
+        42,
+        "2 from the Bear's damage to their Goblin, 0 from the Goblin's"
+    );
+}
+
+/// Your own Chant applies after the damage doublers: Furnace of Rath doubles the Goblin's 2 to 4,
+/// and you gain 4.
+#[test]
+fn your_own_chant_gains_the_doubled_damage() {
+    let mut g = game2();
+    put(&mut g, 0, "Furnace of Rath");
+    let goblin = put(&mut g, 0, "Goblin Guide");
+    let chant = hand(&mut g, 1, "Chant of Vitu-Ghazi");
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::Cast(chant));
+    settle(&mut g);
+    combat(&mut g, &[goblin], 1, &[]);
+    assert_eq!(life(&g)[1], 44);
+}
+
 #[test]
 fn impractical_joke_stops_prevention_and_deals_three() {
     supported("Impractical Joke");
@@ -503,56 +546,6 @@ fn fated_firepower_adds_its_fire_counters() {
 }
 
 // ---- target checks ----
-
-#[test]
-fn white_widow_counters_two_or_returns_an_artifact_or_enchantment_card() {
-    supported("White Widow, Free Agent");
-    let mut g = game2();
-    let ring = graveyard(&mut g, 0, "Sol Ring");
-    let pacifism = graveyard(&mut g, 0, "Pacifism");
-    let bear_card = graveyard(&mut g, 0, "Grizzly Bears");
-    let w = hand(&mut g, 0, "White Widow, Free Agent");
-    act(&mut g, Action::Cast(w));
-    run(&mut g, |g| {
-        if can(g, Action::Mode(1)) {
-            return Action::Mode(1);
-        }
-        let t = object_targets(g);
-        assert!(t.contains(&ring) && t.contains(&pacifism) && !t.contains(&bear_card));
-        Action::Target(obj(pacifism))
-    });
-    assert_eq!(zone(&g, pacifism), Zone::Hand);
-    let mut g = game2();
-    let (a, b) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 1, "Grizzly Bears"));
-    let w = hand(&mut g, 0, "White Widow, Free Agent");
-    act(&mut g, Action::Cast(w));
-    let mut want = vec![a, b];
-    run(&mut g, |g| {
-        if can(g, Action::Mode(0)) {
-            return Action::Mode(0);
-        }
-        Action::Target(obj(want.remove(0)))
-    });
-    assert_eq!(
-        (g.objects[a.0 as usize].counters, g.objects[b.0 as usize].counters),
-        (1, 1)
-    );
-}
-
-#[test]
-fn hanna_returns_an_artifact_or_enchantment_card() {
-    supported("Hanna, Ship's Navigator");
-    let mut g = game2();
-    let hanna = put(&mut g, 0, "Hanna, Ship's Navigator");
-    let ring = graveyard(&mut g, 0, "Sol Ring");
-    let bear = graveyard(&mut g, 0, "Grizzly Bears");
-    act(&mut g, Action::Activate(hanna, 0));
-    let t = object_targets(&g);
-    assert!(t.contains(&ring) && !t.contains(&bear));
-    run(&mut g, pick(vec![obj(ring)]));
-    assert_eq!(zone(&g, ring), Zone::Hand);
-    assert!(g.objects[hanna.0 as usize].tapped);
-}
 
 #[test]
 fn obscura_charm_modes() {
@@ -771,29 +764,6 @@ fn on_the_shoulders_of_giants_gives_historic_creatures_flying() {
 }
 
 #[test]
-fn kirri_pumps_other_plants_and_treefolk_and_returns_a_card() {
-    supported("Kirri, Talented Sprout");
-    let mut g = game2();
-    let kirri = put(&mut g, 0, "Kirri, Talented Sprout");
-    let wall = put(&mut g, 0, "Wall of Blossoms");
-    let ancients = put(&mut g, 0, "Indomitable Ancients");
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    assert_eq!(
-        (g.power(wall), g.power(ancients), g.power(bear), g.power(kirri)),
-        (2, 4, 2, 0)
-    );
-    let forest = graveyard(&mut g, 0, "Forest");
-    let bear_card = graveyard(&mut g, 0, "Grizzly Bears");
-    advance(&mut g, |g| {
-        g.step == Step::Main2 && (!g.items.is_empty() || matches!(g.pending, Pending::ChooseTarget(_)))
-    });
-    let t = object_targets(&g);
-    assert!(t.contains(&forest) && !t.contains(&bear_card));
-    run(&mut g, pick(vec![obj(forest)]));
-    assert_eq!(zone(&g, forest), Zone::Hand);
-}
-
-#[test]
 fn bristlebane_outrider_gets_two_once_another_creature_entered() {
     supported("Bristlebane Outrider");
     let mut g = game2();
@@ -961,6 +931,8 @@ fn every_lane_w5_oth4_card_is_supported() {
         supported(name);
     }
     // Still parked (each needs more than these pieces):
+    // - Scripted by engine lane attack: Hanna, Ship's Navigator; Kirri, Talented Sprout; White
+    //   Widow, Free Agent.
     // - Scripted by lane core-scope (not in this base): Death Baron, Crossway Troublemakers, Always
     //   Watching, Thraben Watcher, Lord of the Undead, Bad Moon.
     // - Firebending (mana that lasts until end of combat), left to the keyword-trigger lanes that
@@ -994,7 +966,7 @@ fn every_lane_w5_oth4_card_is_supported() {
 }
 
 /// Only this lane's cards use core lane oth4's pieces (`Filter::w5c_oth4`, `Effect::LaneW5cOth4`,
-/// `W5cOth4Ext`).
+/// `W5cOth4Ext`, and the `W5cOth4*` scopes, static condition and search).
 #[test]
 fn only_lane_w5_oth4_cards_use_the_oth4_pieces() {
     let cmd = set("CMD").unwrap();
@@ -1014,7 +986,7 @@ fn only_lane_w5_oth4_cards_use_the_oth4_pieces() {
                     f.loyalty_abilities,
                     f.omen
                 );
-                s.contains("LaneW5cOth4")
+                s.contains("W5cOth4")
                     || s.matches("w5c_oth4: ").count() != s.matches("w5c_oth4: None").count()
             }
         });

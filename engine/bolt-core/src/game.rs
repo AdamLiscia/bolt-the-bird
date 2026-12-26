@@ -5745,17 +5745,12 @@ impl Game {
                             Scope::W5cSmallYourAnyOf(subs) => {
                                 mine && creature && subs.iter().any(|s| self.w3ck_lord_subtype(id, s))
                             }
-                            // Harmonious Archon, On the Shoulders of Giants, Kirri (game/w5c_oth4.rs).
+                            // Harmonious Archon, On the Shoulders of Giants (game/w5c_oth4.rs).
                             Scope::W5cOth4NonSubtypeCreatures(sub) => {
                                 creature && !self.w3ck_lord_subtype(id, sub)
                             }
                             Scope::W5cOth4YourHistoricCreatures => {
                                 mine && creature && self.w5co4_historic(id)
-                            }
-                            Scope::W5cOth4OtherYourAnyOf(subs) => {
-                                mine && creature
-                                    && src != id
-                                    && subs.iter().any(|s| self.w3ck_lord_subtype(id, s))
                             }
                         };
                         if !applies {
@@ -43422,7 +43417,7 @@ impl Game {
         }
         if !unpreventable && self.w5co4.on && self.w5co4_prevents(source, target, amount) {
             // Seraph of the Sword, Fog Bank, Emmara Tandris, The Wanderer, Loyal Unicorn, Pack
-            // Leader, Chant of Vitu-Ghazi (game/w5c_oth4.rs)
+            // Leader (game/w5c_oth4.rs)
             return self.lpns_damage_prevented(target, amount);
         }
         if let (false, Target::Player(q)) = (unpreventable, target) {
@@ -43512,20 +43507,27 @@ impl Game {
         let amount = amount << doublers.min(10);
         // Ojer Axonil (game/lp_pb.rs): after the other replacements (CR 616.1, see there).
         let amount = self.lppb_at_least_power(source, target, amount);
+        if !unpreventable && self.w5co4.on && self.w5co4_chant(source, target, amount, true) {
+            // The affected player's own Chant of Vitu-Ghazi, before the other prevention
+            // (game/w5c_oth4.rs)
+            return self.lpns_damage_prevented(target, amount);
+        }
         if !unpreventable && amount > 0 && self.w5co4.on && self.w5co4_damage_becomes_counters(target, amount)
         {
             return; // Panther Habit (game/w5c_oth4.rs)
         }
         let before_prevention = amount;
+        // Temple Altisaur before the shields, so a "prevent the next N" isn't used up first
+        // (game/w5c_oth4.rs).
+        let amount = if !unpreventable && self.w5co4.on {
+            self.w5co4_all_but_one(target, amount)
+        } else {
+            amount
+        };
         let amount = if unpreventable {
             amount
         } else {
             self.prevent_damage_replacements(target, amount)
-        };
-        let amount = if !unpreventable && self.w5co4.on {
-            self.w5co4_all_but_one(target, amount) // Temple Altisaur (game/w5c_oth4.rs)
-        } else {
-            amount
         };
         if before_prevention > amount.max(0) {
             // Gisela's half (CR 615.7): only the prevented part (game/lp_ns.rs).
@@ -43567,6 +43569,10 @@ impl Game {
                     return self.lpns_damage_prevented(target, amount);
                 }
             }
+        }
+        if !unpreventable && self.w5co4.on && self.w5co4_chant(source, target, amount, false) {
+            // An opponent's Chant of Vitu-Ghazi, last, to what's left (game/w5c_oth4.rs)
+            return self.lpns_damage_prevented(target, amount);
         }
         if amount > 0 && self.obj(source).zone == Zone::Battlefield {
             self.obj_mut(source).dealt_damage = true;
