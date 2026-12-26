@@ -4435,6 +4435,8 @@ pub struct LpPbExt {
     pub w5c_stdm2: crate::game::w5c_stdm2::W5cStdm2Ext,
     /// Push 5 core, lane scope (game/w5c_scope.rs).
     pub w5c_scope: crate::game::w5c_scope::W5cScopeExt,
+    /// Push 5 core, lane stdm1 (game/w5c_stdm1.rs).
+    pub w5c_stdm1: crate::game::w5c_stdm1::W5cStdm1Ext,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).

@@ -405,6 +405,8 @@ pub enum LpPdCheck {
     W5cM6TriggeredOrColorlessSpell,
     /// "creature with no counters on it" (push 5 core, lane meta6).
     W5cM6NoCounters,
+    /// Push 5 core, lane stdm1 (game/w5c_stdm1.rs).
+    W5cStdm1(crate::game::w5c_stdm1::W5cStdm1Check),
 }
 
 impl Filter {
@@ -4274,6 +4276,8 @@ pub enum Effect {
     LaneW5cScope(crate::game::w5c_scope::W5cScopeEffect),
     /// Push 5 core, lane attack: combat and graveyard pieces (game/w5c_attack.rs).
     LaneW5cAttack(crate::game::w5c_attack::W5cAttackEffect),
+    /// Push 5 core, lane stdm1: Standard meta cards' last pieces (game/w5c_stdm1.rs).
+    LaneW5cStdm1(crate::game::w5c_stdm1::W5cStdm1Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5291,6 +5295,8 @@ pub enum StaticCondition {
     W5cStdm2(crate::game::w5c_stdm2::W5cStdm2Static),
     /// Push 5 core, lane scope: "As long as this creature is monstrous" (game/w5c_scope.rs).
     W5cScopeMonstrous,
+    /// Push 5 core, lane stdm1 (game/w5c_stdm1.rs).
+    W5cStdm1(crate::game::w5c_stdm1::W5cStdm1StaticCond),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -6840,6 +6846,8 @@ pub enum When {
     LaneW5cMod1(crate::game::w5c_mod1::W5cMod1When),
     /// Push 5 core, lane attack's triggers (game/w5c_attack.rs).
     LaneW5cAttack(crate::game::w5c_attack::W5cAttackWhen),
+    /// Push 5 core, lane stdm1's triggers (game/w5c_stdm1.rs).
+    LaneW5cStdm1(crate::game::w5c_stdm1::W5cStdm1When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

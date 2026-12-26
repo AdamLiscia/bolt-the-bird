@@ -244,6 +244,8 @@ pub mod w5c_stdm2;
 pub mod w5c_scope;
 // Push 5 core, lane attack: combat and graveyard pieces, opt-in only (game/w5c_attack.rs).
 pub mod w5c_attack;
+// Push 5 core, lane stdm1: Standard meta cards' last pieces (game/w5c_stdm1.rs).
+pub mod w5c_stdm1;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3832,6 +3834,8 @@ pub struct Game {
     pub w5csc: w5c_scope::W5cScopeState,
     /// Push 5 core, lane attack's state (game/w5c_attack.rs).
     pub w5ca: w5c_attack::W5cAttackState,
+    /// Push 5 core, lane stdm1's state (game/w5c_stdm1.rs).
+    pub w5csm: w5c_stdm1::W5cStdm1State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4376,6 +4380,7 @@ impl Game {
             w5csm2: w5c_stdm2::W5cStdm2State::default(),
             w5csc: w5c_scope::W5cScopeState::default(),
             w5ca: w5c_attack::W5cAttackState::default(),
+            w5csm: w5c_stdm1::W5cStdm1State::default(),
         }
     }
 
@@ -4607,6 +4612,7 @@ impl Game {
         self.w5csm2_note_def(def); // game/w5c_stdm2.rs
         self.w5csc_note_def(def); // game/w5c_scope.rs
         self.w5ca_note_def(def); // game/w5c_attack.rs
+        self.w5csm_note_def(def); // game/w5c_stdm1.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5930,6 +5936,7 @@ impl Game {
                             Some(StaticCondition::W5cMeta(c)) => self.w5cm_static_condition(c, src),
                             // Stoic Sphinx, Essence Channeler (game/w5c_stdm2.rs)
                             Some(StaticCondition::W5cStdm2(c)) => self.w5csm2_static_condition(c, src),
+                            Some(StaticCondition::W5cStdm1(c)) => self.w5csm_static_condition(c, src), // game/w5c_stdm1.rs
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -8512,6 +8519,9 @@ impl Game {
         if self.w5cm5.on {
             self.w5cm5_sacrificed(p); // permanents sacrificed this turn (game/w5c_meta5.rs)
         }
+        if self.w5csm.on {
+            self.w5csm_sacrificed(id, p); // Vengeful Tracker (game/w5c_stdm1.rs)
+        }
         self.fire(p, When::YouSacrifice, None);
         if self.types_of(id).land {
             self.fire(p, When::YouSacrificeLand, None); // Hearthhull
@@ -9621,6 +9631,9 @@ impl Game {
         if self.w5cmod2.on && from == Zone::Battlefield && to != Zone::Battlefield {
             self.w5cmod2_left_battlefield(id, last_controller); // Thief of Existence (game/w5c_mod2.rs)
         }
+        if self.w5csm.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w5csm_left(id, last_controller); // Suki (game/w5c_stdm1.rs)
+        }
         if dies && !self.grpd.paragon.is_empty() {
             self.grpd_paragon_died(id, last_controller); // Serra Paragon's granted trigger (game/gr_pd.rs)
         }
@@ -9885,6 +9898,9 @@ impl Game {
             self.w3ca_creature_died(id, last_controller); // game/w3c_a.rs
             for q in self.seats() {
                 self.fire(q, When::AnotherCreatureDies, Some(id));
+            }
+            if self.w5csm.on {
+                self.w5csm_creature_died(id); // Chainsaw (game/w5c_stdm1.rs)
             }
             // Angelic Renewal: "a creature is put into your graveyard from the battlefield" (its owner's).
             let owner = self.obj(id).owner;
@@ -10685,6 +10701,9 @@ impl Game {
                     // Deep Gnome Terramancer: put onto the battlefield by a spell or ability.
                     self.fire_opponents_of(controller, When::LandEntersUnderOpponentNotPlayed, None);
                 }
+            }
+            if self.w5csm.on {
+                self.w5csm_entered(id); // Liliana the Faultless (game/w5c_stdm1.rs)
             }
             if def.types.creature {
                 let controller = self.obj(id).controller;
@@ -11635,6 +11654,7 @@ impl Game {
     fn player_has_hexproof(&self, p: PlayerId) -> bool {
         self.permanents(p).any(|x| self.def_of(x).player_hexproof)
             || (self.turn > 0 && self.player_hexproof_turn[p] == self.turn)
+            || (self.w5csm.on && self.w5csm_player_hexproof(p)) // Captain America (game/w5c_stdm1.rs)
     }
 
     /// Whether `t` is a legal target for `f` for an ability controlled by `controller` (CR 115).
@@ -12206,6 +12226,11 @@ impl Game {
         }
         if f.other && x == item.source {
             return false;
+        }
+        if let crate::effect::LpPdCheck::W5cStdm1(c) = f.lp_pd_check {
+            if !self.w5csm_slot_ok(c, item, x) {
+                return false; // "other than that creature", "any other target" (game/w5c_stdm1.rs)
+            }
         }
         // Dragonfire Blade: "hexproof from monocolored" (CR 702.11d).
         let o = self.obj(x);
@@ -18465,6 +18490,9 @@ impl Game {
                 });
             }
         }
+        if self.w5csm.on {
+            self.w5csm_attacked(c); // Bulwark Ox (game/w5c_stdm1.rs)
+        }
         self.w4cp3_note_player(before, c); // lane P3's own triggers (game/w4c_p3.rs)
         if self.w4cs.on {
             self.w4cs_note_defender(before, c); // The Seventh Doctor (game/w4c_small.rs)
@@ -22105,6 +22133,12 @@ impl Game {
                 .filter(|&&x| self.def_of(x).extra_land_drop_each_player && !self.lost_abilities(x))
                 .count() as u8;
         let drops = drops + self.w4zc2_extra_lands(p); // game/w4c_zonecast2.rs
+        let drops = drops
+            + if self.w5csm.on {
+                self.w5csm_extra_lands(p)
+            } else {
+                0
+            }; // Thranduil's Company
         self.players[p].lands_played < drops && !self.lppd_cant_play_lands(p) // Aggressive Mining
     }
 
@@ -22641,6 +22675,9 @@ impl Game {
                     self.fire(p, When::YourCreatureTargetedByOpponent, None);
                 }
             }
+        }
+        if self.w5csm.on {
+            self.w5csm_targeted(item); // Pawpatch Recruit (game/w5c_stdm1.rs)
         }
         for &t in &item.targets {
             if let Chosen::Object(id, _) = t {
@@ -30212,6 +30249,9 @@ impl Game {
     /// CR 608.2c: effects happen in the order written; illegal targets are skipped (CR 608.2b).
     fn run_effect(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
         let src = item.source;
+        if self.w5csm.on {
+            self.w5csm.event += 1; // what leaves the battlefield together (game/w5c_stdm1.rs)
+        }
         let e = self.mppb_rewrite(item, e); // "that player" (game/mp_pb.rs; two players: as is)
         if self.n_players() > 2 && self.mppc_effect(item, legal, e) {
             return; // lane PC's cards at more than two players (game/mp_pc.rs)
@@ -37006,6 +37046,7 @@ impl Game {
             Effect::LaneW5cStdm2(e) => self.w5csm2_effect(item, legal, e),    // game/w5c_stdm2.rs
             Effect::LaneW5cScope(e) => self.w5csc_effect(item, legal, e),     // game/w5c_scope.rs
             Effect::LaneW5cAttack(e) => self.w5ca_effect(item, legal, e),     // game/w5c_attack.rs
+            Effect::LaneW5cStdm1(e) => self.w5csm_effect(item, legal, e),     // game/w5c_stdm1.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -44049,6 +44090,9 @@ impl Game {
                     }
                     if !self.in_combat_damage {
                         self.fire_opponents_of(p, When::OpponentDealtNoncombatDamage, None);
+                        if self.w5csm.on {
+                            self.w5csm_noncombat_damage_to(p); // Master of Barbs (game/w5c_stdm1.rs)
+                        }
                     }
                     // "Whenever enchanted creature deals damage to an opponent" (the Aura's).
                     let zcc = self.obj(source).zcc;
@@ -44186,6 +44230,9 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
+        if self.w5csm.on {
+            self.w5csm.event += 1; // what leaves the battlefield together (game/w5c_stdm1.rs)
+        }
         if self.w5cp1.on {
             self.w5cp1_state(); // start your engines! (game/w5c_post1.rs)
         }
@@ -44432,9 +44479,10 @@ impl Game {
                     .any(|e| e.1 == p && e.2 >= COMMANDER_DAMAGE_LOSS)
                     || (one_commander && self.commander_damage[p] >= COMMANDER_DAMAGE_LOSS);
                 let poisoned = pl.poison >= 10; // CR 704.5c
-                let loses = !pl.lost
-                    && !protected
-                    && (pl.life <= 0 || pl.drew_from_empty || commander_dead || poisoned);
+                                                // Georgiou: "You don't lose the game for having 0 or less life." (game/w5c_stdm1.rs)
+                let no_life = pl.life <= 0 && !(self.w5csm.on && self.w5csm_life_doesnt_lose(p));
+                let loses =
+                    !pl.lost && !protected && (no_life || pl.drew_from_empty || commander_dead || poisoned);
                 // The Golden Throne: "If you would lose the game, instead exile The Golden Throne and
                 // your life total becomes 1."
                 let throne = self
@@ -44447,10 +44495,7 @@ impl Game {
                     continue;
                 }
                 let pl = &self.players[p];
-                if !pl.lost
-                    && !protected
-                    && (pl.life <= 0 || pl.drew_from_empty || commander_dead || poisoned)
-                {
+                if !pl.lost && !protected && (no_life || pl.drew_from_empty || commander_dead || poisoned) {
                     self.players[p].lost = true; // CR 704.5a, 704.5b
                     self.events.push(Event::Lost { player: p });
                     lost = true;
