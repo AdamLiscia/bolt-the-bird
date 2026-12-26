@@ -18916,12 +18916,13 @@ impl Game {
             .copied()
             .filter(|&e| self.obj(e).attached_to == Some((c, zcc)))
             .collect();
-        let before = self.triggered.len();
+        // Its own name: `before` (above) marks the attack triggers that attack_triggers_again repeats.
+        let gear_before = self.triggered.len();
         for e in gear {
             self.fire_source(e, When::EquippedAttacks);
         }
         if self.w5cch.on {
-            self.w5cch_equipped_attacked(c, before); // Hunter's Axe (game/w5c_choice.rs)
+            self.w5cch_equipped_attacked(c, gear_before); // Hunter's Axe (game/w5c_choice.rs)
         }
         self.lpf_creature_attacks(c); // Nahiri (game/lp_f.rs)
         self.lpa_commander_event(c); // Tome of Legends (game/lp_a.rs)
