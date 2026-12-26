@@ -1120,7 +1120,7 @@ impl Game {
                 }
             }
             W3cACount::W5cPost1(k) => self.w5cp1_count(k, at.you), // game/w5c_post1.rs
-            W3cACount::W5cCnt2(k) => self.w5ccnt2_count(k, at.you), // game/w5c_cnt2.rs
+            W3cACount::W5cCnt2(k) => self.w5ccnt2_count(k, at.you, at.item.map(|(i, _)| i)), // game/w5c_cnt2.rs
             W3cACount::ThisWayTotal(stat, who) => {
                 let players = self.w3ca_players(who, at);
                 self.w3ca

@@ -9084,6 +9084,10 @@ impl Game {
         if from == Zone::Battlefield && to == Zone::Graveyard {
             self.lppa_dying(id); // Baeloth: a goaded attacking or blocking creature (game/lp_pa.rs)
         }
+        if self.w5ccnt2.on && from == Zone::Battlefield && to == Zone::Graveyard {
+            // game/w5c_cnt2.rs: its own "whenever a [subtype] you control dies" looks back.
+            self.w5ccnt2.dying_without_abilities = self.lost_abilities(id).then_some(id);
+        }
         let was_subtypes: Vec<&'static str> = if from == Zone::Battlefield && to == Zone::Graveyard {
             let mut subs = Vec::new();
             for q in self.seats() {

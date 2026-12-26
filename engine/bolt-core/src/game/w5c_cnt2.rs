@@ -24,7 +24,9 @@
 //!     library. You gain life equal to the number of cards shuffled into your library this way.";
 //!   - `RevealUntilCreatureCards(count)`: "reveal cards from the top of your library until you
 //!     reveal that many creature cards. Put all creature cards revealed this way onto the
-//!     battlefield, then shuffle the rest of the revealed cards into your library."
+//!     battlefield, then shuffle the rest of the revealed cards into your library." They enter
+//!     together (CR 603.6a): `entered_together`, and each one's plain "another creature /
+//!     permanent you control enters" abilities see those put there before it.
 //! - **Card text** ([`W5cCnt2Ext`] on `LpPbExt::w5c_cnt2`; its hooks run only in games with such a
 //!   card, `W5cCnt2State::on`):
 //!   - `enters_kind_counters`: "This artifact enters with a number of [kind] counters on it equal
@@ -34,6 +36,9 @@
 //!   [subtype] you control dies", this permanent included, read as it last existed, with the
 //!   creature that died as the triggering object (so "its power" is its last-known power); the
 //!   subtype is looked up before the creature moves (an effect's "becomes a Mutant" included).
+//!   Its power as it died is kept on the trigger, read by the count `DiedPower` (a creature back
+//!   on the battlefield by then, from undying, is a new object: CR 400.7). This permanent's own
+//!   such ability doesn't trigger when it had lost its abilities as it died.
 //! - **Scope** (`Scope::W5cCnt2YourArtifactCreaturesOrSubtype`): "Artifact creatures and Heroes you
 //!   control", each creature once.
 //! - **Target check** (`LpPdCheck::W5cCnt2LandCreatureOrNonbasicLand`, on a land filter): "target
@@ -61,6 +66,10 @@ pub enum W5cCnt2Count {
     MostCreaturesSharingAType,
     /// The greatest number of creatures a player (still in the game) controls.
     GreatestCreaturesAPlayerControls,
+    /// In a `W5cCnt2When::SubtypeYouControlDies` trigger: the power of the creature that died, as
+    /// it last existed on the battlefield (CR 608.2h), kept on the trigger as it triggered, so a
+    /// creature back on the battlefield by then (undying) is still read as it died (CR 400.7).
+    DiedPower,
 }
 
 /// The lane's text on a card (`LpPbExt::w5c_cnt2`).
@@ -83,6 +92,9 @@ impl W5cCnt2Ext {
 pub struct W5cCnt2State {
     /// A card with `W5cCnt2Ext` text or a [`W5cCnt2When`] trigger is in the game.
     pub on: bool,
+    /// The creature dying right now had lost its abilities on the battlefield (checked before it
+    /// moves), so its own `W5cCnt2When` abilities don't trigger.
+    pub dying_without_abilities: Option<ObjId>,
 }
 
 /// The lane's triggers ([`When::LaneW5cCnt2`]).
@@ -125,9 +137,12 @@ impl Game {
         let had = |g: &Game, s: &str| {
             g.def_of(id).subtypes.iter().any(|x| x == s) || g.obj(id).last_subtypes.contains(&s)
         };
+        let own = self.w5ccnt2.dying_without_abilities.take() != Some(id);
         let watchers: Vec<ObjId> = std::iter::once(id)
+            .filter(|_| own)
             .chain(self.permanents(p).filter(|&x| !self.lost_abilities(x)))
             .collect();
+        let power = self.obj(id).last_power;
         for x in watchers {
             let whens: Vec<When> = self.def_of(x).triggers.iter().map(|t| t.when).collect();
             for (n, w) in whens.into_iter().enumerate() {
@@ -136,9 +151,59 @@ impl Game {
                         self.triggered.push(StackItem {
                             kind: StackKind::Trigger(n),
                             extra: Some(id),
+                            amount: power, // `W5cCnt2Count::DiedPower`
                             ..Game::casting(x, p)
                         });
                     }
+                }
+            }
+        }
+    }
+
+    /// `cards` were put onto the battlefield at once, one by one (CR 603.6a): the shared
+    /// `entered_together`, then each one's "whenever another creature / permanent you control
+    /// enters" abilities trigger for those moved before it too (each moved later already saw it).
+    fn w5ccnt2_entered_together(&mut self, cards: &[ObjId]) {
+        self.entered_together(cards);
+        for (i, &d) in cards.iter().enumerate() {
+            if self.obj(d).zone != Zone::Battlefield || self.lost_abilities(d) {
+                continue;
+            }
+            let p = self.obj(d).controller;
+            let whens: Vec<When> = self.def_of(d).triggers.iter().map(|t| t.when).collect();
+            for &x in &cards[..i] {
+                let o = self.obj(x);
+                if o.zone != Zone::Battlefield || o.controller != p {
+                    continue;
+                }
+                let creature = self.types_of(x).creature;
+                let artifact = self.types_of(x).artifact;
+                let token = self.is_token(x);
+                for (n, &w) in whens.iter().enumerate() {
+                    let sees = match w {
+                        When::AnotherPermanentYouControlEnters => true,
+                        When::AnotherCreatureOrArtifactYouControlEnters => creature || artifact,
+                        When::AnotherCreatureYouControlEnters => creature,
+                        When::AnotherNontokenCreatureYouControlEnters => creature && !token,
+                        _ => false,
+                    };
+                    // Soulbond's pairing is an intervening "if" (as in the shared enter path).
+                    let pairs = self.def_of(d).triggers[n]
+                        .ability
+                        .effects
+                        .iter()
+                        .any(|e| matches!(e, Effect::SoulbondPairWith(_)));
+                    let paired = self.paired_partner(d).is_some() || self.paired_partner(x).is_some();
+                    if !sees || (pairs && paired) {
+                        continue;
+                    }
+                    let before = self.triggered.len();
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        extra: (w == When::AnotherPermanentYouControlEnters).then_some(x),
+                        ..Game::casting(d, p)
+                    });
+                    self.fill_triggering(before, x);
                 }
             }
         }
@@ -181,7 +246,7 @@ impl Game {
     }
 
     /// `W3cACount::W5cCnt2` for player `you`.
-    pub(super) fn w5ccnt2_count(&self, c: W5cCnt2Count, you: PlayerId) -> i32 {
+    pub(super) fn w5ccnt2_count(&self, c: W5cCnt2Count, you: PlayerId, item: Option<&StackItem>) -> i32 {
         match c {
             W5cCnt2Count::OpponentsWithMoreCardsInHand => {
                 let mine = self.players[you].hand.len();
@@ -236,6 +301,7 @@ impl Game {
             W5cCnt2Count::GreatestCreaturesAPlayerControls => {
                 self.seats().map(|q| self.creatures(q).count()).max().unwrap_or(0) as i32
             }
+            W5cCnt2Count::DiedPower => item.map_or(0, |i| i.amount),
         }
     }
 
@@ -316,11 +382,11 @@ impl Game {
                         found.push(c);
                     }
                 }
-                for c in found {
-                    if self.obj(c).zone == Zone::Library {
-                        self.move_to(c, Zone::Battlefield);
-                    }
+                found.retain(|&c| self.obj(c).zone == Zone::Library);
+                for &c in &found {
+                    self.move_to(c, Zone::Battlefield);
                 }
+                self.w5ccnt2_entered_together(&found);
                 self.shuffle_library(p);
             }
         }

@@ -210,7 +210,7 @@ pub fn script(name: &str) -> Option<Script> {
                     when: When::BeginCombatYourTurn,
                     ability: up_to(vec![other], vec![counters, becomes(0, &["Mutant"])]),
                 });
-                let draw_power = run(N::Extra(Stat::Power), Do::Draw(W::You));
+                let draw_power = run(N::W5cCnt2(W5cCnt2Count::DiedPower), Do::Draw(W::You));
                 let dies = When::LaneW5cCnt2(W5cCnt2When::SubtypeYouControlDies("Mutant"));
                 conditional(d, dies, Condition::YourTurn, vec![], vec![draw_power]);
             },
@@ -320,7 +320,9 @@ pub fn script(name: &str) -> Option<Script> {
                 let robot = t.grown("robot_2_2_artifact");
                 on(d, When::Enters, vec![], vec![run(MULTICOLORED, Do::TokensTapped { def: robot })]);
                 station(d, 12);
-                d.keywords = d.keywords.with(Keywords::FLYING);
+                static_on(d, Scope::This, false, Keywords::FLYING);
+                let st = d.statics.last_mut().expect("just added");
+                st.condition = Some(StaticCondition::KindCountersAtLeast(12));
                 on(d, When::Attacks, vec![], vec![run(MULTICOLORED, Do::Draw(W::You))]);
             },
         ),

@@ -493,6 +493,39 @@ fn jenova_grows_a_mutant_and_draws_its_power_when_it_dies() {
 }
 
 #[test]
+fn jenova_reads_an_undying_mutant_as_it_died() {
+    // Hancock (a Zombie Mutant) dies 2/1 and undying returns it 3/2 before Jenova's trigger
+    // resolves: Jenova still draws 2, its power as it last existed (CR 400.7, 608.2h).
+    let mut g = game_with(2, 2);
+    put(&mut g, 0, "Jenova, Ancient Calamity");
+    let h = put(&mut g, 0, "Hancock, Ghoulish Mayor");
+    let lib = library(&g, 0);
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(b));
+    let (mut back_first, mut guard) = (false, 0);
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_))
+    {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(obj(h)),
+            Pending::Decide(_) => first(&g),
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+        if library(&g, 0) == lib && zone(&g, h) == Zone::Battlefield {
+            back_first = true;
+        }
+    }
+    assert!(back_first, "undying resolved first");
+    assert_eq!(zone(&g, h), Zone::Battlefield);
+    assert_eq!((g.power(h), g.toughness(h)), (3, 2));
+    assert_eq!(library(&g, 0), lib - 2);
+}
+
+#[test]
 fn vault_87_takes_a_non_mutant_creature() {
     let mut g = game_with(2, 2);
     let dm = put(&mut g, 1, "Colossal Dreadmaw");
@@ -589,6 +622,12 @@ fn infinite_guideline_station_counts_multicolored_permanents() {
     let robots = your_tokens(&g, 0);
     assert_eq!(robots.len(), 3, "itself and the two Finks");
     assert!(robots.iter().all(|&r| tapped(&g, r)));
+    // Flying only in its 12+ box.
+    let s = named(&g, 0, "Infinite Guideline Station")[0];
+    assert!(!g.keywords(s).has(Keywords::FLYING));
+    g.objects[s.0 as usize].kind_counters = 12;
+    assert!(g.keywords(s).has(Keywords::FLYING));
+    assert!(g.types_of(s).creature);
 }
 
 #[test]
@@ -696,6 +735,23 @@ fn mass_polymorph_reveals_until_that_many_creature_cards() {
     assert_eq!(zone(&g, elf), Zone::Battlefield);
     assert_eq!(zone(&g, b2), Zone::Battlefield);
     assert_eq!(zone(&g, dm), Zone::Library);
+}
+
+#[test]
+fn mass_polymorph_creatures_enter_together() {
+    // Two Hinterland Sanctifiers revealed: each sees the other enter (CR 603.6a), whichever is
+    // moved first.
+    let mut g = game_with(2, 2);
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Memnite");
+    g.add_card(0, cid("Plains"), Zone::Library);
+    let a = g.add_card(0, cid("Hinterland Sanctifier"), Zone::Library);
+    let b = g.add_card(0, cid("Hinterland Sanctifier"), Zone::Library);
+    let before = g.players[0].life;
+    let m = hand(&mut g, 0, "Mass Polymorph");
+    cast_with(&mut g, m, first);
+    assert_eq!((zone(&g, a), zone(&g, b)), (Zone::Battlefield, Zone::Battlefield));
+    assert_eq!(g.players[0].life, before + 2);
 }
 
 #[test]
