@@ -1382,6 +1382,95 @@ Splinter Twin	w5_meta2
 Enlightened Confidant	w5_meta2
 Prismatic Ending	w5_meta2
 Phelia, Exuberant Shepherd	w5_meta2
+Deathmark	w5_meta3
+Celestial Purge	w5_meta3
+Terminal Criticism	w5_meta3
+Precise Redaction	w5_meta3
+Essence Burn	w5_meta3
+Get Out	w5_meta3
+Duress	w5_meta3
+No More Lies	w5_meta3
+Quantum Riddler	w5_meta3
+Split Up	w5_meta3
+Endbringer	w5_meta3
+Brazen Borrower // Petty Theft	w5_meta3
+Lord of Atlantis	w5_meta3
+Illness in the Ranks	w5_meta3
+Plague Engineer	w5_meta3
+Sphinx of the Final Word	w5_meta3
+Choke	w5_meta3
+Ancient Stirrings	w5_meta3
+Questing Druid // Seek the Beast	w5_meta3
+Pick Your Poison	w5_meta3
+The Wondrous Wasp	w5_meta3
+Eidolon of the Great Revel	w5_meta3
+Deadly Precision	w5_meta4
+Stir Up Trouble	w5_meta4
+Lightning Axe	w5_meta4
+Countersculpt	w5_meta4
+Lava Dart	w5_meta4
+Twinned Vision	w5_meta4
+Mine Collapse	w5_meta4
+Familiar's Ruse	w5_meta4
+Analyze the Pollen	w5_meta4
+Allosaurus Rider	w5_meta4
+March of Otherworldly Light	w5_meta4
+March of Wretched Sorrow	w5_meta4
+Trinisphere	w5_meta4
+Ravenous Cosmozoan	w5_meta4
+Huskburster Swarm	w5_meta4
+Hollow One	w5_meta4
+Gran-Gran	w5_meta4
+Consult the Star Charts	w5_meta5
+Fomori Vault	w5_meta5
+Flow State	w5_meta5
+Torch the Tower	w5_meta5
+Violent Urge	w5_meta5
+Boomerang Basics	w5_meta5
+Quag Feast	w5_meta5
+Cut Propulsion	w5_meta5
+The Misty Mountains Cold	w5_meta5
+Raven Eagle	w5_meta5
+Emergency Eject	w5_meta5
+Tribal Flames	w5_meta5
+Territorial Kavu	w5_meta5
+Seasoned Pyromancer	w5_meta5
+Obsessive Pursuit	w5_meta5
+Dark Matter Manipulator	w5_meta5
+Mathemagics	w5_meta5
+Cruel Calculations	w5_meta5
+Kutzil's Flanker	w5_meta5
+Gev, Scaled Scorch	w5_meta5
+Darklight Phoenix	w5_meta5
+Omnath, Locus of Creation	w5_meta5
+Drown in the Loch	w5_meta5
+Spellstutter Sprite	w5_meta5
+Madcap Experiment	w5_meta5
+Goblin Charbelcher	w5_meta5
+Tasha's Hideous Laughter	w5_meta5
+Ensnaring Bridge	w5_meta5
+Fallaji Archaeologist	w5_meta5
+Gleaming Bastion	w5_meta5
+Training Compound	w5_meta5
+Kroxa, Titan of Death's Hunger	w5_meta5
+Fear of Missing Out	w5_meta5
+Hexhaven Invigorator	w5_meta5
+Consign to Memory	w5_meta6
+Engineered Explosives	w5_meta6
+Psychic Frog	w5_meta6
+Spoils of the Vault	w5_meta6
+Heartless Act	w5_meta6
+The Wandering Emperor	w5_meta6
+Intimidation Tactics	w5_meta6
+Dreams of Steel and Oil	w5_meta6
+Planar Genesis	w5_meta6
+Sundering Titan	w5_meta6
+Steamcore Scholar	w5_meta6
+Atraxa, Grand Unifier	w5_meta6
+Ambitious Augmenter	w5_meta6
+Khan, Vengeful Heart	w5_meta6
+Gemstone Mine	w5_meta6
+Bristlebane Battler	w5_meta6
 Fight Rigging	w5_mm
 Galvanic Discharge	w5_mm
 Hooting Mandrills	w5_mm
@@ -1561,6 +1650,74 @@ Bilbo's Burglaring	w5_n
 Crumb and Get It	w5_n
 Assault on Osgiliath	w5_n
 Demonic Gifts	w5_n
+Gods Willing	w5_np
+Crystal Grotto	w5_np
+Efficient Construction	w5_np
+Captivating Cave	w5_np
+Selfless Savior	w5_np
+Workshop Assistant	w5_np
+Mist-Cloaked Herald	w5_np
+Ajani's Welcome	w5_np
+Lifecreed Duo	w5_np
+Collector's Vault	w5_np
+Invigorating Surge	w5_np
+Deliberate	w5_np
+Leyline of Hope	w5_np
+Lyla, Holographic Assistant	w5_np
+Elderfang Disciple	w5_np
+Rogue's Gloves	w5_np
+Charmed Sleep	w5_np
+Flame Lash	w5_np
+Rumbling Rockslide	w5_np
+Honest Rutstein	w5_np
+Royal Assassin	w5_np
+Psychic Corrosion	w5_np
+Songs of the Damned	w5_np
+Flow of Knowledge	w5_np
+Murderous Redcap	w5_np
+Mass Calcify	w5_np
+Supernatural Stamina	w5_np
+Thran Power Suit	w5_np
+Brotherhood Regalia	w5_np
+Diamond Pick-Axe	w5_np
+Glóin, Dwarf Emissary	w5_np
+Ioreth of the Healing House	w5_np
+Ganax, Astral Hunter	w5_np
+Leaf-Crowned Visionary	w5_np
+Molten Gatekeeper	w5_np
+Dusk Legion Duelist	w5_np
+Renata, Called to the Hunt	w5_np
+Lizard Blades	w5_np
+Gift of the Viper	w5_np
+Commune with Nature	w5_np
+Elvish Harbinger	w5_np
+Geth's Grimoire	w5_np
+Artificer's Assistant	w5_np
+Prized Statue	w5_np
+Traveler's Amulet	w5_np
+Sling-Gang Lieutenant	w5_np
+Claim the Precious	w5_np
+Sam's Desperate Rescue	w5_np
+Inherited Envelope	w5_np
+Skulduggery	w5_np
+Glass Casket	w5_np
+Siege Smash	w5_np
+Sejiri Shelter // Sejiri Glacier	w5_np
+Your Temple Is Under Attack	w5_np
+Luminate Primordial	w5_np
+Golgari Thug	w5_np
+Kelpie Guide	w5_np
+Envoy of the Ancestors	w5_np
+Heartless Summoning	w5_np
+Mindwhisker	w5_np
+Valgavoth's Lair	w5_np
+Engulf the Shore	w5_np
+Vraan, Executioner Thane	w5_np
+Thorin, King of Durin's Folk	w5_np
+Fangs of Kalonia	w5_np
+Okiba Reckoner Raid // Nezumi Road Captain	w5_np
+Funeral Room // Awakening Hall	w5_np
+Malevolent Rumble	w5_np
 Rashel, Fist of Torm	w5_o
 The Wandering Rescuer	w5_o
 Overlord of the Floodpits	w5_o
