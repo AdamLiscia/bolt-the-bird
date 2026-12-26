@@ -37,13 +37,22 @@ impl Game {
             .filter(|&x| self.def_of(x).lp_mill.opponents_mill_doubled && !self.lost_abilities(x))
             .count();
         if bruvacs == 0 {
-            return n;
+            return if self.w5co1.on {
+                self.w5co1_mill_plus(p, n)
+            } else {
+                n
+            }; // game/w5c_oth1.rs
         }
         let mut m = n;
         for _ in 0..bruvacs {
             m = m.saturating_mul(2);
         }
-        m.min(n.max(MILL_CAP))
+        let m = m.min(n.max(MILL_CAP));
+        if self.w5co1.on {
+            self.w5co1_mill_plus(p, m) // The Water Crystal, after the doubling (game/w5c_oth1.rs)
+        } else {
+            m
+        }
     }
 
     /// `p` mills `n` cards (CR 701.13a): the top `n` (after [`Game::mill_count`]'s replacements) are

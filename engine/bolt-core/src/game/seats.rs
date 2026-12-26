@@ -296,6 +296,9 @@ impl Game {
             }
             _ => {
                 self.remove_left_players(&who);
+                if self.w5co1.on {
+                    self.w5co1_players_lost(&who); // Blood Tyrant (game/w5c_oth1.rs)
+                }
                 if self.lppc.chaos_game {
                     self.lppc_players_left(&who); // Share the Spoils (game/lp_pc.rs)
                     self.lpl_turn_control_left(&who); // Cruel Entertainment (game/lp_pc_l.rs)
@@ -408,6 +411,9 @@ impl Game {
         if let Some((q, s)) = self.monarch {
             if gone(q) {
                 self.monarch = Some((heir, s));
+                if self.w5co1.on {
+                    self.w5co1_monarch_moved(Some((q, s))); // game/w5c_oth1.rs
+                }
             }
         }
         if let Some((q, s)) = self.initiative {

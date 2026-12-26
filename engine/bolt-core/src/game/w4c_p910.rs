@@ -987,6 +987,9 @@ impl Game {
             W4cP910Effect::ThisExplores => {
                 // CR 701.44c: if it left the battlefield, its controller still does the rest.
                 let p = if here { self.obj(src).controller } else { p };
+                if self.w5co1.on {
+                    self.w5co1_explored(src, p); // "whenever a creature you control explores" (game/w5c_oth1.rs)
+                }
                 let top = self.players[p].library.last().copied();
                 if let Some(c) = top.filter(|&c| self.def_of(c).types.land) {
                     self.move_to(c, Zone::Hand);
