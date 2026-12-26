@@ -533,6 +533,20 @@ fn pest_rescuer_makes_a_pest_each_upkeep_only_without_one() {
 // ---- life and creature comparisons ----
 
 /// 4 seats: seats 1 and 3 have more life; only seat 2 has less after the gain.
+/// 4 seats: an opponent who has lost doesn't count, however low its life.
+#[test]
+fn survival_cache_ignores_an_opponent_who_has_lost() {
+    let mut g = game_with(4, 1);
+    g.players[1].life = 50;
+    g.players[2].life = 0;
+    g.players[2].lost = true;
+    g.players[3].life = 50;
+    let c = hand(&mut g, 0, "Survival Cache");
+    let n = hand_len(&g, 0);
+    cast_at(&mut g, Action::Cast(c), vec![]);
+    assert_eq!(hand_len(&g, 0), n - 1, "no draw: 42 isn't more than 50");
+}
+
 #[test]
 fn survival_cache_draws_if_you_have_more_life_than_an_opponent_four_seats() {
     supported("Survival Cache");
@@ -887,6 +901,19 @@ fn ghostfire_slice_is_colorless_and_cheaper_against_multicolor() {
     assert_eq!(life(&g)[1], 36);
 }
 
+/// 4 seats: only seat 2 (not next to seat 0) controls a multicolored permanent.
+#[test]
+fn ghostfire_slice_counts_any_opponents_multicolored_permanent_four_seats() {
+    let mut g = with_lands(4, &["Mountain"]);
+    let c = hand(&mut g, 0, "Ghostfire Slice");
+    put(&mut g, 0, "Siege Rhino"); // its own doesn't count
+    assert!(!can(&g, Action::Cast(c)));
+    put(&mut g, 2, "Siege Rhino");
+    assert!(can(&g, Action::Cast(c)));
+    cast_at(&mut g, Action::Cast(c), vec![Target::Player(2)]);
+    assert_eq!(life(&g), vec![40, 40, 36, 40]);
+}
+
 #[test]
 fn gwaihir_costs_two_less_after_two_draws_and_gives_birds_vigilance() {
     supported("Gwaihir the Windlord");
@@ -958,6 +985,7 @@ fn defenders_of_humanity_exiles_itself_for_x_with_no_creatures_on_your_turn() {
     };
     assert!(!offered(&g, 3), "you control a creature");
     g.move_card(bear, Zone::Graveyard);
+    let before = untapped_lands(&g, 0);
     let a = g
         .legal_actions()
         .into_iter()
@@ -967,6 +995,11 @@ fn defenders_of_humanity_exiles_itself_for_x_with_no_creatures_on_your_turn() {
     settle(&mut g);
     assert_eq!(tokens(&g, 0, "Astartes Warrior").len(), 3);
     assert_eq!(zone(&g, c), Zone::Exile);
+    assert_eq!(
+        before - untapped_lands(&g, 0),
+        6,
+        "{{X}}{{2}}{{W}} with X = 3 paid"
+    );
 }
 
 // ---- kicked or not ----
@@ -988,6 +1021,39 @@ fn desolation_giant_destroys_your_others_or_all_others_if_kicked() {
     assert_eq!(zone(&g, mine), Zone::Graveyard);
     assert_eq!(zone(&g, theirs), Zone::Graveyard);
     assert_eq!(zone(&g, c), Zone::Battlefield);
+}
+
+/// "If it was kicked" is last-known: a kicked Giant bounced with its trigger on the stack still
+/// destroys every other creature; an unkicked one bounced destroys only yours.
+#[test]
+fn desolation_giant_remembers_kicked_if_it_leaves_in_response() {
+    for (kicked, theirs_dies) in [(true, true), (false, false)] {
+        let mut g = game2();
+        let (mine, theirs) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 1, "Grizzly Bears"));
+        let c = hand(&mut g, 0, "Desolation Giant");
+        act(
+            &mut g,
+            if kicked {
+                Action::CastKicked(c)
+            } else {
+                Action::Cast(c)
+            },
+        );
+        let mut guard = 0;
+        while zone(&g, c) != Zone::Battlefield {
+            guard += 1;
+            assert!(guard < 20);
+            act(&mut g, Action::PassPriority);
+        }
+        g.move_card(c, Zone::Hand);
+        settle(&mut g);
+        assert_eq!(zone(&g, mine), Zone::Graveyard, "kicked: {kicked}");
+        assert_eq!(
+            zone(&g, theirs) == Zone::Graveyard,
+            theirs_dies,
+            "kicked: {kicked}"
+        );
+    }
 }
 
 // ---- unless they're mana abilities ----

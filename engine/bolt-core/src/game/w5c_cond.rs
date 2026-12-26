@@ -23,10 +23,15 @@
 //!   the inner condition doesn't ("if no creatures died this turn", "if you don't control a Pest
 //!   creature token"). Only for conditions about the game as it is: one that's checked only as it
 //!   triggers (`StageAtLeast`) reads as true on resolution, so its negation would be false there.
+//!   **Never wrap a lane-gated condition in `W5cCondNot`**: one whose lane is off reads false, so
+//!   its negation would hold for every card.
 //! - **Last-known X** ([`W5cCondExt::enters_x_last_known`]): the card's "When this enters" triggers
 //!   remember the X it was cast with as they trigger (`StackItem::x`), so the X stays if the
 //!   permanent has left by the time they resolve (the ruling: last-known information).
-//!   [`W5cCondEffect::CreateTokensTriggerX`] reads it.
+//!   [`W5cCondEffect::CreateTokensTriggerX`] reads it. **Last-known kicked**
+//!   ([`W5cCondExt::enters_kicked_last_known`]): the same for "if it was kicked" (1 or 0 in
+//!   `StackItem::x`, the permanent's object generation in `StackItem::amount`), read by
+//!   [`W5cCondEffect::DestroyOtherCreaturesKickedAll`].
 //! - **Enchanted permanent** ([`W5cCondExt::enchanted_stops_nonmana_activations`]): "its activated
 //!   abilities can't be activated unless they're mana abilities".
 //! - **Effects** ([`Effect::LaneW5cCond`] with a [`W5cCondEffect`]): "destroy all other creatures
@@ -109,10 +114,13 @@ pub enum W5cCondIf {
 }
 
 /// The lane's text on a card (`LpPbExt::w5c_cond`).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct W5cCondExt {
     /// Its "When this enters" triggers remember its X as they trigger (`StackItem::x`).
     pub enters_x_last_known: bool,
+    /// Its "When this enters" triggers remember whether it was kicked (1 or 0 in `StackItem::x`)
+    /// and which object entered (its zone-change count in `StackItem::amount`) as they trigger.
+    pub enters_kicked_last_known: bool,
     /// "Enchanted permanent's activated abilities can't be activated unless they're mana
     /// abilities." (an Aura)
     pub enchanted_stops_nonmana_activations: bool,
@@ -120,7 +128,7 @@ pub struct W5cCondExt {
 
 impl W5cCondExt {
     fn any(&self) -> bool {
-        self.enters_x_last_known || self.enchanted_stops_nonmana_activations
+        self.enters_x_last_known || self.enters_kicked_last_known || self.enchanted_stops_nonmana_activations
     }
 }
 
@@ -130,8 +138,10 @@ pub enum W5cCondEffect {
     /// Create X tokens of this definition, X the trigger's own (`StackItem::x`, set with
     /// [`W5cCondExt::enters_x_last_known`]).
     CreateTokensTriggerX(usize),
-    /// "Destroy all other creatures" (`yours`: "... you control").
-    DestroyOtherCreatures { yours: bool },
+    /// "Destroy all other creatures you control. If it was kicked, destroy all other creatures
+    /// instead." Kicked and "other" are as it triggered ([`W5cCondExt::enters_kicked_last_known`]):
+    /// the permanent that entered is spared only while it's still that object.
+    DestroyOtherCreaturesKickedAll,
 }
 
 /// The lane's state on [`Game`].
@@ -254,12 +264,17 @@ impl Game {
         }
     }
 
-    /// The X a "When this enters" trigger of `id` remembers (0 unless the card opts in).
-    pub(super) fn w5ccond_enters_x(&self, id: ObjId) -> u8 {
-        if self.def_of(id).lp_pb.w5c_cond.enters_x_last_known {
-            self.obj(id).x
+    /// What a "When this enters" trigger of `id` remembers in `StackItem::x` and `::amount` (0 and
+    /// 0 unless the card opts in).
+    pub(super) fn w5ccond_enters_x(&self, id: ObjId) -> (u8, i32) {
+        let e = self.def_of(id).lp_pb.w5c_cond;
+        let o = self.obj(id);
+        if e.enters_kicked_last_known {
+            (o.kicked as u8, o.zcc as i32)
+        } else if e.enters_x_last_known {
+            (o.x, 0)
         } else {
-            0
+            (0, 0)
         }
     }
 
@@ -283,14 +298,15 @@ impl Game {
                     self.create_token(p, def);
                 }
             }
-            W5cCondEffect::DestroyOtherCreatures { yours } => {
-                let src = item.source;
+            W5cCondEffect::DestroyOtherCreaturesKickedAll => {
+                let (src, kicked) = (item.source, item.x > 0);
+                let entered = |c: ObjId| c == src && self.obj(c).zcc as i32 == item.amount;
                 let all: Vec<ObjId> = self
                     .battlefield
                     .iter()
                     .copied()
                     .filter(|&c| {
-                        c != src && self.types_of(c).creature && (!yours || self.obj(c).controller == p)
+                        !entered(c) && self.types_of(c).creature && (kicked || self.obj(c).controller == p)
                     })
                     .collect();
                 for c in all {

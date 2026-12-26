@@ -10688,11 +10688,12 @@ impl Game {
             // Lane PB: "When this enters" abilities that exist only with more than two players.
             let mp_enters = when == When::MpPbEnters && enters && self.n_players() > 2;
             if (when == When::Dies && dies) || (when == When::Enters && enters) || own_death || mp_enters {
-                // The X it was cast with, remembered (game/w5c_cond.rs); 0 for every other card.
-                let x = if self.w5ccond.on && when == When::Enters && enters {
+                // The X it was cast with, or whether it was kicked and which object entered,
+                // remembered (game/w5c_cond.rs); 0 and 0 for every other card.
+                let (x, w5c_amount) = if self.w5ccond.on && when == When::Enters && enters {
                     self.w5ccond_enters_x(id)
                 } else {
-                    0
+                    (0, 0)
                 };
                 self.triggered.push(StackItem {
                     source: id,
@@ -10703,7 +10704,7 @@ impl Game {
                     flashback: false,
                     extra: None,
                     mode: None,
-                    amount: 0,
+                    amount: w5c_amount,
                     alt: false,
                     x,
                     division: Vec::new(),

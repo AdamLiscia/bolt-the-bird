@@ -484,7 +484,8 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         // ---- a kicked / not-kicked branch on an enters trigger ----
-        // One trigger; whether it was kicked decides as it resolves (W3cB's branch).
+        // One trigger; whether it was kicked is remembered as it triggers (last-known, so a Giant
+        // bounced or killed in response still counts as kicked).
         "Desolation Giant" => s(
             &[
                 "Kicker {W}{W}",
@@ -492,9 +493,8 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 d.kicker = ManaCost::parse("{W}{W}");
-                let all = lane(W5cCondEffect::DestroyOtherCreatures { yours: false });
-                let yours = lane(W5cCondEffect::DestroyOtherCreatures { yours: true });
-                on(d, When::Enters, vec![], vec![when(W3cBCond::Holds(Condition::Kicked), vec![all], vec![yours])]);
+                d.lp_pb.w5c_cond.enters_kicked_last_known = true;
+                on(d, When::Enters, vec![], vec![lane(W5cCondEffect::DestroyOtherCreaturesKickedAll)]);
             },
         ),
         // ---- "unless they're mana abilities" ----
@@ -508,7 +508,6 @@ pub fn script(name: &str) -> Option<Script> {
                 d.aura = true;
                 d.spell = Some(Ability::new(vec![Filter { artifacts: true, ..CREATURE }], vec![]));
                 d.zones.enchanted_cant_attack_or_block = true;
-                attached(d, false, 0, 0, Keywords::NONE); // an empty static: the flag is read from static sources
                 d.lp_pb.w5c_cond.enchanted_stops_nonmana_activations = true;
             },
         ),

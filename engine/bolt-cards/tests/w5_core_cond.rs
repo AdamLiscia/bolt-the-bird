@@ -374,3 +374,39 @@ fn the_aura_stops_nonmana_activated_abilities_and_keeps_mana_ones() {
     assert!(!can(&g, Action::Activate(x, 1)), "not a mana ability");
     assert!(can(&g, Action::Activate(x, 0)), "a mana ability");
 }
+
+/// The loyalty list is stopped too (a permanent with loyalty abilities, enchanted).
+#[test]
+fn the_aura_stops_loyalty_abilities() {
+    let mut g = game_with(2, 0);
+    let jace = put(&mut g, 0, "Jace Beleren");
+    let loyal = |g: &Game| {
+        g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::Loyalty(x, _) if *x == jace))
+    };
+    assert!(loyal(&g));
+    let grasp = put(&mut g, 1, "Realmbreaker's Grasp");
+    let z = g.objects[jace.0 as usize].zcc;
+    g.objects[grasp.0 as usize].attached_to = Some((jace, z));
+    assert!(!loyal(&g));
+}
+
+/// An ability another Aura grants the enchanted creature is stopped unless it's a mana ability.
+#[test]
+fn the_aura_stops_granted_nonmana_abilities() {
+    let mut g = game_with(2, 1);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let study = put(&mut g, 0, "Hermetic Study");
+    let z = g.objects[bear.0 as usize].zcc;
+    g.objects[study.0 as usize].attached_to = Some((bear, z));
+    let granted = |g: &Game| {
+        g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::Activate(x, _) if *x == study))
+    };
+    assert!(granted(&g), "{{T}}: 1 damage to any target, granted");
+    let grasp = put(&mut g, 1, "Realmbreaker's Grasp");
+    g.objects[grasp.0 as usize].attached_to = Some((bear, z));
+    assert!(!granted(&g));
+}
