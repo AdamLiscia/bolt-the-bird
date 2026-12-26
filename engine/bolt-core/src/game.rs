@@ -230,6 +230,8 @@ pub mod w5c_meta4;
 pub mod w5c_meta;
 // Push 5 core, lane cond: conditions, target checks, cost reductions (game/w5c_cond.rs).
 pub mod w5c_cond;
+// Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
+pub mod w5c_post1;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -1134,6 +1136,9 @@ pub enum StackKind {
     },
     /// Myriad's attack trigger (CR 702.116a), one per instance; multi_combat only.
     Myriad,
+    /// A player's speed trigger (CR 702.179; game/w5c_post1.rs): its source is the permanent that
+    /// gave them speed.
+    W5cPost1Speed,
 }
 
 /// The ability of a ward trigger, which has no targets or effects of its own.
@@ -3794,6 +3799,8 @@ pub struct Game {
     pub w5cm: w5c_meta::W5cMetaState,
     /// Push 5 core, lane cond's state (game/w5c_cond.rs).
     pub w5ccond: w5c_cond::W5cCondState,
+    /// Push 5 core, lane post1's state (game/w5c_post1.rs).
+    pub w5cp1: w5c_post1::W5cPost1State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4331,6 +4338,7 @@ impl Game {
             w5cm4: w5c_meta4::W5cMeta4State::default(),
             w5cm: w5c_meta::W5cMetaState::default(),
             w5ccond: w5c_cond::W5cCondState::default(),
+            w5cp1: w5c_post1::W5cPost1State::default(),
         }
     }
 
@@ -4554,6 +4562,7 @@ impl Game {
         self.w5cm4_note_def(def); // game/w5c_meta4.rs
         self.w5cm_note_def(def); // game/w5c_meta.rs
         self.w5ccond_note_def(def); // game/w5c_cond.rs
+        self.w5cp1_note_def(def); // game/w5c_post1.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -6833,6 +6842,7 @@ impl Game {
             .iter()
             .find(|s| s.scope == Scope::This && !s.lose_abilities && s.base_pt.is_some())
             .filter(|s| !s.your_turn_only || self.active == o.controller)
+            .filter(|s| !self.w5cp1.on || self.w5cp1_base_pt_ok(id, s)) // game/w5c_post1.rs
             .filter(|_| o.zone == Zone::Battlefield && !self.lost_abilities(id))
             .and_then(|s| s.base_pt)
         {
@@ -8191,6 +8201,9 @@ impl Game {
             self.w4cp910_lost_life(p, n); // Ob Nixilis (game/w4c_p910.rs)
         }
         self.life_lost_this_turn[p] = true;
+        if self.w5cp1.on && n > 0 {
+            self.w5cp1_life_lost(p); // the speed trigger (game/w5c_post1.rs)
+        }
         self.events.push(Event::LifeLost { player: p, amount: n });
         let before = self.triggered.len();
         self.fire_opponents_of(p, When::OpponentLosesLife, None);
@@ -10903,6 +10916,28 @@ impl Game {
             }
             return;
         }
+        // Vnwxt: each max speed "draw two instead", with the Archive's when it applies (CR 616.1:
+        // each doubles the draw once; game/w5c_post1.rs).
+        if self.w5cp1.on && !self.draw_replacing {
+            let k = self.w5cp1_draw_doublers(p);
+            if k > 0 {
+                let archive = !self.in_draw_step_draw
+                    && self
+                        .permanents(p)
+                        .any(|x| self.def_of(x).extra_draws_doubled && !self.lost_abilities(x));
+                let k = (k + u32::from(archive)).min(6);
+                // Drawn now, not queued (game/t9.rs): a queued draw replays through `draw_now`
+                // after `draw_replacing` is cleared and would be doubled again.
+                self.draw_replacing = true;
+                self.t9.no_defer += 1;
+                for _ in 0..(1u32 << k) {
+                    self.draw(p);
+                }
+                self.t9.no_defer -= 1;
+                self.draw_replacing = false;
+                return;
+            }
+        }
         // Alhammarret's Archive, Teferi's Ageless Insight: two instead, except the draw step's first.
         if !self.in_draw_step_draw
             && !self.draw_replacing
@@ -11445,6 +11480,7 @@ impl Game {
             StackKind::MonarchDraw => monarch_draw_ability(),
             StackKind::UpkeepTokenCopy { .. } => upkeep_token_copy_ability(),
             StackKind::Myriad => myriad_ability(),
+            StackKind::W5cPost1Speed => Game::w5cp1_speed_ability(), // game/w5c_post1.rs
         }
     }
 
@@ -12899,6 +12935,7 @@ impl Game {
                 .cast_from_graveyard_if_control
                 .is_some_and(|sub| self.permanents(p).any(|x| self.has_subtype(x, sub)))
             || (self.w3ce.on && self.w3ce_permits(p, c)) // game/w3c_e.rs
+            || (self.w5cp1.on && self.w5cp1_graveyard_cast(p, c)) // game/w5c_post1.rs
     }
 
     fn cast_modes(&self, p: PlayerId, c: ObjId, from_graveyard: bool) -> Vec<(Action, CastMode)> {
@@ -17592,6 +17629,8 @@ impl Game {
             } else {
                 n
             };
+            // Muraganda Raceway: {C}{C} at max speed (game/w5c_post1.rs).
+            let n = if self.w5cp1.on { self.w5cp1_mana(id, n) } else { n };
             // Ugin's Labyrinth: {C}{C} while a card is exiled with it.
             let n = if own.zones.mana_two_if_imprinted
                 && self
@@ -17802,6 +17841,9 @@ impl Game {
                 }
                 if self.grpc.on && self.grpc_mana_blocked(id) {
                     return None; // Mox Opal's metalcraft (game/gr_pc.rs)
+                }
+                if self.w5cp1.on && self.w5cp1_mana_blocked(id) {
+                    return None; // a max speed mana ability (game/w5c_post1.rs)
                 }
                 if self.grpc.on && d.gr_pc.mana_of_exiled_colors {
                     return Some((id, self.grpc_pit_mana(id))); // Pit of Offerings (game/gr_pc6.rs)
@@ -18060,7 +18102,9 @@ impl Game {
             let k = self.keywords(id);
             !o.tapped
                 && !barred
-                && (!k.has(Keywords::DEFENDER) || o.defender_ignored_turn == self.turn)
+                && (!k.has(Keywords::DEFENDER)
+                    || o.defender_ignored_turn == self.turn
+                    || (self.w5cp1.on && self.w5cp1_defender_ignored(id))) // game/w5c_post1.rs
                 && (o.since_turn < self.turn || k.has(Keywords::HASTE) || self.attacks_as_though_haste(id))
                 && !declared.contains(&id)
                 // Master of Cruelties: "This creature can only attack alone."
@@ -18078,6 +18122,7 @@ impl Game {
                 && !self.cant_attack_until.iter().any(|&(x, zcc, until)| x == id && zcc == o.zcc && self.turn < until)
                 && (!self.def_of(id).fights_only_with_blessing || self.city_blessing[o.controller])
                 && self.g9_fights_ok(id) // Topiary Stomper (game/grow9.rs)
+                && (!self.w5cp1.on || self.w5cp1_can_attack(id)) // game/w5c_post1.rs
                 && (!self.def_of(id).fights_only_if_creature_died || self.creature_died_under[o.controller])
                 && self.t8_descend_ok(id) // The Ancient One
                 && self.lppc_fights_ok(id) // Lupine Prototype, Relic Golem (game/lp_pc.rs)
@@ -18368,6 +18413,7 @@ impl Game {
         }
         if self.def_of(blocker).cant_block
             || !self.g9_fights_ok(blocker) // Topiary Stomper (game/grow9.rs)
+            || (self.w5cp1.on && !self.w5cp1_can_block(blocker)) // game/w5c_post1.rs
             || (self.def_of(blocker).fights_only_with_blessing
                 && !self.city_blessing[self.obj(blocker).controller])
             || (self.def_of(blocker).fights_only_if_creature_died
@@ -22612,7 +22658,9 @@ impl Game {
         let is_trigger = matches!(item.kind, StackKind::Trigger(_));
         let condition_failed = is_trigger
             && !(self.condition_holds(self.ability_of(&item), item.controller, source)
-                && self.mppa_condition_ok(self.ability_of(&item), &item));
+                && self.mppa_condition_ok(self.ability_of(&item), &item))
+            // Max speed is checked as it triggers only (game/w5c_post1.rs).
+            && !(self.w5cp1.on && self.w5cp1_checked_as_triggered(&item));
         if fizzled && !condition_failed {
             self.events.push(Event::Fizzled { source });
         }
@@ -36667,6 +36715,7 @@ impl Game {
             Effect::LaneW5cMeta4(e) => self.w5cm4_effect(item, e),            // game/w5c_meta4.rs
             Effect::LaneW5cMeta(e) => self.w5cm_effect(item, legal, e),       // game/w5c_meta.rs
             Effect::LaneW5cCond(e) => self.w5ccond_effect(item, e),           // game/w5c_cond.rs
+            Effect::LaneW5cPost1(e) => self.w5cp1_effect(item, legal, e),     // game/w5c_post1.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40620,6 +40669,7 @@ impl Game {
                 };
                 !self.condition_holds(&inner, controller, source)
             }
+            Some(Condition::W5cPost1(c)) => self.w5cp1_condition(*c, controller), // game/w5c_post1.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
@@ -43393,6 +43443,11 @@ impl Game {
         } else {
             amount
         };
+        let amount = if amount > 0 && self.w5cp1.on {
+            self.w5cp1_damage_plus(source, target, amount) // Far Fortune (game/w5c_post1.rs)
+        } else {
+            amount
+        };
         // Gisela: any source's damage to her controller's opponent or their permanents is doubled.
         let owner = match target {
             Target::Player(p) => p,
@@ -43782,6 +43837,9 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
+        if self.w5cp1.on {
+            self.w5cp1_state(); // start your engines! (game/w5c_post1.rs)
+        }
         if self.w4cp910.on {
             self.w4cp910_flush(); // game/w4c_p910.rs
         }

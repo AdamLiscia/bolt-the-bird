@@ -4240,6 +4240,8 @@ pub enum Effect {
     LaneW5cMeta(crate::game::w5c_meta::W5cMetaEffect),
     /// Push 5 core, lane cond (game/w5c_cond.rs).
     LaneW5cCond(crate::game::w5c_cond::W5cCondEffect),
+    /// Push 5 core, lane post1: speed (game/w5c_post1.rs).
+    LaneW5cPost1(crate::game::w5c_post1::W5cPost1Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5693,6 +5695,8 @@ pub enum Condition {
     /// Push 5 core, lane cond: the inner condition doesn't hold ("if no creatures died this turn").
     /// Only for conditions about the game as it is (game/w5c_cond.rs).
     W5cCondNot(Box<Condition>),
+    /// Push 5 core, lane post1: max speed (game/w5c_post1.rs).
+    W5cPost1(crate::game::w5c_post1::W5cPost1Cond),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
