@@ -279,6 +279,8 @@ pub mod w5c_kwt1;
 pub mod w5c_zone2;
 // Push 5 core, round 2, lane ctrs: counter pieces (game/w5c_ctrs.rs).
 pub mod w5c_ctrs;
+// Push 5 core, lane oth1: triggers, blocking and attack rules, activation conditions (game/w5c_oth1.rs).
+pub mod w5c_oth1;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3908,6 +3910,8 @@ pub struct Game {
     pub w5cz2: w5c_zone2::W5cZone2State,
     /// Push 5 core, round 2, lane ctrs' state (game/w5c_ctrs.rs).
     pub w5cctrs: w5c_ctrs::W5cCtrsState,
+    /// Push 5 core, lane oth1's state (game/w5c_oth1.rs).
+    pub w5co1: w5c_oth1::W5cOth1State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4469,6 +4473,7 @@ impl Game {
             w5ckw: w5c_kwt1::W5cKwt1State::default(),
             w5cz2: w5c_zone2::W5cZone2State::default(),
             w5cctrs: w5c_ctrs::W5cCtrsState::default(),
+            w5co1: w5c_oth1::W5cOth1State::default(),
         }
     }
 
@@ -4719,6 +4724,7 @@ impl Game {
         self.w5ckw_note_def(def); // game/w5c_kwt1.rs
         self.w5cz2_note_def(def); // game/w5c_zone2.rs
         self.w5cctrs_note_def(def); // game/w5c_ctrs.rs
+        self.w5co1_note_def(def); // game/w5c_oth1.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -7178,6 +7184,9 @@ impl Game {
         self.obj_mut(id).tapped = true;
         if self.obj(id).zone == Zone::Battlefield {
             self.fire_source(id, When::BecomesTapped);
+            if self.w5co1.on {
+                self.w5co1_tapped(id); // once each turn (game/w5c_oth1.rs)
+            }
             if !self.lppa.watch.is_empty() {
                 self.lppa_became_tapped(id); // Magda, Brazen Outlaw (game/lp_pa.rs)
             }
@@ -9704,6 +9713,9 @@ impl Game {
         if self.w4cp910.on {
             self.w4cp910_moved(id, from, to, last_controller); // game/w4c_p910.rs
         }
+        if self.w5co1.on {
+            self.w5co1_moved(id, from, to, last_controller); // game/w5c_oth1.rs
+        }
         if from == Zone::Battlefield && to == Zone::Command {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
         }
@@ -11023,6 +11035,10 @@ impl Game {
                                 any != id && self.keywords(id).has(Keywords::FLYING)
                             }
                             When::SubtypeYouControlEnters(sub) => self.has_subtype(id, sub),
+                            // Serra Redeemer (game/w5c_oth1.rs)
+                            When::LaneW5cOth1(w) if self.w5co1.on => {
+                                self.w5co1_enters_hit(w, any, id, entering_power)
+                            }
                             _ => false,
                         };
                         if hit {
@@ -16320,6 +16336,9 @@ impl Game {
         if self.w5ckw.on {
             self.w5ckw_loyalty_activated(controller, id, cost); // game/w5c_kwt1.rs
         }
+        if self.w5co1.on {
+            self.w5co1_loyalty_activated(controller); // Ajani Unrelenting (game/w5c_oth1.rs)
+        }
         // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
         let cost = if cost > 0 {
             let c = (cost + self.s16_laezel_plus(controller, id)) * self.doubling(self.obj(id).controller); // Lae'zel
@@ -17596,6 +17615,9 @@ impl Game {
     }
 
     fn pay_activation(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>, x: u8) {
+        if self.w5co1.on {
+            self.w5co1_activated(id); // activations this turn (game/w5c_oth1.rs)
+        }
         if !self.is_mana_ability(id, n) {
             self.fire_you_activate(p, id);
             if self.w4cp910.on {
@@ -18714,7 +18736,8 @@ impl Game {
                 && !barred
                 && (!k.has(Keywords::DEFENDER)
                     || o.defender_ignored_turn == self.turn
-                    || (self.w5cp1.on && self.w5cp1_defender_ignored(id))) // game/w5c_post1.rs
+                    || (self.w5cp1.on && self.w5cp1_defender_ignored(id)) // game/w5c_post1.rs
+                    || (self.w5co1.on && self.w5co1_defender_ignored(id))) // game/w5c_oth1.rs
                 && (o.since_turn < self.turn || k.has(Keywords::HASTE) || self.attacks_as_though_haste(id))
                 && !declared.contains(&id)
                 // Master of Cruelties: "This creature can only attack alone."
@@ -19001,6 +19024,9 @@ impl Game {
         }
         if self.w5co2.on && self.w5co2_cant_block(blocker, attacker) {
             return false; // Dauthi Horror, Silhana Ledgewalker, Species 8472 (game/w5c_oth2.rs)
+        }
+        if self.w5co1.on && self.w5co1_cant_block(blocker, attacker) {
+            return false; // Azure Fleet Admiral, Duskwatch Hunter, Challenger Troll (game/w5c_oth1.rs)
         }
         if self.lps_cant_attack_or_block(blocker) {
             return false; // Heliod's Punishment (game/lp_s.rs)
@@ -20657,6 +20683,9 @@ impl Game {
                     if self.w5cs.on {
                         self.w5cs_attacks_declared(); // Sigil of Valor (game/w5c_small.rs)
                     }
+                    if self.w5co1.on {
+                        self.w5co1_attacks_declared(); // game/w5c_oth1.rs
+                    }
                     self.mppd_attacks_declared(); // Jolene, Akiri: more than two players (game/mp_pd.rs)
                                                   // Raggadragga: "Whenever a creature you control with a mana ability attacks".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
@@ -22244,6 +22273,10 @@ impl Game {
         }
         for t in &mut self.triggered[before..] {
             t.extra = Some(card); // "that spell"
+        }
+        if self.w5co1.on {
+            let enchantment = self.w3ck_cast_types(card, cast_mode).enchantment;
+            self.w5co1_cast(p, card, enchantment); // Mold Adder, Tuvasa (game/w5c_oth1.rs)
         }
         let before = self.triggered.len();
         // The spell is known while the triggers fire (emblems and d4's subsystems read it).
@@ -34126,6 +34159,10 @@ impl Game {
             }
             Effect::Explore(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
+                    if self.w5co1.on {
+                        let explorer = self.obj(id).controller;
+                        self.w5co1_explored(id, explorer); // "whenever a creature you control explores" (game/w5c_oth1.rs)
+                    }
                     let p = self.obj(id).controller;
                     if let Some(&top) = self.players[p].library.last() {
                         if self.def_of(top).types.land {
@@ -37598,6 +37635,7 @@ impl Game {
             Effect::LaneW5cKwt1(e) => self.w5ckw_effect(item, legal, e),      // game/w5c_kwt1.rs
             Effect::LaneW5cZone2(e) => self.w5cz2_effect(item, legal, e),     // game/w5c_zone2.rs
             Effect::LaneW5cCtrs(e) => self.w5cctrs_effect(item, legal, e),    // game/w5c_ctrs.rs
+            Effect::LaneW5cOth1(e) => self.w5co1_effect(item, legal, e),      // game/w5c_oth1.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -41304,7 +41342,13 @@ impl Game {
                     None => self.give_source_to_opponent(src, item.controller),
                 }
             }
-            Effect::BecomeMonarch => self.monarch = Some((item.controller, src)),
+            Effect::BecomeMonarch => {
+                let old = self.monarch;
+                self.monarch = Some((item.controller, src));
+                if self.w5co1.on {
+                    self.w5co1_monarch_moved(old); // game/w5c_oth1.rs
+                }
+            }
             Effect::VividRevealExileByColor => self.vivid_reveal(item.controller),
             Effect::RevealTopCastFreeIfSharesCreatureType => self.descendants_path(item.controller),
             Effect::TokenCopyOfSlotNonlegendaryIfSubtype { slot, subtype } => {
@@ -41566,6 +41610,7 @@ impl Game {
             Some(Condition::W5cBranch(c)) => self.w5cbr_condition(*c, controller, source), // game/w5c_branch.rs
             Some(Condition::W5cKwt1(c)) => self.w5ckw_condition(*c, controller),  // game/w5c_kwt1.rs
             Some(Condition::W5cCtrs(c)) => self.w5cctrs_condition(*c),            // game/w5c_ctrs.rs
+            Some(Condition::W5cOth1(c)) => self.w5co1_condition(*c, controller, source), // game/w5c_oth1.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
@@ -42567,6 +42612,9 @@ impl Game {
     }
 
     fn begin_next_turn(&mut self) {
+        if self.w5co1.on {
+            self.w5co1_turn_began(); // the monarch as the turn began (game/w5c_oth1.rs)
+        }
         self.ready_foretold();
         self.instants_sorceries_cast = [0; MAX_SEATS];
         self.spells_cast_last_turn = self.spells_cast;
@@ -42974,6 +43022,7 @@ impl Game {
                         .iter()
                         .any(|&(q, k, _)| q == a && k == EmblemKind::NoMaxHandSize)
                     && self.no_max_hand_turn[a] != self.turn
+                // game/w5c_oth1.rs
                 {
                     self.pending = Pending::Discard(a);
                 } else {
@@ -44620,6 +44669,9 @@ impl Game {
                 self.lose_life(p, loss);
                 if amount > 0 {
                     self.lpo_player_dealt_damage(source, p, amount); // Darien (game/lp_o.rs)
+                }
+                if self.w5co1.on {
+                    self.w5co1_player_dealt(source, p, amount); // game/w5c_oth1.rs
                 }
                 let controller = self.obj(source).controller;
                 if amount >= 5 {

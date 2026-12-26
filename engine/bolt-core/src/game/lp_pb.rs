@@ -1812,7 +1812,8 @@ impl Game {
     /// or battles) while `q` controls one (CR 508.1c).
     #[inline]
     pub(super) fn lppb_attack_you_full(&self, q: PlayerId) -> bool {
-        self.lppb.crawl_seen && self.lppb_attack_you_full_scan(q)
+        (self.lppb.crawl_seen && self.lppb_attack_you_full_scan(q))
+            || (self.w5co1.on && self.w5co1_cant_be_attacked(q)) // "Creatures can't attack you" (game/w5c_oth1.rs)
     }
 
     fn lppb_attack_you_full_scan(&self, q: PlayerId) -> bool {

@@ -1551,10 +1551,14 @@ impl Game {
         if when != When::YourCreaturesDealCombatDamageToPlayer {
             return;
         }
+        let old = self.monarch;
         match (self.monarch, self.monarch_on_combat_damage[p]) {
             (Some((q, s)), _) if self.combat_damaged(p, q) => self.monarch = Some((p, s)),
             (_, Some((turn, s))) if turn == self.turn => self.monarch = Some((p, s)),
             _ => {}
+        }
+        if self.w5co1.on {
+            self.w5co1_monarch_moved(old); // game/w5c_oth1.rs
         }
     }
 

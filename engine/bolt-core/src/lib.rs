@@ -166,6 +166,7 @@ pub use game::w5c_oth5::{
     W5cOth5Ask, W5cOth5Card, W5cOth5Effect, W5cOth5Ext, W5cOth5N, W5cOth5Pro, W5cOth5Rest, W5cOth5Take,
     W5cOth5To, W5cOth5Until, W5cOth5While,
 };
+pub use game::w5c_oth1::{W5cOth1Effect, W5cOth1Ext, W5cOth1If, W5cOth1When};
 pub use game::w5c_post1::{W5cPost1Cond, W5cPost1Count, W5cPost1Effect, W5cPost1Ext, MAX_SPEED};
 pub use game::w5c_scope::{W5cFlashFor, W5cScopeEffect, W5cScopeExt, W5cScopeOf, W5cWhose};
 pub use game::w5c_small::{

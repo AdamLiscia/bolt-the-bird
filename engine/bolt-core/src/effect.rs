@@ -4326,6 +4326,8 @@ pub enum Effect {
     LaneW5cZone2(crate::game::w5c_zone2::W5cZone2Effect),
     /// Push 5 core, round 2, lane ctrs: counter pieces (game/w5c_ctrs.rs).
     LaneW5cCtrs(crate::game::w5c_ctrs::W5cCtrsEffect),
+    /// Push 5 core, lane oth1 (game/w5c_oth1.rs).
+    LaneW5cOth1(crate::game::w5c_oth1::W5cOth1Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5859,6 +5861,8 @@ pub enum Condition {
     W5cKwt1(crate::game::w5c_kwt1::W5cKwt1Cond),
     /// Push 5 core, round 2, lane ctrs (game/w5c_ctrs.rs).
     W5cCtrs(crate::game::w5c_ctrs::W5cCtrsCond),
+    /// Push 5 core, lane oth1: entered, descended, activation counts (game/w5c_oth1.rs).
+    W5cOth1(crate::game::w5c_oth1::W5cOth1If),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6967,6 +6971,8 @@ pub enum When {
     LaneW5cKwt1(crate::game::w5c_kwt1::W5cKwt1When),
     /// Push 5 core, round 2, lane ctrs' triggers (game/w5c_ctrs.rs).
     LaneW5cCtrs(crate::game::w5c_ctrs::W5cCtrsWhen),
+    /// Push 5 core, lane oth1's triggers (game/w5c_oth1.rs).
+    LaneW5cOth1(crate::game::w5c_oth1::W5cOth1When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
