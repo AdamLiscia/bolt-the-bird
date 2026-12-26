@@ -345,6 +345,8 @@ pub struct Filter {
     /// Push 5 core, lane oth3: one more check on the object, in `Game::filter_extras_ok`
     /// (game/w5c_oth3.rs).
     pub w5c_oth3: crate::game::w5c_oth3::W5cOth3Only,
+    /// Push 5 core, round 2, lane oth4: a further check on the target (game/w5c_oth4.rs).
+    pub w5c_oth4: crate::game::w5c_oth4::W5cOth4Check,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -550,6 +552,7 @@ impl Filter {
         w5c_attack: crate::game::w5c_attack::W5cAttackOnly::Any,
         w5c_oth2: crate::game::w5c_oth2::W5cOth2Only::Any,
         w5c_oth3: crate::game::w5c_oth3::W5cOth3Only::Any,
+        w5c_oth4: crate::game::w5c_oth4::W5cOth4Check::None,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4292,6 +4295,8 @@ pub enum Effect {
     LaneW5cOth2(crate::game::w5c_oth2::W5cOth2Effect),
     /// Push 5 core, lane oth3: restricted and kept mana (game/w5c_oth3.rs).
     LaneW5cOth3(crate::game::w5c_oth3::W5cOth3Effect),
+    /// Push 5 core, round 2, lane oth4 (game/w5c_oth4.rs).
+    LaneW5cOth4(crate::game::w5c_oth4::W5cOth4Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4941,6 +4946,9 @@ pub enum SearchFor {
     /// Push 5 core, round 2 lane stdm2: a card of any of these kinds with mana value at most this
     /// ("artifact, creature, and/or enchantment cards with mana value 1 or less").
     W5cStdm2AnyOfMvAtMost(crate::game::w5c_small::W5cSmallKinds, u32),
+    /// Push 5 core, round 2, lane oth4: an instant card or a card with flash (printed; Mystical
+    /// Teachings).
+    W5cOth4InstantOrFlash,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5117,6 +5125,12 @@ pub enum Scope {
     W5cMod2OtherYourAnyOf(&'static [&'static str]),
     /// Push 5 core, lane scope: permanents in any of these, each once (game/w5c_scope.rs).
     W5cScope(&'static [crate::game::w5c_scope::W5cScopeOf]),
+    /// Push 5 core, round 2, lane oth4: creatures without this subtype, anyone's (Harmonious
+    /// Archon: "Non-Archon creatures"), by printed creature types and changeling (game/w5c_oth4.rs).
+    W5cOth4NonSubtypeCreatures(&'static str),
+    /// Push 5 core, round 2, lane oth4: historic creatures you control (artifact, legendary or
+    /// Saga; CR 700.6).
+    W5cOth4YourHistoricCreatures,
 }
 
 /// What a scaled static ability counts.
@@ -5313,6 +5327,9 @@ pub enum StaticCondition {
     W5cScopeMonstrous,
     /// Push 5 core, lane stdm1 (game/w5c_stdm1.rs).
     W5cStdm1(crate::game::w5c_stdm1::W5cStdm1StaticCond),
+    /// Push 5 core, round 2, lane oth4: "as long as another creature entered the battlefield under
+    /// your control this turn" (game/w5c_oth4.rs).
+    W5cOth4OtherCreatureEntered,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
