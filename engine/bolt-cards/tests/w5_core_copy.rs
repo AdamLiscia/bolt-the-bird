@@ -310,7 +310,11 @@ fn gravestorm_counts_tokens_and_cards_this_turn_only() {
     let c = hand_def(&mut g, 0, gd);
     act(&mut g, Action::Cast(c));
     run(&mut g, |g| g.legal_actions()[0]);
-    assert_eq!(g.players[0].hand.len(), before + 1 - 1, "no copies");
+    assert_eq!(
+        g.players[0].hand.len(),
+        before + 1 - 1 + 1,
+        "added, cast, drew once: no copies"
+    );
 }
 
 #[test]
