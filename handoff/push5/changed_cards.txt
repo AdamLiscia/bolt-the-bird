@@ -846,6 +846,35 @@ Siege Zombie	w5_ai
 Tumble Magnet	w5_ai
 Golgari Keyrune	w5_ai
 Loam Dweller	w5_ai
+Hanna, Ship's Navigator	w5_attack
+Argivian Find	w5_attack
+White Widow, Free Agent	w5_attack
+Cavalier of Dawn	w5_attack
+Treasury Thrull	w5_attack
+Emergency Weld	w5_attack
+Ragamuffin Raptor	w5_attack
+Repair and Recharge	w5_attack
+Harnessed Snubhorn	w5_attack
+Seedship Broodtender	w5_attack
+The Eldest Reborn	w5_attack
+Archenemy's Charm	w5_attack
+Groundskeeper	w5_attack
+Brotherhood Outcast	w5_attack
+Kirri, Talented Sprout	w5_attack
+Tomb Fortress	w5_attack
+Needle Drop	w5_attack
+Swift Demise	w5_attack
+Namazu Trader	w5_attack
+Beetle-Headed Merchants	w5_attack
+Swarm Culler	w5_attack
+Comet Crawler	w5_attack
+Automated Warfare System	w5_attack
+Killer Service	w5_attack
+Cerebral Download	w5_attack
+Spider-Man Noir	w5_attack
+Lydia Frye	w5_attack
+Ohran Viper	w5_attack
+Idolized	w5_attack
 Sidisi, Brood Tyrant	w5_b
 Caustic Caterpillar	w5_b
 Tormod, the Desecrator	w5_b
@@ -1564,6 +1593,81 @@ Kraul Harpooner	w5_mo
 Felidar Guardian	w5_mo
 Dewdrop Cure	w5_mo
 Power Conduit	w5_mo
+Sanctifier en-Vec	w5_mod1
+Surgical Extraction	w5_mod1
+Test of Talents	w5_mod1
+Dragon's Rage Channeler	w5_mod1
+Field of Ruin	w5_mod1
+Practiced Offense	w5_mod1
+Waterlogged Teachings // Inundated Archive	w5_mod1
+Void Mirror	w5_mod1
+Lithomantic Barrage	w5_mod1
+Vendilion Clique	w5_mod1
+Silvergill Mentor	w5_mod1
+Salvage Titan	w5_mod1
+Moonshadow	w5_mod1
+Way of the Paradox	w5_mod1
+Ovalchase Daredevil	w5_mod1
+Kozilek's Return	w5_mod1
+Wasteland Strangler	w5_mod1
+Irencrag Feat	w5_mod1
+Murktide Regent	w5_mod1
+Elderscale Wurm	w5_mod1
+Obsidian Charmaw	w5_mod2
+Harbinger of the Seas	w5_mod2
+Ashiok, Dream Render	w5_mod2
+End of the Hunt	w5_mod2
+Kaheera, the Orphanguard	w5_mod2
+Nightpack Ambusher	w5_mod2
+Archive Trap	w5_mod2
+Shadow of Doubt	w5_mod2
+Nishoba Brawler	w5_mod2
+Murderous Rider // Swift End	w5_mod2
+Elixir of Immortality	w5_mod2
+Emrakul, the Aeons Torn	w5_mod2
+Searing Blood	w5_mod2
+Goblin Guide	w5_mod2
+Undercity Informer	w5_mod2
+Dosan the Falling Leaf	w5_mod2
+Tezzeret the Seeker	w5_mod2
+Vengevine	w5_mod2
+Floodpits Drowner	w5_mod2
+Roiling Vortex	w5_mod2
+Mistcaller	w5_mod2
+Unlicensed Hearse	w5_mod2
+Static Prison	w5_mod2
+Molten Collapse	w5_mod2
+Sorin, Imperious Bloodlord	w5_mod2
+Callous Sell-Sword // Burn Together	w5_mod2
+Thief of Existence	w5_mod2
+Chancellor of the Tangle	w5_mod2
+Chancellor of the Dross	w5_mod2
+Dredger's Insight	w5_mod2
+Bloodsoaked Insight // Sanguine Morass	w5_mod2
+Ghost Vacuum	w5_mod2
+Damping Sphere	w5_mod3
+Soul Spike	w5_mod3
+Nourishing Shoal	w5_mod3
+Skullcrack	w5_mod3
+Liliana, the Last Hope	w5_mod3
+Break the Ice	w5_mod3
+Hurkyl's Recall	w5_mod3
+Molten Rain	w5_mod3
+Fanged Flames	w5_mod3
+Whispers of Emrakul	w5_mod3
+Lantern of Insight	w5_mod3
+Path of Peril	w5_mod3
+Cantankerous Keepers	w5_mod3
+Hall of Storm Giants	w5_mod3
+Shape Anew	w5_mod3
+Captain James T. Kirk	w5_mod3
+Artist's Talent	w5_mod3
+Lunarch Veteran // Luminous Phantom	w5_mod3
+Tunnel Ignus	w5_mod3
+Creeping Chill	w5_mod3
+Gonti's Machinations	w5_mod3
+Enhanced Surveillance	w5_mod3
+Cosi's Trickster	w5_mod3
 Llanowar Scout	w5_n
 Ironpaw Aspirant	w5_n
 Rendclaw Trow	w5_n
@@ -2451,6 +2555,57 @@ Matterbending Mage	w5_sc
 Whiplash, Vengeful Engineer	w5_sc
 Growth Curve	w5_sc
 Lorehold Charm	w5_sc
+Bastion Protector	w5_scope
+Guardian Augmenter	w5_scope
+Bloodsworn Steward	w5_scope
+Creakwood Liege	w5_scope
+Murkfiend Liege	w5_scope
+Balefire Liege	w5_scope
+Deathbringer Liege	w5_scope
+Glen Elendra Liege	w5_scope
+Thraben Watcher	w5_scope
+Always Watching	w5_scope
+Bad Moon	w5_scope
+Celestial Crusader	w5_scope
+Field Marshal	w5_scope
+Lord of the Undead	w5_scope
+Elvish Champion	w5_scope
+Goblin King	w5_scope
+Death Baron	w5_scope
+Spider-Ham, Peter Porker	w5_scope
+Ultron, Machine Overlord	w5_scope
+Crossway Troublemakers	w5_scope
+Blight Mound	w5_scope
+Feral Appetite	w5_scope
+Elderfang Venom	w5_scope
+The Seriema	w5_scope
+Marwyn, the Preserver	w5_scope
+Fountain Watch	w5_scope
+Shimmer Myr	w5_scope
+Raff Capashen, Ship's Mage	w5_scope
+Quick Sliver	w5_scope
+Hypersonic Dragon	w5_scope
+Wizards of Thay	w5_scope
+Rattlechains	w5_scope
+Singer of Swift Rivers	w5_scope
+Giggling Skitterspike	w5_scope
+Fleecemane Lion	w5_scope
+Alpha Deathclaw	w5_scope
+Stormbreath Dragon	w5_scope
+Arbor Colossus	w5_scope
+Maester Seymour	w5_scope
+Ant-Man, Elusive Avenger	w5_scope
+Prehistoric Pet	w5_scope
+Altar of the Goyf	w5_scope
+Vampire Cutthroat	w5_scope
+Behind the Scenes	w5_scope
+Falthis, Shadowcat Familiar	w5_scope
+Muscle Sliver	w5_scope
+Heart Sliver	w5_scope
+Battering Sliver	w5_scope
+Horned Sliver	w5_scope
+Shadow Sliver	w5_scope
+Spinneret Sliver	w5_scope
 Sapling Nursery	w5_sd
 The Ooze	w5_sd
 Ashling's Command	w5_sd
@@ -2533,6 +2688,35 @@ HULK SMASH!	w5_std1
 Repulsor Blast	w5_std1
 Go Nuts!	w5_std1
 Crossover Collaboration	w5_std1
+Gastal Thrillroller	w5_stdm2
+Balustrade Wurm	w5_stdm2
+Stoic Sphinx	w5_stdm2
+Essence Channeler	w5_stdm2
+Eddymurk Crab	w5_stdm2
+Horned Loch-Whale // Lagoon Breach	w5_stdm2
+Wolverine, Fierce Fighter	w5_stdm2
+Amalia Benavides Aguirre	w5_stdm2
+Settle the Wreckage	w5_stdm2
+Perilous Snare	w5_stdm2
+Sunderflock	w5_stdm2
+Tragic Trajectory	w5_stdm2
+Elegy Acolyte	w5_stdm2
+Preacher of the Schism	w5_stdm2
+Leatherhead, Swamp Stalker	w5_stdm2
+Spider-Sense	w5_stdm2
+Thor, God of Thunder	w5_stdm2
+Seasoned Cryomancer	w5_stdm2
+Dreadmaw's Ire	w5_stdm2
+Full Bore	w5_stdm2
+Nighthowl Pursuer	w5_stdm2
+Brightglass Gearhulk	w5_stdm2
+Lightning, Army of One	w5_stdm2
+Secret Identity	w5_stdm2
+Solitary Cell	w5_stdm2
+Hemosymbic Mite	w5_stdm2
+Lost in the Maze	w5_stdm2
+Scarlet Spider, Ben Reilly	w5_stdm2
+Sunfire Torch	w5_stdm2
 Rinoa Heartilly	w5_t
 Eager Glyphmage	w5_t
 Mutant Chain Reaction	w5_t
