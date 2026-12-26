@@ -316,16 +316,22 @@ fn thopter_shop_draws_once_each_turn_however_many_die() {
         h,
         "a nonartifact creature, another player's artifact creature: nothing"
     );
+    for _ in 0..4 {
+        put(&mut g, 0, "Plains");
+    }
     let w = hand(&mut g, 0, "Wrath of God");
     cast_at(&mut g, Action::Cast(w), vec![]);
     assert_eq!(zone(&g, a), Zone::Graveyard);
     assert_eq!(zone(&g, b), Zone::Graveyard);
-    assert_eq!(hand_len(&g, 0), h + 1, "two died together: one card");
+    assert_eq!(hand_len(&g, 0), h + 1, "three died together: one card");
     // The token maker; the next death this turn draws nothing.
     let shop = g
         .permanents(0)
         .find(|&x| g.def_of(x).name == "Thopter Shop")
         .unwrap();
+    for _ in 0..3 {
+        put(&mut g, 0, "Plains");
+    }
     act(&mut g, Action::Activate(shop, 0));
     settle(&mut g);
     let thopter = tokens(&g, 0, "Thopter")[0];
@@ -695,15 +701,17 @@ fn nanoform_sentinel_untaps_another_permanent_once_each_turn() {
     let land = g.permanents(0).find(|&x| g.def_of(x).name == "Island").unwrap();
     g.objects[land.0 as usize].tapped = true;
     let saddle = g.def_of(m).activated.len() - 1;
+    assert!(can(&g, Action::ActivateWith(m, saddle, s)), "saddle with the Sentinel");
     act(&mut g, Action::ActivateWith(m, saddle, s));
     run(&mut g, pick(vec![obj(land)]));
     assert!(g.objects[s.0 as usize].tapped);
     assert!(!g.objects[land.0 as usize].tapped, "untapped");
-    // Tapped again this turn: nothing.
+    // Tapped again this turn (it attacks): nothing.
     g.objects[s.0 as usize].tapped = false;
     g.objects[land.0 as usize].tapped = true;
-    act(&mut g, Action::ActivateWith(m, saddle, s));
+    declare(&mut g, &[s], 1);
     settle(&mut g);
+    assert!(g.objects[s.0 as usize].tapped);
     assert!(g.objects[land.0 as usize].tapped, "only once each turn");
 }
 
