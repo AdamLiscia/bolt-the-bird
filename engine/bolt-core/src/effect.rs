@@ -4242,6 +4242,8 @@ pub enum Effect {
     LaneW5cCond(crate::game::w5c_cond::W5cCondEffect),
     /// Push 5 core, lane post1: speed (game/w5c_post1.rs).
     LaneW5cPost1(crate::game::w5c_post1::W5cPost1Effect),
+    /// Push 5 core, lane cnt1 (game/w5c_cnt1.rs).
+    LaneW5cCnt1(crate::game::w5c_cnt1::W5cCnt1Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5044,6 +5046,8 @@ pub enum Scope {
     W4cP910YourCreaturesWithAnyCounter,
     /// Push 4 core, lane ready5: other legendary creatures you control (Arvad the Cursed).
     W4cReady5OtherYourLegendaryCreatures,
+    /// Push 5 core, lane cnt1: each legendary creature you control (Heroes' Podium).
+    W5cCnt1YourLegendaryCreatures,
     /// Lane small: tokens you control with this subtype, any card type ("Zombie tokens you control").
     W4cSmallYourSubtypeTokens(&'static str),
     /// Push 5 core, lane small: creatures you control with either subtype, each counted once
@@ -5352,6 +5356,8 @@ pub enum Pick {
     W5cMeta2NonAvatarCreatureOrPlaneswalker,
     /// Push 5 core, lane meta3: a colorless card (Ancient Stirrings; game/w5c_meta3.rs).
     W5cMeta3Colorless,
+    /// Push 5 core, lane cnt1: a legendary creature card (Heroes' Podium, Kolvori).
+    W5cCnt1LegendaryCreature,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5697,6 +5703,8 @@ pub enum Condition {
     W5cCondNot(Box<Condition>),
     /// Push 5 core, lane post1: max speed (game/w5c_post1.rs).
     W5cPost1(crate::game::w5c_post1::W5cPost1Cond),
+    /// Push 5 core, lane cnt1: several counts at least N (game/w5c_cnt1.rs).
+    W5cCnt1(crate::game::w5c_cnt1::W5cCnt1If),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

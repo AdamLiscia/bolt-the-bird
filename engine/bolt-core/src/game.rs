@@ -232,6 +232,8 @@ pub mod w5c_meta;
 pub mod w5c_cond;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
+// Push 5 core, lane cnt1: counts for parked demand cards (game/w5c_cnt1.rs).
+pub mod w5c_cnt1;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3801,6 +3803,8 @@ pub struct Game {
     pub w5ccond: w5c_cond::W5cCondState,
     /// Push 5 core, lane post1's state (game/w5c_post1.rs).
     pub w5cp1: w5c_post1::W5cPost1State,
+    /// Push 5 core, lane cnt1's state (game/w5c_cnt1.rs).
+    pub w5ccnt1: w5c_cnt1::W5cCnt1State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4339,6 +4343,7 @@ impl Game {
             w5cm: w5c_meta::W5cMetaState::default(),
             w5ccond: w5c_cond::W5cCondState::default(),
             w5cp1: w5c_post1::W5cPost1State::default(),
+            w5ccnt1: w5c_cnt1::W5cCnt1State::default(),
         }
     }
 
@@ -4563,6 +4568,7 @@ impl Game {
         self.w5cm_note_def(def); // game/w5c_meta.rs
         self.w5ccond_note_def(def); // game/w5c_cond.rs
         self.w5cp1_note_def(def); // game/w5c_post1.rs
+        self.w5ccnt1_note_def(def); // game/w5c_cnt1.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5713,6 +5719,10 @@ impl Game {
                             }
                             Scope::W4cReady5OtherYourLegendaryCreatures => {
                                 mine && creature && src != id && self.types_of(id).legendary
+                            }
+                            // Heroes' Podium (game/w5c_cnt1.rs)
+                            Scope::W5cCnt1YourLegendaryCreatures => {
+                                mine && creature && self.types_of(id).legendary
                             }
                             Scope::G5CreaturesOfChosenType => {
                                 creature
@@ -9547,6 +9557,9 @@ impl Game {
             self.t8_discarded(id); // The Ancient One: "a card discarded this way"
             if self.w5cm5.on {
                 self.w5cm5_discarded(id, owner); // "discarded this way" (game/w5c_meta5.rs)
+            }
+            if self.w5ccnt1.discards_on {
+                self.w5ccnt1_discarded(id, owner); // discarded types and mana value (game/w5c_cnt1.rs)
             }
             if self.def_of(id).lp_pb.mayhem.is_some() {
                 let turn = self.turn;
@@ -23212,6 +23225,7 @@ impl Game {
             Pick::CreatureOrPlaneswalker => d.types.creature || d.types.planeswalker,
             Pick::NoncreatureNonland => !d.types.creature && !d.types.land,
             Pick::W5cMeta3Colorless => !self.colors_of(c).iter().any(|&k| k), // Ancient Stirrings
+            Pick::W5cCnt1LegendaryCreature => d.types.creature && d.types.legendary, // game/w5c_cnt1.rs
             Pick::NonHumanCreatureManaValueAtMost(n) => {
                 d.types.creature
                     && d.cost.mana_value() <= n
@@ -36716,6 +36730,7 @@ impl Game {
             Effect::LaneW5cMeta(e) => self.w5cm_effect(item, legal, e),       // game/w5c_meta.rs
             Effect::LaneW5cCond(e) => self.w5ccond_effect(item, e),           // game/w5c_cond.rs
             Effect::LaneW5cPost1(e) => self.w5cp1_effect(item, legal, e),     // game/w5c_post1.rs
+            Effect::LaneW5cCnt1(e) => self.w5ccnt1_effect(item, legal, e),    // game/w5c_cnt1.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40670,6 +40685,7 @@ impl Game {
                 !self.condition_holds(&inner, controller, source)
             }
             Some(Condition::W5cPost1(c)) => self.w5cp1_condition(*c, controller), // game/w5c_post1.rs
+            Some(Condition::W5cCnt1(c)) => self.w5ccnt1_condition(*c, controller, source), // game/w5c_cnt1.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)

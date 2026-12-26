@@ -629,6 +629,13 @@ impl Game {
                         about: Some(p),
                         amount: self.obj(card).mana_spent as i32,
                         source_zcc: Some(self.obj(x).zcc),
+                        // Zaxara: "put X +1/+1 counters on it" with the spell's X, as it triggered
+                        // (game/w5c_cnt1.rs).
+                        x: if self.w5ccnt1.on {
+                            self.w5ccnt1_cast_x(x, item)
+                        } else {
+                            0
+                        },
                         ..Game::casting(x, q)
                     });
                 }
