@@ -121,6 +121,7 @@ pub use game::w4c_trigcond::{
 pub use game::w4c_zonecast2::{
     W4cZonecast2Effect, W4cZonecast2Ext, W4zc2Cards, W4zc2From, W4zc2If, W4zc2Spells, W4zc2While, W4zc2Why,
 };
+pub use game::w5c_cnt2::{W5cCnt2Count, W5cCnt2Effect, W5cCnt2Ext, W5cCnt2When};
 pub use game::w5c_cond::{W5cCondCheck, W5cCondCost, W5cCondEffect, W5cCondExt, W5cCondIf};
 pub use game::w5c_meta::{W5cMetaCond, W5cMetaEffect, W5cMetaStaticCond, W5cMetaWhen};
 pub use game::w5c_meta2::{W5cMeta2Ask, W5cMeta2Effect, W5cMeta2Ext};

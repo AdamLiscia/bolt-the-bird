@@ -337,6 +337,8 @@ pub enum W3cACount {
     W5cMeta5(crate::game::w5c_meta5::W5cMeta5Count),
     /// Push 5 core, lane post1: your speed (game/w5c_post1.rs).
     W5cPost1(crate::game::w5c_post1::W5cPost1Count),
+    /// Push 5 core, lane cnt2: hands, commanders, multicolored, shared types (game/w5c_cnt2.rs).
+    W5cCnt2(crate::game::w5c_cnt2::W5cCnt2Count),
 }
 
 /// Which objects an effect is about. "Each" groups are fixed as the effect starts (CR 611.2c).
@@ -1118,6 +1120,7 @@ impl Game {
                 }
             }
             W3cACount::W5cPost1(k) => self.w5cp1_count(k, at.you), // game/w5c_post1.rs
+            W3cACount::W5cCnt2(k) => self.w5ccnt2_count(k, at.you), // game/w5c_cnt2.rs
             W3cACount::ThisWayTotal(stat, who) => {
                 let players = self.w3ca_players(who, at);
                 self.w3ca

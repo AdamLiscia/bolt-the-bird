@@ -232,6 +232,8 @@ pub mod w5c_meta;
 pub mod w5c_cond;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
+// Push 5 core, lane cnt2: counts and count-driven effects (game/w5c_cnt2.rs).
+pub mod w5c_cnt2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3801,6 +3803,8 @@ pub struct Game {
     pub w5ccond: w5c_cond::W5cCondState,
     /// Push 5 core, lane post1's state (game/w5c_post1.rs).
     pub w5cp1: w5c_post1::W5cPost1State,
+    /// Push 5 core, lane cnt2's state (game/w5c_cnt2.rs).
+    pub w5ccnt2: w5c_cnt2::W5cCnt2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4339,6 +4343,7 @@ impl Game {
             w5cm: w5c_meta::W5cMetaState::default(),
             w5ccond: w5c_cond::W5cCondState::default(),
             w5cp1: w5c_post1::W5cPost1State::default(),
+            w5ccnt2: w5c_cnt2::W5cCnt2State::default(),
         }
     }
 
@@ -4563,6 +4568,7 @@ impl Game {
         self.w5cm_note_def(def); // game/w5c_meta.rs
         self.w5ccond_note_def(def); // game/w5c_cond.rs
         self.w5cp1_note_def(def); // game/w5c_post1.rs
+        self.w5ccnt2_note_def(def); // game/w5c_cnt2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5737,6 +5743,10 @@ impl Game {
                             // Push 5 core, lane small3 (game/w5c_small.rs).
                             Scope::W5cSmallYourAnyOf(subs) => {
                                 mine && creature && subs.iter().any(|s| self.w3ck_lord_subtype(id, s))
+                            }
+                            // Push 5 core, lane cnt2 (game/w5c_cnt2.rs).
+                            Scope::W5cCnt2YourArtifactCreaturesOrSubtype(sub) => {
+                                mine && creature && self.w5ccnt2_artifact_or_subtype(id, sub)
                             }
                         };
                         if !applies {
@@ -9090,6 +9100,13 @@ impl Game {
                                 subs.push(sub);
                             }
                         }
+                        // Lane cnt2: "Whenever a [subtype] you control dies" (game/w5c_cnt2.rs).
+                        if let When::LaneW5cCnt2(w5c_cnt2::W5cCnt2When::SubtypeYouControlDies(sub)) = tr.when
+                        {
+                            if self.w5ccnt2.on && !subs.contains(&sub) && self.has_subtype(id, sub) {
+                                subs.push(sub);
+                            }
+                        }
                     }
                 }
             }
@@ -9962,6 +9979,9 @@ impl Game {
                     }
                 }
             }
+            if self.w5ccnt2.on {
+                self.w5ccnt2_creature_died(id, last_controller); // game/w5c_cnt2.rs
+            }
             // "a creature you control without flying": as it last existed (printed and counters).
             let flew = self
                 .def_of(id)
@@ -10470,6 +10490,9 @@ impl Game {
                 self.counters_placed(controller, n as i32);
             }
             self.enter_with_kind_counters(id); // Wishclaw Talisman's wish counters (game/zones.rs)
+            if self.w5ccnt2.on {
+                self.w5ccnt2_enter_kind_counters(id, controller); // Investigator's Journal (game/w5c_cnt2.rs)
+            }
             self.lppa_impending_enters(id, controller); // impending's time counters (game/lp_pa.rs)
             let arwen = self.s15_arwen_counters(id, controller); // game/s15.rs
             let lpq = self.lpq_enter_bonus(id, controller); // Master Biomancer, Custodi (game/lp_q.rs)
@@ -36716,6 +36739,7 @@ impl Game {
             Effect::LaneW5cMeta(e) => self.w5cm_effect(item, legal, e),       // game/w5c_meta.rs
             Effect::LaneW5cCond(e) => self.w5ccond_effect(item, e),           // game/w5c_cond.rs
             Effect::LaneW5cPost1(e) => self.w5cp1_effect(item, legal, e),     // game/w5c_post1.rs
+            Effect::LaneW5cCnt2(e) => self.w5ccnt2_effect(item, legal, e),    // game/w5c_cnt2.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -43341,6 +43365,9 @@ impl Game {
                     .contains(&(source, self.obj(source).zcc))
             {
                 return self.lpns_damage_prevented(target, amount); // Maze of Ith
+            }
+            if self.w5ccnt2.on && self.in_combat_damage && self.w5ccnt2_immune(target) {
+                return self.lpns_damage_prevented(target, amount); // Diamond Weapon (game/w5c_cnt2.rs)
             }
             if self.lps_prevents_damage(source, target) {
                 // Temporal Isolation, Surge of Salvation (game/lp_s.rs)

@@ -390,6 +390,8 @@ pub enum LpPdCheck {
     W5cM6TriggeredOrColorlessSpell,
     /// "creature with no counters on it" (push 5 core, lane meta6).
     W5cM6NoCounters,
+    /// "land creature or nonbasic land" (on a land filter; push 5 core, lane cnt2).
+    W5cCnt2LandCreatureOrNonbasicLand,
 }
 
 impl Filter {
@@ -4242,6 +4244,8 @@ pub enum Effect {
     LaneW5cCond(crate::game::w5c_cond::W5cCondEffect),
     /// Push 5 core, lane post1: speed (game/w5c_post1.rs).
     LaneW5cPost1(crate::game::w5c_post1::W5cPost1Effect),
+    /// Push 5 core, lane cnt2: count-driven effects (game/w5c_cnt2.rs).
+    LaneW5cCnt2(crate::game::w5c_cnt2::W5cCnt2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5055,6 +5059,9 @@ pub enum Scope {
     /// Push 5 core, lane small3: creatures you control with any of these subtypes, each counted
     /// once ("Skeletons, Vampires, and Zombies you control").
     W5cSmallYourAnyOf(&'static [&'static str]),
+    /// Push 5 core, lane cnt2: artifact creatures and creatures with this subtype you control, each
+    /// counted once ("Artifact creatures and Heroes you control"; game/w5c_cnt2.rs).
+    W5cCnt2YourArtifactCreaturesOrSubtype(&'static str),
 }
 
 /// What a scaled static ability counts.
@@ -6784,6 +6791,8 @@ pub enum When {
     LaneW5cMeta6(crate::game::w5c_meta6::W5cMeta6When),
     /// Push 5 core, lane meta1's triggers (game/w5c_meta.rs).
     LaneW5cMeta(crate::game::w5c_meta::W5cMetaWhen),
+    /// Push 5 core, lane cnt2's triggers (game/w5c_cnt2.rs).
+    LaneW5cCnt2(crate::game::w5c_cnt2::W5cCnt2When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
