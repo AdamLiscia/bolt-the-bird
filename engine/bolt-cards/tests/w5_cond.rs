@@ -1145,7 +1145,10 @@ fn only_lane_w5_cond_cards_use_the_cond_pieces() {
                 // Lane mod1 reuses "if your life total is less than N" (Elderscale Wurm).
                 mine.contains(&d.name.as_str())
                     || d.name == "Elderscale Wurm"
-                    || d.name == "Lost in the Maze", // w5_stdm2
+                    || d.name == "Lost in the Maze" // w5_stdm2
+                    || d.name == "Ajani's Anguish" // w5_stdm1
+                    || d.name == "Faith's Fetters" // w5_oth2
+                    || d.name == "Morlun, Devourer of Spiders", // w5_cnt2
                 "{} uses lane cond's pieces",
                 d.name
             );

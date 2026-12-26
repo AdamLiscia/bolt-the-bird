@@ -625,6 +625,20 @@ fn only_lane_w5_meta4_cards_use_the_meta4_pieces() {
         .iter()
         .copied()
         .chain(["Silvergill Mentor", "Salvage Titan", "Sunderflock"]) // Sunderflock: w5_stdm2
+        .chain(["Hearth Elemental // Stoke Genius"]) // w5_stdm1
+        .chain(["Soaring Stoneglider"]) // w5_cost1
+        .chain([
+            "Magmatic Insight",
+            "Stomped by the Foot",
+            "Silk, Web Weaver",
+            "Spider-UK",
+            "Spiders-Man, Heroic Horde",
+            "Spider-Man India",
+            "Spider-Man, Web-Slinger",
+            "Spider-Man, Brooklyn Visionary",
+            "Pumpkin Bombardment",
+            "Vayne's Treachery",
+        ]) // w5_cost2
         .collect();
     // Beam me up is meta4's flashback object cost (core lane zone1's cards).
     ours.extend(bolt_cards::scripts::W5_ZONE1_BEAM_ME_UP);

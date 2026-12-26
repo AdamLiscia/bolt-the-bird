@@ -24416,7 +24416,7 @@ impl Game {
                     SearchFor::W5cStdm2AnyOfMvAtMost(k, mv) => k.matches(d) && d.cost.mana_value() <= mv, // game/w5c_stdm2.rs
                     // Mystical Teachings (game/w5c_oth4.rs)
                     SearchFor::W5cOth4InstantOrFlash => d.types.instant || d.keywords.has(Keywords::FLASH),
-                    SearchFor::W5cOth5(k) => k.matches(d),       // game/w5c_oth5.rs
+                    SearchFor::W5cOth5(k) => k.matches(d), // game/w5c_oth5.rs
                     SearchFor::LpPaSameNameAs(x) => d.name == self.def_of(x).name,
                     SearchFor::LpPaArtifactMvAtMostX
                     | SearchFor::LpPaSharesColorWithYourLegendaryCreature => {
@@ -41603,14 +41603,14 @@ impl Game {
             }
             Some(Condition::W5cPost1(c)) => self.w5cp1_condition(*c, controller), // game/w5c_post1.rs
             Some(Condition::W5cStdm2(c)) => self.w5csm2_condition(*c, controller, source), // game/w5c_stdm2.rs
-            Some(Condition::W5cCost1(c)) => self.w5ccost1_condition(*c, source),  // game/w5c_cost1.rs
+            Some(Condition::W5cCost1(c)) => self.w5ccost1_condition(*c, source), // game/w5c_cost1.rs
             Some(Condition::W5cCost2(c)) => self.w5cc2.on && self.w5cc2_condition(*c, source), // game/w5c_cost2.rs
             Some(Condition::W5cCnt1(c)) => self.w5ccnt1_condition(*c, controller, source), // game/w5c_cnt1.rs
-            Some(Condition::W5cKwt2(c)) => self.w5ckwt2_condition(*c, source),    // game/w5c_kwt2.rs
+            Some(Condition::W5cKwt2(c)) => self.w5ckwt2_condition(*c, source),             // game/w5c_kwt2.rs
             Some(Condition::W5cBranch(c)) => self.w5cbr_condition(*c, controller, source), // game/w5c_branch.rs
-            Some(Condition::W5cKwt1(c)) => self.w5ckw_condition(*c, controller),  // game/w5c_kwt1.rs
-            Some(Condition::W5cCtrs(c)) => self.w5cctrs_condition(*c),            // game/w5c_ctrs.rs
-            Some(Condition::W5cOth1(c)) => self.w5co1_condition(*c, controller, source), // game/w5c_oth1.rs
+            Some(Condition::W5cKwt1(c)) => self.w5ckw_condition(*c, controller),           // game/w5c_kwt1.rs
+            Some(Condition::W5cCtrs(c)) => self.w5cctrs_condition(*c),                     // game/w5c_ctrs.rs
+            Some(Condition::W5cOth1(c)) => self.w5co1_condition(*c, controller, source),   // game/w5c_oth1.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)

@@ -949,7 +949,13 @@ fn only_lane_w5_post1_cards_use_the_post1_pieces() {
         if uses {
             assert!(
                 mine.contains(&d.name.as_str())
-                    || ["Perilous Snare", "Eddymurk Crab"].contains(&d.name.as_str()), // w5_stdm2
+                    || ["Perilous Snare", "Eddymurk Crab"].contains(&d.name.as_str()) // w5_stdm2
+                    || ["Burnout Bashtronaut", "Patchwork Beastie", "Tiger-Dillo"].contains(&d.name.as_str()) // w5_stdm1
+                    || d.name == "Rhonas the Indomitable" // w5_oth2
+                    || d.name == "Diamond Weapon" // w5_cnt2
+                    || ["Surveillance Phantasm", "Mechan Shieldmate", "Demon Wall"].contains(&d.name.as_str()) // w5_branch
+                    || ["Blood for the Blood God!", "Primeval Protector", "Hour of Revelation", "Valiant Changeling", "Cloak and Phaser", "Warp Speed", "Suus Mahna Practitioner", "Astute Terraformer", "Wrath of the Bloodmane", "The Lord of the Eagles", "Dreaded Bat-Cloud", "Punishing Punch", "Orysa, Tide Choreographer", "Diary of Dreams", "Wilt in the Heat"].contains(&d.name.as_str()) // w5_cost1
+                    || ["Pteramander", "Nyxborn Behemoth", "Tamiyo's Logbook", "Rime Chill", "Wildvine Pummeler", "Terrific Team-Up", "Survey Mechan", "Starport Security", "Fungal Colossus", "Sanguine Indulgence"].contains(&d.name.as_str()), // w5_cost2
                 "{} uses lane post1's pieces",
                 d.name
             );

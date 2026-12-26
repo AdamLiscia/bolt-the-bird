@@ -399,7 +399,24 @@ fn no_other_card_turns_the_hooks_on() {
                 "Arcbound Reclaimer",
                 "Workhorse",
                 "Arcbound Mouser",
-                "Leatherhead, Swamp Stalker", // w5_stdm2
+                "Leatherhead, Swamp Stalker",        // w5_stdm2
+                "Captain America, Super-Soldier",    // w5_stdm1
+                "Pentad Prism",                      // w5_ctrs
+                "Beckett Mariner, Impetuous Ensign", // w5_ctrs
+                "Rayblade Trooper",                  // w5_ctrs
+                "Reluctant Dounguard",               // w5_ctrs
+                "Graft Surgeon",                     // w5_ctrs
+                "Dockworker Drone",                  // w5_ctrs
+                "Scolding Administrator",            // w5_ctrs
+                "Hei Bai, Spirit of Balance",        // w5_ctrs
+                "Felisa, Fang of Silverquill",       // w5_ctrs
+                "Crescendo of War",                  // w5_ctrs
+                "Charging Cinderhorn",               // w5_ctrs
+                "Aligned Heart",                     // w5_ctrs
+                "Slumbering Walker",                 // w5_ctrs
+                "Buzzard-Wasp Colony",               // w5_ctrs
+                "The Reaper, King No More",          // w5_kwt2
+                "The Scorpion God",                  // w5_kwt2
             ]
             .contains(&d.name.as_str())
         {
