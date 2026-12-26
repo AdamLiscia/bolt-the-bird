@@ -625,6 +625,8 @@ pub struct Activated {
     /// Push 5 core, round 2 lane stdm2: "Discard a legendary card" as a cost, the card chosen
     /// with `Action::ActivateWith` (game/w5c_stdm2.rs).
     pub w5csm2_discard_legendary: bool,
+    /// Push 5 core, lane cost2: waterbend, and sacrifice and exile costs (game/w5c_cost2.rs).
+    pub w5c_cost2: crate::game::w5c_cost2::W5cCost2Act,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -4446,6 +4448,8 @@ pub struct LpPbExt {
     pub w5c_stdm1: crate::game::w5c_stdm1::W5cStdm1Ext,
     /// Push 5 core, lane cost1 (game/w5c_cost1.rs).
     pub w5c_cost1: crate::game::w5c_cost1::W5cCost1Ext,
+    /// Push 5 core, lane cost2 (game/w5c_cost2.rs).
+    pub w5c_cost2: crate::game::w5c_cost2::W5cCost2Ext,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).

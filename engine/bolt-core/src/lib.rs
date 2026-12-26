@@ -126,6 +126,10 @@ pub use game::w5c_cond::{W5cCondCheck, W5cCondCost, W5cCondEffect, W5cCondExt, W
 pub use game::w5c_cost1::{
     W5cCost1Act, W5cCost1Count, W5cCost1Do, W5cCost1Ext, W5cCost1From, W5cCost1If, W5cCost1Kind,
 };
+pub use game::w5c_cost2::{
+    W5cCost2Act, W5cCost2Card, W5cCost2Check, W5cCost2Cond, W5cCost2Effect, W5cCost2Ext, W5cCost2If,
+    W5cCost2Kind, W5cCost2Sac, W5cCost2Waterbend,
+};
 pub use game::w5c_meta::{W5cMetaCond, W5cMetaEffect, W5cMetaStaticCond, W5cMetaWhen};
 pub use game::w5c_meta2::{W5cMeta2Ask, W5cMeta2Effect, W5cMeta2Ext};
 pub use game::w5c_meta3::{W5cMeta3Effect, W5cMeta3Ext, W5cMeta3Only};

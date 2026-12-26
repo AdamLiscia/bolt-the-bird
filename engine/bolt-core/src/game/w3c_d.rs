@@ -56,6 +56,9 @@ pub enum W3cDCond {
     /// the change comes from as its source ("if your opponents control three or more creatures",
     /// "if you control a permanent with mana value 4 or greater"; game/w5c_post1.rs).
     W5cPost1(crate::game::w5c_small::W5cSmallCond),
+    /// Push 5 core, lane cost2: your turn, a target check, an opponent's permanents, an attacker this
+    /// turn (game/w5c_cost2.rs).
+    W5cCost2(crate::game::w5c_cost2::W5cCost2Cond),
 }
 
 /// "... for each ..." (see [`W3cDAmount::Per`]). "You" is the player casting the spell.
@@ -333,6 +336,7 @@ impl W3cDAmount {
             W3cDAmount::If(W3cDCond::TargetsDamagedCreature, _)
                 | W3cDAmount::Per(W3cDCount::PowerOfTarget, _)
         ) || matches!(self, W3cDAmount::If(W3cDCond::W5cCond(c), _) if c.by_target())
+            || matches!(self, W3cDAmount::If(W3cDCond::W5cCost2(c), _) if c.by_target())
     }
 }
 
@@ -475,6 +479,7 @@ impl Game {
             W3cDCond::YouControlYourCommander => self.lpj_controls_commander(p),
             W3cDCond::W5cMeta4(c) => self.w5cm4_condition(p, c),
             W3cDCond::W5cCond(c) => self.w5ccond_cost(p, c, targets), // game/w5c_cond.rs
+            W3cDCond::W5cCost2(c) => self.w5cc2_cost_condition(p, c, targets), // game/w5c_cost2.rs
         }
     }
 

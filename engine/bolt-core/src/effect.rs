@@ -4278,6 +4278,8 @@ pub enum Effect {
     LaneW5cAttack(crate::game::w5c_attack::W5cAttackEffect),
     /// Push 5 core, lane stdm1: Standard meta cards' last pieces (game/w5c_stdm1.rs).
     LaneW5cStdm1(crate::game::w5c_stdm1::W5cStdm1Effect),
+    /// Push 5 core, lane cost2 (game/w5c_cost2.rs).
+    LaneW5cCost2(crate::game::w5c_cost2::W5cCost2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5757,6 +5759,8 @@ pub enum Condition {
     W5cStdm2(crate::game::w5c_stdm2::W5cStdm2If),
     /// Push 5 core, lane cost1: "if its sneak cost was paid" (game/w5c_cost1.rs).
     W5cCost1(crate::game::w5c_cost1::W5cCost1If),
+    /// Push 5 core, lane cost2: cast using web-slinging (game/w5c_cost2.rs).
+    W5cCost2(crate::game::w5c_cost2::W5cCost2If),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
