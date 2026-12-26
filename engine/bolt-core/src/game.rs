@@ -234,6 +234,8 @@ pub mod w5c_cond;
 pub mod w5c_mod2;
 // Push 5 core, lane choice: player choices from existing decisions (game/w5c_choice.rs).
 pub mod w5c_choice;
+// Push 5 core, lane branch: "if X, instead Y" branches and this-turn history (game/w5c_branch.rs).
+pub mod w5c_branch;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
 // Push 5 core, lane mod1: Modern meta pieces (game/w5c_mod1.rs).
@@ -3852,6 +3854,8 @@ pub struct Game {
     pub w5cm: w5c_meta::W5cMetaState,
     /// Push 5 core, lane cond's state (game/w5c_cond.rs).
     pub w5ccond: w5c_cond::W5cCondState,
+    /// Push 5 core, lane branch (game/w5c_branch.rs).
+    pub w5cbr: w5c_branch::W5cBranchState,
     /// Push 5 core, lane post1's state (game/w5c_post1.rs).
     pub w5cp1: w5c_post1::W5cPost1State,
     /// Push 5 core, lane mod1's state (game/w5c_mod1.rs).
@@ -4429,6 +4433,7 @@ impl Game {
             w5cm4: w5c_meta4::W5cMeta4State::default(),
             w5cm: w5c_meta::W5cMetaState::default(),
             w5ccond: w5c_cond::W5cCondState::default(),
+            w5cbr: w5c_branch::W5cBranchState::default(),
             w5cp1: w5c_post1::W5cPost1State::default(),
             w5cmod1: w5c_mod1::W5cMod1State::default(),
             w5cmod2: w5c_mod2::W5cMod2State::default(),
@@ -4673,6 +4678,7 @@ impl Game {
         self.w5cm4_note_def(def); // game/w5c_meta4.rs
         self.w5cm_note_def(def); // game/w5c_meta.rs
         self.w5ccond_note_def(def); // game/w5c_cond.rs
+        self.w5cbr_note_def(def); // game/w5c_branch.rs
         self.w5cp1_note_def(def); // game/w5c_post1.rs
         self.w5cmod1_note_def(def); // game/w5c_mod1.rs
         self.w5cmod2_note_def(def); // game/w5c_mod2.rs
@@ -7995,6 +8001,9 @@ impl Game {
 
     /// Puts triggers of `p`'s permanents that match `when` into the waiting list.
     fn fire(&mut self, p: PlayerId, when: When, except: Option<ObjId>) {
+        if self.w5cbr.on && when == When::YouScryOrSurveil {
+            self.w5cbr_scried(p); // "if you've scried or surveilled this turn" (game/w5c_branch.rs)
+        }
         for id in self.permanents(p).collect::<Vec<_>>() {
             if Some(id) == except || self.lost_abilities(id) {
                 continue;
@@ -8642,6 +8651,9 @@ impl Game {
         }
         if self.w5csm.on {
             self.w5csm_sacrificed(id, p); // Vengeful Tracker (game/w5c_stdm1.rs)
+        }
+        if self.w5cbr.on {
+            self.w5cbr_sacrificed(id); // "the sacrificed creature" (game/w5c_branch.rs)
         }
         self.fire(p, When::YouSacrifice, None);
         if self.types_of(id).land {
@@ -9344,6 +9356,9 @@ impl Game {
             Vec::new()
         };
         let was_artifact = from == Zone::Battlefield && self.types_of(id).artifact;
+        if self.w5cbr.on && from == Zone::Battlefield {
+            self.w5cbr_leaving(id); // its subtypes as it leaves (game/w5c_branch.rs)
+        }
         let list = self.zone_list(owner, from);
         let pos = list.iter().position(|&x| x == id).expect("object is in its zone");
         list.remove(pos);
@@ -9554,6 +9569,9 @@ impl Game {
         if self.w5cm.watching {
             self.w5cm_moved(id, from, to); // Elven Passage, Ill-Timed Explosion (game/w5c_meta.rs)
         }
+        if self.w5cbr.on {
+            self.w5cbr_moved(id, from, to); // returned to hand, exiled this turn (game/w5c_branch.rs)
+        }
         if let (Some(v), Zone::Exile) = (valgavoth, self.obj(id).zone) {
             let entry = (v, self.obj(v).zcc, id, self.obj(id).zcc);
             self.exiled_with.push(entry); // "cards exiled with Valgavoth"
@@ -9624,6 +9642,9 @@ impl Game {
             let turn = self.turn;
             self.obj_mut(id).entered_turn = turn;
             self.lppd_entered(id); // Pendant of Prosperity (game/lp_pd.rs)
+            if self.w5cbr.on {
+                self.w5cbr_entered(id); // entered under your control this turn (game/w5c_branch.rs)
+            }
             if self.def_of(id).lp_pb.w4c_mass_fresh_kind_counters {
                 self.obj_mut(id).kind_counters = 0; // game/w4c_mass.rs
             }
@@ -18768,6 +18789,9 @@ impl Game {
         if !self.attacked_creatures_this_turn.contains(&c) {
             self.attacked_creatures_this_turn.push(c);
         }
+        if self.w5cbr.on {
+            self.w5cbr_attacked(c); // game/w5c_branch.rs
+        }
         if self.is_decayed(c) {
             self.obj_mut(c).sacrifice_end_combat = true; // decayed (CR 702.147)
         }
@@ -21998,6 +22022,10 @@ impl Game {
             let cost = self.cast_mana_cost(&item);
             let mv = (cost.mana_value() + cost.x as u32 * item.x as u32) as i32;
             self.lppc_spell_cast(p, card, mv);
+        }
+        if self.w5cbr.on {
+            let first = !self.cast_a_spell_this_game[p];
+            self.w5cbr_spell_cast(p, card, first); // game/w5c_branch.rs
         }
         self.cast_a_spell_this_game[p] = true;
         let d = self.def_of(card);
@@ -37497,6 +37525,7 @@ impl Game {
             Effect::LaneW5cChoice(e) => self.w5cch_effect(item, legal, e),    // game/w5c_choice.rs
             Effect::LaneW5cKwt2(e) => self.w5ckwt2_effect(item, legal, e),    // game/w5c_kwt2.rs
             Effect::LaneW5cZone1(e) => self.w5cz1_effect(item, legal, e),     // game/w5c_zone1.rs
+            Effect::LaneW5cBranch(e) => self.w5cbr_effect(item, legal, e),    // game/w5c_branch.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -41462,6 +41491,7 @@ impl Game {
             Some(Condition::W5cCost2(c)) => self.w5cc2.on && self.w5cc2_condition(*c, source), // game/w5c_cost2.rs
             Some(Condition::W5cCnt1(c)) => self.w5ccnt1_condition(*c, controller, source), // game/w5c_cnt1.rs
             Some(Condition::W5cKwt2(c)) => self.w5ckwt2_condition(*c, source),    // game/w5c_kwt2.rs
+            Some(Condition::W5cBranch(c)) => self.w5cbr_condition(*c, controller, source), // game/w5c_branch.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
@@ -44493,6 +44523,9 @@ impl Game {
                     let (t, total) = self.noncombat_damage_to_player_turn[p];
                     self.noncombat_damage_to_player_turn[p] =
                         (turn, if t == turn { total } else { 0 } + amount);
+                    if self.w5cbr.on && amount > 0 {
+                        self.w5cbr_noncombat(p); // "last turn" (game/w5c_branch.rs)
+                    }
                 }
                 // Angel's Grace: not below 1 (game/grow5.rs).
                 let loss = if self.lppb.g5.grace.is_empty() {

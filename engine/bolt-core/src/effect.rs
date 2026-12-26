@@ -4317,6 +4317,8 @@ pub enum Effect {
     LaneW5cKwt2(crate::game::w5c_kwt2::W5cKwt2Effect),
     /// Push 5 core, lane zone1: casting from a hand, library, graveyard or exile (game/w5c_zone1.rs).
     LaneW5cZone1(crate::game::w5c_zone1::W5cZone1Effect),
+    /// Push 5 core, lane branch: "if ..., otherwise", optional sacrifices (game/w5c_branch.rs).
+    LaneW5cBranch(crate::game::w5c_branch::W5cBranchEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5837,6 +5839,9 @@ pub enum Condition {
     W5cCnt1(crate::game::w5c_cnt1::W5cCnt1If),
     /// Push 5 core, lane kwt2: void, attacks while saddled (game/w5c_kwt2.rs).
     W5cKwt2(crate::game::w5c_kwt2::W5cKwt2Cond),
+    /// Push 5 core, lane branch: what happened this turn, the source spell, the top card
+    /// (game/w5c_branch.rs).
+    W5cBranch(crate::game::w5c_branch::W5cBranchIf),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

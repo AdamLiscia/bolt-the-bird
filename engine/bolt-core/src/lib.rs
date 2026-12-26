@@ -128,6 +128,9 @@ pub use game::w5c_choice::{
     W5cChoiceAct, W5cChoiceAnother, W5cChoiceAsk, W5cChoiceCard, W5cChoiceEffect, W5cChoiceExt,
     W5cChoiceTake, W5cChoiceTo, W5cChoiceWhen, W5cChoiceWho,
 };
+pub use game::w5c_branch::{
+    W5cBranchEffect, W5cBranchExt, W5cBranchIf, W5cBranchKinds, W5cBranchSlot, W5cBranchTest, W5cBranchTo,
+};
 pub use game::w5c_cond::{W5cCondCheck, W5cCondCost, W5cCondEffect, W5cCondExt, W5cCondIf};
 pub use game::w5c_cost1::{
     W5cCost1Act, W5cCost1Count, W5cCost1Do, W5cCost1Ext, W5cCost1From, W5cCost1If, W5cCost1Kind,
