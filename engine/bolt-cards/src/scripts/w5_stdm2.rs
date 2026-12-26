@@ -9,7 +9,7 @@ use bolt_core::game::w3c_a::{W3cACount, W3cAWhat, W3cAWho};
 use bolt_core::{W3cBCond, W3cBEffect, W3cHCount, W3cHEffect, W3cHFrom};
 use bolt_core::{
     W3cDAmount, W3cDCount, W3cHKinds, W4cSmallEffect, W5cM4Count, W5cPost1Cond, W5cSmallKinds,
-    W5cStdm2Effect, W5cStdm2If, W5cStdm2Only, W5cStdm2Static, W5cStdm2When,
+    W5cStdm2Effect, W5cStdm2If, W5cStdm2Only, W5cStdm2Static,
 };
 
 fn lane(e: W5cStdm2Effect) -> Effect {
@@ -46,32 +46,6 @@ fn finality_return(d: &mut CardDef, cost: &str) -> usize {
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
-        // ---- "Damage can't be prevented this turn." / "Players can't gain life this turn." ----
-        "Impractical Joke" => s(
-            &["Damage can't be prevented this turn. Impractical Joke deals 3 damage to up to one target creature or planeswalker."],
-            |d, _| {
-                let f = Filter { players: false, ..Filter::ANY };
-                d.spell = Some(up_to(
-                    vec![f],
-                    vec![lane(W5cStdm2Effect::DamageCantBePreventedThisTurn), damage(3, Recipient::Target(0))],
-                ));
-            },
-        ),
-        "Skullcrack" => s(
-            &["Players can't gain life this turn. Damage can't be prevented this turn. Skullcrack deals 3 damage to target player or planeswalker."],
-            |d, _| {
-                let f = Filter { creatures: false, ..Filter::ANY };
-                spell(
-                    d,
-                    vec![f],
-                    vec![
-                        lane(W5cStdm2Effect::PlayersCantGainLifeThisTurn),
-                        lane(W5cStdm2Effect::DamageCantBePreventedThisTurn),
-                        damage(3, Recipient::Target(0)),
-                    ],
-                );
-            },
-        ),
         // ---- return from the graveyard with a finality counter ----
         // The enters animation as Fleetwheel Cruiser's.
         "Gastal Thrillroller" => s(
@@ -188,17 +162,6 @@ pub fn script(name: &str) -> Option<Script> {
                         lane(W5cStdm2Effect::DestroyOtherCreaturesIfSourcePowerIs(20)),
                     ],
                 );
-            },
-        ),
-        "Floodpits Drowner" => s(
-            &[
-                "When this creature enters, tap target creature an opponent controls and put a stun counter on it.",
-                "{1}{U}, {T}: Shuffle this creature and target creature with a stun counter on it into their owners' libraries.",
-            ],
-            |d, _| {
-                on(d, When::Enters, vec![OPP_CREATURE], vec![Effect::TapAndStun(0)]);
-                let stunned = Filter { w3ch_counter: Some(W3cHKinds::STUN), ..CREATURE };
-                activated(d, "{1}{U}", true, vec![stunned], vec![lane(W5cStdm2Effect::ShuffleSourceAndSlotIntoLibraries(0))]);
             },
         ),
         "Settle the Wreckage" => s(
@@ -371,6 +334,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Lightning, Army of One" => s(
             &["Stagger \u{2014} Whenever Lightning deals combat damage to a player, until your next turn, if a source would deal damage to that player or a permanent that player controls, it deals double that damage instead."],
             |d, _| {
+                d.lp_pb.w5c_stdm2.about_damaged_player = true;
                 on(d, When::DealsCombatDamageToPlayer, vec![], vec![lane(W5cStdm2Effect::StaggerThatPlayer)]);
             },
         ),
@@ -424,19 +388,6 @@ pub fn script(name: &str) -> Option<Script> {
                 a.targets_exactly_x = true;
                 d.triggers.push(Trigger { when: When::Enters, ability: a });
                 static_on(d, Scope::YourTappedCreatures, false, Keywords::HEXPROOF);
-            },
-        ),
-        "Moonshadow" => s(
-            &[
-                "This creature enters with six -1/-1 counters on it.",
-                "Whenever one or more permanent cards are put into your graveyard from anywhere while this creature has a -1/-1 counter on it, remove a -1/-1 counter from this creature.",
-            ],
-            |d, _| {
-                d.mana_ext.enters_with_minus_counters = 6;
-                d.lp_pb.w5c_stdm2.trigger_time_checks = true;
-                let when = When::LaneW5cStdm2(W5cStdm2When::PermanentCardsToYourGraveyard);
-                let has = Condition::W5cStdm2(W5cStdm2If::HasMinusCounter);
-                conditional(d, when, has, vec![], vec![lane(W5cStdm2Effect::RemoveMinusCounterFromSelf)]);
             },
         ),
         // The granted attack trigger as an Equipment trigger; the equipped creature deals the damage.
@@ -511,8 +462,6 @@ pub fn script(name: &str) -> Option<Script> {
 }
 
 pub const W5_STDM2_SCRIPTED: &[&str] = &[
-    "Impractical Joke",
-    "Skullcrack",
     "Gastal Thrillroller",
     "Balustrade Wurm",
     "Stoic Sphinx",
@@ -521,7 +470,6 @@ pub const W5_STDM2_SCRIPTED: &[&str] = &[
     "Horned Loch-Whale // Lagoon Breach",
     "Wolverine, Fierce Fighter",
     "Amalia Benavides Aguirre",
-    "Floodpits Drowner",
     "Settle the Wreckage",
     "Perilous Snare",
     "Sunderflock",
@@ -542,6 +490,5 @@ pub const W5_STDM2_SCRIPTED: &[&str] = &[
     "Hemosymbic Mite",
     "Lost in the Maze",
     "Scarlet Spider, Ben Reilly",
-    "Moonshadow",
     "Sunfire Torch",
 ];

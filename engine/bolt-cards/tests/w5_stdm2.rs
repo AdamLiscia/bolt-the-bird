@@ -228,52 +228,6 @@ fn library_top(g: &mut Game, p: usize, name: &str) -> ObjId {
     g.add_card(p, cid(name), Zone::Library)
 }
 
-// ---- damage can't be prevented / players can't gain life ----
-
-#[test]
-fn impractical_joke_damage_isnt_prevented() {
-    supported("Impractical Joke");
-    let mut g = game2();
-    // Phyrexian Hydra prevents damage dealt to it (it takes -1/-1 counters instead).
-    let hydra = put(&mut g, 1, "Phyrexian Hydra");
-    let c = hand(&mut g, 0, "Impractical Joke");
-    cast_at(&mut g, Action::Cast(c), vec![obj(hydra)]);
-    assert_eq!(o(&g, hydra).damage, 3, "dealt, not prevented");
-    assert_eq!(g.toughness(hydra), 7, "no -1/-1 counters");
-    // For the rest of the turn: a second source's damage isn't prevented either.
-    let bolt = hand(&mut g, 0, "Lightning Bolt");
-    cast_at(&mut g, Action::Cast(bolt), vec![obj(hydra)]);
-    assert_eq!(o(&g, hydra).damage, 6);
-    // "up to one": with no target, the rule still applies.
-    let mut g = game2();
-    let c = hand(&mut g, 0, "Impractical Joke");
-    act(&mut g, Action::Cast(c));
-    if matches!(g.pending, Pending::ChooseTarget(_)) {
-        act(&mut g, Action::No);
-    }
-    settle(&mut g);
-    assert_eq!(g.w5csm2.unpreventable_turn, Some(g.turn));
-}
-
-#[test]
-fn skullcrack_stops_life_gain_and_prevention_this_turn() {
-    supported("Skullcrack");
-    let mut g = game2();
-    let turn = g.turn;
-    g.damage_to_player_prevented_turn[1] = Some(turn); // a Holy Day-style shield on seat 1
-    let c = hand(&mut g, 0, "Skullcrack");
-    cast_at(&mut g, Action::Cast(c), vec![Target::Player(1)]);
-    assert_eq!(life(&g)[1], 37);
-    let r = hand(&mut g, 0, "Revitalize");
-    cast_at(&mut g, Action::Cast(r), vec![]);
-    assert_eq!(life(&g)[0], 40, "players can't gain life this turn");
-    // Next turn both end.
-    turn_of(&mut g, 4, 1);
-    let r = hand(&mut g, 1, "Revitalize");
-    cast_at(&mut g, Action::Cast(r), vec![]);
-    assert_eq!(life(&g)[1], 40);
-}
-
 // ---- return from the graveyard with a finality counter ----
 
 #[test]
@@ -486,34 +440,6 @@ fn amalia_explores_on_life_gain_and_wipes_the_board_at_exactly_twenty() {
         assert_eq!(zone(&g, bears) == Zone::Graveyard, wiped, "start {start}");
         assert_eq!(zone(&g, mine) == Zone::Graveyard, wiped, "start {start}");
     }
-}
-
-#[test]
-fn floodpits_drowner_stuns_then_shuffles_itself_and_a_stunned_creature_away() {
-    supported("Floodpits Drowner");
-    let mut g = game2();
-    let old = put(&mut g, 0, "Floodpits Drowner");
-    let bears = put(&mut g, 1, "Grizzly Bears");
-    let angel = put(&mut g, 1, "Serra Angel");
-    assert!(
-        !can(&g, Action::Activate(old, 0)),
-        "no creature has a stun counter"
-    );
-    let c = hand(&mut g, 0, "Floodpits Drowner");
-    cast_at(&mut g, Action::Cast(c), vec![obj(bears)]);
-    assert!(o(&g, bears).tapped);
-    assert_eq!(o(&g, bears).stun, 1);
-    act(&mut g, Action::Activate(old, 0));
-    assert_eq!(
-        object_targets(&g),
-        vec![bears],
-        "only a creature with a stun counter"
-    );
-    run(&mut g, pick(vec![obj(bears)]));
-    assert_eq!(zone(&g, old), Zone::Library);
-    assert_eq!(zone(&g, bears), Zone::Library);
-    assert!(g.players[1].library.contains(&bears), "its owner's library");
-    assert_eq!(zone(&g, angel), Zone::Battlefield);
 }
 
 #[test]
@@ -1269,38 +1195,6 @@ fn scarlet_spider_web_slings_and_enters_with_the_returned_creatures_mana_value()
 }
 
 #[test]
-fn moonshadow_sheds_a_counter_per_batch_of_permanent_cards_to_your_graveyard() {
-    supported("Moonshadow");
-    let mut g = game2();
-    for _ in 0..4 {
-        put(&mut g, 0, "Swamp");
-    }
-    let m = hand(&mut g, 0, "Moonshadow");
-    cast_at(&mut g, Action::Cast(m), vec![]);
-    assert_eq!((g.power(m), g.toughness(m)), (1, 1), "six -1/-1 counters");
-    // A creature card dies: one counter off.
-    let bears = put(&mut g, 0, "Grizzly Bears");
-    let murder = hand(&mut g, 0, "Murder");
-    cast_at(&mut g, Action::Cast(murder), vec![obj(bears)]);
-    assert_eq!(
-        g.power(m),
-        2,
-        "the Bears: one counter (Murder isn't a permanent card)"
-    );
-    // An opponent's card going to their graveyard doesn't count.
-    let theirs = put(&mut g, 1, "Llanowar Elves");
-    let bolt = hand(&mut g, 0, "Lightning Bolt");
-    cast_at(&mut g, Action::Cast(bolt), vec![obj(theirs)]);
-    assert_eq!(g.power(m), 2);
-    // No -1/-1 counter left: nothing more (it can't become 8/8).
-    g.objects[m.0 as usize].counters = 0;
-    let bears = put(&mut g, 0, "Grizzly Bears");
-    let murder = hand(&mut g, 0, "Murder");
-    cast_at(&mut g, Action::Cast(murder), vec![obj(bears)]);
-    assert_eq!(g.power(m), 7);
-}
-
-#[test]
 fn sunfire_torch_is_sacrificed_for_the_equipped_creature_to_deal_two() {
     supported("Sunfire Torch");
     for yes in [true, false] {
@@ -1327,6 +1221,127 @@ fn sunfire_torch_is_sacrificed_for_the_equipped_creature_to_deal_two() {
         assert_eq!(life(&g)[1], want, "before combat damage");
         assert_eq!(zone(&g, torch) == Zone::Graveyard, yes);
     }
+}
+
+/// Seat 0 attacks seat 1 with `a`; seat 1 blocks it with `blockers`; combat ends.
+fn attack_into_blocks(g: &mut Game, a: ObjId, blockers: &[ObjId]) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(0)));
+    act(g, Action::Attack(a));
+    act(g, Action::FinishAttacks);
+    advance(g, |g| matches!(g.pending, Pending::DeclareBlockers(1)));
+    for &b in blockers {
+        act(
+            g,
+            Action::Block {
+                blocker: b,
+                attacker: a,
+            },
+        );
+    }
+    act(g, Action::FinishBlocks);
+    advance(g, |g| g.step == Step::Main2);
+}
+
+#[test]
+fn wolverine_combat_damage_is_dealt_at_once_so_none_of_it_is_healed() {
+    // Two 3/3s: 6 damage in one event kills a 3/5.
+    let mut g = game2();
+    let w = put(&mut g, 0, "Wolverine, Fierce Fighter");
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    g.objects[a.0 as usize].counters = 1;
+    g.objects[b.0 as usize].counters = 1;
+    attack_into_blocks(&mut g, w, &[a, b]);
+    assert_eq!(zone(&g, w), Zone::Graveyard, "6 damage at once");
+    // A 1/1 deathtouch and a 2/2: the deathtouch damage isn't healed by the simultaneous 2.
+    let mut g = game2();
+    let w = put(&mut g, 0, "Wolverine, Fierce Fighter");
+    let rats = put(&mut g, 1, "Typhoid Rats");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    attack_into_blocks(&mut g, w, &[rats, bears]);
+    assert_eq!(zone(&g, w), Zone::Graveyard, "deathtouch");
+    // Damage from before combat is still healed by the combat damage.
+    let mut g = game2();
+    let w = put(&mut g, 0, "Wolverine, Fierce Fighter");
+    g.objects[w.0 as usize].damage = 4;
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    attack_into_blocks(&mut g, w, &[bears]);
+    assert_eq!(zone(&g, w), Zone::Battlefield);
+    assert_eq!(o(&g, w).damage, 2);
+}
+
+#[test]
+fn lightning_remembers_that_player_after_leaving_combat() {
+    // Four seats: Lightning hits seat 2 and dies before the trigger resolves.
+    let mut g = game_with(4, 1);
+    let l = put(&mut g, 0, "Lightning, Army of One");
+    for _ in 0..3 {
+        put(&mut g, 0, "Swamp");
+        put(&mut g, 0, "Mountain");
+    }
+    let murder = hand(&mut g, 0, "Murder");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(0)));
+    act(&mut g, Action::AttackPlayer(l, 2));
+    act(&mut g, Action::FinishAttacks);
+    let mut guard = 0;
+    while !(g.items.iter().any(|i| i.source == l) && g.pending == Pending::Priority(0)) {
+        guard += 1;
+        assert!(guard < 100, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(life(&g)[2], 37);
+    let t = g.items.iter().find(|i| i.source == l).unwrap();
+    assert_eq!(t.about, Some(2), "that player, recorded as it triggered");
+    act(&mut g, Action::Cast(murder));
+    run(&mut g, pick(vec![obj(l)]));
+    assert_eq!(zone(&g, l), Zone::Graveyard);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    advance(&mut g, |g| g.step == Step::Main2);
+    cast_at(&mut g, Action::Cast(bolt), vec![Target::Player(2)]);
+    assert_eq!(life(&g)[2], 31, "seat 2 is still staggered");
+}
+
+#[test]
+fn sunfire_torch_damage_uses_the_creatures_last_known_information() {
+    let mut g = game2();
+    for _ in 0..3 {
+        put(&mut g, 0, "Swamp");
+    }
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let torch = put(&mut g, 0, "Sunfire Torch");
+    let collar = put(&mut g, 0, "Basilisk Collar");
+    act(&mut g, Action::Activate(torch, 0));
+    run(&mut g, pick(vec![obj(bears)]));
+    act(&mut g, Action::Activate(collar, 0));
+    run(&mut g, pick(vec![obj(bears)]));
+    let murder = hand(&mut g, 0, "Murder");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(0)));
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    // Sacrifice the Torch; the reflexive trigger targets seat 1; then the Bears die in response.
+    let mut guard = 0;
+    while !(g.items.iter().any(|i| i.extra == Some(bears)) && g.pending == Pending::Priority(0)) {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        let l = g.legal_actions();
+        let a = if l.contains(&Action::Target(Target::Player(1))) {
+            Action::Target(Target::Player(1))
+        } else if l.contains(&Action::Yes) {
+            Action::Yes
+        } else {
+            l[0]
+        };
+        act(&mut g, a);
+    }
+    act(&mut g, Action::Cast(murder));
+    run(&mut g, pick(vec![obj(bears)]));
+    assert_eq!(zone(&g, bears), Zone::Graveyard);
+    assert_eq!(life(&g)[1], 38, "it still deals the 2");
+    assert_eq!(life(&g)[0], 42, "with the lifelink it had from the Collar");
 }
 
 #[test]

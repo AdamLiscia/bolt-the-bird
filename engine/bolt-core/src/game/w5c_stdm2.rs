@@ -2,12 +2,6 @@
 //! asked for. Nothing here is read by a card that doesn't opt in, so no existing card or game
 //! changes; every choice is the player's, through decisions that already exist.
 //!
-//! - **Turn-long rules** ([`W5cStdm2Effect::DamageCantBePreventedThisTurn`],
-//!   [`W5cStdm2Effect::PlayersCantGainLifeThisTurn`]): "Damage can't be prevented this turn." (read
-//!   where `Game::deal_damage` decides whether damage is unpreventable, the one place every
-//!   prevention check sits behind, as Leyline of Punishment's) and "Players can't gain life this
-//!   turn." (in `Game::gain_life`, beside Havoc Festival's). Each is a turn number in
-//!   [`W5cStdm2State`], `None` until such a spell resolves.
 //! - **Static conditions** ([`StaticCondition::W5cStdm2`] with a [`W5cStdm2Static`]), about the
 //!   source's controller: "as long as you haven't cast a spell this turn", "as long as you've lost
 //!   life this turn".
@@ -52,10 +46,6 @@
 //!   the returned creature's mana value is kept with the spell as web-slinging's cost is paid.
 //! - **Tap and stun the others** ([`W5cStdm2Effect::TapStunUnlessYours`]): "tap X target
 //!   creatures. Put a stun counter on each of those creatures you don't control."
-//! - **A batch trigger** ([`W5cStdm2When::PermanentCardsToYourGraveyard`]): "Whenever one or more
-//!   permanent cards are put into your graveyard from anywhere": once per batch (flushed with the
-//!   other graveyard batches), cards only (not tokens); with [`W5cStdm2If::HasMinusCounter`] as a
-//!   condition checked as it triggers ("while this creature has a -1/-1 counter on it").
 //! - **Enters tapped if it's not your turn** ([`W5cStdm2Ext::enters_tapped_unless_your_turn`]).
 //! - **Healing damage** ([`W5cStdm2Ext::damage_heals_other_damage`]): "If damage would be dealt to
 //!   [this creature], instead that damage is dealt, but all other damage already dealt to him is
@@ -81,6 +71,9 @@ pub struct W5cStdm2Ext {
     /// Its granted combat-damage triggers (`Effect::GrantCombatDamageTrigger`) know "that player":
     /// the damaged player is the trigger's `about`.
     pub granted_that_player: bool,
+    /// Its "deals combat damage to a player" triggers remember that player as `about` as they
+    /// trigger ("that player" stays known if it leaves combat).
+    pub about_damaged_player: bool,
     /// Sensational Save: cast with web-slinging, it enters with +1/+1 counters equal to the
     /// returned creature's mana value.
     pub web_counters: bool,
@@ -106,6 +99,7 @@ impl W5cStdm2Ext {
             || self.web_slinging.is_some()
             || self.granted_that_player
             || self.web_counters
+            || self.about_damaged_player
     }
 }
 
@@ -143,24 +137,11 @@ pub enum W5cStdm2If {
     /// You control a creature with power at least N ("attacks while you control a creature with
     /// power 4 or greater"), checked as the trigger triggers.
     YouControlPowerAtLeast(i32),
-    /// The source has a -1/-1 counter on it, checked as the trigger triggers.
-    HasMinusCounter,
-}
-
-/// The lane's triggers (`When::LaneW5cStdm2`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum W5cStdm2When {
-    /// "Whenever one or more permanent cards are put into your graveyard from anywhere."
-    PermanentCardsToYourGraveyard,
 }
 
 /// The lane's effects ([`Effect::LaneW5cStdm2`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W5cStdm2Effect {
-    /// "Damage can't be prevented this turn."
-    DamageCantBePreventedThisTurn,
-    /// "Players can't gain life this turn."
-    PlayersCantGainLifeThisTurn,
     /// "Return this card from your graveyard to the battlefield with a finality counter on it."
     ReturnSelfFromGraveyardFinality,
     /// "Then destroy all other creatures if its power is exactly N": the source's power now, or as
@@ -196,8 +177,6 @@ pub enum W5cStdm2Effect {
     /// The creature in `extra` deals `n` damage to the target in `slot` (it's the source even if
     /// it has left the battlefield since).
     ExtraDealsDamageToSlot { slot: u8, n: i32 },
-    /// Remove a -1/-1 counter from the source, if it has one.
-    RemoveMinusCounterFromSelf,
     /// Tap the creature in `slot`; put a stun counter on it if you don't control it.
     TapStunUnlessYours(u8),
     /// Stagger: until your next turn, damage to "that player" or a permanent they control is
@@ -218,10 +197,6 @@ pub enum W5cStdm2Effect {
 pub struct W5cStdm2State {
     /// Some card in the game has a [`W5cStdm2Ext`] piece (never cleared).
     pub on: bool,
-    /// The turn a "Damage can't be prevented this turn" resolved.
-    pub unpreventable_turn: Option<u32>,
-    /// The turn a "Players can't gain life this turn" resolved.
-    pub no_life_gain_turn: Option<u32>,
     /// The last turn a nonland permanent left the battlefield (recorded while `on`).
     pub nonland_left_turn: Option<u32>,
     /// The last turn a spell was cast for its warp cost (recorded while `on`).
@@ -234,27 +209,25 @@ pub struct W5cStdm2State {
     /// Spells cast with printed web-slinging: (card, its zone count on the stack, the returned
     /// creature's mana value).
     pub web_cast: Vec<(ObjId, u32, u32)>,
-    /// Permanent cards put into each player's graveyard since the last batch.
-    pub permanent_cards_to_graveyard: [bool; MAX_SEATS],
+    /// Healing damage: the permanents already healed in this combat damage event (combat damage
+    /// is dealt at once, CR 510.2, so only damage marked before the event is healed).
+    pub combat_healed: Vec<(ObjId, u32)>,
+    /// Creatures whose last known information a pending ability will need: (object, zone count).
+    pub lki_watch: Vec<(ObjId, u32)>,
+    /// Their last known keywords and controller as they left the battlefield.
+    pub lki: Vec<(ObjId, u32, Keywords, PlayerId)>,
+    /// While an object that has left deals damage: its last known keywords
+    /// (`Game::keywords` answers these for it).
+    pub lki_keywords: Option<(ObjId, Keywords)>,
 }
 
 impl Game {
     /// Card `def` is in the game (`Game::note_def_gates`).
     pub(super) fn w5csm2_note_def(&mut self, def: usize) {
         let d = &self.defs[def];
-        self.w5csm2.on |= std::iter::once(d).chain(d.back.as_deref()).any(|f| {
-            f.lp_pb.w5c_stdm2.any() || f.triggers.iter().any(|t| matches!(t.when, When::LaneW5cStdm2(_)))
-        });
-    }
-
-    /// Whether damage can't be prevented now (a resolved "this turn" effect).
-    pub(super) fn w5csm2_unpreventable(&self) -> bool {
-        self.w5csm2.unpreventable_turn == Some(self.turn)
-    }
-
-    /// Whether players can't gain life now (a resolved "this turn" effect).
-    pub(super) fn w5csm2_no_life_gain(&self) -> bool {
-        self.w5csm2.no_life_gain_turn == Some(self.turn)
+        self.w5csm2.on |= std::iter::once(d)
+            .chain(d.back.as_deref())
+            .any(|f| f.lp_pb.w5c_stdm2.any());
     }
 
     /// `Filter::w5c_stdm2` for object `id`.
@@ -388,26 +361,6 @@ impl Game {
         self.w5csm2.stagger.retain(|e| e.1 != active);
     }
 
-    /// Card `id` was put into `owner`'s graveyard from another zone.
-    pub(super) fn w5csm2_to_graveyard(&mut self, id: ObjId, owner: PlayerId) {
-        if self.def_of(id).types.is_permanent() {
-            self.w5csm2.permanent_cards_to_graveyard[owner] = true;
-        }
-    }
-
-    /// The batch triggers, once per player whose graveyard got permanent cards.
-    pub(super) fn w5csm2_flush(&mut self) {
-        for p in self.seats() {
-            if std::mem::take(&mut self.w5csm2.permanent_cards_to_graveyard[p]) {
-                self.fire(
-                    p,
-                    When::LaneW5cStdm2(W5cStdm2When::PermanentCardsToYourGraveyard),
-                    None,
-                );
-            }
-        }
-    }
-
     /// The lane's conditions.
     pub(super) fn w5csm2_condition(&self, c: W5cStdm2If, p: PlayerId, src: ObjId) -> bool {
         let most = self
@@ -425,10 +378,6 @@ impl Game {
             }),
             W5cStdm2If::YouHaveMostLife => self.players[p].life >= most,
             W5cStdm2If::YouControlPowerAtLeast(n) => self.creatures(p).any(|c| self.power(c) >= n),
-            W5cStdm2If::HasMinusCounter => {
-                let o = self.obj(src);
-                o.zone == Zone::Battlefield && o.counters < 0
-            }
             W5cStdm2If::Void => {
                 let now = Some(self.turn);
                 self.w5csm2.nonland_left_turn == now || self.w5csm2.warped_turn == now
@@ -444,7 +393,6 @@ impl Game {
                 W5cStdm2If::AttacksPlayerWithMostLife
                     | W5cStdm2If::YouHaveMostLife
                     | W5cStdm2If::YouControlPowerAtLeast(_)
-                    | W5cStdm2If::HasMinusCounter
             ))
         )
     }
@@ -471,18 +419,47 @@ impl Game {
             && self.def_of(id).lp_pb.w5c_stdm2.damage_heals_other_damage
             && !self.lost_abilities(id)
         {
+            if self.in_combat_damage {
+                // One combat damage event: heal only what was marked before it.
+                let key = (id, self.obj(id).zcc);
+                if self.w5csm2.combat_healed.contains(&key) {
+                    return;
+                }
+                self.w5csm2.combat_healed.push(key);
+            }
             let o = self.obj_mut(id);
             o.damage = 0;
             o.deathtouched = false;
         }
     }
 
+    /// A combat damage event begins.
+    pub(super) fn w5csm2_combat_damage_begins(&mut self) {
+        self.w5csm2.combat_healed.clear();
+    }
+
+    /// `id` is leaving the battlefield (still there): keep its last known keywords and controller
+    /// if a pending ability will need them.
+    pub(super) fn w5csm2_leaving(&mut self, id: ObjId) {
+        let zcc = self.obj(id).zcc;
+        if !self.w5csm2.lki_watch.contains(&(id, zcc)) {
+            return;
+        }
+        let (k, c) = (self.keywords(id), self.obj(id).controller);
+        self.w5csm2.lki.retain(|e| e.0 != id);
+        self.w5csm2.lki.push((id, zcc, k, c));
+    }
+
+    /// The keywords `Game::keywords` answers for `id` while it deals damage from last known
+    /// information.
+    pub(super) fn w5csm2_lki_keywords(&self, id: ObjId) -> Option<Keywords> {
+        self.w5csm2.lki_keywords.filter(|e| e.0 == id).map(|e| e.1)
+    }
+
     /// The lane's effects, from `run_effect`.
     pub(super) fn w5csm2_effect(&mut self, item: &StackItem, legal: &[bool], e: W5cStdm2Effect) {
         let (p, src) = (item.controller, item.source);
         match e {
-            W5cStdm2Effect::DamageCantBePreventedThisTurn => self.w5csm2.unpreventable_turn = Some(self.turn),
-            W5cStdm2Effect::PlayersCantGainLifeThisTurn => self.w5csm2.no_life_gain_turn = Some(self.turn),
             W5cStdm2Effect::ReturnSelfFromGraveyardFinality => {
                 if self.obj(src).zone == Zone::Graveyard {
                     self.move_to_under(src, p);
@@ -660,6 +637,9 @@ impl Game {
                 let Some(c) = creature else {
                     return; // nothing was equipped: no creature to deal the damage
                 };
+                // Its zone count rides in `amount`; its last known information is kept if it leaves.
+                let zcc = self.obj(c).zcc;
+                self.w5csm2.lki_watch.push((c, zcc));
                 self.triggered.push(StackItem {
                     source: src,
                     controller: p,
@@ -669,7 +649,7 @@ impl Game {
                     flashback: false,
                     extra: Some(c),
                     mode: None,
-                    amount: 0,
+                    amount: zcc as i32,
                     alt: false,
                     x: 0,
                     division: Vec::new(),
@@ -686,13 +666,23 @@ impl Game {
                     Some(&Chosen::Object(id, _)) => Target::Object(id),
                     None => return,
                 };
-                self.deal_damage(c, to, n);
-            }
-            W5cStdm2Effect::RemoveMinusCounterFromSelf => {
-                let o = self.obj(src);
-                if o.zone == Zone::Battlefield && item.source_zcc.is_none_or(|z| z == o.zcc) && o.counters < 0
-                {
-                    self.obj_mut(src).counters += 1;
+                let zcc = item.amount as u32;
+                self.w5csm2.lki_watch.retain(|&e| e != (c, zcc));
+                let o = self.obj(c);
+                let here = o.zone == Zone::Battlefield && o.zcc == zcc;
+                let lki = self.w5csm2.lki.iter().position(|e| (e.0, e.1) == (c, zcc));
+                match (here, lki) {
+                    (false, Some(i)) => {
+                        // It has left: it deals the damage as it last existed (CR 608.2h).
+                        let (_, _, k, controller) = self.w5csm2.lki.remove(i);
+                        let now = self.obj(c).controller;
+                        self.obj_mut(c).controller = controller;
+                        self.w5csm2.lki_keywords = Some((c, k));
+                        self.deal_damage(c, to, n);
+                        self.w5csm2.lki_keywords = None;
+                        self.obj_mut(c).controller = now;
+                    }
+                    _ => self.deal_damage(c, to, n),
                 }
             }
             W5cStdm2Effect::StaggerThatPlayer => {

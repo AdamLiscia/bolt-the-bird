@@ -1,6 +1,5 @@
-//! Push 5 core, round 2 lane stdm2: turn-long "damage can't be prevented" and "players can't gain
-//! life", static conditions, enters tapped off turn, healing damage and the lane's effects
-//! (bolt-core game/w5c_stdm2.rs), each tested on a made-up card that opts in. The real cards are in
+//! Push 5 core, round 2 lane stdm2: static conditions,
+//! enters tapped off turn, healing damage and the lane's effects (bolt-core game/w5c_stdm2.rs), each tested on a made-up card that opts in. The real cards are in
 //! tests/w5_stdm2.rs. Helpers copied from tests/w5_core_cond.rs.
 #![allow(
     dead_code,
@@ -18,8 +17,7 @@ use bolt_core::effect::{
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{
     Ability, Action, Activated, CardDef, CommanderOptions, Effect, Game, Keywords, ManaCost, ObjId, Pending,
-    Step, Target, W5cSmallKinds, W5cStdm2Effect, W5cStdm2If, W5cStdm2Only, W5cStdm2Static, W5cStdm2When,
-    Zone,
+    Step, Target, W5cSmallKinds, W5cStdm2Effect, W5cStdm2If, W5cStdm2Only, W5cStdm2Static, Zone,
 };
 use common::act;
 
@@ -191,85 +189,15 @@ fn turn_of(g: &mut Game, turn: u32, q: usize) {
 
 // ---- the gate ----
 
-/// Only a card with a `W5cStdm2Ext` piece turns the lane's hooks on; the turn-long rules are off
-/// until such a spell resolves.
+/// Only a card with a `W5cStdm2Ext` piece turns the lane's hooks on.
 #[test]
 fn the_gate_stays_off_without_the_lanes_cards() {
     let mut g = game_with(2, 1);
     assert!(!g.w5csm2.on);
-    g.add_card(0, cid("Impractical Joke"), Zone::Hand); // effects only, no ext
+    g.add_card(0, cid("Lightning Bolt"), Zone::Hand);
     assert!(!g.w5csm2.on);
-    assert_eq!(
-        (g.w5csm2.unpreventable_turn, g.w5csm2.no_life_gain_turn),
-        (None, None)
-    );
     g.add_card(0, cid("Eddymurk Crab"), Zone::Hand);
     assert!(g.w5csm2.on);
-}
-
-// ---- turn-long rules ----
-
-#[test]
-fn damage_cant_be_prevented_this_turn_beats_a_shield_only_this_turn() {
-    let mut g = game_with(2, 1);
-    let turn = g.turn;
-    g.damage_to_player_prevented_turn[1] = Some(turn);
-    let ping = made_up(
-        &mut g,
-        sorcery("Test Ping", "{0}", vec![Filter::PLAYER], vec![deal(2)]),
-    );
-    let c = g.add_card(0, ping, Zone::Hand);
-    act(&mut g, Action::Cast(c));
-    run(&mut g, |_| Action::Target(Target::Player(1)));
-    assert_eq!(g.players[1].life, 40, "prevented");
-    let joke = made_up(
-        &mut g,
-        sorcery(
-            "Test Joke",
-            "{0}",
-            vec![Filter::PLAYER],
-            vec![lane(W5cStdm2Effect::DamageCantBePreventedThisTurn), deal(2)],
-        ),
-    );
-    let c = g.add_card(0, joke, Zone::Hand);
-    act(&mut g, Action::Cast(c));
-    run(&mut g, |_| Action::Target(Target::Player(1)));
-    assert_eq!(g.players[1].life, 38);
-    let c = g.add_card(0, ping, Zone::Hand);
-    act(&mut g, Action::Cast(c));
-    run(&mut g, |_| Action::Target(Target::Player(1)));
-    assert_eq!(g.players[1].life, 36, "the rest of the turn too");
-    turn_of(&mut g, 4, 1);
-    let turn = g.turn;
-    g.damage_to_player_prevented_turn[0] = Some(turn);
-    let c = g.add_card(1, ping, Zone::Hand);
-    act(&mut g, Action::Cast(c));
-    run(&mut g, |_| Action::Target(Target::Player(0)));
-    assert_eq!(g.players[0].life, 40, "a new turn: prevented again");
-}
-
-#[test]
-fn players_cant_gain_life_this_turn() {
-    let mut g = game_with(2, 1);
-    let def = made_up(
-        &mut g,
-        sorcery(
-            "Test Drought",
-            "{0}",
-            vec![],
-            vec![lane(W5cStdm2Effect::PlayersCantGainLifeThisTurn), gain(3)],
-        ),
-    );
-    let c = g.add_card(0, def, Zone::Hand);
-    act(&mut g, Action::Cast(c));
-    run(&mut g, first);
-    assert_eq!(g.players[0].life, 40);
-    turn_of(&mut g, 4, 1);
-    let tonic = made_up(&mut g, sorcery("Test Tonic", "{0}", vec![], vec![gain(3)]));
-    let c = g.add_card(1, tonic, Zone::Hand);
-    act(&mut g, Action::Cast(c));
-    run(&mut g, first);
-    assert_eq!(g.players[1].life, 43);
 }
 
 // ---- static conditions ----
@@ -663,30 +591,6 @@ fn note_the_hand_then_a_reflexive_trigger_per_nonland_discard() {
     cast_made_up(&mut g, d, vec![]);
     assert_eq!(g.players[0].hand.len(), 1, "one nonland card discarded: draw one");
     assert_eq!(g.players[0].library.len(), n - 1);
-}
-
-#[test]
-fn a_batch_of_permanent_cards_to_your_graveyard_triggers_once() {
-    let mut g = game_with(2, 1);
-    let mut d = CardDef::creature("Test Shade", "{0}", 1, 1, Keywords::NONE);
-    d.triggers.push(Trigger {
-        when: When::LaneW5cStdm2(W5cStdm2When::PermanentCardsToYourGraveyard),
-        ability: Ability::new(vec![], vec![gain(1)]),
-    });
-    let def = made_up(&mut g, d);
-    put_def(&mut g, 0, def);
-    assert!(g.w5csm2.on);
-    let mill2 = sorcery(
-        "Test Mill",
-        "{0}",
-        vec![],
-        vec![Effect::Mill { who: Who::You, n: 2 }],
-    );
-    cast_made_up(&mut g, mill2, vec![]);
-    assert_eq!(g.players[0].life, 41, "two Plains, one trigger");
-    let opt = sorcery("Test Cantrip", "{0}", vec![], vec![]);
-    cast_made_up(&mut g, opt, vec![]);
-    assert_eq!(g.players[0].life, 41, "a sorcery card isn't a permanent card");
 }
 
 #[test]

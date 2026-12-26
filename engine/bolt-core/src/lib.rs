@@ -138,9 +138,7 @@ pub use game::w5c_small::{
     W5cSmallCond, W5cSmallDiscard, W5cSmallEffect, W5cSmallExt, W5cSmallKinds, W5cSmallWhen,
 };
 pub use game::w5c_std1::{W5cStd1Count, W5cStd1Effect, W5cStd1Ext};
-pub use game::w5c_stdm2::{
-    W5cStdm2Effect, W5cStdm2Ext, W5cStdm2If, W5cStdm2Only, W5cStdm2Static, W5cStdm2When,
-};
+pub use game::w5c_stdm2::{W5cStdm2Effect, W5cStdm2Ext, W5cStdm2If, W5cStdm2Only, W5cStdm2Static};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

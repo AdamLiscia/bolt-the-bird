@@ -6081,6 +6081,14 @@ impl Game {
 
     /// Keywords after granting effects (layer 6).
     pub fn keywords(&self, id: ObjId) -> Keywords {
+        // Damage dealt from last known information (game/w5c_stdm2.rs).
+        if let Some(k) = self
+            .w5csm2
+            .lki_keywords
+            .and_then(|_| self.w5csm2_lki_keywords(id))
+        {
+            return k;
+        }
         let k = self.keywords_inner(id);
         // Kyodai, Zurgo and Ojutai (pool-grow r5, game/grow5.rs).
         let k = if self.lppb.g5.kw_seen {
@@ -7630,9 +7638,6 @@ impl Game {
                 self.fire_source(id, When::EntersUntapped);
             }
         }
-        if self.w5csm2.on {
-            self.w5csm2_flush(); // permanent cards to your graveyard (game/w5c_stdm2.rs)
-        }
         for p in self.seats() {
             if std::mem::take(&mut self.graveyard_leave_any_pending[p]) {
                 self.fire(p, When::CardsLeaveYourGraveyard, None);
@@ -8553,10 +8558,6 @@ impl Game {
         if self.lppb_players_cant_gain_life() {
             return;
         }
-        // "Players can't gain life this turn." (game/w5c_stdm2.rs)
-        if self.w5csm2_no_life_gain() {
-            return;
-        }
         // Archfiend of Despair: "Your opponents can't gain life."
         if self
             .opponents_permanents(p)
@@ -9061,6 +9062,9 @@ impl Game {
             if self.w5csm2.on && !self.types_of(id).land {
                 self.w5csm2.nonland_left_turn = Some(self.turn); // void (game/w5c_stdm2.rs)
             }
+            if !self.w5csm2.lki_watch.is_empty() {
+                self.w5csm2_leaving(id); // last known information (game/w5c_stdm2.rs)
+            }
             let t = self.toughness(id);
             self.obj_mut(id).last_toughness = t;
             if self.w3ch.on && to != Zone::Battlefield {
@@ -9156,9 +9160,6 @@ impl Game {
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
             if self.def_of(id).types.land {
                 self.land_to_graveyard_pending[owner] = true;
-            }
-            if self.w5csm2.on {
-                self.w5csm2_to_graveyard(id, owner); // game/w5c_stdm2.rs
             }
             if from == Zone::Library && self.def_of(id).types.creature {
                 self.creatures_milled_pending[owner] = true;
@@ -42756,6 +42757,9 @@ impl Game {
         self.hit_players_step.clear();
         let events_before = self.events.len();
         self.in_combat_damage = true;
+        if self.w5csm2.on {
+            self.w5csm2_combat_damage_begins(); // healing damage (game/w5c_stdm2.rs)
+        }
         for (source, target, amount) in assigned {
             // Redirected here too, so damage redirected away from a player isn't combat damage to
             // that player (commander damage, "deals combat damage to a player"; game/lp_e.rs).
@@ -43115,6 +43119,16 @@ impl Game {
             for t in &mut self.triggered[before..] {
                 t.amount = amount;
             }
+            if self.w5csm2.on && self.def_of(a).lp_pb.w5c_stdm2.about_damaged_player {
+                // "That player": the one it dealt combat damage to (game/w5c_stdm2.rs).
+                let q = hit_whom.iter().find(|e| e.0 == a).map(|e| e.2);
+                for t in self.triggered[before..]
+                    .iter_mut()
+                    .filter(|t| t.source == a && t.about.is_none())
+                {
+                    t.about = q;
+                }
+            }
             let key = (a, self.obj(a).zcc, self.turn);
             if !self.combat_damaged_player.contains(&key) {
                 let turn = self.turn;
@@ -43380,9 +43394,8 @@ impl Game {
                 && self
                     .permanents(self.obj(source).controller)
                     .any(|x| self.def_of(x).your_combat_damage_cant_be_prevented && !self.lost_abilities(x)))
-            || (self.grpc.on && self.grpc_unpreventable()) // Leyline of Punishment (game/gr_pc.rs)
-            || self.w5csm2_unpreventable(); // "this turn" (game/w5c_stdm2.rs)
-                                            // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
+            || (self.grpc.on && self.grpc_unpreventable()); // Leyline of Punishment (game/gr_pc.rs)
+                                                            // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
         if let (false, Target::Player(q), true) = (unpreventable, target, amount > 0) {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until)
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)
