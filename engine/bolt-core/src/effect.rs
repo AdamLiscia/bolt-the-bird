@@ -5697,6 +5697,8 @@ pub enum Condition {
     W5cCondNot(Box<Condition>),
     /// Push 5 core, lane post1: max speed (game/w5c_post1.rs).
     W5cPost1(crate::game::w5c_post1::W5cPost1Cond),
+    /// Push 5 core, lane cost1: "if its sneak cost was paid" (game/w5c_cost1.rs).
+    W5cCost1(crate::game::w5c_cost1::W5cCost1If),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

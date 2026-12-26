@@ -197,6 +197,10 @@ pub enum ExtraCost {
     /// Pool-grow round 12 (lane PD): "Kicker—Tap an untapped Vampire you control." (Blood
     /// Tribute): `Action::CastWith` names the Vampire, tapped as the spell is cast; kicked.
     GrPdKickerTapVampire,
+    /// Push 5 core, lane cost1: "Kicker—Sacrifice an artifact or creature." (Eject the Warp Core):
+    /// `Action::Cast` unkicked, or `Action::CastWith` naming the permanent, which casts it kicked
+    /// (CR 702.33a), as `LpPaKickerSacrificeCreature` (game/w5c_cost1.rs).
+    W5cCost1KickerSacrificeArtifactOrCreature,
 }
 
 /// "This spell costs {N} less to cast if ..." (CR 601.2f).
@@ -606,6 +610,9 @@ pub struct Activated {
     pub lppa_sacrifice_any_permanent: bool,
     /// Push 3 core lane D: "This ability costs {N} less to activate ..." (game/w3c_d.rs).
     pub w3c_d_less: Option<crate::game::w3c_d::W3cDAmount>,
+    /// Push 5 core, lane cost1: a cost paid with objects ("Sacrifice a creature or planeswalker",
+    /// "Exile two creature cards from a single graveyard", ...; game/w5c_cost1.rs).
+    pub w5c_cost1: Option<crate::game::w5c_cost1::W5cCost1Act>,
     /// Core lane H: counters and energy in the cost (game/w3c_h.rs).
     pub w3c_h: W3cHCost,
     /// Push 4 core, lane P3: "Tap N untapped [subtype] you control" in the cost, this permanent
@@ -4422,6 +4429,8 @@ pub struct LpPbExt {
     pub w5c_cond: crate::game::w5c_cond::W5cCondExt,
     /// Push 5 core, lane post1 (game/w5c_post1.rs).
     pub w5c_post1: crate::game::w5c_post1::W5cPost1Ext,
+    /// Push 5 core, lane cost1 (game/w5c_cost1.rs).
+    pub w5c_cost1: crate::game::w5c_cost1::W5cCost1Ext,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).

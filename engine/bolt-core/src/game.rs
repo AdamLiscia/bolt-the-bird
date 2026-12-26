@@ -232,6 +232,8 @@ pub mod w5c_meta;
 pub mod w5c_cond;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
+// Push 5 core, lane cost1: activation object costs, sneak on permanents, cost counts (game/w5c_cost1.rs).
+pub mod w5c_cost1;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3801,6 +3803,8 @@ pub struct Game {
     pub w5ccond: w5c_cond::W5cCondState,
     /// Push 5 core, lane post1's state (game/w5c_post1.rs).
     pub w5cp1: w5c_post1::W5cPost1State,
+    /// Push 5 core, lane cost1's state (game/w5c_cost1.rs).
+    pub w5ccost1: w5c_cost1::W5cCost1State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4339,6 +4343,7 @@ impl Game {
             w5cm: w5c_meta::W5cMetaState::default(),
             w5ccond: w5c_cond::W5cCondState::default(),
             w5cp1: w5c_post1::W5cPost1State::default(),
+            w5ccost1: w5c_cost1::W5cCost1State::default(),
         }
     }
 
@@ -4563,6 +4568,7 @@ impl Game {
         self.w5cm_note_def(def); // game/w5c_meta.rs
         self.w5ccond_note_def(def); // game/w5c_cond.rs
         self.w5cp1_note_def(def); // game/w5c_post1.rs
+        self.w5ccost1_note_def(def); // game/w5c_cost1.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -13243,6 +13249,26 @@ impl Game {
                     .chain(creatures().map(|(a, m)| (a, CastMode { kicked: true, ..m })))
                     .collect()
             }
+            // Eject the Warp Core: unkicked, or kicked by naming the artifact or creature to sacrifice
+            // (game/w5c_cost1.rs).
+            Some(ExtraCost::W5cCost1KickerSacrificeArtifactOrCreature) => {
+                std::iter::once((Action::Cast(c), CastMode::default()))
+                    .chain(
+                        self.permanents(p)
+                            .filter(|&x| {
+                                let t = self.types_of(x);
+                                (t.creature || t.artifact) && !self.cant_be_sacrificed(x)
+                            })
+                            .map(|x| {
+                                let m = CastMode {
+                                    kicked: true,
+                                    ..CastMode::with(x)
+                                };
+                                (Action::CastWith(c, x), m)
+                            }),
+                    )
+                    .collect()
+            }
             // Blood Tribute: unkicked, or kicked by naming the untapped Vampire to tap.
             Some(ExtraCost::GrPdKickerTapVampire) => std::iter::once((Action::Cast(c), CastMode::default()))
                 .chain(
@@ -14440,6 +14466,13 @@ impl Game {
                 self.w5cm4
                     .on
                     .then(|| self.w5cm4_not_a_mana_source(c, mode))
+                    .flatten()
+            })
+            .or_else(|| {
+                // a Treasure sacrificed for a kicker (game/w5c_cost1.rs)
+                self.w5ccost1
+                    .on
+                    .then(|| self.w5ccost1_kicker_not_a_mana_source(c, mode))
                     .flatten()
             })
     }
@@ -16246,6 +16279,11 @@ impl Game {
                     v.extend(back.into_iter().map(|c| Action::ActivateWith(id, n, c)));
                     continue;
                 }
+                if let Some(cost) = a.w5c_cost1 {
+                    // An object cost (game/w5c_cost1.rs): one way per first object, if there are enough.
+                    v.extend(self.w5ccost1_activations(p, id, n, cost));
+                    continue;
+                }
                 if a.sacrifice_mv_x {
                     // Sidisi: each other creature you control, with X its mana value plus 1.
                     for c in self.creatures(p).filter(|&c| c != id).collect::<Vec<_>>() {
@@ -16960,12 +16998,14 @@ impl Game {
         let exclude = if uses_self {
             Some(id)
         } else {
-            victim.filter(|_| {
-                a.sacrifice_token
-                    || a.sacrifice_subtype.is_some()
-                    || a.sacrifice_artifact
-                    || a.sacrifice_artifact_or_creature
-            })
+            victim
+                .filter(|_| {
+                    a.sacrifice_token
+                        || a.sacrifice_subtype.is_some()
+                        || a.sacrifice_artifact
+                        || a.sacrifice_artifact_or_creature
+                })
+                .or_else(|| self.w5ccost1_not_a_mana_source(a, victim)) // game/w5c_cost1.rs
         };
         let mut cost = a.mana.with_x(x);
         if a.less_per_legendary_creature {
@@ -17069,7 +17109,10 @@ impl Game {
             let n = self.commander_color_count(p);
             self.pay_life(p, n); // War Room
         }
-        if let Some(v) = victim {
+        if a.w5c_cost1.is_some() {
+            self.w5ccost1_pay(p, id, &a, victim); // an object cost (game/w5c_cost1.rs)
+        }
+        if let Some(v) = victim.filter(|_| a.w5c_cost1.is_none()) {
             if a.sacrifice_subtype.is_some() && a.sacrifice_subtype_count > 1 {
                 // "Sacrifice four Foods": the victim, then the rest (the engine picks).
                 let sub = a.sacrifice_subtype.expect("a subtype");
@@ -19476,6 +19519,9 @@ impl Game {
                 )
             }
             (Pending::Priority(p), Action::CastWith(c, x)) if self.lppb_sneaks(c) => {
+                if self.w5ccost1.on {
+                    self.w5ccost1_note_sneak(c, x); // a permanent enters attacking (game/w5c_cost1.rs)
+                }
                 // Sneak: return the unblocked attacker as part of the cost (game/lp_pb.rs).
                 self.lppb_pay_sneak(x);
                 self.cast(
@@ -19523,7 +19569,9 @@ impl Game {
                 // Primal Growth: "Kicker—Sacrifice a creature."
                 mode.kicked |= matches!(
                     self.def_of(c).extra_cost,
-                    Some(ExtraCost::LpPaKickerSacrificeCreature) | Some(ExtraCost::GrPdKickerTapVampire)
+                    Some(ExtraCost::LpPaKickerSacrificeCreature)
+                        | Some(ExtraCost::GrPdKickerTapVampire)
+                        | Some(ExtraCost::W5cCost1KickerSacrificeArtifactOrCreature)
                 );
                 self.cast(p, c, mode)
             }
@@ -19759,6 +19807,18 @@ impl Game {
                     );
                 } else if let Some(need) = self.lpgu_cost_needs_more(id, n) {
                     // Kuldotha Forgemaster: the other artifacts to sacrifice (game/lp_gu.rs).
+                    self.ask(
+                        p,
+                        Decision::PayWithObjects {
+                            source: id,
+                            cost: s16::ObjectsCost::Activate(n),
+                            chosen: vec![victim],
+                            need,
+                        },
+                    );
+                } else if self.w5ccost1.on && self.w5ccost1_more_needed(id, n) > 1 {
+                    // An object cost: the others (game/w5c_cost1.rs).
+                    let need = self.w5ccost1_more_needed(id, n);
                     self.ask(
                         p,
                         Decision::PayWithObjects {
@@ -22812,6 +22872,9 @@ impl Game {
                     return; // it enters once that's answered (game/w3c_c.rs)
                 }
                 self.move_to_under(source, r.item.controller);
+                if r.item.alt && self.w5ccost1.on {
+                    self.w5ccost1_entered(source); // sneak: tapped and attacking (game/w5c_cost1.rs)
+                }
                 self.room_entered(source, r.item.mode == Some(OMEN_MODE));
                 if r.item.alt && self.defs[self.obj(source).def].mana_ext.prototype.is_some() {
                     self.obj_mut(source).prototyped = true; // prototype: its smaller size and color
@@ -40670,6 +40733,7 @@ impl Game {
                 !self.condition_holds(&inner, controller, source)
             }
             Some(Condition::W5cPost1(c)) => self.w5cp1_condition(*c, controller), // game/w5c_post1.rs
+            Some(Condition::W5cCost1(c)) => self.w5ccost1_condition(*c, source),  // game/w5c_cost1.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
