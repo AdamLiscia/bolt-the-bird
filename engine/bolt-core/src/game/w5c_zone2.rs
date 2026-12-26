@@ -189,6 +189,10 @@ pub struct W5cZone2State {
     /// A card with `W5cZone2Ext` text is in the game, or one of this lane's effects has resolved.
     pub on: bool,
     held: Vec<Held>,
+    /// Spells this lane marked to enter with a finality counter: (card, zone-change count on the
+    /// stack). The mark is for that spell only (CR 400.7): cleared if it leaves the stack any way
+    /// other than entering the battlefield.
+    finality: Vec<(ObjId, u32)>,
 }
 
 impl Game {
@@ -242,6 +246,7 @@ impl Game {
         o.zone == Zone::Graveyard
             && o.owner == p
             && !self.def_of(c).types.land
+            && self.def_of(c).extra_cost.is_none() // retrace is the only additional cost here
             && self.w5cz2_sources(p).any(|x| {
                 let subs = self.def_of(x).lp_pb.w5c_zone2.retrace_subtypes;
                 subs.iter().any(|s| self.has_subtype(c, s))
@@ -263,15 +268,18 @@ impl Game {
             }
         }
         if from == Zone::Graveyard {
-            let Some(way) = self.w3ce_way_on(card).copied() else {
+            let Some((way, src)) = self.w3ce_way_and_src_on(card) else {
                 return;
             };
             let finality = self.w5cz2_sources(p).any(|x| {
                 let d = self.def_of(x);
-                d.lp_pb.w5c_zone2.finality_way && d.zones.w3c_e.ways.contains(&way)
+                let same = src.is_none_or(|(s, z)| s == x && z == self.obj(x).zcc);
+                same && d.lp_pb.w5c_zone2.finality_way && d.zones.w3c_e.ways.contains(&way)
             });
             if finality {
                 self.obj_mut(card).enters_with_finality = true;
+                let zcc = self.obj(card).zcc;
+                self.w5cz2.finality.push((card, zcc));
             }
         }
     }
@@ -294,6 +302,17 @@ impl Game {
 
     /// Ends the holds that no longer hold: "for as long as you control [the source]".
     pub(super) fn w5cz2_state(&mut self) {
+        if !self.w5cz2.finality.is_empty() {
+            let marks = std::mem::take(&mut self.w5cz2.finality);
+            for (c, zcc) in marks {
+                let o = self.obj(c);
+                if o.zone == Zone::Stack && o.zcc == zcc {
+                    self.w5cz2.finality.push((c, zcc)); // still that spell
+                } else if o.zone != Zone::Battlefield {
+                    self.obj_mut(c).enters_with_finality = false; // countered or otherwise gone
+                }
+            }
+        }
         if self.w5cz2.held.is_empty() {
             return;
         }
@@ -325,6 +344,9 @@ impl Game {
         let source = (src, item.source_zcc.unwrap_or(self.obj(src).zcc));
         match e {
             W5cZone2Effect::ExileTopHeld(hold) => {
+                let Some(c) = self.w3ce_exile_top(p) else {
+                    return; // nothing exiled: an earlier card stays playable
+                };
                 if hold == W5cZ2Hold::UntilAnotherWithSource {
                     let (done, keep): (Vec<Held>, Vec<Held>) = std::mem::take(&mut self.w5cz2.held)
                         .into_iter()
@@ -336,9 +358,6 @@ impl Game {
                         }
                     }
                 }
-                let Some(c) = self.w3ce_exile_top(p) else {
-                    return;
-                };
                 if hold == W5cZ2Hold::UntilAnotherWithSource {
                     self.w3ce_link(source, c); // "exile another card with this creature"
                 }
@@ -390,7 +409,8 @@ impl Game {
                 }
             }
             W5cZone2Effect::SuspendSelfThenSlot { slot, n } => {
-                if self.obj(src).zone != Zone::Graveyard || self.is_token(src) {
+                let same = item.source_zcc.is_none_or(|z| z == self.obj(src).zcc);
+                if !same || self.obj(src).zone != Zone::Graveyard || self.is_token(src) {
                     return; // it isn't there to exile: nothing else happens
                 }
                 self.w5cz2_suspend(src, n);

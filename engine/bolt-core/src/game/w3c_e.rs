@@ -2447,6 +2447,21 @@ impl Game {
         self.w3ce_way_of(c)
     }
 
+    /// The way `c` is being cast with and the permanent that gives it, if one does (lane zone2's
+    /// finality way, game/w5c_zone2.rs).
+    pub(super) fn w3ce_way_and_src_on(&self, c: ObjId) -> Option<(W3cEWay, Option<(ObjId, u32)>)> {
+        let zcc = self.obj(c).zcc;
+        if let Some(t) = self.w3ce.trial.as_ref().filter(|t| t.cards.contains(&c)) {
+            return Some((t.way, None));
+        }
+        self.w3ce
+            .using
+            .iter()
+            .chain(&self.w3ce.casting)
+            .find(|u| u.card == c && u.zcc == zcc)
+            .map(|u| (u.from.way, u.from.src))
+    }
+
     /// Whether the open cast window is one to cast this card with a way.
     pub(super) fn w3ce_way_window(&self, c: ObjId) -> bool {
         let window = self.w3ce.window.as_ref();

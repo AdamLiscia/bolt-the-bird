@@ -1056,6 +1056,51 @@ fn emet_selch_loots_and_transforms_into_hades() {
 }
 
 #[test]
+fn noctis_finality_mark_ends_with_the_spell() {
+    // Countered, returned to hand and cast normally: no finality counter (CR 400.7).
+    let mut g = game_with(2, 4);
+    for _ in 0..3 {
+        put(&mut g, 0, "Island");
+    }
+    put(&mut g, 0, "Noctis, Prince of Lucis");
+    let stone = graveyard(&mut g, 0, "Mind Stone");
+    let play = offer(&g, stone);
+    act(&mut g, play);
+    while !matches!(g.pending, Pending::Priority(_)) {
+        let a = first(&g);
+        act(&mut g, a); // the way's costs
+    }
+    assert_eq!(zone(&g, stone), Zone::Stack, "{:?}", g.pending);
+    let c = hand(&mut g, 0, "Counterspell");
+    cast_with(&mut g, c, pick(vec![Target::Object(stone)]));
+    assert_eq!(zone(&g, stone), Zone::Graveyard, "countered");
+    let r = hand(&mut g, 0, "Regrowth");
+    cast_with(&mut g, r, pick(vec![Target::Object(stone)]));
+    assert_eq!(zone(&g, stone), Zone::Hand);
+    act(&mut g, Action::Cast(stone));
+    settle(&mut g);
+    assert_eq!(zone(&g, stone), Zone::Battlefield);
+    assert!(!obj(&g, stone).finality, "cast from hand");
+}
+
+#[test]
+fn superior_foes_keeps_the_card_when_nothing_new_is_exiled() {
+    let mut g = game_with(2, 4);
+    put(&mut g, 0, "Superior Foes of Spider-Man");
+    let div = on_top(&mut g, 0, "Divination");
+    let d = hand(&mut g, 0, "Colossal Dreadmaw");
+    cast_with(&mut g, d, yes_or_first);
+    assert_eq!(zone(&g, div), Zone::Exile);
+    g.players[0].library.clear();
+    let s = hand(&mut g, 0, "Shivan Dragon");
+    cast_with(&mut g, s, yes_or_first);
+    for _ in 0..3 {
+        put(&mut g, 0, "Island");
+    }
+    assert!(offers(&g, div), "no other card was exiled with it");
+}
+
+#[test]
 fn every_lane_w5_zone2_card_is_supported() {
     for name in bolt_cards::scripts::W5_ZONE2_SCRIPTED {
         supported(name);
