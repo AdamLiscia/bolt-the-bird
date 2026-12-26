@@ -415,6 +415,8 @@ pub enum LpPdCheck {
     W5cM6NoCounters,
     /// Push 5 core, lane stdm1 (game/w5c_stdm1.rs).
     W5cStdm1(crate::game::w5c_stdm1::W5cStdm1Check),
+    /// "land creature or nonbasic land" (on a land filter; push 5 core, lane cnt2).
+    W5cCnt2LandCreatureOrNonbasicLand,
 }
 
 impl Filter {
@@ -4301,6 +4303,8 @@ pub enum Effect {
     LaneW5cOth5(crate::game::w5c_oth5::W5cOth5Effect),
     /// Push 5 core, lane cnt1 (game/w5c_cnt1.rs).
     LaneW5cCnt1(crate::game::w5c_cnt1::W5cCnt1Effect),
+    /// Push 5 core, lane cnt2: count-driven effects (game/w5c_cnt2.rs).
+    LaneW5cCnt2(crate::game::w5c_cnt2::W5cCnt2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5139,6 +5143,9 @@ pub enum Scope {
     /// Push 5 core, round 2, lane oth4: historic creatures you control (artifact, legendary or
     /// Saga; CR 700.6).
     W5cOth4YourHistoricCreatures,
+    /// Push 5 core, lane cnt2: artifact creatures and creatures with this subtype you control, each
+    /// counted once ("Artifact creatures and Heroes you control"; game/w5c_cnt2.rs).
+    W5cCnt2YourArtifactCreaturesOrSubtype(&'static str),
 }
 
 /// What a scaled static ability counts.
@@ -6904,6 +6911,8 @@ pub enum When {
     LaneW5cAttack(crate::game::w5c_attack::W5cAttackWhen),
     /// Push 5 core, lane stdm1's triggers (game/w5c_stdm1.rs).
     LaneW5cStdm1(crate::game::w5c_stdm1::W5cStdm1When),
+    /// Push 5 core, lane cnt2's triggers (game/w5c_cnt2.rs).
+    LaneW5cCnt2(crate::game::w5c_cnt2::W5cCnt2When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

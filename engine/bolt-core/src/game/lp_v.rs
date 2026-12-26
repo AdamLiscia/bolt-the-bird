@@ -387,7 +387,7 @@ impl Game {
     }
 
     /// `id`'s creature types (printed, gained and from type changes), not counting changeling.
-    fn lpv_creature_types(&self, id: ObjId) -> Vec<&str> {
+    pub(super) fn lpv_creature_types(&self, id: ObjId) -> Vec<&str> {
         let o = self.obj(id);
         let mut v: Vec<&str> = self.def_of(id).subtypes.iter().map(String::as_str).collect();
         v.extend(o.extra_subtypes.iter().copied());

@@ -344,6 +344,8 @@ pub enum W3cACount {
     W5cCost1(crate::game::w5c_cost1::W5cCost1Count),
     /// Push 5 core, lane cnt1: federation, parley, hand and draw counts ... (game/w5c_cnt1.rs).
     W5cCnt1(crate::game::w5c_cnt1::W5cCnt1Count),
+    /// Push 5 core, lane cnt2: hands, commanders, multicolored, shared types (game/w5c_cnt2.rs).
+    W5cCnt2(crate::game::w5c_cnt2::W5cCnt2Count),
 }
 
 /// Which objects an effect is about. "Each" groups are fixed as the effect starts (CR 611.2c).
@@ -1131,6 +1133,7 @@ impl Game {
                 let (item, legal) = at.item.unzip();
                 self.w5ccnt1_count(k, at.you, at.source, item, legal) // game/w5c_cnt1.rs
             }
+            W3cACount::W5cCnt2(k) => self.w5ccnt2_count(k, at.you, at.item.map(|(i, _)| i)), // game/w5c_cnt2.rs
             W3cACount::ThisWayTotal(stat, who) => {
                 let players = self.w3ca_players(who, at);
                 self.w3ca

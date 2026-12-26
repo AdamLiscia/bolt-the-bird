@@ -261,6 +261,8 @@ pub mod w5c_oth4;
 pub mod w5c_oth5;
 // Push 5 core, lane cnt1: counts for parked demand cards (game/w5c_cnt1.rs).
 pub mod w5c_cnt1;
+// Push 5 core, lane cnt2: counts and count-driven effects (game/w5c_cnt2.rs).
+pub mod w5c_cnt2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3870,6 +3872,8 @@ pub struct Game {
     pub w5co5: w5c_oth5::W5cOth5State,
     /// Push 5 core, lane cnt1's state (game/w5c_cnt1.rs).
     pub w5ccnt1: w5c_cnt1::W5cCnt1State,
+    /// Push 5 core, lane cnt2's state (game/w5c_cnt2.rs).
+    pub w5ccnt2: w5c_cnt2::W5cCnt2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4422,6 +4426,7 @@ impl Game {
             w5co4: w5c_oth4::W5cOth4State::default(),
             w5co5: w5c_oth5::W5cOth5State::default(),
             w5ccnt1: w5c_cnt1::W5cCnt1State::default(),
+            w5ccnt2: w5c_cnt2::W5cCnt2State::default(),
         }
     }
 
@@ -4660,6 +4665,7 @@ impl Game {
         self.w5co4_note_def(def); // game/w5c_oth4.rs
         self.w5co5_note_def(def); // game/w5c_oth5.rs
         self.w5ccnt1_note_def(def); // game/w5c_cnt1.rs
+        self.w5ccnt2_note_def(def); // game/w5c_cnt2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5871,6 +5877,10 @@ impl Game {
                             }
                             Scope::W5cOth4YourHistoricCreatures => {
                                 mine && creature && self.w5co4_historic(id)
+                            }
+                            // Push 5 core, lane cnt2 (game/w5c_cnt2.rs).
+                            Scope::W5cCnt2YourArtifactCreaturesOrSubtype(sub) => {
+                                mine && creature && self.w5ccnt2_artifact_or_subtype(id, sub)
                             }
                         };
                         if !applies {
@@ -9264,6 +9274,10 @@ impl Game {
         if from == Zone::Battlefield && to == Zone::Graveyard {
             self.lppa_dying(id); // Baeloth: a goaded attacking or blocking creature (game/lp_pa.rs)
         }
+        if self.w5ccnt2.on && from == Zone::Battlefield && to == Zone::Graveyard {
+            // game/w5c_cnt2.rs: its own "whenever a [subtype] you control dies" looks back.
+            self.w5ccnt2.dying_without_abilities = self.lost_abilities(id).then_some(id);
+        }
         let was_subtypes: Vec<&'static str> = if from == Zone::Battlefield && to == Zone::Graveyard {
             let mut subs = Vec::new();
             for q in self.seats() {
@@ -9277,6 +9291,13 @@ impl Game {
                         // Lane PA: Brimaz's "if a Phyrexian died under your control this turn".
                         if let Some(Condition::LpPaSubtypeDiedUnderYouThisTurn(sub)) = tr.ability.condition {
                             if !subs.contains(&sub) && self.has_subtype(id, sub) {
+                                subs.push(sub);
+                            }
+                        }
+                        // Lane cnt2: "Whenever a [subtype] you control dies" (game/w5c_cnt2.rs).
+                        if let When::LaneW5cCnt2(w5c_cnt2::W5cCnt2When::SubtypeYouControlDies(sub)) = tr.when
+                        {
+                            if self.w5ccnt2.on && !subs.contains(&sub) && self.has_subtype(id, sub) {
                                 subs.push(sub);
                             }
                         }
@@ -10193,6 +10214,9 @@ impl Game {
                     }
                 }
             }
+            if self.w5ccnt2.on {
+                self.w5ccnt2_creature_died(id, last_controller); // game/w5c_cnt2.rs
+            }
             // "a creature you control without flying": as it last existed (printed and counters).
             let flew = self
                 .def_of(id)
@@ -10710,6 +10734,9 @@ impl Game {
                 self.counters_placed(controller, n as i32);
             }
             self.enter_with_kind_counters(id); // Wishclaw Talisman's wish counters (game/zones.rs)
+            if self.w5ccnt2.on {
+                self.w5ccnt2_enter_kind_counters(id, controller); // Investigator's Journal (game/w5c_cnt2.rs)
+            }
             self.lppa_impending_enters(id, controller); // impending's time counters (game/lp_pa.rs)
             let arwen = self.s15_arwen_counters(id, controller); // game/s15.rs
             let lpq = self.lpq_enter_bonus(id, controller); // Master Biomancer, Custodi (game/lp_q.rs)
@@ -37349,6 +37376,7 @@ impl Game {
             Effect::LaneW5cOth4(e) => self.w5co4_effect(item, legal, e),      // game/w5c_oth4.rs
             Effect::LaneW5cOth5(e) => self.w5co5_effect(item, legal, e),      // game/w5c_oth5.rs
             Effect::LaneW5cCnt1(e) => self.w5ccnt1_effect(item, legal, e),    // game/w5c_cnt1.rs
+            Effect::LaneW5cCnt2(e) => self.w5ccnt2_effect(item, legal, e),    // game/w5c_cnt2.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -44021,6 +44049,9 @@ impl Game {
                     .contains(&(source, self.obj(source).zcc))
             {
                 return self.lpns_damage_prevented(target, amount); // Maze of Ith
+            }
+            if self.w5ccnt2.on && self.in_combat_damage && self.w5ccnt2_immune(target) {
+                return self.lpns_damage_prevented(target, amount); // Diamond Weapon (game/w5c_cnt2.rs)
             }
             if self.lps_prevents_damage(source, target) {
                 // Temporal Isolation, Surge of Salvation (game/lp_s.rs)

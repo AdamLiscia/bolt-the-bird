@@ -1656,6 +1656,7 @@ impl Game {
             C::W5cM6TriggeredOrColorlessSpell => self.w5cm6_triggered_or_colorless_spell(x), // game/w5c_meta6.rs
             C::W5cM6NoCounters => self.w5cm6_no_counters(x), // game/w5c_meta6.rs
             C::W5cStdm1(c) => self.w5csm_check(c, p, x),     // game/w5c_stdm1.rs
+            C::W5cCnt2LandCreatureOrNonbasicLand => self.w5ccnt2_land_creature_or_nonbasic(x), // game/w5c_cnt2.rs
             C::LegendarySpell => !on_stack || ty.legendary,
             C::Multicolored => self.colors_of(x).iter().filter(|&&c| c).count() >= 2,
             C::NeitherOwnNorControl => self.obj(x).owner != p && self.obj(x).controller != p,
