@@ -40610,8 +40610,8 @@ impl Game {
             Some(Condition::W4cTrigcond(c)) => self.w4ctc_condition(*c, controller), // game/w4c_trigcond.rs
             Some(Condition::W5cSmall(c)) => self.w5cs_condition(*c, controller, source, None), // game/w5c_small.rs
             Some(Condition::W5cMeta5(c)) => self.w5cm5_condition(*c, controller, source), // game/w5c_meta5.rs
-            Some(Condition::W5cMeta(c)) => self.w5cm_condition(*c, source),          // game/w5c_meta.rs
-            Some(Condition::W5cCond(c)) => self.w5ccond_condition(*c, controller), // game/w5c_cond.rs
+            Some(Condition::W5cMeta(c)) => self.w5cm_condition(*c, source),               // game/w5c_meta.rs
+            Some(Condition::W5cCond(c)) => self.w5ccond_condition(*c, controller),        // game/w5c_cond.rs
             Some(Condition::W5cCondNot(c)) => {
                 // game/w5c_cond.rs: the inner condition doesn't hold.
                 let inner = Ability {
