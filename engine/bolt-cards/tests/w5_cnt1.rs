@@ -422,6 +422,30 @@ fn branching_timeline_puts_the_permanents_onto_the_battlefield_tapped() {
     }
 }
 
+/// They enter tapped (a replacement, CR 614.1c): an enters-tapped watcher sees them. A revealed
+/// Aura card goes to the bottom with the rest (this lane's cap).
+#[test]
+fn branching_timeline_permanents_enter_tapped_for_an_enters_tapped_watcher() {
+    let mut g = game_with(2, 2);
+    let amulet = put(&mut g, 0, "Amulet of Vigor");
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    let pacifism = g.add_card(0, cid("Pacifism"), Zone::Library);
+    let tl = hand(&mut g, 0, "Branching Timeline");
+    cast_with(&mut g, tl, first);
+    assert_eq!(zone(&g, bears), Zone::Battlefield);
+    assert!(
+        !tapped(&g, bears),
+        "Amulet of Vigor saw it enter tapped and untapped it"
+    );
+    assert!(!tapped(&g, amulet));
+    assert_eq!(
+        zone(&g, pacifism),
+        Zone::Library,
+        "the Aura card goes with the rest"
+    );
+    assert!(g.players[0].library[..4].contains(&pacifism), "on the bottom");
+}
+
 // ---- counters ----
 
 #[test]
@@ -698,6 +722,36 @@ fn heroes_podium_pumps_legendary_creatures_by_the_others() {
     }
     assert_eq!(g.power(bears), 2);
     assert_eq!(g.power(theirs), 1);
+}
+
+/// "You may reveal": the legendary creature card can be left with the rest.
+#[test]
+fn heroes_podium_look_is_optional() {
+    let mut g = game_with(2, 2);
+    let podium = put(&mut g, 0, "Heroes' Podium");
+    let leg = typed(&mut g, "Test Legend", &["Human"], true);
+    let card = g.add_card(0, leg, Zone::Library);
+    act(
+        &mut g,
+        Action::ActivateX {
+            id: podium,
+            n: 0,
+            victim: None,
+            x: 2,
+        },
+    );
+    let mut offered = Vec::new();
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(card)) {
+            offered = l.clone();
+            Action::No
+        } else {
+            l[0]
+        }
+    });
+    assert!(offered.contains(&Action::No), "the reveal is optional");
+    assert_eq!(zone(&g, card), Zone::Library, "left with the rest");
 }
 
 #[test]

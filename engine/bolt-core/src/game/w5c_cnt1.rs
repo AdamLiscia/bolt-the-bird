@@ -50,6 +50,8 @@
 //! statics that give one, a chosen type it has), an Aura's "loses all other creature types" and a
 //! "becomes a [type] creature" form; a planeswalker type on an animated planeswalker would count as
 //! a creature type. `DiscardedMv` reads a card's printed mana value (X is 0 off the stack).
+//! `RevealTopPermanentsTapped` (Branching Timeline) leaves a revealed Aura card with the rest (to the
+//! bottom) instead of offering its CR 303.4f attach choice.
 
 use super::*;
 use crate::game::w3c_a::W3cACount;
@@ -389,15 +391,23 @@ impl Game {
             W5cCnt1Effect::RevealTopPermanentsTapped(c) => {
                 let n = self.w3ca_count_item(*c, item, legal).max(0) as usize;
                 let cards: Vec<ObjId> = self.players[p].library.iter().rev().take(n).copied().collect();
-                let (perms, mut rest): (Vec<ObjId>, Vec<ObjId>) = cards
-                    .into_iter()
-                    .partition(|&x| self.def_of(x).types.is_permanent());
+                // Aura cards stay with "the rest" (a cap, see the module docs): no attach choice here.
+                let (perms, mut rest): (Vec<ObjId>, Vec<ObjId>) = cards.into_iter().partition(|&x| {
+                    let d = self.def_of(x);
+                    d.types.is_permanent() && !(d.aura || d.subtypes.iter().any(|t| t == "Aura"))
+                });
+                // They enter tapped (a replacement, CR 614.1c), not tapped after they enter; and
+                // together (CR 603.6a). The shared enters-tapped list of game/gr_pd.rs.
+                self.grpd.enter_tapped = perms.clone();
+                let mut entered = Vec::new();
                 for x in perms {
                     self.move_to(x, Zone::Battlefield);
                     if self.obj(x).zone == Zone::Battlefield {
-                        self.obj_mut(x).tapped = true;
+                        entered.push(x);
                     }
                 }
+                self.grpd.enter_tapped.clear();
+                self.entered_together(&entered);
                 rest.retain(|x| self.players[p].library.contains(x));
                 self.rng.shuffle(&mut rest);
                 let lib = &mut self.players[p].library;
