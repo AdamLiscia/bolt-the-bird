@@ -461,6 +461,7 @@ impl Game {
         let (toughness, life) = (self.toughness(src), self.players[p].life);
         let cant_gain = || {
             self.lppb_players_cant_gain_life()
+                || (self.w5cmod2.on && self.w5cmod2_no_gain(p)) // Roiling Vortex (game/w5c_mod2.rs)
                 || self
                     .opponents_permanents(p)
                     .any(|x| self.def_of(x).opponents_cant_gain_life && !self.lost_abilities(x))

@@ -324,6 +324,9 @@ pub struct Filter {
     /// Push 5 core, lane cond: one more check on the object, in `Game::filter_extras_ok`
     /// (game/w5c_cond.rs).
     pub w5c_cond: crate::game::w5c_cond::W5cCondCheck,
+    /// Push 5 core, lane mod2: "any other target": not the object chosen for the first target
+    /// (Burn Together), in `Game::slot_ok`.
+    pub w5c_mod2_other_than_first: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -520,6 +523,7 @@ impl Filter {
         w4c_p910_first_targets_graveyard: false,
         w5c_meta5: crate::game::w5c_meta5::W5cMeta5Target::None,
         w5c_cond: crate::game::w5c_cond::W5cCondCheck::None,
+        w5c_mod2_other_than_first: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4242,6 +4246,8 @@ pub enum Effect {
     LaneW5cCond(crate::game::w5c_cond::W5cCondEffect),
     /// Push 5 core, lane post1: speed (game/w5c_post1.rs).
     LaneW5cPost1(crate::game::w5c_post1::W5cPost1Effect),
+    /// Push 5 core, lane mod2 (game/w5c_mod2.rs).
+    LaneW5cMod2(crate::game::w5c_mod2::W5cMod2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5055,6 +5061,9 @@ pub enum Scope {
     /// Push 5 core, lane small3: creatures you control with any of these subtypes, each counted
     /// once ("Skeletons, Vampires, and Zombies you control").
     W5cSmallYourAnyOf(&'static [&'static str]),
+    /// Push 5 core, lane mod2: other creatures you control with any of these subtypes, each counted
+    /// once (Kaheera: "Each other creature you control that's a Cat, Elemental, ..."; game/w5c_mod2.rs).
+    W5cMod2OtherYourAnyOf(&'static [&'static str]),
 }
 
 /// What a scaled static ability counts.

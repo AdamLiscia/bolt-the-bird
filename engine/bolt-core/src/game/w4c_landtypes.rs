@@ -41,7 +41,7 @@ impl Game {
             return false;
         }
         let land_type = LAND_TYPES.contains(&s) || NONBASIC_LAND_TYPES.contains(&s);
-        land_type && s != "Mountain" && self.blood_mooned(id)
+        land_type && self.blood_mooned(id) && s != self.landtypes_moon_type(id).0
     }
 
     /// An Aura on `id` sets its land types to a basic one: Song of the Dryads, not Imprisoned in the
@@ -100,12 +100,30 @@ impl Game {
         !(t.land && self.landtypes_aura_sets(id) && self.landtypes_aura_at(id) > Some(moon))
     }
 
-    /// Where on the battlefield the newest Blood Moon that applies to `id` is.
+    /// Where on the battlefield the newest Blood Moon that applies to `id` is (or Harbinger of the
+    /// Seas, game/w5c_mod2.rs).
     fn landtypes_moon_at(&self, id: ObjId) -> Option<usize> {
         // Blood Moon is an enchantment, so it never applies to itself (no recursion here).
         self.battlefield.iter().rposition(|&x| {
-            x != id && self.def_of(x).nonbasic_lands_are_mountains && self.ability_loss(x).is_none()
+            x != id
+                && ((self.def_of(x).nonbasic_lands_are_mountains && self.ability_loss(x).is_none())
+                    || (self.w5cmod2.on && self.w5cmod2_islands_source(x)))
         })
+    }
+
+    /// The basic land type (and its mana) the newest effect that sets `id`'s land type to a basic
+    /// one gives it: a Mountain and {R} (Blood Moon), or an Island and {U} where a newer Harbinger of
+    /// the Seas applies (game/w5c_mod2.rs). Asked only of a land `blood_mooned` holds for.
+    pub(super) fn landtypes_moon_type(&self, id: ObjId) -> (&'static str, crate::Color) {
+        let island = self.w5cmod2.on
+            && self
+                .landtypes_moon_at(id)
+                .is_some_and(|i| self.w5cmod2_islands_source(self.battlefield[i]));
+        if island {
+            ("Island", crate::Color::Blue)
+        } else {
+            ("Mountain", crate::Color::Red)
+        }
     }
 
     /// Where on the battlefield the Aura that sets `id`'s land type is.

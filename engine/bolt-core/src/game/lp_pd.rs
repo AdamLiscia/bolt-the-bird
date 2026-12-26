@@ -788,7 +788,7 @@ impl Game {
     /// library search (Leonin Arbiter).
     pub(super) fn lppd_searching(&mut self, p: PlayerId) {
         // Leonin Arbiter, and lane PB's Aven Mindcensor (`lock_seen`) reads it too.
-        if self.lppd.seen2 & SEEN2_ARBITER != 0 || self.lppb.lock_seen || self.grpc.on {
+        if self.lppd.seen2 & SEEN2_ARBITER != 0 || self.lppb.lock_seen || self.grpc.on || self.w5cmod2.on {
             self.lppd.search_ctx = Some(self.lppd_search_key(p));
         }
     }
