@@ -51,6 +51,7 @@ impl Game {
             && self.permanents(p).any(|x| {
                 !self.lost_abilities(x) && self.def_of(x).mana_ext.your_turn_graveyard_permanents_retrace
             })
+            || (self.w5cz2.on && self.w5cz2_retrace(p, c)) // Deeproot Historian (game/w5c_zone2.rs)
     }
 
     /// Descend N (The Ancient One): `id` can attack or block only with N or more permanent cards

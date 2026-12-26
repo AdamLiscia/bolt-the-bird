@@ -772,7 +772,7 @@ impl Game {
     // ----- Permissions for exiled cards -----
 
     /// `p` may play the exiled cards as `play` says, from now.
-    fn w3ce_permit(&mut self, p: PlayerId, cards: &[ObjId], play: W3cEPlay) {
+    pub(super) fn w3ce_permit(&mut self, p: PlayerId, cards: &[ObjId], play: W3cEPlay) {
         self.w3ce.on = true;
         self.w3ce.batches += 1;
         let batch = self.w3ce.batches;
@@ -854,6 +854,13 @@ impl Game {
                 self.w3ce_sync(e.card);
             }
         }
+    }
+
+    /// Ends `p`'s permissions to play the exiled card (lane zone2's durations that end early:
+    /// "for as long as you control [the source]", "until you exile another card with [it]";
+    /// game/w5c_zone2.rs).
+    pub(super) fn w3ce_end_card(&mut self, p: PlayerId, card: ObjId, zcc: u32) {
+        self.w3ce_end_perms(|_, e| e.card == card && e.zcc == zcc && e.player == p);
     }
 
     /// The beginning of an end step: "until your next end step".
@@ -1845,13 +1852,13 @@ impl Game {
     }
 
     /// Exiles the top card of `q`'s library, if it goes there.
-    fn w3ce_exile_top(&mut self, q: PlayerId) -> Option<ObjId> {
+    pub(super) fn w3ce_exile_top(&mut self, q: PlayerId) -> Option<ObjId> {
         let c = *self.players[q].library.last()?;
         self.move_to(c, Zone::Exile);
         (self.obj(c).zone == Zone::Exile).then_some(c)
     }
 
-    fn w3ce_link(&mut self, src: (ObjId, u32), c: ObjId) {
+    pub(super) fn w3ce_link(&mut self, src: (ObjId, u32), c: ObjId) {
         let zcc = self.obj(c).zcc;
         self.exiled_with.push((src.0, src.1, c, zcc));
     }

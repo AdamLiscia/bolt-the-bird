@@ -232,6 +232,8 @@ pub mod w5c_meta;
 pub mod w5c_cond;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
+// Push 5 core, round 2, lane zone2: more casts and plays from a library, a graveyard or exile (game/w5c_zone2.rs).
+pub mod w5c_zone2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3801,6 +3803,8 @@ pub struct Game {
     pub w5ccond: w5c_cond::W5cCondState,
     /// Push 5 core, lane post1's state (game/w5c_post1.rs).
     pub w5cp1: w5c_post1::W5cPost1State,
+    /// Push 5 core, round 2, lane zone2's state (game/w5c_zone2.rs).
+    pub w5cz2: w5c_zone2::W5cZone2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4339,6 +4343,7 @@ impl Game {
             w5cm: w5c_meta::W5cMetaState::default(),
             w5ccond: w5c_cond::W5cCondState::default(),
             w5cp1: w5c_post1::W5cPost1State::default(),
+            w5cz2: w5c_zone2::W5cZone2State::default(),
         }
     }
 
@@ -4563,6 +4568,7 @@ impl Game {
         self.w5cm_note_def(def); // game/w5c_meta.rs
         self.w5ccond_note_def(def); // game/w5c_cond.rs
         self.w5cp1_note_def(def); // game/w5c_post1.rs
+        self.w5cz2_note_def(def); // game/w5c_zone2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -12332,7 +12338,8 @@ impl Game {
                 || own_permission
                 || valgavoth
                 || (o.playable.is_some_and(|(q, until)| q == p && turn <= until)
-                    && self.lppa_maralen_allows(p, c)) // Maralen (game/lp_pa.rs)
+                    && self.lppa_maralen_allows(p, c) // Maralen (game/lp_pa.rs)
+                    && (!self.w5cz2.on || self.w5cz2_exile_ok(p, c))) // "if you control a Kavu" (game/w5c_zone2.rs)
                 || self.lpd_theater_playable(p, c) // lane D: Theater of Horrors
                 || (self.lppc.chaos_game && self.lppc_exile_playable(p, c)) // Ian Malcolm, Share the Spoils
         });
@@ -12367,6 +12374,9 @@ impl Game {
             let d = self.def_of(c);
             self.permanents(p).filter(|&x| !self.lost_abilities(x)).any(|x| {
                 let s = self.def_of(x);
+                if self.w5cz2.on && self.w5cz2_top_ok(x, c) {
+                    return true; // Mikey & Don, Madame Web, The Lunar Whale (game/w5c_zone2.rs)
+                }
                 if s.citadel && (d.types.land || self.players[p].life >= d.cost.mana_value() as i32) {
                     return true; // Bolas's Citadel: it can pay the mana value in life
                 }
@@ -12936,6 +12946,7 @@ impl Game {
                 .is_some_and(|sub| self.permanents(p).any(|x| self.has_subtype(x, sub)))
             || (self.w3ce.on && self.w3ce_permits(p, c)) // game/w3c_e.rs
             || (self.w5cp1.on && self.w5cp1_graveyard_cast(p, c)) // game/w5c_post1.rs
+            || (self.w5cz2.on && self.w5cz2_graveyard_cast(p, c)) // game/w5c_zone2.rs
     }
 
     fn cast_modes(&self, p: PlayerId, c: ObjId, from_graveyard: bool) -> Vec<(Action, CastMode)> {
@@ -20847,7 +20858,11 @@ impl Game {
         if self.w4zc2.on {
             self.w4zc2_window_cast(p, card, mode); // game/w4c_zonecast2.rs
         }
+        let cast_from = self.obj(card).zone;
         self.move_to(card, Zone::Stack);
+        if self.w5cz2.on {
+            self.w5cz2_cast(p, card, cast_from); // game/w5c_zone2.rs
+        }
         if mode.alt && self.def_of(card).mana_ext.bestow {
             self.obj_mut(card).bestowed = true; // CR 702.103b
         }
@@ -36716,6 +36731,7 @@ impl Game {
             Effect::LaneW5cMeta(e) => self.w5cm_effect(item, legal, e),       // game/w5c_meta.rs
             Effect::LaneW5cCond(e) => self.w5ccond_effect(item, e),           // game/w5c_cond.rs
             Effect::LaneW5cPost1(e) => self.w5cp1_effect(item, legal, e),     // game/w5c_post1.rs
+            Effect::LaneW5cZone2(e) => self.w5cz2_effect(item, legal, e),     // game/w5c_zone2.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -43839,6 +43855,9 @@ impl Game {
     fn state_based_actions(&mut self) {
         if self.w5cp1.on {
             self.w5cp1_state(); // start your engines! (game/w5c_post1.rs)
+        }
+        if self.w5cz2.on {
+            self.w5cz2_state(); // "for as long as you control [it]" (game/w5c_zone2.rs)
         }
         if self.w4cp910.on {
             self.w4cp910_flush(); // game/w4c_p910.rs
