@@ -964,6 +964,82 @@ fn cosis_trickster_grows_when_an_opponent_shuffles() {
     assert_eq!(g.power(trickster), 2, "not when you shuffle");
 }
 
+// ---- review fixes ----
+
+#[test]
+fn artists_talent_discount_comes_after_thalias_tax() {
+    // CR 601.2f: increases, then reductions: Lightning Bolt is {R} under both.
+    let mut g = with_lands(2, &["Mountain"]);
+    let talent = put(&mut g, 0, "Artist's Talent");
+    g.objects[talent.0 as usize].class_level = 2;
+    put(&mut g, 1, "Thalia, Guardian of Thraben");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    assert!(can(&g, Action::Cast(bolt)), "{{R}} + {{1}} - {{1}}");
+    g.objects[talent.0 as usize].class_level = 1;
+    assert!(!can(&g, Action::Cast(bolt)), "level 1: no discount");
+}
+
+#[test]
+fn damping_sphere_applies_after_nyxbloom_ancient() {
+    // CR 616.1e: Forest tripled to {G}{G}{G} is two or more mana, so it makes {C}.
+    let mut g = with_lands(2, &["Forest"]);
+    put(&mut g, 0, "Nyxbloom Ancient");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    assert!(can(&g, Action::Cast(bears)), "{{G}}{{G}}{{G}}");
+    put(&mut g, 1, "Damping Sphere");
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    assert!(
+        !can(&g, Action::Cast(bears)) && !can(&g, Action::Cast(elves)),
+        "no green now"
+    );
+    let ring = hand(&mut g, 0, "Sol Ring");
+    assert!(can(&g, Action::Cast(ring)), "one {{C}}");
+}
+
+#[test]
+fn cosis_trickster_sees_shuffle_instead_and_shape_anews_shuffle() {
+    let yes = |g: &Game| {
+        if g.legal_actions().contains(&Action::Yes) {
+            Action::Yes
+        } else {
+            first(g)
+        }
+    };
+    let mut g = game_with(4, 3);
+    let trickster = put(&mut g, 0, "Cosi's Trickster");
+    // Blightsteel Colossus is shuffled into its owner's library instead of a graveyard.
+    let colossus = hand(&mut g, 2, "Blightsteel Colossus");
+    g.move_card(colossus, Zone::Graveyard);
+    run(&mut g, yes);
+    assert_eq!(zone(&g, colossus), Zone::Library);
+    assert_eq!(g.power(trickster), 2);
+    // Shape Anew shuffles even with nothing else revealed (the top card is the artifact).
+    let ring = put(&mut g, 2, "Sol Ring");
+    let stone = library_top(&mut g, 2, &["Mind Stone"])[0];
+    let c = hand(&mut g, 0, "Shape Anew");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, |g| {
+        if g.legal_actions().contains(&Action::Target(obj(ring))) {
+            Action::Target(obj(ring))
+        } else {
+            yes(g)
+        }
+    });
+    assert_eq!(zone(&g, stone), Zone::Battlefield);
+    assert_eq!(g.power(trickster), 3, "seat 2 shuffled");
+}
+
+#[test]
+#[ignore = "gr_pc11 SecondBlue offers the first pitched card; separate fix"]
+fn soul_spike_second_pick_does_not_offer_the_first_card() {
+    let mut g = with_lands(2, &[]);
+    let spike = hand(&mut g, 0, "Soul Spike");
+    let d1 = hand(&mut g, 0, "Duress");
+    hand(&mut g, 0, "Thoughtseize");
+    act(&mut g, Action::CastWith(spike, d1));
+    assert!(!g.legal_actions().contains(&Action::Pick(d1)), "already pitched");
+}
+
 #[test]
 fn every_lane_w5_mod3_card_is_supported() {
     for name in bolt_cards::scripts::W5_MOD3_SCRIPTED {

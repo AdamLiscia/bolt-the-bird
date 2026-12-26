@@ -173,23 +173,15 @@ impl Game {
                 .any(|&x| self.def_of(x).lp_pb.w5c_mod3.damping_sphere && !self.lost_abilities(x))
     }
 
-    /// Damping Sphere: what a land's own `{T}: Add ...` makes, `n` of `m` (Vorinclex's doubling
-    /// already in `n` if `vorinclex`): one {C} if it's two or more (Vorinclex then adds one more of
-    /// the type it produced, {C}).
-    pub(super) fn w5cmod3_land_mana(
-        &self,
-        id: ObjId,
-        n: usize,
-        m: ManaSource,
-        vorinclex: bool,
-    ) -> (usize, ManaSource) {
-        let own = if vorinclex { n / 2 } else { n };
-        if own >= 2 && self.w5cmod3_damped(id) {
+    /// Damping Sphere: what a land's own `{T}: Add ...` makes, `n` of `m` after Vorinclex's and
+    /// Nyxbloom Ancient's multipliers: one {C} if it's two or more (CR 616.1e).
+    pub(super) fn w5cmod3_land_mana(&self, id: ObjId, n: usize, m: ManaSource) -> (usize, ManaSource) {
+        if n >= 2 && self.w5cmod3_damped(id) {
             let c = ManaSource {
                 colorless: true,
                 ..ManaSource::default()
             };
-            (if vorinclex { 2 } else { 1 }, c)
+            (1, c)
         } else {
             (n, m)
         }
@@ -212,9 +204,7 @@ impl Game {
     /// Damping Sphere: whether a land's activated mana ability `n` with {T} in its cost is damped
     /// (the mana it added is then one {C}).
     pub(super) fn w5cmod3_damps_ability(&self, id: ObjId, n: usize) -> bool {
-        self.obj(id).zone == Zone::Battlefield
-            && self.def_of(id).activated.get(n).is_some_and(|a| a.tap)
-            && self.w5cmod3_damped(id)
+        self.obj(id).zone == Zone::Battlefield && self.activated_of(id, n).tap && self.w5cmod3_damped(id)
     }
 
     /// Damping Sphere: the mana a damped ability added to `p`'s pool since it held `before`.
@@ -414,9 +404,7 @@ impl Game {
                     self.players[q].library.push(c);
                     self.move_to(c, Zone::Battlefield);
                 }
-                if !revealed.is_empty() {
-                    self.shuffle_library(q);
-                }
+                self.shuffle_library(q); // "then shuffles", whatever was revealed
             }
             W5cMod3Effect::DestroyEachSnowOrColorlessLand => {
                 let all: Vec<ObjId> = self

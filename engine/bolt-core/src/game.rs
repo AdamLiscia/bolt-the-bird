@@ -9304,6 +9304,9 @@ impl Game {
             let mut lib = std::mem::take(&mut self.players[owner].library);
             self.rng.shuffle(&mut lib);
             self.players[owner].library = lib;
+            if self.w5cmod3.on {
+                self.w5cmod3_shuffled(owner); // Cosi's Trickster (game/w5c_mod3.rs)
+            }
         }
         self.events.push(Event::Moved { card: id, from, to });
         if self.w5cm.watching {
@@ -14116,10 +14119,6 @@ impl Game {
             cost.generic = cost.generic.saturating_add(self.grpc11_tax(p)); // Defense Grid
             cost = self.grpc11_cost(c, mode, cost); // Redirect Lightning
         }
-        if self.w5cmod3.on {
-            // Artist's Talent (game/w5c_mod3.rs).
-            cost.generic = cost.generic.saturating_sub(self.w5cmod3_discount(p, c, mode));
-        }
         let mut w3cd = self.w3cd_change_cost(p, c, mode, targets, &mut cost); // game/w3c_d.rs
         if self.obj(c).stash {
             // "Mana of any type can be spent": colored pips become generic.
@@ -14177,6 +14176,10 @@ impl Game {
         if self.grpd.on {
             cost.generic = cost.generic.saturating_add(self.grpd_opponent_tax(p));
             // Grand Arbiter (game/gr_pd.rs)
+        }
+        if self.w5cmod3.on {
+            // Artist's Talent, after the increases (CR 601.2f; game/w5c_mod3.rs).
+            cost.generic = cost.generic.saturating_sub(self.w5cmod3_discount(p, c, mode));
         }
         w3cd.take_from_later(&mut cost);
         // Assist (game/lp_pb.rs): what the helping player already paid.
@@ -17701,18 +17704,19 @@ impl Game {
             } else {
                 n
             };
-            // Damping Sphere: a land tapped for two or more mana makes {C} instead (game/w5c_mod3.rs).
-            let (n, m) = if self.w5cmod3.on {
-                self.w5cmod3_land_mana(id, n, m, vorinclex)
-            } else {
-                (n, m)
-            };
             // Nyxbloom Ancient: a permanent tapped for mana produces three times as much.
             let untapping = own.mana_ext.sac_mana_no_tap || own.mana_ext.counter_mana_no_tap;
             let n = if nyxblooms > 0 && !untapping {
                 n * 3usize.pow(nyxblooms.min(6))
             } else {
                 n
+            };
+            // Damping Sphere: a land tapped for two or more mana makes {C} instead, after the
+            // multipliers (CR 616.1e; game/w5c_mod3.rs).
+            let (n, m) = if self.w5cmod3.on {
+                self.w5cmod3_land_mana(id, n, m)
+            } else {
+                (n, m)
             };
             out.extend(std::iter::repeat_n((id, m), n));
             // Kinnan: a nonland permanent tapped for mana adds one more of a type it produced.
