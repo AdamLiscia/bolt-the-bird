@@ -4242,6 +4242,8 @@ pub enum Effect {
     LaneW5cCond(crate::game::w5c_cond::W5cCondEffect),
     /// Push 5 core, lane post1: speed (game/w5c_post1.rs).
     LaneW5cPost1(crate::game::w5c_post1::W5cPost1Effect),
+    /// Push 5 core, lane kwt2: void branches, becomes saddled / an artifact creature (game/w5c_kwt2.rs).
+    LaneW5cKwt2(crate::game::w5c_kwt2::W5cKwt2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4884,6 +4886,8 @@ pub enum SearchFor {
     GrPdArtifactMvExactly(u32),
     /// Push 5 core, lane small3: a card of any of these kinds ("up to two planeswalker cards").
     W5cSmallAnyOf(crate::game::w5c_small::W5cSmallKinds),
+    /// Push 5 core, lane kwt2: a nonland permanent card with mana value N or less (game/w5c_kwt2.rs).
+    W5cKwt2NonlandPermanentMvAtMost(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5697,6 +5701,8 @@ pub enum Condition {
     W5cCondNot(Box<Condition>),
     /// Push 5 core, lane post1: max speed (game/w5c_post1.rs).
     W5cPost1(crate::game::w5c_post1::W5cPost1Cond),
+    /// Push 5 core, lane kwt2: void, attacks while saddled (game/w5c_kwt2.rs).
+    W5cKwt2(crate::game::w5c_kwt2::W5cKwt2Cond),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6784,6 +6790,8 @@ pub enum When {
     LaneW5cMeta6(crate::game::w5c_meta6::W5cMeta6When),
     /// Push 5 core, lane meta1's triggers (game/w5c_meta.rs).
     LaneW5cMeta(crate::game::w5c_meta::W5cMetaWhen),
+    /// Push 5 core, lane kwt2's triggers (game/w5c_kwt2.rs).
+    LaneW5cKwt2(crate::game::w5c_kwt2::W5cKwt2When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
