@@ -7,8 +7,8 @@ use super::*;
 use bolt_core::effect::{LpPdCheck, W3cHKinds};
 use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAStat, W3cATo, W3cAWhat, W3cAWho};
 use bolt_core::{
-    G13Effect, LpPbEffect, W3cBAct, W3cBEffect, W3cBWho, W5cMeta6Effect, W5cMetaEffect, W5cPost1Count,
-    W5cSmallCond, W5cStdm1Check, W5cStdm1Effect, W5cStdm1StaticCond, W5cStdm1When,
+    G13Effect, LpPbEffect, W5cMeta6Effect, W5cPost1Count, W5cSmallCond, W5cStdm1Check, W5cStdm1Effect,
+    W5cStdm1StaticCond, W5cStdm1When,
 };
 
 fn lane(e: W5cStdm1Effect) -> Effect {
@@ -109,18 +109,6 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].discard_any_card = true;
             },
         ),
-        // The keyword is chosen as the spell resolves (`Mode(0)` double strike, `Mode(1)` lifelink).
-        "Practiced Offense" => s(
-            &[
-                "Put a +1/+1 counter on each creature target player controls. Target creature gains your choice of double strike or lifelink until end of turn.",
-                "Flashback {1}{W}",
-            ],
-            |d, _| {
-                let counters = Effect::CountersAll { who: Who::TargetPlayer(0), n: 1 };
-                spell(d, vec![Filter::PLAYER, CREATURE], vec![counters, lane(W5cStdm1Effect::DoubleStrikeOrLifelink(1))]);
-                d.flashback = ManaCost::parse("{1}{W}");
-            },
-        ),
         // The shield counter as Diamond City's (core lane H).
         "Captain America, Super-Soldier" => s(
             &[
@@ -134,38 +122,6 @@ pub fn script(name: &str) -> Option<Script> {
                 static_on(d, Scope::OtherYourSubtype("Hero"), false, Keywords::HEXPROOF);
                 let s = d.statics.last_mut().expect("just added");
                 s.condition = Some(StaticCondition::W5cStdm1(W5cStdm1StaticCond::ShieldCounterOnThis));
-            },
-        ),
-        // Empower Jace as Fatehold Charm's.
-        "Rewrite Regrets" => s(
-            &[
-                "Return target creature or planeswalker card with mana value 6 or less from your graveyard to the battlefield.",
-                "Empower Jace 2.",
-            ],
-            |d, t| {
-                let card = Filter {
-                    max_mana_value: Some(6),
-                    lp_pd_check: LpPdCheck::W5cStdm1(W5cStdm1Check::CreatureOrPlaneswalkerCard),
-                    ..graveyard_cards(false, Controller::You)
-                };
-                let empower = Effect::LaneLpPb(LpPbEffect::G13(G13Effect::EmpowerJace { n: 2, def: t.grown("jace_empower") }));
-                spell(d, vec![card], vec![Effect::Reanimate(0), empower]);
-            },
-        ),
-        "Molten Collapse" => s(
-            &[
-                "Choose one. If you descended this turn, you may choose both instead.",
-                "\u{2022} Destroy target creature or planeswalker.",
-                "\u{2022} Destroy target noncreature, nonland permanent with mana value 1 or less.",
-            ],
-            |d, _| {
-                let small = Filter { max_mana_value: Some(1), noncreature: true, ..OPP_NONLAND.controlled_by(Controller::Any) };
-                d.modes = vec![
-                    Ability::new(vec![CREATURE_OR_PLANESWALKER], vec![Effect::Destroy(0)]),
-                    Ability::new(vec![small], vec![Effect::Destroy(0)]),
-                    Ability::new(vec![CREATURE_OR_PLANESWALKER, small], vec![Effect::Destroy(0), Effect::Destroy(1)]),
-                ];
-                d.lp_pb.w5c_stdm1.last_mode_needs_descended = true;
             },
         ),
         "Vengeful Tracker" => s(&["Whenever an opponent sacrifices an artifact, this creature deals 2 damage to them."], |d, _| {
@@ -233,20 +189,6 @@ pub fn script(name: &str) -> Option<Script> {
                 static_on(d, Scope::YourCreatures, false, Keywords::TRAMPLE);
             },
         ),
-        // The exile as Keen-Eyed Curator's (core lane meta1), whose list the return reads.
-        "Ghost Vacuum" => s(
-            &[
-                "{T}: Exile target card from a graveyard.",
-                "{6}, {T}, Sacrifice this artifact: Put each creature card exiled with this artifact onto the battlefield under your control with a flying counter on it. Each of them is a 1/1 Spirit in addition to its other types. Activate only as a sorcery.",
-            ],
-            |d, _| {
-                let card = graveyard_cards(false, Controller::Any);
-                activated(d, "", true, vec![card], vec![Effect::LaneW5cMeta(W5cMetaEffect::ExileTargetCardWithSource(0))]);
-                let n = activated(d, "{6}", true, vec![], vec![lane(W5cStdm1Effect::ReturnExiledCreaturesAsSpirits)]);
-                d.activated[n].sacrifice_self = true;
-                d.activated[n].sorcery = true;
-            },
-        ),
         // Offspring as Manifold Mouse's; the token copy has the trigger too.
         "Pawpatch Recruit" => s(
             &[
@@ -258,21 +200,6 @@ pub fn script(name: &str) -> Option<Script> {
                 let other = Filter { lp_pd_check: LpPdCheck::W5cStdm1(W5cStdm1Check::NotExtra), ..YOUR_CREATURE };
                 let when = When::LaneW5cStdm1(W5cStdm1When::YourCreatureBecomesOpponentsTarget);
                 on(d, when, vec![other], vec![Effect::Counters { slot: 0, n: 1 }]);
-            },
-        ),
-        // The counters as Bloodcrazed Paladin's (core lane A).
-        "Callous Sell-Sword // Burn Together" => s(
-            &[
-                "This creature enters with a +1/+1 counter on it for each creature that died under your control this turn.",
-                "Omen: Target creature you control deals damage equal to its power to any other target. Then sacrifice it.",
-            ],
-            |d, _| {
-                d.subsystems.w3c_a.counts_deaths = true;
-                d.subsystems.w3c_a.enters_counters = Some(W3cACount::CreaturesDied(W3cAWho::You, false));
-                let other = Filter { lp_pd_check: LpPdCheck::W5cStdm1(W5cStdm1Check::NotFirstTarget), ..Filter::ANY };
-                let burn = vec![Effect::DamageEqualSlotPower { from: 0, to: 1 }, Effect::LaneW3cB(W3cBEffect::Must { who: W3cBWho::You, act: W3cBAct::SacrificeSlot(0), then: &[], otherwise: &[] })];
-                omen(d, Ability::new(vec![YOUR_CREATURE, other], burn));
-                d.adventure = true;
             },
         ),
         "Hearth Elemental // Stoke Genius" => s(
@@ -337,12 +264,24 @@ pub fn script(name: &str) -> Option<Script> {
                 d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![other], vec![fx]) });
             },
         ),
+        // Empower Jace as Fatehold Charm's.
+        "Way of the Paradox" => s(
+            &[
+                "When Way of the Paradox enters, empower Jace 5.",
+                "Whenever you activate a loyalty ability, you gain 1 life. You may play an additional land this turn.",
+            ],
+            |d, t| {
+                let empower = Effect::LaneLpPb(LpPbEffect::G13(G13Effect::EmpowerJace { n: 5, def: t.grown("jace_empower") }));
+                on(d, When::Enters, vec![], vec![empower]);
+                let when = When::LaneW5cStdm1(W5cStdm1When::YouActivateLoyalty);
+                on(d, when, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }, Effect::ExtraLandThisTurn]);
+            },
+        ),
         _ => None,
     }
 }
 
 pub const W5_STDM1_SCRIPTED: &[&str] = &[
-    "Ghost Vacuum",
     "Hidden Lair",
     "Gathering Place",
     "Burnout Bashtronaut",
@@ -351,10 +290,7 @@ pub const W5_STDM1_SCRIPTED: &[&str] = &[
     "The Sackville-Bagginses",
     "Georgiou, Terran Emperor",
     "Liliana the Faultless",
-    "Practiced Offense",
     "Captain America, Super-Soldier",
-    "Rewrite Regrets",
-    "Molten Collapse",
     "Vengeful Tracker",
     "Meltstrider's Resolve",
     "Master of Barbs",
@@ -362,10 +298,10 @@ pub const W5_STDM1_SCRIPTED: &[&str] = &[
     "Suki, Courageous Rescuer",
     "Ajani's Anguish",
     "Pawpatch Recruit",
-    "Callous Sell-Sword // Burn Together",
     "Hearth Elemental // Stoke Genius",
     "Thranduil's Company",
     "Thought-Stalker Warlock",
     "Bulwark Ox",
     "Azog, Moria's Ruin",
+    "Way of the Paradox",
 ];

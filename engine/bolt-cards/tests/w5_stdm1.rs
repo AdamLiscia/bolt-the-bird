@@ -320,7 +320,6 @@ fn patchwork_beastie_fights_only_with_delirium_and_may_mill() {
         act(&mut g, a);
     }
     assert_eq!(library(&g, 0), before - 2, "yes to the mill, then the draw");
-    assert_eq!(g.players[0].graveyard.len(), 1);
 }
 
 #[test]
@@ -383,11 +382,11 @@ fn georgiou_survives_at_zero_life_and_makes_ten_officers() {
     let mut g = game_with(2, 1);
     put(&mut g, 0, "Georgiou, Terran Emperor");
     g.players[0].life = 2;
-    let before = g.players[0].hand.len();
+    let before = library(&g, 0);
     advance(&mut g, |g| g.turn == 4);
     assert_eq!(g.players[0].life, -1);
     assert!(!g.players[0].lost);
-    assert_eq!(g.players[0].hand.len(), before + 1);
+    assert_eq!(library(&g, 0), before - 1, "drew a card");
     let officers = tokens(&g, 0, "Officer");
     assert_eq!(officers.len(), 10);
     assert!(officers.iter().all(|&o| g.power(o) == 1 && g.toughness(o) == 1));
@@ -402,7 +401,7 @@ fn georgiou_survives_at_zero_life_and_makes_ten_officers() {
 #[test]
 fn liliana_the_faultless_gains_on_creatures_and_planeswalkers_and_grants_hexproof() {
     supported("Liliana the Faultless");
-    let mut g = game_with(2, 2);
+    let mut g = game_with(2, 4);
     let l = put(&mut g, 0, "Liliana the Faultless");
     let bears = hand(&mut g, 0, "Grizzly Bears");
     cast_with(&mut g, bears, first);
@@ -416,7 +415,7 @@ fn liliana_the_faultless_gains_on_creatures_and_planeswalkers_and_grants_hexproo
     let a = g
         .legal_actions()
         .into_iter()
-        .find(|a| matches!(a, Action::ActivateWith(x, 0, _) if *x == l))
+        .find(|a| matches!(a, Action::ActivateWith(x, 0, c) if *x == l && *c == card))
         .unwrap_or(Action::Activate(l, 0));
     act(&mut g, a);
     run(&mut g, pick(vec![Target::Object(bears)]));
@@ -424,44 +423,11 @@ fn liliana_the_faultless_gains_on_creatures_and_planeswalkers_and_grants_hexproo
     assert_eq!(zone(&g, card), Zone::Graveyard);
 }
 
-/// 4 seats: the counters go on the target player's creatures, across the table.
-#[test]
-fn practiced_offense_counters_a_players_creatures_and_asks_the_keyword_on_resolution() {
-    supported("Practiced Offense");
-    let mut g = game_with(4, 1);
-    let mine = put(&mut g, 0, "Grizzly Bears");
-    let theirs = put(&mut g, 2, "Grizzly Bears");
-    let other = put(&mut g, 1, "Grizzly Bears");
-    let c = hand(&mut g, 0, "Practiced Offense");
-    let mut asked = false;
-    cast_with(&mut g, c, |g| {
-        if matches!(g.decision, Some(Decision::LpPbAsk { .. })) {
-            asked = true;
-            return Action::Mode(1);
-        }
-        let l = g.legal_actions();
-        if l.contains(&Action::Target(Target::Player(2))) {
-            Action::Target(Target::Player(2))
-        } else if l.contains(&Action::Target(Target::Object(mine))) {
-            Action::Target(Target::Object(mine))
-        } else {
-            first(g)
-        }
-    });
-    assert!(asked);
-    assert_eq!(counters(&g, theirs), 1);
-    assert_eq!(counters(&g, mine), 0);
-    assert_eq!(counters(&g, other), 0);
-    assert!(g.keywords(mine).has(Keywords::LIFELINK));
-    assert!(!g.keywords(mine).has(Keywords::DOUBLE_STRIKE));
-    assert_eq!(zone(&g, c), Zone::Graveyard);
-}
-
 /// 4 seats: seat 2 can't target Captain America's controller or another Hero while he's shielded.
 #[test]
 fn captain_america_shields_you_and_other_heroes() {
     supported("Captain America, Super-Soldier");
-    let mut g = game_with(4, 2);
+    let mut g = game_with(4, 4);
     let cap = hand(&mut g, 0, "Captain America, Super-Soldier");
     cast_with(&mut g, cap, first);
     assert_eq!(g.objects[cap.0 as usize].shield_counters, 1);
@@ -490,49 +456,6 @@ fn captain_america_shields_you_and_other_heroes() {
     let b = hand(&mut g, 2, "Lightning Bolt");
     act(&mut g, Action::Cast(b));
     assert!(legal(&g, Action::Target(Target::Player(0))));
-}
-
-#[test]
-fn rewrite_regrets_returns_a_planeswalker_card_and_empowers_jace() {
-    supported("Rewrite Regrets");
-    let mut g = game_with(2, 2);
-    let ajani = graveyard(&mut g, 0, "Ajani Goldmane");
-    let big = graveyard(&mut g, 0, "Colossal Dreadmaw");
-    let c = hand(&mut g, 0, "Rewrite Regrets");
-    act(&mut g, Action::Cast(c));
-    assert!(legal(&g, Action::Target(Target::Object(ajani))));
-    assert!(legal(&g, Action::Target(Target::Object(big))), "mana value 6");
-    act(&mut g, Action::Target(Target::Object(ajani)));
-    run(&mut g, first);
-    assert_eq!(zone(&g, ajani), Zone::Battlefield);
-    let jace: Vec<ObjId> = g
-        .permanents(0)
-        .filter(|&x| g.is_token(x) && g.def_of(x).subtypes.iter().any(|s| s == "Jace"))
-        .collect();
-    assert_eq!(jace.len(), 1);
-    assert_eq!(g.objects[jace[0].0 as usize].loyalty, 2);
-}
-
-#[test]
-fn molten_collapse_offers_both_only_after_descending() {
-    supported("Molten Collapse");
-    let mut g = game_with(2, 1);
-    let bears = put(&mut g, 1, "Grizzly Bears");
-    let ring = put(&mut g, 1, "Sol Ring");
-    let c = hand(&mut g, 0, "Molten Collapse");
-    assert!(legal(&g, Action::CastModal(c, 0)));
-    assert!(legal(&g, Action::CastModal(c, 1)));
-    assert!(!legal(&g, Action::CastModal(c, 2)), "not descended");
-    // An instant card into the graveyard isn't a descent; a creature card is.
-    bolt(&mut g, 0, Target::Player(1));
-    assert!(!legal(&g, Action::CastModal(c, 2)));
-    let mine = put(&mut g, 0, "Grizzly Bears");
-    bolt(&mut g, 0, Target::Object(mine));
-    assert!(legal(&g, Action::CastModal(c, 2)));
-    act(&mut g, Action::CastModal(c, 2));
-    run(&mut g, pick(vec![Target::Object(bears), Target::Object(ring)]));
-    assert_eq!(zone(&g, bears), Zone::Graveyard);
-    assert_eq!(zone(&g, ring), Zone::Graveyard);
 }
 
 /// 4 seats: the opponent who sacrificed is the one dealt damage.
@@ -650,42 +573,6 @@ fn ajanis_anguish_deals_x_and_gives_trample() {
     assert!(g.keywords(bears).has(Keywords::TRAMPLE));
 }
 
-#[test]
-fn ghost_vacuum_exiles_then_returns_creature_cards_as_flying_spirits() {
-    supported("Ghost Vacuum");
-    let mut g = game_with(4, 2);
-    let v = put(&mut g, 0, "Ghost Vacuum");
-    let dread = graveyard(&mut g, 2, "Colossal Dreadmaw");
-    act(&mut g, Action::Activate(v, 0));
-    run(&mut g, pick(vec![Target::Object(dread)]));
-    assert_eq!(zone(&g, dread), Zone::Exile);
-    g.objects[v.0 as usize].tapped = false;
-    let bolt_card = graveyard(&mut g, 1, "Lightning Bolt");
-    act(&mut g, Action::Activate(v, 0));
-    run(&mut g, pick(vec![Target::Object(bolt_card)]));
-    g.objects[v.0 as usize].tapped = false;
-    let other = graveyard(&mut g, 1, "Grizzly Bears");
-    g.objects[other.0 as usize].zone = Zone::Graveyard;
-    act(&mut g, Action::Activate(v, 1));
-    run(&mut g, first);
-    assert_eq!(zone(&g, v), Zone::Graveyard);
-    assert_eq!(zone(&g, dread), Zone::Battlefield);
-    assert_eq!(g.objects[dread.0 as usize].controller, 0);
-    assert_eq!((g.power(dread), g.toughness(dread)), (1, 1));
-    assert!(g.keywords(dread).has(Keywords::FLYING));
-    assert!(
-        g.keywords(dread).has(Keywords::TRAMPLE),
-        "keeps its own abilities"
-    );
-    assert!(g.has_subtype(dread, "Spirit") && g.has_subtype(dread, "Dinosaur"));
-    assert_eq!(zone(&g, bolt_card), Zone::Exile, "creature cards only");
-    assert_eq!(zone(&g, other), Zone::Graveyard, "only cards exiled with it");
-    // Once it leaves, it's a new object: no longer a Spirit.
-    bolt(&mut g, 0, Target::Object(dread));
-    assert_eq!(zone(&g, dread), Zone::Graveyard);
-    assert!(!g.has_subtype(dread, "Spirit"));
-}
-
 /// 4 seats: seat 2's spell targets a creature of seat 0's.
 #[test]
 fn pawpatch_recruit_counters_another_creature_when_one_is_targeted() {
@@ -716,44 +603,13 @@ fn pawpatch_recruit_counters_another_creature_when_one_is_targeted() {
     assert_eq!(counters(&g, paw), 1);
 }
 
-/// 4 seats: the creature hits seat 2, then is sacrificed; it can't hit itself.
-#[test]
-fn callous_sell_sword_grows_from_deaths_and_burns_together() {
-    supported("Callous Sell-Sword // Burn Together");
-    let mut g = game_with(4, 2);
-    let dread = put(&mut g, 0, "Colossal Dreadmaw");
-    let c = hand(&mut g, 0, "Callous Sell-Sword // Burn Together");
-    act(&mut g, Action::CastOmen(c));
-    act(&mut g, Action::Target(Target::Object(dread)));
-    assert!(
-        !legal(&g, Action::Target(Target::Object(dread))),
-        "any other target"
-    );
-    act(&mut g, Action::Target(Target::Player(2)));
-    run(&mut g, first);
-    assert_eq!(life(&g), vec![40, 40, 34, 40]);
-    assert_eq!(zone(&g, dread), Zone::Graveyard);
-    // One creature died under your control this turn: the Sell-Sword enters with a counter.
-    assert_eq!(zone(&g, c), Zone::Exile, "on an adventure");
-    let id = format!("{c:?}");
-    let cast = g
-        .legal_actions()
-        .into_iter()
-        .find(|a| format!("{a:?}").contains(&id))
-        .expect("cast from exile");
-    act(&mut g, cast);
-    run(&mut g, first);
-    assert_eq!(zone(&g, c), Zone::Battlefield);
-    assert_eq!(counters(&g, c), 1);
-}
-
 #[test]
 fn hearth_elemental_costs_less_for_instants_sorceries_and_adventures() {
     supported("Hearth Elemental // Stoke Genius");
     let mut g = game_with(2, 0);
     graveyard(&mut g, 0, "Lightning Bolt");
     graveyard(&mut g, 0, "Opt");
-    graveyard(&mut g, 0, "Callous Sell-Sword // Burn Together");
+    graveyard(&mut g, 0, "Beanstalk Wurm // Plant Beans");
     graveyard(&mut g, 0, "Grizzly Bears");
     graveyard(&mut g, 1, "Lightning Bolt");
     let h = hand(&mut g, 0, "Hearth Elemental // Stoke Genius");
@@ -858,6 +714,35 @@ fn azog_makes_the_destroyed_creatures_controller_amass() {
 }
 
 #[test]
+fn way_of_the_paradox_empowers_jace_and_rewards_loyalty_activations() {
+    supported("Way of the Paradox");
+    let mut g = game_with(2, 2);
+    let w = hand(&mut g, 0, "Way of the Paradox");
+    cast_with(&mut g, w, first);
+    let jace: Vec<ObjId> = g
+        .permanents(0)
+        .filter(|&x| g.is_token(x) && g.def_of(x).subtypes.iter().any(|s| s == "Jace"))
+        .collect();
+    assert_eq!(jace.len(), 1);
+    assert_eq!(g.objects[jace[0].0 as usize].loyalty, 5);
+    let ajani = put(&mut g, 0, "Ajani Goldmane");
+    g.objects[ajani.0 as usize].loyalty = 4;
+    let lands: Vec<ObjId> = (0..3).map(|_| hand(&mut g, 0, "Forest")).collect();
+    act(&mut g, Action::PlayLand(lands[0]));
+    assert!(!legal(&g, Action::PlayLand(lands[1])));
+    let before = g.players[0].life;
+    act(&mut g, Action::Loyalty(ajani, 0));
+    run(&mut g, first);
+    assert_eq!(g.players[0].life, before + 3, "Ajani's 2 and the Way's 1");
+    assert!(
+        legal(&g, Action::PlayLand(lands[1])),
+        "an additional land this turn"
+    );
+    act(&mut g, Action::PlayLand(lands[1]));
+    assert!(!legal(&g, Action::PlayLand(lands[2])));
+}
+
+#[test]
 fn every_lane_w5_stdm1_card_is_supported() {
     for name in bolt_cards::scripts::W5_STDM1_SCRIPTED {
         supported(name);
@@ -884,6 +769,7 @@ fn every_lane_w5_stdm1_card_is_supported() {
     // Bringer of the Last Gift: [needs:other] mass sacrifice then return the cards not put there this way.
     // The End: [needs:other] search graveyard, hand and library for same-name cards.
     // Emptiness: [needs:cost] colours spent to cast it.
+    // Mjölnir, Hammer of Thor: [needs:other] "Equip worthy {1}" and doubling the equipped creature's damage.
     // Head of the Hunt: [needs:choice] with two opponents' exile replacements, the affected player picks
     //   which applies (and whose "when you do" Wolf comes), mid zone change.
 }

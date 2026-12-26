@@ -144,7 +144,7 @@ fn the_gate_stays_off_without_the_lanes_cards() {
     let mut g = game_with(2, 1);
     assert!(!g.w5csm.on);
     put(&mut g, 0, "Grizzly Bears");
-    g.add_card(0, cid("Practiced Offense"), Zone::Hand); // an effect only: no hook
+    g.add_card(0, cid("Hearth Elemental // Stoke Genius"), Zone::Hand); // a cost only: no hook
     assert!(!g.w5csm.on);
     g.add_card(0, cid("Georgiou, Terran Emperor"), Zone::Hand);
     assert!(g.w5csm.on);
@@ -200,8 +200,8 @@ fn no_loss_for_life_leaves_the_other_ways_to_lose() {
         ),
     );
     let c = g.add_card(0, drain, Zone::Hand);
-    act(&mut g, Action::Cast(c));
-    run(&mut g, first);
+    // Ten poison counters still lose (CR 704.5c), as soon as state-based actions are checked.
+    let _ = g.apply(Action::Cast(c));
     assert!(g.players[0].lost);
 }
 
@@ -269,7 +269,7 @@ fn a_shielded_permanent_gives_you_and_other_heroes_hexproof_until_the_counter_is
 
 #[test]
 fn another_creature_or_planeswalker_entering_triggers_once() {
-    let mut g = game_with(2, 2);
+    let mut g = game_with(2, 4);
     let mut d = CardDef::creature("Test Watcher", "{0}", 1, 1, Keywords::NONE);
     d.triggers.push(Trigger {
         when: When::LaneW5cStdm1(W5cStdm1When::AnotherCreatureOrPlaneswalkerYouControlEnters),
@@ -294,40 +294,6 @@ fn another_creature_or_planeswalker_entering_triggers_once() {
     act(&mut g, Action::PlayLand(l));
     run(&mut g, first);
     assert_eq!(g.players[0].life, 42, "not a land");
-}
-
-// ---- target checks ----
-
-#[test]
-fn a_creature_or_planeswalker_card_check_limits_graveyard_targets() {
-    let mut g = game_with(2, 1);
-    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
-    let ajani = g.add_card(0, cid("Ajani Goldmane"), Zone::Graveyard);
-    let bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Graveyard);
-    let f = Filter {
-        graveyard: Some(false),
-        players: false,
-        creatures: false,
-        planeswalkers: false,
-        controller: bolt_core::effect::Controller::You,
-        lp_pd_check: bolt_core::LpPdCheck::W5cStdm1(W5cStdm1Check::CreatureOrPlaneswalkerCard),
-        ..Filter::ANY
-    };
-    let def = made_up(
-        &mut g,
-        sorcery("Test Raise", "{0}", vec![f], vec![Effect::Reanimate(0)]),
-    );
-    let c = g.add_card(0, def, Zone::Hand);
-    act(&mut g, Action::Cast(c));
-    let mut t = object_targets(&g);
-    t.sort();
-    let mut want = vec![bears, ajani];
-    want.sort();
-    assert_eq!(t, want);
-    assert!(!t.contains(&bolt));
-    act(&mut g, Action::Target(Target::Object(ajani)));
-    run(&mut g, first);
-    assert_eq!(g.objects[ajani.0 as usize].zone, Zone::Battlefield);
 }
 
 // ---- effects ----
@@ -364,34 +330,6 @@ fn tokens_come_only_if_life_is_zero_or_less() {
             .count(),
         2
     );
-}
-
-#[test]
-fn the_choice_of_double_strike_or_lifelink_is_asked_as_it_resolves() {
-    for (answer, want) in [(0u8, Keywords::DOUBLE_STRIKE), (1, Keywords::LIFELINK)] {
-        let mut g = game_with(2, 1);
-        let bear = put(&mut g, 0, "Grizzly Bears");
-        let fx = vec![Effect::LaneW5cStdm1(W5cStdm1Effect::DoubleStrikeOrLifelink(0))];
-        let def = made_up(&mut g, sorcery("Test Drill", "{0}", vec![Filter::CREATURE], fx));
-        let c = g.add_card(0, def, Zone::Hand);
-        act(&mut g, Action::Cast(c));
-        act(&mut g, Action::Target(Target::Object(bear)));
-        run(&mut g, |g| {
-            if matches!(g.decision, Some(Decision::LpPbAsk { .. })) {
-                assert_eq!(g.legal_actions(), vec![Action::Mode(0), Action::Mode(1)]);
-                Action::Mode(answer)
-            } else {
-                first(g)
-            }
-        });
-        assert!(g.keywords(bear).has(want));
-        let other = if answer == 0 {
-            Keywords::LIFELINK
-        } else {
-            Keywords::DOUBLE_STRIKE
-        };
-        assert!(!g.keywords(bear).has(other));
-    }
 }
 
 // ---- branches, land plays, target checks ----
@@ -448,55 +386,4 @@ fn an_additional_land_only_while_you_control_another_of_the_subtype() {
     put(&mut g, 0, "Llanowar Elves");
     act(&mut g, Action::PlayLand(lands[1]));
     assert!(!g.legal_actions().contains(&Action::PlayLand(lands[2])));
-}
-
-#[test]
-fn any_other_target_excludes_the_first_target() {
-    let mut g = game_with(2, 1);
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    let other = Filter {
-        lp_pd_check: bolt_core::effect::LpPdCheck::W5cStdm1(W5cStdm1Check::NotFirstTarget),
-        ..Filter::ANY
-    };
-    let fx = vec![Effect::DamageEqualSlotPower { from: 0, to: 1 }];
-    let def = made_up(
-        &mut g,
-        sorcery("Test Fling", "{0}", vec![Filter::CREATURE, other], fx),
-    );
-    let c = g.add_card(0, def, Zone::Hand);
-    act(&mut g, Action::Cast(c));
-    act(&mut g, Action::Target(Target::Object(bear)));
-    assert!(!object_targets(&g).contains(&bear));
-    act(&mut g, Action::Target(Target::Player(1)));
-    run(&mut g, first);
-    assert_eq!(life(&g), vec![40, 38]);
-}
-
-/// The last mode ("both") is offered only after a permanent card went to its caster's graveyard
-/// this turn.
-#[test]
-fn the_both_mode_needs_a_descent_this_turn() {
-    let mut g = game_with(2, 1);
-    let mut d = CardDef::spell("Test Fork", "{0}", false, Ability::new(vec![], vec![gain(1)]));
-    d.modes = vec![
-        Ability::new(vec![], vec![gain(1)]),
-        Ability::new(vec![], vec![gain(2)]),
-        Ability::new(vec![], vec![gain(1), gain(2)]),
-    ];
-    d.lp_pb.w5c_stdm1.last_mode_needs_descended = true;
-    let def = made_up(&mut g, d);
-    let c = g.add_card(0, def, Zone::Hand);
-    let offered = |g: &Game| {
-        g.legal_actions()
-            .into_iter()
-            .filter(|a| matches!(a, Action::CastModal(x, _) if *x == c))
-            .count()
-    };
-    let before = offered(&g);
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    let b = g.add_card(0, cid("Lightning Bolt"), Zone::Hand);
-    act(&mut g, Action::Cast(b));
-    act(&mut g, Action::Target(Target::Object(bear)));
-    run(&mut g, first);
-    assert_eq!(offered(&g), before + 1, "descended: both offered");
 }

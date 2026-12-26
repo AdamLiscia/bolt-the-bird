@@ -2792,8 +2792,6 @@ pub enum LpPbWhy {
     W5cMeta2(w5c_meta2::W5cMeta2Ask),
     /// Push 5 core, lane meta6 (game/w5c_meta6.rs).
     W5cMeta6(w5c_meta6::W5cMeta6Ask),
-    /// Push 5 core, lane stdm1 (game/w5c_stdm1.rs).
-    W5cStdm1(w5c_stdm1::W5cStdm1Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -5446,9 +5444,6 @@ impl Game {
         if o.animated.is_some() && o.zone == Zone::Battlefield && !LAND_TYPES.contains(&s) {
             return true; // "all creature types"
         }
-        if !self.w5csm.spirits.is_empty() && s == "Spirit" && self.w5csm_is_spirit(id) {
-            return true; // Ghost Vacuum (game/w5c_stdm1.rs)
-        }
         if o.stage > 0 {
             let st = &self.def_of(id).stages[o.stage as usize - 1];
             return st.subtypes.contains(&s) || o.extra_subtypes.contains(&s);
@@ -6821,9 +6816,6 @@ impl Game {
         let d = self.def_of(id);
         if let Some(pt) = self.type_changes(id).filter_map(|c| c.base_pt).last() {
             return pt; // Mirror Entity
-        }
-        if !self.w5csm.spirits.is_empty() && self.w5csm_is_spirit(id) {
-            return (1, 1); // Ghost Vacuum's Spirits (game/w5c_stdm1.rs)
         }
         if self.grpc.on {
             if let Some(pt) = self.grpc_base_pt(id) {
@@ -9164,9 +9156,6 @@ impl Game {
             }
         }
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
-            if self.w5csm.on {
-                self.w5csm_to_graveyard(id, owner); // descend (game/w5c_stdm1.rs)
-            }
             self.fire_source(id, When::PutIntoGraveyardFromAnywhere);
             if !self.lppa.watch.is_empty() {
                 self.lppa_card_to_graveyard(id); // Energy Field (game/lp_pa.rs)
@@ -13206,7 +13195,6 @@ impl Game {
             let mut v: Vec<(Action, CastMode)> = (0..def.modes.len())
                 .filter(|&m| !(def.last_mode_needs_commander && m == last && !commander))
                 .filter(|&m| self.lppa_mode_ok(p, def, m)) // Flame of Anor (game/lp_pa.rs)
-                .filter(|&m| !self.w5csm.on || self.w5csm_spell_mode_ok(p, def, m)) // Molten Collapse (game/w5c_stdm1.rs)
                 .filter(|&m| m != last || self.opponent_graveyard_allows_both(p, def))
                 .filter(|&m| !(blight_both && m == last))
                 .filter(|&m| {
@@ -15902,6 +15890,9 @@ impl Game {
         if ability.targets.is_empty() {
             self.w3cd_pay_loyalty_tax(p, id, n); // game/w3c_d.rs
             self.pay_loyalty(id, cost);
+            if self.w5csm.on {
+                self.w5csm_loyalty_activated(p); // Way of the Paradox (game/w5c_stdm1.rs)
+            }
             self.push_item(item);
             self.give_priority(p);
         } else {
@@ -22177,6 +22168,9 @@ impl Game {
             self.w3cd_note_ability_targets(&c.item); // game/w3c_d.rs
             if let Some((pw, cost)) = c.loyalty {
                 self.pay_loyalty(pw, cost);
+                if self.w5csm.on {
+                    self.w5csm_loyalty_activated(c.item.controller); // game/w5c_stdm1.rs
+                }
             }
             if let Some((n, victim)) = c.pay {
                 if self.activated_of(c.item.source, n).less_per_target_color {

@@ -1,8 +1,7 @@
 //! Push 5 core, lane stdm1: the pieces the Standard meta decks' last unsupported cards need.
 //! Nothing here is read by a card that doesn't opt in (`LpPbExt::w5c_stdm1`, `Effect::LaneW5cStdm1`,
 //! `When::LaneW5cStdm1`, `StaticCondition::W5cStdm1`, `LpPdCheck::W5cStdm1`), so no existing card
-//! or game changes; every choice is the player's, through decisions that already exist
-//! (`Decision::LpPbAsk` with `LpPbWhy::W5cStdm1`, answered with `Mode`).
+//! or game changes; every choice is the player's, through decisions that already exist.
 //!
 //! - **"You don't lose the game for having 0 or less life."** ([`W5cStdm1Ext::no_loss_for_life`]):
 //!   the state-based action of CR 704.5a doesn't apply to its controller while it's on the
@@ -32,20 +31,13 @@
 //! - **"Whenever this creature attacks while saddled"** ([`W5cStdm1When::AttacksWhileSaddled`]).
 //! - **"Destroy ... Its controller amasses [subtype] X"** ([`W5cStdm1Effect::DestroyControllerAmasses`]):
 //!   the amass is that player's, X the creature's last known power; the draw only if you controlled it.
-//! - **Ghost Vacuum's return** ([`W5cStdm1Effect::ReturnExiledCreaturesAsSpirits`]): the creature
-//!   cards core lane meta1 exiled with it come back under your control with a flying counter, each
-//!   a 1/1 Spirit in addition to its other types for as long as it stays (layer 7b base power and
-//!   toughness, read after Mirror Entity-style type changes as the later effect).
-//! - **Descend** ("if you descended this turn": a permanent card was put into your graveyard from
-//!   anywhere this turn), for [`W5cStdm1Ext::last_mode_needs_descended`].
-//! - **Target checks** ([`W5cStdm1Check`] on `Filter::lp_pd_check`): "creature or planeswalker card"
-//!   (with `graveyard`); "other than that creature" (the trigger's `extra`); "any other target"
-//!   (not the first target).
+//! - **"Whenever you activate a loyalty ability"** ([`W5cStdm1When::YouActivateLoyalty`], at both
+//!   places a loyalty cost is paid: with and without targets).
+//! - **Target check** ([`W5cStdm1Check`] on `Filter::lp_pd_check`): "other than that creature"
+//!   (the trigger's `extra`).
 //! - **"Whenever a creature you control becomes the target of a spell or ability an opponent
 //!   controls"** ([`W5cStdm1When::YourCreatureBecomesOpponentsTarget`]).
-//! - **Effects** ([`W5cStdm1Effect`]): "Then if your life total is 0 or less, create N [tokens]";
-//!   "Target creature gains your choice of double strike or lifelink until end of turn" (chosen as it
-//!   resolves: `Mode(0)` double strike, `Mode(1)` lifelink).
+//! - **Effects** ([`W5cStdm1Effect`]): "Then if your life total is 0 or less, create N [tokens]".
 
 use super::*;
 
@@ -56,9 +48,6 @@ pub struct W5cStdm1Ext {
     pub no_loss_for_life: bool,
     /// "As long as this has a shield counter on it, you ... have hexproof."
     pub you_hexproof_while_shielded: bool,
-    /// "Choose one. If you descended this turn, you may choose both instead." (a modal spell whose
-    /// last mode is both): the last mode only if its caster descended this turn.
-    pub last_mode_needs_descended: bool,
     /// "Enchanted creature ... can't be blocked by more than one creature." (an Aura)
     pub enchanted_max_one_blocker: bool,
     /// "As long as you control another [subtype], you may play an additional land on each of your
@@ -70,7 +59,6 @@ impl W5cStdm1Ext {
     fn any(&self) -> bool {
         self.no_loss_for_life
             || self.you_hexproof_while_shielded
-            || self.last_mode_needs_descended
             || self.enchanted_max_one_blocker
             || self.extra_land_with_another.is_some()
     }
@@ -104,18 +92,16 @@ pub enum W5cStdm1When {
     YourCreatureBecomesOpponentsTarget,
     /// "Whenever this creature attacks while saddled" (CR 702.171b: saddled until end of turn).
     AttacksWhileSaddled,
+    /// "Whenever you activate a loyalty ability" (as its cost is paid and it's put on the stack).
+    YouActivateLoyalty,
 }
 
 /// The lane's target checks (`LpPdCheck::W5cStdm1`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W5cStdm1Check {
-    /// A creature or planeswalker card.
-    CreatureOrPlaneswalkerCard,
     /// Not the trigger's "that creature" (`StackItem::extra`): "target creature you control other
     /// than that creature" (checked in `Game::slot_ok`, which sees the item).
     NotExtra,
-    /// Not the object in the first target slot: "any other target" (in `Game::slot_ok`).
-    NotFirstTarget,
 }
 
 /// The lane's effects ([`Effect::LaneW5cStdm1`]).
@@ -123,18 +109,9 @@ pub enum W5cStdm1Check {
 pub enum W5cStdm1Effect {
     /// "Then if your life total is 0 or less, create `n` [token `def`]s."
     TokensIfNoLife { def: usize, n: u8 },
-    /// "Target creature [in this slot] gains your choice of double strike or lifelink until end of
-    /// turn."
-    DoubleStrikeOrLifelink(u8),
     /// "Enchanted creature fights up to one target creature [in this slot]" (the source is the
     /// Aura; CR 701.12b: nothing happens if either creature is gone).
     EnchantedFights(u8),
-    /// Ghost Vacuum: "Put each creature card exiled with this artifact onto the battlefield under
-    /// your control with a flying counter on it. Each of them is a 1/1 Spirit in addition to its
-    /// other types." (the cards core lane meta1's `ExileTargetCardWithSource` exiled with it)
-    ReturnExiledCreaturesAsSpirits,
-    /// "If [the target player in `slot`] lost life this turn, `then`. Otherwise, `otherwise`." The
-    /// branch runs next, before the rest of the ability, with the same targets.
     /// "Destroy [the creature in `slot`]. Its controller amasses [subtype] X, where X is that
     /// creature's power (last known). If you controlled that creature, draw a card." Nothing if the
     /// slot is empty ("up to one") or its target is gone.
@@ -151,6 +128,8 @@ pub enum W5cStdm1Effect {
         subtype: &'static str,
         def: usize,
     },
+    /// "If [the target player in `slot`] lost life this turn, `then`. Otherwise, `otherwise`." The
+    /// branch runs next, before the rest of the ability, with the same targets.
     IfTargetLostLife {
         slot: u8,
         then: &'static [Effect],
@@ -158,25 +137,11 @@ pub enum W5cStdm1Effect {
     },
 }
 
-/// What a `LpPbWhy::W5cStdm1` question is (public: every seat sees it).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum W5cStdm1Ask {
-    /// `Mode(0)`: the creature (with its zone-change count) gains double strike; `Mode(1)`:
-    /// lifelink.
-    DoubleStrikeOrLifelink(ObjId, u32),
-}
-
 /// The lane's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W5cStdm1State {
     /// Some card in the game has lane text a hook reads (never cleared).
     pub on: bool,
-    /// The last turn each player descended (a permanent card was put into their graveyard from
-    /// anywhere); 0: never.
-    pub descended: [u32; MAX_SEATS],
-    /// Permanents that are 1/1 Spirits in addition to their other types (Ghost Vacuum), with the
-    /// zone-change count of the object they were put onto the battlefield as.
-    pub spirits: Vec<(ObjId, u32)>,
 }
 
 impl Game {
@@ -190,17 +155,6 @@ impl Game {
 
     fn w5csm_ext(&self, id: ObjId) -> &W5cStdm1Ext {
         &self.def_of(id).lp_pb.w5c_stdm1
-    }
-
-    fn w5csm_ask(&mut self, p: PlayerId, source: ObjId, k: W5cStdm1Ask) {
-        self.ask(
-            p,
-            Decision::LpPbAsk {
-                source,
-                player: p,
-                why: LpPbWhy::W5cStdm1(k),
-            },
-        );
     }
 
     // ---- statics ----
@@ -294,6 +248,11 @@ impl Game {
         }
     }
 
+    /// `p` activated a loyalty ability.
+    pub(super) fn w5csm_loyalty_activated(&mut self, p: PlayerId) {
+        self.fire(p, When::LaneW5cStdm1(W5cStdm1When::YouActivateLoyalty), None);
+    }
+
     pub(super) fn w5csm_left(&mut self, id: ObjId, p: PlayerId) {
         if self.active != p || self.no_active_player() {
             return;
@@ -311,14 +270,6 @@ impl Game {
                 }
             }
         }
-    }
-
-    // ---- 1/1 Spirits ----
-
-    /// Whether `id` is one of Ghost Vacuum's 1/1 Spirits (on the battlefield as that object).
-    pub(super) fn w5csm_is_spirit(&self, id: ObjId) -> bool {
-        let o = self.obj(id);
-        o.zone == Zone::Battlefield && self.w5csm.spirits.contains(&(id, o.zcc))
     }
 
     // ---- blocking ----
@@ -346,37 +297,13 @@ impl Game {
         })
     }
 
-    // ---- descend ----
-
-    /// Card `id` was put into `owner`'s graveyard from another zone (`Game::move_to`; not a token).
-    pub(super) fn w5csm_to_graveyard(&mut self, id: ObjId, owner: PlayerId) {
-        let t = &self.def_of(id).types;
-        if t.artifact || t.creature || t.enchantment || t.land || t.planeswalker || t.battle {
-            self.w5csm.descended[owner] = self.turn;
-        }
-    }
-
-    fn w5csm_descended(&self, p: PlayerId) -> bool {
-        self.turn > 0 && self.w5csm.descended[p] == self.turn
-    }
-
-    // ---- modes ----
-
-    /// Whether modal spell `def`'s mode `m` may be chosen by caster `p` by this lane's text.
-    pub(super) fn w5csm_spell_mode_ok(&self, p: PlayerId, def: &CardDef, m: usize) -> bool {
-        !def.lp_pb.w5c_stdm1.last_mode_needs_descended || m + 1 != def.modes.len() || self.w5csm_descended(p)
-    }
-
     // ---- target checks ----
 
-    /// `LpPdCheck::W5cStdm1` for object `x`, chosen by `_p`.
-    pub(super) fn w5csm_check(&self, c: W5cStdm1Check, _p: PlayerId, x: ObjId) -> bool {
+    /// `LpPdCheck::W5cStdm1` for object `x`, chosen by `_p`: every check reads the stack item, so
+    /// it's made in `w5csm_slot_ok`.
+    pub(super) fn w5csm_check(&self, c: W5cStdm1Check, _p: PlayerId, _x: ObjId) -> bool {
         match c {
-            W5cStdm1Check::CreatureOrPlaneswalkerCard => {
-                let t = self.types_of(x);
-                t.creature || t.planeswalker
-            }
-            W5cStdm1Check::NotExtra | W5cStdm1Check::NotFirstTarget => true, // in `w5csm_slot_ok`
+            W5cStdm1Check::NotExtra => true,
         }
     }
 
@@ -384,10 +311,6 @@ impl Game {
     pub(super) fn w5csm_slot_ok(&self, c: W5cStdm1Check, item: &StackItem, x: ObjId) -> bool {
         match c {
             W5cStdm1Check::NotExtra => item.extra != Some(x),
-            W5cStdm1Check::NotFirstTarget => {
-                !matches!(item.targets.first(), Some(&Chosen::Object(y, _)) if y == x)
-            }
-            _ => true,
         }
     }
 
@@ -457,51 +380,6 @@ impl Game {
                     self.deal_damage(them, Target::Object(me), b);
                 }
             }
-            W5cStdm1Effect::ReturnExiledCreaturesAsSpirits => {
-                // The artifact was sacrificed to activate it: its cards are those exiled with it
-                // while it was on the battlefield, the object before it went to the graveyard.
-                let src = item.source;
-                let o = self.obj(src);
-                let szcc = match o.zone {
-                    Zone::Battlefield => o.zcc,
-                    Zone::Graveyard => o.zcc.wrapping_sub(1),
-                    _ => return,
-                };
-                let cards: Vec<ObjId> = self
-                    .w5cm
-                    .exiled_with
-                    .iter()
-                    .filter(|&&(s, sz, c, cz)| {
-                        let o = self.obj(c);
-                        s == src
-                            && sz == szcc
-                            && o.zone == Zone::Exile
-                            && o.zcc == cz
-                            && self.def_of(c).types.creature
-                    })
-                    .map(|e| e.2)
-                    .collect();
-                let mut moved = Vec::new();
-                for c in cards {
-                    // A 1/1 Spirit as it enters (the object it becomes: one zone change on).
-                    let next = self.obj(c).zcc + 1;
-                    self.w5csm.spirits.push((c, next));
-                    self.move_to_under(c, p);
-                    if self.obj(c).zone == Zone::Battlefield {
-                        let o = self.obj_mut(c);
-                        o.keyword_counters = o.keyword_counters.with(Keywords::FLYING);
-                        self.counters_placed(p, 1);
-                        self.counter_put_on(c);
-                        moved.push(c);
-                    }
-                }
-                let spirits = std::mem::take(&mut self.w5csm.spirits);
-                self.w5csm.spirits = spirits
-                    .into_iter()
-                    .filter(|&(x, z)| self.obj(x).zcc == z)
-                    .collect();
-                self.entered_together(&moved);
-            }
             W5cStdm1Effect::DestroyControllerAmasses { slot, subtype, def } => {
                 let Some(id) = Game::slot_object(item, legal, slot) else {
                     return;
@@ -569,43 +447,6 @@ impl Game {
                     for &e in branch.iter().rev() {
                         r.remaining.push_front(e);
                     }
-                }
-            }
-            W5cStdm1Effect::DoubleStrikeOrLifelink(slot) => {
-                if let Some(id) = Game::slot_object(item, legal, slot) {
-                    let zcc = self.obj(id).zcc;
-                    self.w5csm_ask(p, item.source, W5cStdm1Ask::DoubleStrikeOrLifelink(id, zcc));
-                }
-            }
-        }
-    }
-
-    // ---- questions ----
-
-    pub(super) fn w5csm_legal(&self, _p: PlayerId, _source: ObjId, k: W5cStdm1Ask) -> Vec<Action> {
-        match k {
-            W5cStdm1Ask::DoubleStrikeOrLifelink(..) => vec![Action::Mode(0), Action::Mode(1)],
-        }
-    }
-
-    pub(super) fn w5csm_decide(&mut self, _source: ObjId, _p: PlayerId, k: W5cStdm1Ask, a: Action) {
-        match k {
-            W5cStdm1Ask::DoubleStrikeOrLifelink(id, zcc) => {
-                let keywords = if a == Action::Mode(0) {
-                    Keywords::DOUBLE_STRIKE
-                } else {
-                    Keywords::LIFELINK
-                };
-                let o = self.obj(id);
-                if o.zone == Zone::Battlefield && o.zcc == zcc {
-                    self.until_eot.push(Modifier {
-                        obj: id,
-                        zcc,
-                        power: 0,
-                        toughness: 0,
-                        keywords,
-                        dies: None,
-                    });
                 }
             }
         }
