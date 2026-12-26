@@ -443,11 +443,17 @@ impl Game {
     // ---------------------------------------------------------------- casting
 
     fn grpc11_blue_in_hand(&self, p: PlayerId, card: ObjId) -> Vec<ObjId> {
+        // Soul Spike, Nourishing Shoal: another color (game/w5c_mod3.rs).
+        let color = if self.w5cmod3.on {
+            self.w5cmod3_pitch_color(card)
+        } else {
+            1
+        };
         self.players[p]
             .hand
             .iter()
             .copied()
-            .filter(|&x| x != card && self.def_of(x).colors[1])
+            .filter(|&x| x != card && self.def_of(x).colors[color])
             .collect()
     }
 

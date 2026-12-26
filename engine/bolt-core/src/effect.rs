@@ -330,6 +330,9 @@ pub struct Filter {
     /// Push 5 core, lane mod2: "any other target": not the object chosen for the first target
     /// (Burn Together), in `Game::slot_ok`.
     pub w5c_mod2_other_than_first: bool,
+    /// Push 5 core, lane mod3: one more check on the object, in `Game::filter_extras_ok`
+    /// (game/w5c_mod3.rs).
+    pub w5c_mod3: crate::game::w5c_mod3::W5cMod3Check,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -528,6 +531,7 @@ impl Filter {
         w5c_cond: crate::game::w5c_cond::W5cCondCheck::None,
         w5c_mod1: crate::game::w5c_mod1::W5cMod1Check::None,
         w5c_mod2_other_than_first: false,
+        w5c_mod3: crate::game::w5c_mod3::W5cMod3Check::None,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4254,6 +4258,8 @@ pub enum Effect {
     LaneW5cMod1(crate::game::w5c_mod1::W5cMod1Effect),
     /// Push 5 core, lane mod2 (game/w5c_mod2.rs).
     LaneW5cMod2(crate::game::w5c_mod2::W5cMod2Effect),
+    /// Push 5 core, lane mod3 (game/w5c_mod3.rs).
+    LaneW5cMod3(crate::game::w5c_mod3::W5cMod3Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).

@@ -236,6 +236,8 @@ pub mod w5c_mod2;
 pub mod w5c_post1;
 // Push 5 core, lane mod1: Modern meta pieces (game/w5c_mod1.rs).
 pub mod w5c_mod1;
+// Push 5 core, lane mod3: the Modern meta decks' parked pieces (game/w5c_mod3.rs).
+pub mod w5c_mod3;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3813,6 +3815,8 @@ pub struct Game {
     pub w5cmod1: w5c_mod1::W5cMod1State,
     /// Push 5 core, lane mod2's state (game/w5c_mod2.rs).
     pub w5cmod2: w5c_mod2::W5cMod2State,
+    /// Push 5 core, lane mod3's state (game/w5c_mod3.rs).
+    pub w5cmod3: w5c_mod3::W5cMod3State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4353,6 +4357,7 @@ impl Game {
             w5cp1: w5c_post1::W5cPost1State::default(),
             w5cmod1: w5c_mod1::W5cMod1State::default(),
             w5cmod2: w5c_mod2::W5cMod2State::default(),
+            w5cmod3: w5c_mod3::W5cMod3State::default(),
         }
     }
 
@@ -4502,6 +4507,7 @@ impl Game {
                 .iter()
                 .any(|&(s, t, k)| s == source && t == self.turn && k == m))
             || self.mode_chosen_ever(source, m)
+            || (self.w5cmod3.on && self.w5cmod3_mode_closed(source, m)) // Captain Kirk (game/w5c_mod3.rs)
     }
 
     /// Olivia's Attendants: `source` dealt `amount` damage (one event, or a combat damage step).
@@ -4579,6 +4585,7 @@ impl Game {
         self.w5cp1_note_def(def); // game/w5c_post1.rs
         self.w5cmod1_note_def(def); // game/w5c_mod1.rs
         self.w5cmod2_note_def(def); // game/w5c_mod2.rs
+        self.w5cmod3_note_def(def); // game/w5c_mod3.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8228,6 +8235,9 @@ impl Game {
             self.w4cp910_lost_life(p, n); // Ob Nixilis (game/w4c_p910.rs)
         }
         self.life_lost_this_turn[p] = true;
+        if self.w5cmod3.on {
+            self.w5cmod3_life_lost(p, n); // Gonti's Machinations (game/w5c_mod3.rs)
+        }
         if self.w5cp1.on && n > 0 {
             self.w5cp1_life_lost(p); // the speed trigger (game/w5c_post1.rs)
         }
@@ -9337,6 +9347,9 @@ impl Game {
             let mut lib = std::mem::take(&mut self.players[owner].library);
             self.rng.shuffle(&mut lib);
             self.players[owner].library = lib;
+            if self.w5cmod3.on {
+                self.w5cmod3_shuffled(owner); // Cosi's Trickster (game/w5c_mod3.rs)
+            }
         }
         self.events.push(Event::Moved { card: id, from, to });
         if self.w5cm.watching {
@@ -9633,6 +9646,9 @@ impl Game {
                     self.fire(q, When::CreatureCardToGraveyardNotFromBattlefield, None);
                 }
             }
+            if self.w5cmod3.on && from == Zone::Library {
+                self.w5cmod3_from_library(id); // Creeping Chill (game/w5c_mod3.rs)
+            }
         }
         if from == Zone::Graveyard && to != Zone::Graveyard && !self.is_token(id) && self.w5cmod1.on {
             let owner = self.obj(id).owner;
@@ -9675,6 +9691,9 @@ impl Game {
                 }
                 if self.lppb.g13.leave_seen {
                     self.g13_leave_filter(before, id); // Rat King, Pale Piper (game/grow13.rs)
+                }
+                if self.w5cmod3.on {
+                    self.w5cmod3_leave_filter(before, id); // Luminous Phantom (game/w5c_mod3.rs)
                 }
                 // The Ozolith: "those counters", the +1/+1 counters it had as it left.
                 let plus = self.obj(id).last_counters.0;
@@ -10606,7 +10625,11 @@ impl Game {
                 if self.grpc.on {
                     self.grpc7_land_entered(controller, id); // Bloodghast, Valakut (game/gr_pc7.rs)
                 }
+                let before = self.triggered.len();
                 self.fire_opponents_of(controller, When::LandOpponentControlsEnters, None);
+                if self.w5cmod3.on {
+                    self.w5cmod3_land_entered(before, controller); // Tunnel Ignus (game/w5c_mod3.rs)
+                }
                 self.lpa_land_entered(controller, id); // Emeria Shepherd (game/lp_a.rs)
                 self.lppa_land_entered(controller, id); // Necklace of Girion (game/lp_pa.rs)
                 self.lpo_land_entered(controller); // Smuggler's Share (game/lp_o.rs)
@@ -11729,6 +11752,9 @@ impl Game {
         }
         if f.w5c_mod1 != w5c_mod1::W5cMod1Check::None && !self.w5cmod1_check(f.w5c_mod1, id) {
             return false; // game/w5c_mod1.rs
+        }
+        if f.w5c_mod3 != w5c_mod3::W5cMod3Check::None && !self.w5cmod3_check(f.w5c_mod3, id) {
+            return false; // game/w5c_mod3.rs
         }
         if f.lppa_owner_poison_at_least > 0
             && self.players[self.obj(id).owner].poison < f.lppa_owner_poison_at_least
@@ -14220,6 +14246,9 @@ impl Game {
                 .sum();
             cost.generic = cost.generic.saturating_add(tax.min(255) as u8);
         }
+        if self.w5cmod3.on {
+            cost.generic = cost.generic.saturating_add(self.w5cmod3_tax(p)); // Damping Sphere (game/w5c_mod3.rs)
+        }
         if !self.lppa.watch.is_empty() {
             cost.generic = cost.generic.saturating_add(self.lppa_opponent_tax(p));
             // Tithe Taker
@@ -14227,6 +14256,10 @@ impl Game {
         if self.grpd.on {
             cost.generic = cost.generic.saturating_add(self.grpd_opponent_tax(p));
             // Grand Arbiter (game/gr_pd.rs)
+        }
+        if self.w5cmod3.on {
+            // Artist's Talent, after the increases (CR 601.2f; game/w5c_mod3.rs).
+            cost.generic = cost.generic.saturating_sub(self.w5cmod3_discount(p, c, mode));
         }
         w3cd.take_from_later(&mut cost);
         // Assist (game/lp_pb.rs): what the helping player already paid.
@@ -15511,7 +15544,8 @@ impl Game {
                     n = n.max(amount);
                 }
             }
-            if n > 1 {
+            // Damping Sphere: the whole is one {C}, its plain source (game/w5c_mod3.rs).
+            if n > 1 && !(self.w5cmod3.on && self.w5cmod3_damped(id)) {
                 seen.push(id);
                 out.extend(std::iter::repeat_n((id, c), n as usize - 1));
             }
@@ -15675,6 +15709,9 @@ impl Game {
                 if self.grpd.on && self.def_of(f).gr_pd.commander_identity_mana {
                     // Opal Palace: one mana of its controller's commander's identity (game/gr_pd.rs).
                     outputs = [self.grpd_palace_output(p), ManaSource::default()];
+                }
+                if self.w5cmod3.on {
+                    outputs = self.w5cmod3_paid_outputs(f, outputs); // Damping Sphere (game/w5c_mod3.rs)
                 }
                 // An empty second output: a paid ability that makes one mana (The Mycosynth Gardens).
                 let makes = |m: &&ManaSource| m.colorless || m.colors.iter().any(|&c| c);
@@ -16059,7 +16096,17 @@ impl Game {
         }
         self.passes = 0; // an action, so passes before it don't count (CR 117.4)
         self.mana_ability_then = Some(p);
+        // Damping Sphere: a land's {T} mana ability that made two or more makes {C} (game/w5c_mod3.rs).
+        let damped = match item.kind {
+            StackKind::Activated(n) if self.w5cmod3.on && self.w5cmod3_damps_ability(item.source, n) => {
+                Some(self.players[p].pool.len())
+            }
+            _ => None,
+        };
         self.resolve(item);
+        if let Some(before) = damped {
+            self.w5cmod3_damp_pool(p, before);
+        }
     }
 
     /// Untapped creatures `p` controls with this subtype, other than `except`.
@@ -17683,11 +17730,8 @@ impl Game {
                 m
             };
             // Vorinclex: "Whenever you tap a land for mana, add one mana of any type that land produced."
-            let n = if self.types_of(id).land && self.permanents(p).any(|x| self.def_of(x).vorinclex) {
-                n * 2
-            } else {
-                n
-            };
+            let vorinclex = self.types_of(id).land && self.permanents(p).any(|x| self.def_of(x).vorinclex);
+            let n = if vorinclex { n * 2 } else { n };
             // Serra's Sanctum, Sanctum Weaver: one mana for each enchantment you control.
             let n = if own.mana_per_enchantment {
                 self.permanents(p)
@@ -17751,6 +17795,13 @@ impl Game {
                 n * 3usize.pow(nyxblooms.min(6))
             } else {
                 n
+            };
+            // Damping Sphere: a land tapped for two or more mana makes {C} instead, after the
+            // multipliers (CR 616.1e; game/w5c_mod3.rs).
+            let (n, m) = if self.w5cmod3.on {
+                self.w5cmod3_land_mana(id, n, m)
+            } else {
+                (n, m)
             };
             out.extend(std::iter::repeat_n((id, m), n));
             // Kinnan: a nonland permanent tapped for mana adds one more of a type it produced.
@@ -22575,7 +22626,13 @@ impl Game {
                     .chain(tarrasque)
                     .chain(rith)
                     .chain(self.g9_granted_ward(id))
-                // Giant Ankheg (game/grow9.rs)
+                    // Giant Ankheg (game/grow9.rs)
+                    .chain(if self.w5cmod3.on {
+                        self.w5cmod3_ward(id)
+                    } else {
+                        Vec::new()
+                    })
+                // Hall of Storm Giants (game/w5c_mod3.rs)
                 {
                     // Codsworth: commanders' ward (game/lp_f.rs)
                     self.triggered.push(StackItem {
@@ -25464,6 +25521,9 @@ impl Game {
         let mut lib = std::mem::take(&mut self.players[p].library);
         self.rng.shuffle(&mut lib);
         self.players[p].library = lib;
+        if self.w5cmod3.on {
+            self.w5cmod3_shuffled(p); // Cosi's Trickster (game/w5c_mod3.rs)
+        }
     }
 
     fn decide(&mut self, p: PlayerId, a: Action) {
@@ -30399,6 +30459,12 @@ impl Game {
             }
             Effect::Surveil { n } => {
                 self.fire(item.controller, When::YouScryOrSurveil, None);
+                let n = if self.w5cmod3.on {
+                    n.saturating_add(self.w5cmod3_surveil_extra(item.controller))
+                // Enhanced Surveillance
+                } else {
+                    n
+                };
                 let lib = &self.players[item.controller].library;
                 let cards: Vec<ObjId> = lib.iter().rev().take(n as usize).copied().collect();
                 if !cards.is_empty() {
@@ -36840,6 +36906,7 @@ impl Game {
             Effect::LaneW5cPost1(e) => self.w5cp1_effect(item, legal, e),     // game/w5c_post1.rs
             Effect::LaneW5cMod1(e) => self.w5cmod1_effect(item, legal, e),    // game/w5c_mod1.rs
             Effect::LaneW5cMod2(e) => self.w5cmod2_effect(item, legal, e),    // game/w5c_mod2.rs
+            Effect::LaneW5cMod3(e) => self.w5cmod3_effect(item, legal, e),    // game/w5c_mod3.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -43431,8 +43498,9 @@ impl Game {
                 && self
                     .permanents(self.obj(source).controller)
                     .any(|x| self.def_of(x).your_combat_damage_cant_be_prevented && !self.lost_abilities(x)))
-            || (self.grpc.on && self.grpc_unpreventable()); // Leyline of Punishment (game/gr_pc.rs)
-                                                            // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
+            || (self.grpc.on && self.grpc_unpreventable()) // Leyline of Punishment (game/gr_pc.rs)
+            || (self.w5cmod3.on && self.w5cmod3_unpreventable()); // Skullcrack (game/w5c_mod3.rs)
+                                                                  // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
         if let (false, Target::Player(q), true) = (unpreventable, target, amount > 0) {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until)
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)
@@ -43581,6 +43649,11 @@ impl Game {
         };
         let amount = if amount > 0 && self.w5cp1.on {
             self.w5cp1_damage_plus(source, target, amount) // Far Fortune (game/w5c_post1.rs)
+        } else {
+            amount
+        };
+        let amount = if amount > 0 && self.w5cmod3.on {
+            self.w5cmod3_damage_plus(source, target, amount) // Artist's Talent (game/w5c_mod3.rs)
         } else {
             amount
         };
