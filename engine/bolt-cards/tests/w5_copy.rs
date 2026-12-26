@@ -818,6 +818,22 @@ fn watchful_radstag_copies_itself_when_it_evolves() {
 }
 
 #[test]
+fn watchful_radstag_makes_no_copy_when_the_counter_is_prevented() {
+    let mut g = game2();
+    let r = put(&mut g, 0, "Watchful Radstag");
+    let aura = put(&mut g, 0, "Blossombind");
+    g.objects[aura.0 as usize].attached_to = Some((r, g.obj(r).zcc));
+    let a = hand(&mut g, 0, "Serra Angel");
+    cast_at(&mut g, Action::Cast(a), vec![]);
+    assert_eq!(g.power(r), 2, "can't have counters put on it");
+    assert_eq!(
+        named(&g, 0, "Watchful Radstag").len(),
+        1,
+        "it didn't evolve: no copy"
+    );
+}
+
+#[test]
 fn nascent_metamorph_copies_a_far_opponents_revealed_creature_four_players() {
     supported("Nascent Metamorph");
     let mut g = game_with(4, 3);

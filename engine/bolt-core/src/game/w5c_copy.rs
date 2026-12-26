@@ -288,7 +288,8 @@ impl Game {
                 // other player) or a planeswalker you control, fixed as this starts (CR 608.2c).
                 let at_you = |a: ObjId| -> bool {
                     if let Some(&(_, pw)) = c.at_planeswalker.iter().find(|x| x.0 == a) {
-                        return self.obj(pw).controller == p;
+                        // A planeswalker you control (not a battle you protect).
+                        return self.types_of(pw).planeswalker && self.obj(pw).controller == p;
                     }
                     match c.attacked.iter().find(|x| x.0 == a) {
                         Some(&(_, q)) => q == p,

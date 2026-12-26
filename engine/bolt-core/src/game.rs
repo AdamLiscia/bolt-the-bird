@@ -36872,9 +36872,12 @@ impl Game {
                     if self.obj(src).zone == Zone::Battlefield
                         && (self.power(c) > self.power(src) || self.toughness(c) > self.toughness(src))
                     {
+                        let before = self.obj(src).counters;
                         self.add_counters(src, 1);
-                        if self.w5ccopy.on {
-                            self.w5ccopy_evolved(src); // "Whenever this creature evolves" (game/w5c_copy.rs)
+                        // "Whenever this creature evolves": only if a counter was put on it (CR
+                        // 702.100d), so not when one is prevented (game/w5c_copy.rs).
+                        if self.w5ccopy.on && self.obj(src).counters > before {
+                            self.w5ccopy_evolved(src);
                         }
                     }
                 }
