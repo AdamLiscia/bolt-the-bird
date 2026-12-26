@@ -58,8 +58,9 @@ fn game_with(n: usize, k: usize) -> Game {
     g
 }
 
+/// Two seats with plenty of mana (six of each basic land).
 fn game2() -> Game {
-    game_with(2, 3)
+    game_with(2, 6)
 }
 
 /// A permanent for `p`, there since before this turn (no summoning sickness, didn't enter now).
@@ -257,7 +258,7 @@ fn guiltfeeder_drains_by_the_defenders_graveyard_four_seats() {
 #[test]
 fn elim_garak_drains_two_on_a_modal_spell_only() {
     supported("Elim Garak, Simple Tailor");
-    let mut g = game_with(4, 2);
+    let mut g = game_with(4, 4);
     put(&mut g, 0, "Elim Garak, Simple Tailor");
     let d = hand(&mut g, 0, "Divination");
     act(&mut g, Action::Cast(d));
@@ -340,7 +341,7 @@ fn gabriel_lorca_returns_from_the_graveyard_for_b() {
 #[test]
 fn tell_me_what_you_see_punishes_a_refusal_and_returns_on_a_dilemma() {
     supported("Tell Me What You See");
-    let mut g = game_with(4, 2);
+    let mut g = game_with(4, 4);
     let t = hand(&mut g, 0, "Tell Me What You See");
     act(&mut g, Action::Cast(t));
     let before = hand_len(&g, 0);
@@ -357,22 +358,36 @@ fn tell_me_what_you_see_punishes_a_refusal_and_returns_on_a_dilemma() {
 #[test]
 fn the_caretaker_casts_from_an_opponents_library_after_a_dilemma() {
     supported("The Caretaker");
+    // No dilemma this turn: nothing at the end step (checked before seat 1's draw).
+    let mut g = game2();
+    put(&mut g, 0, "The Caretaker");
+    g.add_card(1, cid("Grizzly Bears"), Zone::Library);
+    let land = g.add_card(1, cid("Plains"), Zone::Library); // the top card
+    advance(&mut g, |g| g.turn == 4);
+    assert_eq!(zone(&g, land), Zone::Library);
+    // A dilemma: the Plains is exiled, and the Grizzly Bears cast free.
     let mut g = game2();
     put(&mut g, 0, "The Caretaker");
     let bears = g.add_card(1, cid("Grizzly Bears"), Zone::Library);
     let land = g.add_card(1, cid("Plains"), Zone::Library);
-    // No dilemma this turn: nothing at the end step.
-    advance(&mut g, |g| g.turn == 4 && g.step == Step::Main1);
-    assert_eq!(zone(&g, land), Zone::Library);
-    // Seat 1's turn: seat 0 faces a dilemma at instant speed? Surgical Precision is a sorcery, so
-    // go back to seat 0's turn 5.
-    advance(&mut g, |g| {
-        g.turn == 5 && g.step == Step::Main1 && g.pending == Pending::Priority(0)
-    });
     dilemma(&mut g);
-    advance(&mut g, |g| g.turn == 6);
+    // Through the end step, casting the Grizzly Bears in the free-cast window.
+    let mut guard = 0;
+    while g.turn != 4 {
+        guard += 1;
+        assert!(guard < 3000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::FreeCast(_) if legal(&g, Action::Cast(bears)) => Action::Cast(bears),
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(&g),
+        };
+        act(&mut g, a);
+    }
     assert_eq!(zone(&g, land), Zone::Exile, "exiled until a nonland card");
-    assert_ne!(zone(&g, bears), Zone::Library);
+    assert_eq!(zone(&g, bears), Zone::Battlefield);
+    assert_eq!(g.objects[bears.0 as usize].controller, 0);
 }
 
 // ---- casts ----
@@ -413,7 +428,7 @@ fn solarium_sentry_gains_on_an_opponents_cheap_spell() {
 #[test]
 fn tokka_and_rahzar_hit_a_player_who_paid_less_than_the_mana_value() {
     supported("Tokka & Rahzar, Terrible Twos");
-    let mut g = game_with(4, 2);
+    let mut g = game_with(4, 4);
     put(&mut g, 0, "Tokka & Rahzar, Terrible Twos");
     for _ in 0..4 {
         put(&mut g, 0, "Memnite");
@@ -577,7 +592,7 @@ fn sigil_captain_checks_the_size_again_on_resolution() {
 #[test]
 fn gideon_the_oathless_pings_the_player_whose_creature_entered_or_who_activated_loyalty() {
     supported("Gideon the Oathless");
-    let mut g = game_with(4, 2);
+    let mut g = game_with(4, 4);
     put(&mut g, 0, "Gideon the Oathless");
     let mine = hand(&mut g, 0, "Grizzly Bears");
     act(&mut g, Action::Cast(mine));
@@ -590,14 +605,13 @@ fn gideon_the_oathless_pings_the_player_whose_creature_entered_or_who_activated_
     assert_eq!(life(&g), vec![40, 40, 39, 40], "seat 2's creature");
     let e = put(&mut g, 2, "Elspeth Tirel");
     g.objects[e.0 as usize].loyalty = 4;
-    let n = g
-        .legal_actions()
-        .into_iter()
-        .find(|a| matches!(a, Action::Loyalty(x, _) if *x == e))
-        .expect("a loyalty ability");
-    act(&mut g, n);
+    act(&mut g, Action::Loyalty(e, 1)); // −2: three Soldiers (no life gained)
     settle(&mut g);
-    assert_eq!(life(&g)[2], 38, "seat 2 activated a loyalty ability");
+    assert_eq!(
+        life(&g),
+        vec![40, 40, 35, 40],
+        "1 for seat 2's loyalty ability, 1 for each of its three Soldiers"
+    );
 }
 
 // ---- combat damage by a group ----
@@ -652,12 +666,13 @@ fn way_of_the_mind_sculptor_empowers_jace_and_draws_on_a_big_minus() {
 
 // ---- storied ----
 
-/// Three artifacts, legendaries and/or Sagas with a storied permanent: an enduring story.
+/// Three artifacts, legendaries and/or Sagas with a storied permanent: an enduring story. The
+/// storied cards here are all legendary: with Sol Ring and a cast Memnite that's three (casting and
+/// resolving Memnite runs state-based actions, still in the main phase).
 fn story(g: &mut Game) {
     put(g, 0, "Sol Ring");
-    put(g, 0, "Memnite");
-    settle(g);
-    act(g, Action::PassPriority); // state-based actions run
+    let m = hand(g, 0, "Memnite");
+    act(g, Action::Cast(m));
     settle(g);
 }
 
@@ -710,7 +725,7 @@ fn oin_gets_haste_with_a_story_and_loots() {
     let a = g
         .legal_actions()
         .into_iter()
-        .find(|a| matches!(a, Action::ActivateWith(x, 0, _) if *x == o))
+        .find(|a| matches!(a, Action::Activate(x, 0) | Action::ActivateWith(x, 0, _) if *x == o))
         .expect("the loot");
     act(&mut g, a);
     settle(&mut g);
