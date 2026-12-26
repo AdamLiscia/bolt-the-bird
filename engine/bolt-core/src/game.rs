@@ -10800,10 +10800,14 @@ impl Game {
                         .permanents(p)
                         .any(|x| self.def_of(x).extra_draws_doubled && !self.lost_abilities(x));
                 let k = (k + u32::from(archive)).min(6);
+                // Drawn now, not queued (game/t9.rs): a queued draw replays through `draw_now`
+                // after `draw_replacing` is cleared and would be doubled again.
                 self.draw_replacing = true;
+                self.t9.no_defer += 1;
                 for _ in 0..(1u32 << k) {
                     self.draw(p);
                 }
+                self.t9.no_defer -= 1;
                 self.draw_replacing = false;
                 return;
             }

@@ -518,7 +518,8 @@ fn point_the_way_fetches_up_to_speed_basics() {
     let mut g = game_with(2, 1);
     let p = put(&mut g, 0, "Point the Way");
     set_speed(&mut g, 0, 2);
-    let lands = g.permanents(0).filter(|&x| g.types_of(x).land).count();
+    let before: Vec<ObjId> = g.permanents(0).filter(|&x| g.types_of(x).land).collect();
+    let lands = before.len();
     act(&mut g, Action::Activate(p, 0));
     run(&mut g, |g: &Game| {
         let l = g.legal_actions();
@@ -529,7 +530,12 @@ fn point_the_way_fetches_up_to_speed_basics() {
     });
     let now: Vec<ObjId> = g.permanents(0).filter(|&x| g.types_of(x).land).collect();
     assert_eq!(now.len(), lands + 2, "two basics in (tapped)");
-    assert!(now.iter().filter(|&&x| !tapped(&g, x)).count() <= 1);
+    let fetched: Vec<ObjId> = now.iter().copied().filter(|x| !before.contains(x)).collect();
+    assert_eq!(fetched.len(), 2);
+    for x in fetched {
+        assert!(tapped(&g, x), "the basics enter tapped");
+        assert!(g.types_of(x).land && g.types_of(x).basic, "a basic land");
+    }
 }
 
 #[test]
@@ -668,6 +674,12 @@ fn surveyors_draw_from_the_graveyard_at_max_speed() {
     let mut g = game_with(2, 1);
     let l = put(&mut g, 0, "Leonin Surveyor");
     assert!(g.keywords(l).has(Keywords::FIRST_STRIKE), "during your turn");
+    let mut h = g.clone();
+    advance(&mut h, |g| g.active == 1 && g.step == Step::Main1);
+    assert!(
+        !h.keywords(l).has(Keywords::FIRST_STRIKE),
+        "not during an opponent's turn"
+    );
     let m = put(&mut g, 0, "Mutant Surveyor");
     act(&mut g, Action::Activate(m, 0));
     settle(&mut g);
@@ -942,4 +954,44 @@ fn only_lane_w5_post1_cards_use_the_post1_pieces() {
             );
         }
     }
+}
+
+#[test]
+fn far_fortune_adds_one_to_an_opponents_permanent_not_yours() {
+    let mut g = game_with(4, 5);
+    put(&mut g, 0, "Far Fortune, End Boss");
+    set_speed(&mut g, 0, 4);
+    let theirs = put(&mut g, 2, "Colossal Dreadmaw");
+    let mine = put(&mut g, 0, "Colossal Dreadmaw");
+    bolt(&mut g, Target::Object(theirs));
+    bolt(&mut g, Target::Object(mine));
+    assert_eq!(g.objects[theirs.0 as usize].damage, 4);
+    assert_eq!(g.objects[mine.0 as usize].damage, 3);
+}
+
+#[test]
+fn vnwxt_doubles_each_draw_once_when_dredge_is_declined() {
+    let mut g = game_with(2, 2);
+    put(&mut g, 0, "Vnwxt, Verbose Host");
+    let loam = graveyard(&mut g, 0, "Life from the Loam");
+    set_speed(&mut g, 0, 4);
+    let lib = library(&g, 0);
+    let d = hand(&mut g, 0, "Divination");
+    let mut asked = 0;
+    cast_with(&mut g, d, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::No) && l.contains(&Action::Pick(loam)) {
+            asked += 1;
+            Action::No
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(asked, 2, "dredge is offered for each of Divination's two draws");
+    assert_eq!(
+        library(&g, 0),
+        lib - 4,
+        "each declined draw becomes two, never re-doubled"
+    );
+    assert_eq!(zone(&g, loam), Zone::Graveyard);
 }

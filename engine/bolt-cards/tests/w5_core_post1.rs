@@ -542,3 +542,31 @@ fn cost_reductions_from_a_count_and_a_lane_small_condition() {
     assert!(legal(&g, Action::Cast(p)));
     assert!(legal(&g, Action::Cast(c)));
 }
+
+#[test]
+fn the_speed_trigger_resolves_after_its_source_has_left() {
+    let mut g = game_with(4, 5);
+    let r = racer(&mut g);
+    let x = put_def(&mut g, 0, r);
+    bolt(&mut g, Target::Player(0)); // speed 1, no trigger
+    assert_eq!(g.speed(0), 1);
+    let b = g.add_card(0, cid("Lightning Bolt"), Zone::Hand);
+    act(&mut g, Action::Cast(b));
+    act(&mut g, Action::Target(Target::Player(2)));
+    let mut guard = 0;
+    while !g
+        .items
+        .iter()
+        .any(|i| i.kind == bolt_core::game::StackKind::W5cPost1Speed)
+    {
+        guard += 1;
+        assert!(guard < 20);
+        act(&mut g, Action::PassPriority);
+    }
+    // In response, its source dies: the trigger isn't associated with it and still resolves.
+    let kill = g.add_card(0, cid("Lightning Bolt"), Zone::Hand);
+    act(&mut g, Action::Cast(kill));
+    run(&mut g, pick(vec![Target::Object(x)]));
+    assert_eq!(g.objects[x.0 as usize].zone, Zone::Graveyard);
+    assert_eq!(g.speed(0), 2);
+}

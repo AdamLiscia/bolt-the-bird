@@ -52,9 +52,20 @@
 //!   card in your graveyard", "{2} less if your opponents control three or more creatures",
 //!   "Noncreature spells you cast cost {X} less to cast, where X is your speed".
 //!
-//! Caps: the speed trigger's source is a permanent that gave the player speed (any one), shown
-//! on the stack like the monarch's draw. Replacement order with other damage replacements is the
-//! engine's usual one (doublers first, then the plus), as for Torbran.
+//! Caps:
+//! - The speed trigger's source is a permanent that gave the player speed (any one), shown on the
+//!   stack like the monarch's draw; it resolves even after that permanent has left.
+//! - A max speed triggered ability's condition is checked as the trigger is put on the stack
+//!   (`put_triggers_on_stack`), not at the moment of the event: gaining or losing max speed
+//!   between the event and the next time triggers go on the stack counts.
+//! - Far Fortune's plus 1 runs in a fixed order with the other damage replacements (after the
+//!   doublers, Rankle's and Torbran's plus 2, before Gisela's and Ojer Axonil's), as Torbran's
+//!   does, not in the order the affected player would choose (CR 616.1). Damage that's prevented
+//!   entirely (the engine's prevention checks run first) gets no plus 1; a prevention shield
+//!   applied later prevents the increased amount.
+//! - The draws a max speed "draw two cards instead" makes are drawn at once (`t9.no_defer`): dredge,
+//!   Out of the Tombs and Notion Thieves are offered for the draw being replaced, not for each of
+//!   the replacement draws.
 
 use super::*;
 
