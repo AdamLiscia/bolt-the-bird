@@ -232,6 +232,8 @@ pub mod w5c_meta;
 pub mod w5c_cond;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
+// Push 5 core, round 2, lane ctrs: counter pieces (game/w5c_ctrs.rs).
+pub mod w5c_ctrs;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3801,6 +3803,8 @@ pub struct Game {
     pub w5ccond: w5c_cond::W5cCondState,
     /// Push 5 core, lane post1's state (game/w5c_post1.rs).
     pub w5cp1: w5c_post1::W5cPost1State,
+    /// Push 5 core, round 2, lane ctrs' state (game/w5c_ctrs.rs).
+    pub w5cctrs: w5c_ctrs::W5cCtrsState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4339,6 +4343,7 @@ impl Game {
             w5cm: w5c_meta::W5cMetaState::default(),
             w5ccond: w5c_cond::W5cCondState::default(),
             w5cp1: w5c_post1::W5cPost1State::default(),
+            w5cctrs: w5c_ctrs::W5cCtrsState::default(),
         }
     }
 
@@ -4563,6 +4568,7 @@ impl Game {
         self.w5cm_note_def(def); // game/w5c_meta.rs
         self.w5ccond_note_def(def); // game/w5c_cond.rs
         self.w5cp1_note_def(def); // game/w5c_post1.rs
+        self.w5cctrs_note_def(def); // game/w5c_ctrs.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5738,6 +5744,7 @@ impl Game {
                             Scope::W5cSmallYourAnyOf(subs) => {
                                 mine && creature && subs.iter().any(|s| self.w3ck_lord_subtype(id, s))
                             }
+                            Scope::W5cCtrs(c) => self.w5cctrs_scope(c, src, id), // game/w5c_ctrs.rs
                         };
                         if !applies {
                             // The condition only matters where the scope does; reading it anyway
@@ -5841,6 +5848,7 @@ impl Game {
                             Some(StaticCondition::W5cSmallCountAtLeast(c, n)) => {
                                 self.w3ca_scale(c, src, src) >= n
                             }
+                            Some(StaticCondition::W5cCtrs(c)) => self.w5cctrs_static(c, src), // game/w5c_ctrs.rs
                             Some(StaticCondition::LpPbDelirium) => {
                                 self.graveyard_card_types(so.controller) >= 4
                             }
@@ -9518,6 +9526,9 @@ impl Game {
         if self.w3ch.on && from == Zone::Battlefield && to != Zone::Battlefield {
             self.w3ch_left(id, to, last_controller); // game/w3c_h.rs
         }
+        if self.w5cctrs.on && self.w3ch.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w5cctrs_left(id, to, last_controller); // game/w5c_ctrs.rs
+        }
         if dies && !self.grpd.paragon.is_empty() {
             self.grpd_paragon_died(id, last_controller); // Serra Paragon's granted trigger (game/gr_pd.rs)
         }
@@ -10245,6 +10256,12 @@ impl Game {
                     self.instants_sorceries_cast[self.obj(id).controller] as i32
                 } else {
                     0
+                };
+                // Oath of Gideon (game/w5c_ctrs.rs): an additional loyalty counter.
+                let more = if self.w5cctrs.on {
+                    more + self.w5cctrs_walker_bonus(id)
+                } else {
+                    more
                 };
                 let l = (l - fewer + more).max(0);
                 let l = if l > 0 {
@@ -11496,6 +11513,7 @@ impl Game {
     fn player_has_hexproof(&self, p: PlayerId) -> bool {
         self.permanents(p).any(|x| self.def_of(x).player_hexproof)
             || (self.turn > 0 && self.player_hexproof_turn[p] == self.turn)
+            || (self.w5cctrs.on && self.w5cctrs_player_hexproof(p)) // Captain America (game/w5c_ctrs.rs)
     }
 
     /// Whether `t` is a legal target for `f` for an ability controlled by `controller` (CR 115).
@@ -23156,6 +23174,9 @@ impl Game {
         self.fire_source(id, When::PlusCountersPutOnThis);
         if self.w4cp910.on {
             self.w4cp910_plus_counters(id, n); // Shang-Chi (game/w4c_p910.rs)
+        }
+        if self.w5cctrs.on {
+            self.w5cctrs_plus_put(id, n); // game/w5c_ctrs.rs
         }
     }
 
@@ -36716,6 +36737,7 @@ impl Game {
             Effect::LaneW5cMeta(e) => self.w5cm_effect(item, legal, e),       // game/w5c_meta.rs
             Effect::LaneW5cCond(e) => self.w5ccond_effect(item, e),           // game/w5c_cond.rs
             Effect::LaneW5cPost1(e) => self.w5cp1_effect(item, legal, e),     // game/w5c_post1.rs
+            Effect::LaneW5cCtrs(e) => self.w5cctrs_effect(item, legal, e),    // game/w5c_ctrs.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40670,6 +40692,7 @@ impl Game {
                 !self.condition_holds(&inner, controller, source)
             }
             Some(Condition::W5cPost1(c)) => self.w5cp1_condition(*c, controller), // game/w5c_post1.rs
+            Some(Condition::W5cCtrs(c)) => self.w5cctrs_condition(*c),            // game/w5c_ctrs.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)

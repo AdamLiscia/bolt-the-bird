@@ -63,6 +63,12 @@ impl Game {
         } else {
             plus
         };
+        // Caradora, Heart of Alacria (game/w5c_ctrs.rs): a creature or Vehicle you control.
+        let plus = if with_plus && self.w5cctrs.on {
+            plus + self.w5cctrs_plus_one(id)
+        } else {
+            plus
+        };
         let n = (n + plus) * self.doubling(controller) * self.creature_counter_doubling(id);
         // Vorinclex, Monstrous Raider (lane T): doubled for its controller, halved for an opponent.
         self.vorinclex_scale(putter, n)
