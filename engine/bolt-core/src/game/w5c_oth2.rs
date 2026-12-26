@@ -38,6 +38,14 @@
 //! - The delayed destroy and sacrifice happen as the end step begins, with the engine's other
 //!   "at the beginning of the next end step" effects, not as triggers on the stack (the engine's
 //!   way for `sacrifice_at_end`).
+//! - "Draw two cards instead" (Mr. Spock) is applied in a fixed engine order against the other draw
+//!   replacements, not in the order the drawing player would choose (CR 616.1; the choice is
+//!   missing, as for Vnwxt's in lane post1): Notion Thief and Words of War are checked first
+//!   (`Game::draw_now`), and the replacement draws are drawn at once (`t9.no_defer`), so dredge and
+//!   Out of the Tombs are offered for the draw being replaced, not for each replacement draw.
+//! - Gomazoa: the creatures it's blocking are recorded as its ability is activated
+//!   (`W5cOth2State::tucks`), so they still go to their owners' libraries if Gomazoa has left the
+//!   battlefield by the time it resolves (its ruling; last known information).
 
 use super::*;
 
@@ -129,6 +137,10 @@ pub enum W5cOth2Effect {
     ExileThenControllerMayFetchBasic(u8),
 }
 
+/// A Gomazoa activation's record: (the source, its zone-change count, the creatures it was blocking
+/// with theirs).
+pub type W5cOth2Tuck = (ObjId, u32, Vec<(ObjId, u32)>);
+
 /// The lane's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W5cOth2State {
@@ -141,15 +153,46 @@ pub struct W5cOth2State {
     /// Tokens to sacrifice at the beginning of the end step on their player's next turn: (it, its
     /// zone-change count, the player, the turn it was made in).
     pub sacrifice_at_your_next_end: Vec<(ObjId, u32, PlayerId, u32)>,
+    /// Gomazoa activations on the stack, newest last: (the source, its zone-change count, the
+    /// creatures it was blocking with theirs), recorded as the ability is activated so the blocked
+    /// creatures still move if the source has left (last known information, Gomazoa's ruling).
+    pub tucks: Vec<W5cOth2Tuck>,
 }
 
 impl Game {
     /// Card `def` is in the game (`Game::note_def_gates`).
     pub(super) fn w5co2_note_def(&mut self, def: usize) {
         let d = &self.defs[def];
-        self.w5co2.on |= std::iter::once(d)
-            .chain(d.back.as_deref())
-            .any(|f| f.lp_pb.w5c_oth2.any());
+        self.w5co2.on |= std::iter::once(d).chain(d.back.as_deref()).any(|f| {
+            f.lp_pb.w5c_oth2.any()
+                || f.activated.iter().any(|a| {
+                    a.ability
+                        .effects
+                        .contains(&Effect::LaneW5cOth2(W5cOth2Effect::TuckSelfAndBlocked))
+                })
+        });
+    }
+
+    /// Ability `n` of `id` is being activated (`Game::activate`): a Gomazoa ability records the
+    /// creatures its source is blocking now.
+    pub(super) fn w5co2_activating(&mut self, id: ObjId, n: usize) {
+        let tuck = Effect::LaneW5cOth2(W5cOth2Effect::TuckSelfAndBlocked);
+        if !self.activated_of(id, n).ability.effects.contains(&tuck) {
+            return;
+        }
+        let blocked: Vec<(ObjId, u32)> = self
+            .combat
+            .as_ref()
+            .map(|c| {
+                c.blocks
+                    .iter()
+                    .filter(|&&(b, _)| b == id)
+                    .map(|&(_, a)| (a, self.obj(a).zcc))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let zcc = self.obj(id).zcc;
+        self.w5co2.tucks.push((id, zcc, blocked));
     }
 
     /// A turn began for `active` (`Game::begin_next_turn`).
@@ -255,6 +298,8 @@ impl Game {
 
     /// The end step began (`a` the active player): the delayed destroys and sacrifices.
     pub(super) fn w5co2_end_step(&mut self, a: PlayerId) {
+        // A Gomazoa activation countered or never resolved leaves its record (combat is over).
+        self.w5co2.tucks.clear();
         for (c, zcc) in std::mem::take(&mut self.w5co2.destroy_at_end) {
             let o = self.obj(c);
             if o.zcc == zcc && o.zone == Zone::Battlefield {
@@ -294,17 +339,38 @@ impl Game {
             }
             W5cOth2Effect::TuckSelfAndBlocked => {
                 let src = item.source;
+                // The record made as this ability was activated (the newest for this source: the
+                // stack resolves newest first).
+                let rec = self
+                    .w5co2
+                    .tucks
+                    .iter()
+                    .rposition(|t| t.0 == src)
+                    .map(|i| self.w5co2.tucks.remove(i));
                 let o = self.obj(src);
-                let here = o.zone == Zone::Battlefield && item.source_zcc.is_none_or(|z| z == o.zcc);
+                let zcc = rec.as_ref().map_or(o.zcc, |r| r.1);
+                let here = o.zone == Zone::Battlefield && o.zcc == zcc;
                 let mut moving: Vec<ObjId> = Vec::new();
                 if here {
                     moving.push(src);
+                }
+                // "each creature it's blocking": as it last existed on the battlefield if it has left
+                // (Gomazoa's ruling); the creatures it still blocks otherwise.
+                let mut blocked: Vec<(ObjId, u32)> = rec.map(|r| r.2).unwrap_or_default();
+                if here {
                     if let Some(c) = &self.combat {
+                        blocked.retain(|&(a, _)| c.blocks.contains(&(src, a)));
                         for &(b, a) in &c.blocks {
-                            if b == src && !moving.contains(&a) && self.obj(a).zone == Zone::Battlefield {
-                                moving.push(a);
+                            if b == src && !blocked.iter().any(|x| x.0 == a) {
+                                blocked.push((a, self.obj(a).zcc));
                             }
                         }
+                    }
+                }
+                for (a, z) in blocked {
+                    let x = self.obj(a);
+                    if x.zone == Zone::Battlefield && x.zcc == z && !moving.contains(&a) {
+                        moving.push(a);
                     }
                 }
                 let mut owners: Vec<PlayerId> = Vec::new();

@@ -576,33 +576,6 @@ fn light_years_exiles_and_its_controller_may_fetch_a_basic_to_hand() {
 }
 
 #[test]
-fn archenemys_charm_returns_two_creature_or_planeswalker_cards() {
-    supported("Archenemy's Charm");
-    let mut g = game_with(2, 3);
-    let bear = graveyard(&mut g, 0, "Grizzly Bears");
-    let pw = graveyard(&mut g, 0, "Garruk Wildspeaker");
-    let ench = graveyard(&mut g, 0, "Rancor");
-    let c = hand(&mut g, 0, "Archenemy's Charm");
-    let mut offered_enchantment = false;
-    cast_mode(&mut g, c, 1, |g: &Game| {
-        offered_enchantment |= g.legal_actions().contains(&Action::Target(Target::Object(ench)));
-        pick(vec![Target::Object(bear), Target::Object(pw)])(g)
-    });
-    assert!(!offered_enchantment);
-    assert_eq!(
-        (zone(&g, bear), zone(&g, pw), zone(&g, ench)),
-        (Zone::Hand, Zone::Hand, Zone::Graveyard)
-    );
-    // Mode 3: two counters and lifelink.
-    let mut g = game_with(2, 3);
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    let c = hand(&mut g, 0, "Archenemy's Charm");
-    cast_mode(&mut g, c, 2, pick(vec![Target::Object(bear)]));
-    assert_eq!(g.power(bear), 4);
-    assert!(g.keywords(bear).has(Keywords::LIFELINK));
-}
-
-#[test]
 fn broodheart_engine_returns_a_vehicle_card() {
     supported("Broodheart Engine");
     let mut g = game_with(2, 2);
@@ -667,6 +640,39 @@ fn gomazoa_tucks_itself_and_the_creature_it_blocks() {
 }
 
 #[test]
+fn gomazoa_still_tucks_what_it_blocked_if_it_leaves_in_response() {
+    let mut g = game_with(2, 1);
+    let goma = put(&mut g, 0, "Gomazoa");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let lib = library(&g, 1);
+    advance(&mut g, |g| {
+        g.active == 1 && matches!(g.pending, Pending::DeclareAttackers(_))
+    });
+    act(&mut g, Action::Attack(bear));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+    act(
+        &mut g,
+        Action::Block {
+            blocker: goma,
+            attacker: bear,
+        },
+    );
+    act(&mut g, Action::FinishBlocks);
+    advance(&mut g, |g| g.pending == Pending::Priority(0));
+    act(&mut g, Action::Activate(goma, 0));
+    // In response, seat 0 bolts its own Gomazoa (0/3): it dies before the ability resolves.
+    bolt(&mut g, Target::Object(goma));
+    assert_eq!(zone(&g, goma), Zone::Graveyard);
+    assert_eq!(
+        zone(&g, bear),
+        Zone::Library,
+        "the creature it was blocking still goes"
+    );
+    assert_eq!(library(&g, 1), lib - 1 + 1, "seat 1 drew for its turn");
+}
+
+#[test]
 fn duskmantle_seer_reveals_each_top_card_to_hand_for_life() {
     supported("Duskmantle Seer");
     let mut g = game_with(4, 1);
@@ -721,6 +727,42 @@ fn serra_avenger_cant_be_cast_in_your_first_three_turns() {
     assert!(!legal(&g, Action::Cast(c)), "your third turn");
     g.w5co2.turns[0] = 4;
     assert!(legal(&g, Action::Cast(c)), "your fourth turn");
+}
+
+/// Played from the game's first turn (Serra Avenger in seat 0's deck): seat 0 can't cast it on its
+/// first three turns and can on its fourth.
+#[test]
+fn serra_avenger_played_from_the_start() {
+    let mut deck = vec![cid("Plains"); 98];
+    deck.push(cid("Serra Avenger"));
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = vec![deck.as_slice(), plains.as_slice()];
+    let cmd: Vec<Vec<usize>> = vec![
+        vec![cid("Bello, Bard of the Brambles")],
+        vec![cid("Ms. Bumbleflower")],
+    ];
+    let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    g.auto_pass = false;
+    for _ in 0..3 {
+        put(&mut g, 0, "Plains");
+    }
+    g.start_turn(1, 0);
+    for (k, turn) in [1u32, 3, 5, 7].into_iter().enumerate() {
+        if turn > 1 {
+            turn_of(&mut g, turn, 0);
+        } else {
+            advance(&mut g, |g| {
+                g.step == Step::Main1 && g.pending == Pending::Priority(0)
+            });
+        }
+        let c = hand(&mut g, 0, "Serra Avenger");
+        assert_eq!(legal(&g, Action::Cast(c)), k == 3, "seat 0's turn {}", k + 1);
+    }
 }
 
 #[test]

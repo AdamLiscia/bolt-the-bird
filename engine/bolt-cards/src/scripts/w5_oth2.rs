@@ -202,31 +202,6 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![CREATURE_OR_SPACECRAFT], vec![lane(W5cOth2Effect::ExileThenControllerMayFetchBasic(0))]);
             },
         ),
-        // Two identical card slots are one "one or two targets" word (no card twice).
-        "Archenemy's Charm" => s(
-            &[
-                "Choose one —",
-                "\u{2022} Exile target creature or planeswalker.",
-                "\u{2022} Return one or two target creature and/or planeswalker cards from your graveyard to your hand.",
-                "\u{2022} Put two +1/+1 counters on target creature you control. It gains lifelink until end of turn.",
-            ],
-            |d, _| {
-                let card = your_card(W5cOth2Only::CreatureOrPlaneswalker);
-                let mut two = Ability::new(vec![card, card], vec![Effect::Bounce(0), Effect::Bounce(1)]);
-                two.min_targets = Some(1);
-                modes(
-                    d,
-                    vec![
-                        Ability::new(vec![CREATURE_OR_PLANESWALKER], vec![Effect::Exile(0)]),
-                        two,
-                        Ability::new(
-                            vec![YOUR_CREATURE],
-                            vec![Effect::Counters { slot: 0, n: 2 }, Effect::Grant { slot: 0, keywords: Keywords::LIFELINK }],
-                        ),
-                    ],
-                );
-            },
-        ),
         "Broodheart Engine" => s(
             &[
                 "At the beginning of your upkeep, surveil 1.",
@@ -403,7 +378,6 @@ pub const W5_OTH2_SCRIPTED: &[&str] = &[
     "Gravkill",
     "Embrace Oblivion",
     "70,000 Light-Years from Home",
-    "Archenemy's Charm",
     "Broodheart Engine",
     "Tractor Beam",
     "Gomazoa",

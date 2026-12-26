@@ -16787,6 +16787,9 @@ impl Game {
             return;
         }
         self.snapshot_activated(id, n);
+        if self.w5co2.on {
+            self.w5co2_activating(id, n); // Gomazoa (game/w5c_oth2.rs)
+        }
         let granted = self.activated_of(id, n).granted_to_attached;
         let extra = if granted {
             self.obj(id).attached_to.map(|(c, _)| c)
