@@ -399,6 +399,7 @@ fn no_other_card_turns_the_hooks_on() {
                 "Arcbound Reclaimer",
                 "Workhorse",
                 "Arcbound Mouser",
+                "Leatherhead, Swamp Stalker", // w5_stdm2
             ]
             .contains(&d.name.as_str())
         {
