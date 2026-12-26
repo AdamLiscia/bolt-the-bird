@@ -232,6 +232,8 @@ pub mod w5c_meta;
 pub mod w5c_cond;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
+// Push 5 core, lane mod1: Modern meta pieces (game/w5c_mod1.rs).
+pub mod w5c_mod1;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2790,6 +2792,8 @@ pub enum LpPbWhy {
     W5cMeta2(w5c_meta2::W5cMeta2Ask),
     /// Push 5 core, lane meta6 (game/w5c_meta6.rs).
     W5cMeta6(w5c_meta6::W5cMeta6Ask),
+    /// Push 5 core, lane mod1 (game/w5c_mod1.rs).
+    W5cMod1(w5c_mod1::W5cMod1Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3801,6 +3805,8 @@ pub struct Game {
     pub w5ccond: w5c_cond::W5cCondState,
     /// Push 5 core, lane post1's state (game/w5c_post1.rs).
     pub w5cp1: w5c_post1::W5cPost1State,
+    /// Push 5 core, lane mod1's state (game/w5c_mod1.rs).
+    pub w5cmod1: w5c_mod1::W5cMod1State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4339,6 +4345,7 @@ impl Game {
             w5cm: w5c_meta::W5cMetaState::default(),
             w5ccond: w5c_cond::W5cCondState::default(),
             w5cp1: w5c_post1::W5cPost1State::default(),
+            w5cmod1: w5c_mod1::W5cMod1State::default(),
         }
     }
 
@@ -4563,6 +4570,7 @@ impl Game {
         self.w5cm_note_def(def); // game/w5c_meta.rs
         self.w5ccond_note_def(def); // game/w5c_cond.rs
         self.w5cp1_note_def(def); // game/w5c_post1.rs
+        self.w5cmod1_note_def(def); // game/w5c_mod1.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8065,6 +8073,7 @@ impl Game {
             || self.s13_cast_only_as_sorcery(p) // Teferi, Time Raveler
             || self.lpj_cant_cast_in_combat(p) // Marisi, Breaker of the Coil (game/lp_j.rs)
             || self.lppb_one_spell_locked(p) // Rule of Law, Archon of Emeria (game/lp_pb.rs)
+            || (self.w5cmod1.on && self.w5cmod1_cast_locked(p)) // Irencrag Feat (game/w5c_mod1.rs)
             || self.active != p
                 && self
                     .permanents(self.active)
@@ -8646,6 +8655,9 @@ impl Game {
         if self.w5cm6.on {
             pinned.extend(self.w5cm6_pinned(viewer)); // looked at or revealed (game/w5c_meta6.rs)
         }
+        if self.w5cmod1.on {
+            pinned.extend(self.w5cmod1_pinned(viewer)); // chosen or looked at (game/w5c_mod1.rs)
+        }
         pinned.extend(self.w4cp3.cards()); // revealed or exiled face up (game/w4c_p3.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
@@ -8940,6 +8952,9 @@ impl Game {
         // Rest in Peace, Leyline of the Void (CR 614.1a; game/lp_pb.rs).
         if to == Zone::Graveyard && self.lppb.lock_seen && self.lppb_exiled_instead(id, owner) {
             to = Zone::Exile;
+        }
+        if to == Zone::Graveyard && self.w5cmod1.on && self.w5cmod1_exiled_instead(id) {
+            to = Zone::Exile; // Sanctifier en-Vec (game/w5c_mod1.rs)
         }
         if to == Zone::Graveyard && self.grpc.on && self.grpc11_exiled_instead(owner) {
             to = Zone::Exile; // Necrodominance (game/gr_pc11.rs)
@@ -9578,12 +9593,19 @@ impl Game {
             let owner = self.obj(id).owner;
             self.fire_opponents_of(owner, When::CardToOpponentsGraveyard, None);
             self.lpp_card_to_graveyard(id); // Duskmantle Guildmage's drain, Lazav (lane P)
-                                            // A melded permanent's other card comes from the battlefield too (lane X: from `Gone`).
+            if self.w5cmod1.on {
+                self.w5cmod1_to_graveyard(id); // Moonshadow (game/w5c_mod1.rs)
+            }
+            // A melded permanent's other card comes from the battlefield too (lane X: from `Gone`).
             if from != Zone::Battlefield && from != Zone::Gone && self.def_of(id).types.creature {
                 for q in self.seats() {
                     self.fire(q, When::CreatureCardToGraveyardNotFromBattlefield, None);
                 }
             }
+        }
+        if from == Zone::Graveyard && to != Zone::Graveyard && !self.is_token(id) && self.w5cmod1.on {
+            let owner = self.obj(id).owner;
+            self.w5cmod1_left_graveyard(id, owner); // Murktide Regent (game/w5c_mod1.rs)
         }
         if from == Zone::Graveyard
             && to != Zone::Graveyard
@@ -10135,6 +10157,11 @@ impl Game {
             let before = self.triggered.len();
             if self.types_of(id).artifact {
                 self.fire(c, When::ArtifactYouControlEnters, None);
+                if self.w5cmod1.on {
+                    // Ovalchase Daredevil, from the graveyard (game/w5c_mod1.rs).
+                    let when = When::LaneW5cMod1(w5c_mod1::W5cMod1When::GraveyardArtifactYouControlEnters);
+                    self.grpc7_fire_graveyard(c, when, None);
+                }
             } else {
                 self.fire(c, When::NonartifactPermanentYouControlEnters, None);
             }
@@ -10474,6 +10501,11 @@ impl Game {
             let arwen = self.s15_arwen_counters(id, controller); // game/s15.rs
             let lpq = self.lpq_enter_bonus(id, controller); // Master Biomancer, Custodi (game/lp_q.rs)
             let lppa = self.lppa_enter_bonus(id); // Academy Elite (game/lp_pa.rs)
+            let lppa = if self.w5cmod1.on {
+                lppa + self.w5cmod1_enter_bonus(id) // Murktide Regent (game/w5c_mod1.rs)
+            } else {
+                lppa
+            };
             let bonus = bonus + flat + non + chauffeur + arwen + lpq + lppa;
             // Counted enters-with counters (game/w3c_a.rs).
             let bonus = bonus + self.w3ca_enter_bonus(id, controller);
@@ -11102,7 +11134,8 @@ impl Game {
                         (self.def_of(c).must_attack
                             || forced
                             || self.is_goaded(c)
-                            || self.mpmb_must_attack(c))
+                            || self.mpmb_must_attack(c)
+                            || self.w5cmod1_must_attack(c)) // game/w5c_mod1.rs
                             && can_still
                     })
                 {
@@ -11658,6 +11691,9 @@ impl Game {
     fn filter_extras_ok(&self, f: &Filter, controller: PlayerId, id: ObjId) -> bool {
         if f.w5c_cond != w5c_cond::W5cCondCheck::None && !self.w5ccond_check(f.w5c_cond, controller, id) {
             return false; // game/w5c_cond.rs
+        }
+        if f.w5c_mod1 != w5c_mod1::W5cMod1Check::None && !self.w5cmod1_check(f.w5c_mod1, id) {
+            return false; // game/w5c_mod1.rs
         }
         if f.lppa_owner_poison_at_least > 0
             && self.players[self.obj(id).owner].poison < f.lppa_owner_poison_at_least
@@ -15856,6 +15892,9 @@ impl Game {
             self.w3cd_pay_loyalty_tax(p, id, n); // game/w3c_d.rs
             self.pay_loyalty(id, cost);
             self.push_item(item);
+            if self.w5cmod1.on {
+                self.w5cmod1_loyalty_activated(p); // Way of the Paradox (game/w5c_mod1.rs)
+            }
             self.give_priority(p);
         } else {
             self.choosing = Some(Choosing {
@@ -16410,6 +16449,8 @@ impl Game {
                 } else if a.exile_graveyard_card {
                     // Titans' Nest: any card in your graveyard.
                     let cards = self.players[p].graveyard.iter().copied().filter(|&c| c != id);
+                    // Salvage Titan's artifact cards only (game/w5c_mod1.rs).
+                    let cards = cards.filter(|&c| !self.w5cmod1.on || self.w5cmod1_graveyard_cost_ok(id, c));
                     // "Exile three cards from your graveyard": enough of them (game/w5c_meta6.rs).
                     let enough = !self.w5cm6.on || cards.clone().count() >= self.w5cm6_graveyard_need(id, n);
                     if enough {
@@ -21162,7 +21203,11 @@ impl Game {
         }
         let delved = std::mem::take(&mut self.obj_mut(card).delve);
         if delved > 0 {
+            let before = self.exile.len();
             self.exile_for_delve(p, card, delved);
+            if self.w5cmod1.on {
+                self.w5cmod1_delved(card, before); // Murktide Regent (game/w5c_mod1.rs)
+            }
         }
         // March of Swirling Mist (game/lp_c.rs): the blue cards exiled as its additional cost.
         self.lpc_exile_chosen_blue(card);
@@ -21260,6 +21305,9 @@ impl Game {
             };
             let mv = cost.mana_value() + cost.x as u32 * item.x as u32;
             self.w5cm_spell_cast(p, card, mv);
+        }
+        if self.w5cmod1.on {
+            self.w5cmod1_spell_cast(p, card); // Void Mirror (game/w5c_mod1.rs)
         }
         self.fire_spent_more_than_power(p, card);
         if noncreature {
@@ -22121,6 +22169,9 @@ impl Game {
             self.w3cd_note_ability_targets(&c.item); // game/w3c_d.rs
             if let Some((pw, cost)) = c.loyalty {
                 self.pay_loyalty(pw, cost);
+                if self.w5cmod1.on {
+                    self.w5cmod1_loyalty_activated(c.item.controller); // game/w5c_mod1.rs
+                }
             }
             if let Some((n, victim)) = c.pay {
                 if self.activated_of(c.item.source, n).less_per_target_color {
@@ -23593,6 +23644,7 @@ impl Game {
                     }
                     SearchFor::LpPaSnowLand => d.types.snow && d.types.land,
                     SearchFor::W5cSmallAnyOf(k) => k.matches(d), // game/w5c_small.rs
+                    SearchFor::W5cMod1(k) => k.matches(d),       // game/w5c_mod1.rs
                     SearchFor::LpPaSameNameAs(x) => d.name == self.def_of(x).name,
                     SearchFor::LpPaArtifactMvAtMostX
                     | SearchFor::LpPaSharesColorWithYourLegendaryCreature => {
@@ -36716,6 +36768,7 @@ impl Game {
             Effect::LaneW5cMeta(e) => self.w5cm_effect(item, legal, e),       // game/w5c_meta.rs
             Effect::LaneW5cCond(e) => self.w5ccond_effect(item, e),           // game/w5c_cond.rs
             Effect::LaneW5cPost1(e) => self.w5cp1_effect(item, legal, e),     // game/w5c_post1.rs
+            Effect::LaneW5cMod1(e) => self.w5cmod1_effect(item, legal, e),    // game/w5c_mod1.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;

@@ -324,6 +324,9 @@ pub struct Filter {
     /// Push 5 core, lane cond: one more check on the object, in `Game::filter_extras_ok`
     /// (game/w5c_cond.rs).
     pub w5c_cond: crate::game::w5c_cond::W5cCondCheck,
+    /// Push 5 core, lane mod1: one more check on the object, in `Game::filter_extras_ok`
+    /// (game/w5c_mod1.rs).
+    pub w5c_mod1: crate::game::w5c_mod1::W5cMod1Check,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -520,6 +523,7 @@ impl Filter {
         w4c_p910_first_targets_graveyard: false,
         w5c_meta5: crate::game::w5c_meta5::W5cMeta5Target::None,
         w5c_cond: crate::game::w5c_cond::W5cCondCheck::None,
+        w5c_mod1: crate::game::w5c_mod1::W5cMod1Check::None,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4242,6 +4246,8 @@ pub enum Effect {
     LaneW5cCond(crate::game::w5c_cond::W5cCondEffect),
     /// Push 5 core, lane post1: speed (game/w5c_post1.rs).
     LaneW5cPost1(crate::game::w5c_post1::W5cPost1Effect),
+    /// Push 5 core, lane mod1: Modern meta pieces (game/w5c_mod1.rs).
+    LaneW5cMod1(crate::game::w5c_mod1::W5cMod1Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4884,6 +4890,8 @@ pub enum SearchFor {
     GrPdArtifactMvExactly(u32),
     /// Push 5 core, lane small3: a card of any of these kinds ("up to two planeswalker cards").
     W5cSmallAnyOf(crate::game::w5c_small::W5cSmallKinds),
+    /// Push 5 core, lane mod1 (game/w5c_mod1.rs): "an instant card or a card with flash" ...
+    W5cMod1(crate::game::w5c_mod1::W5cMod1Search),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -6784,6 +6792,8 @@ pub enum When {
     LaneW5cMeta6(crate::game::w5c_meta6::W5cMeta6When),
     /// Push 5 core, lane meta1's triggers (game/w5c_meta.rs).
     LaneW5cMeta(crate::game::w5c_meta::W5cMetaWhen),
+    /// Push 5 core, lane mod1's triggers (game/w5c_mod1.rs).
+    LaneW5cMod1(crate::game::w5c_mod1::W5cMod1When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

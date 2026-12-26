@@ -620,7 +620,12 @@ fn every_lane_w5_meta4_card_is_supported() {
 #[test]
 fn only_lane_w5_meta4_cards_use_the_meta4_pieces() {
     let set = bolt_cards::set("CMD").unwrap();
-    let ours: Vec<&str> = bolt_cards::scripts::W5_META4_SCRIPTED.to_vec();
+    // Lane mod1 reuses the object costs (Silvergill Mentor, Salvage Titan).
+    let ours: Vec<&str> = bolt_cards::scripts::W5_META4_SCRIPTED
+        .iter()
+        .chain(bolt_cards::scripts::W5_MOD1_SCRIPTED)
+        .copied()
+        .collect();
     for d in set.defs.iter() {
         let uses = std::iter::once(d).chain(d.back.as_deref()).any(|f| {
             let text = format!(

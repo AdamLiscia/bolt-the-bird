@@ -913,7 +913,9 @@ fn only_lane_w5_meta6_cards_use_the_meta6_pieces() {
         });
         if uses {
             assert!(
-                mine.contains(&d.name.as_str()),
+                // Lane mod1 reuses "Exile N cards from your graveyard" (Salvage Titan).
+                mine.contains(&d.name.as_str())
+                    || bolt_cards::scripts::W5_MOD1_SCRIPTED.contains(&d.name.as_str()),
                 "{} uses lane meta6's pieces",
                 d.name
             );
