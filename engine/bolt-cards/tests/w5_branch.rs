@@ -581,7 +581,8 @@ fn moment_of_glory_counts_others_only_from_the_graveyard() {
 #[test]
 fn antiquities_on_the_loose_counts_spirits_only_off_flashback() {
     supported("Antiquities on the Loose");
-    let mut g = game_with(2, 4);
+    // Six of each basic: the payer may spend Plains on generic mana, and flashback needs {W}{W}.
+    let mut g = game_with(2, 6);
     let c = cast(&mut g, 0, "Antiquities on the Loose", first);
     let s = tokens(&g, 0, "Spirit");
     assert_eq!(s.len(), 2);
@@ -702,7 +703,8 @@ fn wakandan_royal_guard_doubles_for_another_hero() {
 #[test]
 fn ingenious_leonin_gives_a_cat_first_strike() {
     supported("Ingenious Leonin");
-    let mut g = game_with(2, 2);
+    // Six of each basic: two activations, each needing {W} after the payer's generic picks.
+    let mut g = game_with(2, 6);
     let leo = put(&mut g, 0, "Ingenious Leonin");
     let lions = put(&mut g, 0, "Savannah Lions");
     let bear = put(&mut g, 0, "Grizzly Bears");
