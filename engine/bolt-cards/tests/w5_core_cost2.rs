@@ -687,3 +687,87 @@ fn return_from_graveyard_with_a_counter_enters_with_it() {
     assert_eq!(g.objects[r.0 as usize].counters, 1);
     assert_eq!(g.power(r), 3);
 }
+
+#[test]
+fn no_to_waterbend_in_a_free_cast_window_keeps_the_window_open() {
+    let mut g = game_with(2, 1);
+    let expertise = sorcery(
+        "Test Expertise",
+        "{G}",
+        vec![],
+        vec![Effect::MayCastFromHandFree { max_mv: 5 }],
+    );
+    let expertise = made_up(&mut g, expertise);
+    let mut d = sorcery("Test Flow", "{U}", vec![], vec![draw(1)]);
+    d.lp_pb.w5c_cost2.waterbend = Some(W5cCost2Waterbend {
+        n: 1,
+        optional: false,
+    });
+    let flow = made_up(&mut g, d);
+    let f = g.add_card(0, flow, Zone::Hand);
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let e = g.add_card(0, expertise, Zone::Hand);
+    act(&mut g, Action::Cast(e));
+    while g.pending != Pending::FreeCast(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Cast(f));
+    assert!(asks_waterbend(&g));
+    act(&mut g, Action::No);
+    assert_eq!(g.pending, Pending::FreeCast(0), "the window stays open");
+    assert!(legal(&g, Action::Cast(f)));
+    let h = hand_size(&g, 0);
+    act(&mut g, Action::Cast(f));
+    act(&mut g, Action::Pick(b));
+    settle(&mut g);
+    assert!(tapped(&g, b));
+    assert_eq!(zone(&g, f), Zone::Graveyard);
+    assert_eq!(hand_size(&g, 0), h - 1 + 1);
+}
+
+#[test]
+fn a_helper_is_one_whose_mana_cant_pay_not_the_needed_colors_source() {
+    // Llanowar Elves makes the {G}; Beastcaller Savant's mana pays creature spells only, so it
+    // helps with the waterbend. Tapping the Elves to help would leave the {G} unpaid.
+    let mut g = game_with(2, 0);
+    let mut d = sorcery("Test Growth", "{G}", vec![], vec![draw(1)]);
+    d.lp_pb.w5c_cost2.waterbend = Some(W5cCost2Waterbend {
+        n: 1,
+        optional: false,
+    });
+    let growth = made_up(&mut g, d);
+    let c = g.add_card(0, growth, Zone::Hand);
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let savant = put(&mut g, 0, "Beastcaller Savant");
+    assert!(legal(&g, Action::Cast(c)));
+    act(&mut g, Action::Cast(c));
+    assert!(asks_waterbend(&g));
+    assert!(legal(&g, Action::Pick(savant)));
+    assert!(!legal(&g, Action::Pick(elves)), "its {{G}} is needed");
+    act(&mut g, Action::Pick(savant));
+    settle(&mut g);
+    assert!(tapped(&g, savant) && tapped(&g, elves));
+    assert_eq!(zone(&g, c), Zone::Graveyard);
+}
+
+#[test]
+fn a_sacrifice_cost_offers_only_victims_it_is_still_affordable_with() {
+    let mut g = game_with(2, 0);
+    let mut d = CardDef::creature("Test Grinder", "{1}", 1, 1, Keywords::NONE);
+    let mut a = activated("{2}", false, vec![], vec![draw(1)]);
+    a.w5c_cost2.sacrifice = Some(W5cCost2Sac::AnotherCreatureOrToken);
+    d.activated.push(a);
+    let def = made_up(&mut g, d);
+    let me = put_def(&mut g, 0, def);
+    put(&mut g, 0, "Forest");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    assert!(
+        legal(&g, Action::ActivateWith(me, 0, bears)),
+        "the Forest and the Elves pay {{2}}"
+    );
+    assert!(
+        !legal(&g, Action::ActivateWith(me, 0, elves)),
+        "the Elves can't pay once sacrificed"
+    );
+}

@@ -33,9 +33,9 @@
 //!   [`W5cCost2Act::exile_card`] ("Exile an artifact card from your graveyard", with
 //!   `Activated::exile_graveyard_card`).
 //!
-//! Caps: a free cast (cascade, "without paying its mana cost") pays a waterbend additional cost with
-//! mana only (no helpers are asked for there). Waterbend on an ability works for an ability whose
-//! mana is generic only.
+//! A free cast ("without paying its mana cost") still pays a waterbend additional cost, so it asks
+//! for helpers too; `No` there leaves the free-cast window open. Cap: waterbend on an ability works
+//! for an ability whose mana is generic only.
 
 use super::*;
 use crate::game::w3c_a::W3cAWhat;
@@ -208,31 +208,74 @@ impl Game {
         pay: PayFor,
         tapped: &[ObjId],
     ) -> bool {
-        let room = room.min(cost.generic) as usize;
-        if tapped.len() > room {
-            return false;
-        }
-        let mut g = self.clone();
-        for &h in tapped {
-            g.obj_mut(h).tapped = true;
-        }
-        let mut c = *cost;
-        c.generic -= tapped.len() as u8;
-        if g.can_pay_for(p, &c, exclude, pay) {
-            return true;
-        }
-        // More helpers: those that aren't mana sources first (tapping one never costs mana).
-        let sources: Vec<ObjId> = g.untapped_sources(p).into_iter().map(|e| e.0).collect();
-        let mut more = g.w5cc2_helpers(p, exclude, tapped);
-        more.sort_by_key(|x| sources.contains(x));
-        for &x in more.iter().take(room - tapped.len()) {
-            g.obj_mut(x).tapped = true;
-            c.generic -= 1;
-            if g.can_pay_for(p, &c, exclude, pay) {
+        let room = room.min(cost.generic);
+        let ok = |g: &Game, helpers: &[ObjId]| {
+            let mut h = g.clone();
+            for &x in helpers {
+                h.obj_mut(x).tapped = true;
+            }
+            let mut c = *cost;
+            c.generic -= helpers.len() as u8;
+            h.can_pay_for(p, &c, exclude, pay)
+        };
+        tapped.len() <= room as usize && self.w5cc2_search(p, exclude, tapped, room, cost, ok)
+    }
+
+    /// Whether some helpers added to `start` (at most `room` in all) let `ok` hold. Each next helper
+    /// is one that makes it hold now if there is one, else the least useful for mana: one that isn't
+    /// a mana source, then a source of no color `cost` needs, then the rest (so a needed color's
+    /// source stays free to pay it).
+    fn w5cc2_search(
+        &self,
+        p: PlayerId,
+        exclude: Option<ObjId>,
+        start: &[ObjId],
+        room: u8,
+        cost: &ManaCost,
+        ok: impl Fn(&Game, &[ObjId]) -> bool,
+    ) -> bool {
+        let sources = self.untapped_sources(p);
+        let needed = |k: usize| {
+            cost.colored[k] > 0
+                || cost.twobrid[k] > 0
+                || crate::mana::PAIRS
+                    .iter()
+                    .enumerate()
+                    .any(|(i, &(a, b))| cost.hybrid[i] > 0 && (a == k || b == k))
+        };
+        let key = |x: &ObjId| match sources.iter().find(|e| e.0 == *x) {
+            None => 0,
+            Some((_, m))
+                if !((0..5).any(|k| m.colors[k] && needed(k)) || (m.colorless && cost.colorless > 0)) =>
+            {
+                1
+            }
+            Some(_) => 2,
+        };
+        let mut chosen = start.to_vec();
+        loop {
+            if ok(self, &chosen) {
                 return true;
             }
+            if chosen.len() >= room as usize {
+                return false;
+            }
+            let mut more = self.w5cc2_helpers(p, exclude, &chosen);
+            if more.is_empty() {
+                return false;
+            }
+            more.sort_by_key(key);
+            let next = more
+                .iter()
+                .copied()
+                .find(|&x| {
+                    let mut t = chosen.clone();
+                    t.push(x);
+                    ok(self, &t)
+                })
+                .unwrap_or(more[0]);
+            chosen.push(next);
         }
-        false
     }
 
     /// The bill a waterbend is paid against: (the mana, how much of it helpers may pay, what can't
@@ -297,27 +340,25 @@ impl Game {
 
     /// `mode_affordable`: a waterbend spell's affordability, helpers counted (`None`: not one, or
     /// being paid for now). Priced as the engine prices any spell (`mode_affordable_now`), with
-    /// more and more helpers tapped and paying: those that aren't mana sources first.
+    /// helpers tapped and paying as [`Game::w5cc2_search`] picks them.
     pub(super) fn w5cc2_spell_affordable(&self, p: PlayerId, c: ObjId, mode: CastMode) -> Option<bool> {
         let n = self.w5cc2_spell_waterbend(c, mode)?;
         if self.obj(c).zone == Zone::Stack || self.w5cc2.paying.is_some() {
             return None;
         }
-        if self.mode_affordable_now(p, c, mode) {
-            return Some(true);
-        }
-        let sources: Vec<ObjId> = self.untapped_sources(p).into_iter().map(|e| e.0).collect();
-        let mut helpers = self.w5cc2_helpers(p, Some(c), &[]);
-        helpers.sort_by_key(|x| sources.contains(x));
-        helpers.truncate(n as usize);
-        Some((1..=helpers.len()).any(|k| {
-            let mut g = self.clone();
-            for &h in &helpers[..k] {
-                g.obj_mut(h).tapped = true;
+        let cost = self.spell_cost(p, c, mode, &[]);
+        let ok = |g: &Game, helpers: &[ObjId]| {
+            if helpers.is_empty() {
+                return g.mode_affordable_now(p, c, mode);
             }
-            g.w5cc2.paying = Some((WbFor::Spell(c, mode), helpers[..k].to_vec()));
-            g.mode_affordable_now(p, c, mode)
-        }))
+            let mut h = g.clone();
+            for &x in helpers {
+                h.obj_mut(x).tapped = true;
+            }
+            h.w5cc2.paying = Some((WbFor::Spell(c, mode), helpers.to_vec()));
+            h.mode_affordable_now(p, c, mode)
+        };
+        Some(self.w5cc2_search(p, Some(c), &[], n.min(cost.generic), &cost, ok))
     }
 
     /// `cast_modes`: an optional waterbend is paid by `Action::CastKicked`.
@@ -459,7 +500,13 @@ impl Game {
             Action::Yes => {}
             _ => {
                 self.w5cc2.asking = None;
-                self.give_priority(p); // not activated or cast: nothing was paid
+                // Not activated or cast: nothing was paid. A free-cast window stays open.
+                match w {
+                    WbFor::Spell(card, _) if self.obj(card).cast_free && self.free_casts.contains(&card) => {
+                        self.open_free_casts()
+                    }
+                    _ => self.give_priority(p),
+                }
                 return;
             }
         }
@@ -624,7 +671,16 @@ impl Game {
                 self.types_of(x).creature && self.keywords(x).has(Keywords::FLYING)
             }
             W5cCost2Check::Subtype(sub) => self.has_subtype(x, sub),
-            W5cCost2Check::PermanentManaValue(n) => self.def_of(x).cost.mana_value() == n,
+            // Its mana value as it is now: a copy's, none for a face-down or eternalized one.
+            W5cCost2Check::PermanentManaValue(n) => {
+                let o = self.obj(x);
+                let mv = if o.face_down || o.eternalized {
+                    0
+                } else {
+                    self.def_of(x).cost.mana_value()
+                };
+                mv == n
+            }
         }
     }
 
@@ -675,9 +731,14 @@ impl Game {
                     W5cCost2Sac::AnotherEnchantment => x != id && t.enchantment,
                 }
             };
+            // Only victims the activation is still affordable with (its mana kept from them).
+            let affordable = |x: ObjId| {
+                let (cost, exclude, source, _) = self.activation_bill(p, id, a, Some(x), 0, None);
+                self.can_pay_for(p, &cost, exclude, PayFor::Ability(source))
+            };
             v.extend(
                 self.permanents(p)
-                    .filter(|&x| ok(x) && !self.cant_be_sacrificed(x))
+                    .filter(|&x| ok(x) && !self.cant_be_sacrificed(x) && affordable(x))
                     .map(|x| Action::ActivateWith(id, n, x)),
             );
             return true;
