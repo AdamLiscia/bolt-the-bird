@@ -232,6 +232,8 @@ pub mod w5c_meta;
 pub mod w5c_cond;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
+// Push 5 core, round 2, lane oth5: protection, reveal/search pieces, type changes (game/w5c_oth5.rs).
+pub mod w5c_oth5;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2790,6 +2792,8 @@ pub enum LpPbWhy {
     W5cMeta2(w5c_meta2::W5cMeta2Ask),
     /// Push 5 core, lane meta6 (game/w5c_meta6.rs).
     W5cMeta6(w5c_meta6::W5cMeta6Ask),
+    /// Push 5 core, round 2, lane oth5 (game/w5c_oth5.rs).
+    W5cOth5(w5c_oth5::W5cOth5Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3801,6 +3805,8 @@ pub struct Game {
     pub w5ccond: w5c_cond::W5cCondState,
     /// Push 5 core, lane post1's state (game/w5c_post1.rs).
     pub w5cp1: w5c_post1::W5cPost1State,
+    /// Push 5 core, round 2, lane oth5's state (game/w5c_oth5.rs).
+    pub w5co5: w5c_oth5::W5cOth5State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4339,6 +4345,7 @@ impl Game {
             w5cm: w5c_meta::W5cMetaState::default(),
             w5ccond: w5c_cond::W5cCondState::default(),
             w5cp1: w5c_post1::W5cPost1State::default(),
+            w5co5: w5c_oth5::W5cOth5State::default(),
         }
     }
 
@@ -4563,6 +4570,7 @@ impl Game {
         self.w5cm_note_def(def); // game/w5c_meta.rs
         self.w5ccond_note_def(def); // game/w5c_cond.rs
         self.w5cp1_note_def(def); // game/w5c_post1.rs
+        self.w5co5_note_def(def); // game/w5c_oth5.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5871,6 +5879,7 @@ impl Game {
                             ) => self.lpv_condition(c, so.controller),
                             // Keen-Eyed Curator (game/w5c_meta.rs)
                             Some(StaticCondition::W5cMeta(c)) => self.w5cm_static_condition(c, src),
+                            Some(StaticCondition::W5cOth5(w)) => self.w5co5_while(w, src), // game/w5c_oth5.rs
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -6162,6 +6171,9 @@ impl Game {
     /// `protected_from`, with `spare`: `source` is an Aura or Equipment attached to `id`, and the
     /// chosen-color grants that don't remove it are left out (CR 702.16d; game/lp_e.rs).
     fn protected_from_but(&self, id: ObjId, source: ObjId, spare: bool) -> bool {
+        if self.w5co5.on && self.w5co5_protected(id, source) {
+            return true; // protection from creatures / multicolored / your opponents (game/w5c_oth5.rs)
+        }
         if self.w3cc.watch && self.w3cc_spell_protected(id, source) {
             return true; // Sword of Wealth and Power (game/w3c_c.rs)
         }
@@ -23593,6 +23605,7 @@ impl Game {
                     }
                     SearchFor::LpPaSnowLand => d.types.snow && d.types.land,
                     SearchFor::W5cSmallAnyOf(k) => k.matches(d), // game/w5c_small.rs
+                    SearchFor::W5cOth5(k) => k.matches(d),       // game/w5c_oth5.rs
                     SearchFor::LpPaSameNameAs(x) => d.name == self.def_of(x).name,
                     SearchFor::LpPaArtifactMvAtMostX
                     | SearchFor::LpPaSharesColorWithYourLegendaryCreature => {
@@ -36716,6 +36729,7 @@ impl Game {
             Effect::LaneW5cMeta(e) => self.w5cm_effect(item, legal, e),       // game/w5c_meta.rs
             Effect::LaneW5cCond(e) => self.w5ccond_effect(item, e),           // game/w5c_cond.rs
             Effect::LaneW5cPost1(e) => self.w5cp1_effect(item, legal, e),     // game/w5c_post1.rs
+            Effect::LaneW5cOth5(e) => self.w5co5_effect(item, legal, e),      // game/w5c_oth5.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
