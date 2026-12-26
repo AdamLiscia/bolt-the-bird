@@ -428,7 +428,11 @@ fn only_lane_meta1_cards_use_the_pieces() {
     for d in cmd.defs.iter() {
         buf.clear();
         let _ = write!(buf, "{d:?}");
-        if buf.contains("W5cMeta") {
+        // "W5cMeta" not followed by a digit: lanes meta2..meta6 (W5cMeta2..) have their own guards.
+        let uses = buf
+            .match_indices("W5cMeta")
+            .any(|(i, m)| !buf[i + m.len()..].starts_with(|c: char| c.is_ascii_digit()));
+        if uses {
             users.push(d.name.clone());
         }
     }
