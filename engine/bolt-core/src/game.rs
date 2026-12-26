@@ -232,6 +232,8 @@ pub mod w5c_meta;
 pub mod w5c_cond;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
+// Push 5 core, lane oth3: restricted and kept mana, target checks (game/w5c_oth3.rs).
+pub mod w5c_oth3;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3801,6 +3803,8 @@ pub struct Game {
     pub w5ccond: w5c_cond::W5cCondState,
     /// Push 5 core, lane post1's state (game/w5c_post1.rs).
     pub w5cp1: w5c_post1::W5cPost1State,
+    /// Push 5 core, lane oth3's state (game/w5c_oth3.rs).
+    pub w5co3: w5c_oth3::W5cOth3State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4339,6 +4343,7 @@ impl Game {
             w5cm: w5c_meta::W5cMetaState::default(),
             w5ccond: w5c_cond::W5cCondState::default(),
             w5cp1: w5c_post1::W5cPost1State::default(),
+            w5co3: w5c_oth3::W5cOth3State::default(),
         }
     }
 
@@ -11673,6 +11678,9 @@ impl Game {
         if f.w5c_meta3 != w5c_meta3::W5cMeta3Only::Any && !self.w5cm3_target_ok(f.w5c_meta3, id) {
             return false; // game/w5c_meta3.rs
         }
+        if f.w5c_oth3 != w5c_oth3::W5cOth3Only::Any && !self.w5co3_target_ok(f.w5c_oth3, id) {
+            return false; // game/w5c_oth3.rs
+        }
         if f.loyalty_ability && !self.lpw_loyalty_ability_on_stack(id) {
             return false; // Verdant Command (game/lp_w.rs)
         }
@@ -15916,6 +15924,8 @@ impl Game {
                 | Effect::AddManaAnyColorsX
                 // Restricted mana is still mana (CR 605.1a, 106.6): game/restricted_mana.rs.
                 | Effect::AddRestrictedMana { .. }
+                // Push 5 core, lane oth3's restricted and kept mana (game/w5c_oth3.rs).
+                | Effect::LaneW5cOth3(_)
                 // Pool-grow r13: Mudflat Village (game/grow13.rs).
                 | Effect::LaneLpPb(crate::effect::LpPbEffect::G13(crate::effect::G13Effect::AddBlackForCreatures))
                 // Pool-grow r5: Helga, Skittish Seer (game/grow5.rs).
@@ -23232,6 +23242,7 @@ impl Game {
             Pick::LpPaSubtypeCreature(sub) => d.types.creature && d.subtypes.iter().any(|s| s == sub), // Ureni
             Pick::W5cSmallCreature => d.types.creature, // game/w5c_small.rs
             Pick::W5cSmallAnyOf(k) => k.matches(d),     // game/w5c_small.rs
+            Pick::W5cOth3LandOrX => d.types.land || d.cost.x > 0, // game/w5c_oth3.rs
             // A changeling card is every creature type, Avatar included (CR 702.73a; game/w5c_meta2.rs).
             Pick::W5cMeta2NonAvatarCreatureOrPlaneswalker => {
                 (d.types.creature && !d.changeling && !d.subtypes.iter().any(|s| s == "Avatar"))
@@ -26146,6 +26157,13 @@ impl Game {
             }
             return;
         }
+        if self.w5co3.asked.is_some() && self.w5co3_answered(p, &d, a) {
+            // A color of restricted or kept mana (game/w5c_oth3.rs).
+            if self.decision.is_none() {
+                self.continue_resolving();
+            }
+            return;
+        }
         if self.w4cmass.asked.is_some() && self.w4cmass_chosen(&d, a) {
             // A creature type or color chosen as a mass effect resolves (game/w4c_mass.rs).
             if self.decision.is_none() {
@@ -26759,6 +26777,23 @@ impl Game {
                         return;
                     }
                 }
+                // "You may reveal up to two ... and put them into your hand" (game/w5c_oth3.rs): the
+                // second, optional pick from the rest.
+                if rest == Some(LookRest::W5cOth3BottomRandomUpToTwo)
+                    && chosen.is_some()
+                    && !others.is_empty()
+                {
+                    self.ask(
+                        p,
+                        Decision::LookPick {
+                            cards: others,
+                            pick,
+                            to,
+                            rest: Some(LookRest::BottomRandom),
+                        },
+                    );
+                    return;
+                }
                 // "Put two of those cards into your hand" (game/w5c_meta5.rs): the second pick.
                 if rest == Some(LookRest::W5cMeta5BottomRandomTakeTwo)
                     && chosen.is_some()
@@ -26813,7 +26848,8 @@ impl Game {
                     Some(
                         LookRest::BottomRandom
                         | LookRest::W5cMeta5BottomRandomTakeOne
-                        | LookRest::W5cMeta5BottomRandomTakeTwo,
+                        | LookRest::W5cMeta5BottomRandomTakeTwo
+                        | LookRest::W5cOth3BottomRandomUpToTwo,
                     ) => {
                         self.rng.shuffle(&mut others);
                         let lib = &mut self.players[p].library;
@@ -36716,6 +36752,7 @@ impl Game {
             Effect::LaneW5cMeta(e) => self.w5cm_effect(item, legal, e),       // game/w5c_meta.rs
             Effect::LaneW5cCond(e) => self.w5ccond_effect(item, e),           // game/w5c_cond.rs
             Effect::LaneW5cPost1(e) => self.w5cp1_effect(item, legal, e),     // game/w5c_post1.rs
+            Effect::LaneW5cOth3(e) => self.w5co3_effect(item, e),             // game/w5c_oth3.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;

@@ -56,6 +56,8 @@ impl Game {
                 let d = self.def_of(c);
                 d.types.creature && (d.cost.mana_value() >= 4 || d.cost.x > 0)
             }
+            // Push 5 core, lane oth3 (game/w5c_oth3.rs).
+            (RestrictedManaUse::W5cOth3(u), spell) => self.w5co3_mana_ok(u, spell),
             _ => false,
         }
     }
@@ -86,7 +88,9 @@ impl Game {
             for (k, pips) in cost.twobrid.iter_mut().enumerate() {
                 take(pips, mask[k]);
             }
-            take(&mut cost.generic, true);
+            // Lane oth3's colorless restricted mana pays {C} pips (no other entry has no color).
+            take(&mut cost.colorless, mask == [false; 5]);
+            take(&mut cost.generic, !Game::w5co3_no_generic(e.1)); // game/w5c_oth3.rs
             used[i] = e.3 - left;
         }
         used

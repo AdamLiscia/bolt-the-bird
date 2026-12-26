@@ -164,7 +164,7 @@ impl Game {
     }
 
     /// Mana that stays until end of turn (CR 106.4's exception, as Birgi's).
-    fn g9_add_kept(&mut self, p: PlayerId, m: ManaSource, n: u32) {
+    pub(super) fn g9_add_kept(&mut self, p: PlayerId, m: ManaSource, n: u32) {
         if n == 0 {
             return;
         }
