@@ -232,6 +232,8 @@ pub mod w5c_meta;
 pub mod w5c_cond;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
+// Push 5 core, lane kwt1: dilemmas, an enduring story, new trigger shapes (game/w5c_kwt1.rs).
+pub mod w5c_kwt1;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3801,6 +3803,8 @@ pub struct Game {
     pub w5ccond: w5c_cond::W5cCondState,
     /// Push 5 core, lane post1's state (game/w5c_post1.rs).
     pub w5cp1: w5c_post1::W5cPost1State,
+    /// Push 5 core, lane kwt1's state (game/w5c_kwt1.rs).
+    pub w5ckw: w5c_kwt1::W5cKwt1State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4339,6 +4343,7 @@ impl Game {
             w5cm: w5c_meta::W5cMetaState::default(),
             w5ccond: w5c_cond::W5cCondState::default(),
             w5cp1: w5c_post1::W5cPost1State::default(),
+            w5ckw: w5c_kwt1::W5cKwt1State::default(),
         }
     }
 
@@ -4376,6 +4381,9 @@ impl Game {
         });
         for a in lone {
             self.fire_source(a, When::AttacksAndIsntBlocked);
+        }
+        if self.w5ckw.on {
+            self.w5ckw_unblocked(); // Guiltfeeder (game/w5c_kwt1.rs)
         }
         let unblocked: Vec<ObjId> = self.combat.as_ref().map_or(Vec::new(), |c| {
             c.attackers
@@ -4563,6 +4571,7 @@ impl Game {
         self.w5cm_note_def(def); // game/w5c_meta.rs
         self.w5ccond_note_def(def); // game/w5c_cond.rs
         self.w5cp1_note_def(def); // game/w5c_post1.rs
+        self.w5ckw_note_def(def); // game/w5c_kwt1.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5871,6 +5880,8 @@ impl Game {
                             ) => self.lpv_condition(c, so.controller),
                             // Keen-Eyed Curator (game/w5c_meta.rs)
                             Some(StaticCondition::W5cMeta(c)) => self.w5cm_static_condition(c, src),
+                            // Storied (game/w5c_kwt1.rs)
+                            Some(StaticCondition::W5cKwt1EnduringStory) => self.w5ckw_story(so.controller),
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -10127,6 +10138,9 @@ impl Game {
             self.fire(c, When::AnotherPermanentYouControlEnters, Some(id));
             for t in &mut self.triggered[entering..] {
                 t.extra = Some(id); // the entering permanent (Kodama of the East Tree)
+            }
+            if self.w5ckw.on {
+                self.w5ckw_entered(id); // game/w5c_kwt1.rs
             }
             if self.types_of(id).creature || self.types_of(id).artifact {
                 self.fire(c, When::AnotherCreatureOrArtifactYouControlEnters, Some(id));
@@ -15776,7 +15790,10 @@ impl Game {
             self.w4cp910_activated(controller, id, None); // game/w4c_p910.rs
         }
         self.fire_you_activate(controller, id); // a loyalty ability is activated too
-                                                // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
+        if self.w5ckw.on {
+            self.w5ckw_loyalty_activated(controller, id, cost); // game/w5c_kwt1.rs
+        }
+        // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
         let cost = if cost > 0 {
             let c = (cost + self.s16_laezel_plus(controller, id)) * self.doubling(self.obj(id).controller); // Lae'zel
             self.vorinclex_scale(self.obj(id).controller, c) // lane T: Vorinclex
@@ -21547,6 +21564,9 @@ impl Game {
         if self.w5cm3.on {
             self.w5cm3_spell_cast(p, spell_mv); // Eidolon of the Great Revel (game/w5c_meta3.rs)
         }
+        if self.w5ckw.on {
+            self.w5ckw_spell_cast(p, card, &item, spell_mv, !noncreature); // dilemmas, casts (game/w5c_kwt1.rs)
+        }
         // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
         let spent = self.obj(card).mana_spent;
         let mut i = before;
@@ -22470,6 +22490,11 @@ impl Game {
                     .chain(tarrasque)
                     .chain(rith)
                     .chain(self.g9_granted_ward(id))
+                    .chain(if self.w5ckw.on {
+                        self.w5ckw_granted_ward(id) // Thorin Oakenshield (game/w5c_kwt1.rs)
+                    } else {
+                        Vec::new()
+                    })
                 // Giant Ankheg (game/grow9.rs)
                 {
                     // Codsworth: commanders' ward (game/lp_f.rs)
@@ -26347,8 +26372,12 @@ impl Game {
                 let zcc = self.obj(item.source).zcc;
                 self.modes_chosen_ever.push((item.source, zcc, m));
             }
+            let chooser = item.controller;
             self.triggered.insert(0, item);
             self.triggered_scanned += 1; // already looked at by Roaming Throne
+            if self.w5ckw.on {
+                self.w5ckw_trigger_mode_chosen(chooser); // a dilemma (game/w5c_kwt1.rs)
+            }
             self.give_priority(then);
             return;
         }
@@ -29560,6 +29589,11 @@ impl Game {
             })
             .sum::<u32>()
             + self.lptax_attack_generic(defender) // Archangel of Tithes (game/lp_tax.rs)
+            + if self.w5ckw.on {
+                self.w5ckw_attack_tax(defender, at_planeswalker) // Dáin (game/w5c_kwt1.rs)
+            } else {
+                0
+            }
     }
 
     /// Professor Onyx's −8: the next of `left` more rounds for `p` (asked only with a card in hand).
@@ -36716,6 +36750,7 @@ impl Game {
             Effect::LaneW5cMeta(e) => self.w5cm_effect(item, legal, e),       // game/w5c_meta.rs
             Effect::LaneW5cCond(e) => self.w5ccond_effect(item, e),           // game/w5c_cond.rs
             Effect::LaneW5cPost1(e) => self.w5cp1_effect(item, legal, e),     // game/w5c_post1.rs
+            Effect::LaneW5cKwt1(e) => self.w5ckw_effect(item, legal, e),      // game/w5c_kwt1.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40670,6 +40705,7 @@ impl Game {
                 !self.condition_holds(&inner, controller, source)
             }
             Some(Condition::W5cPost1(c)) => self.w5cp1_condition(*c, controller), // game/w5c_post1.rs
+            Some(Condition::W5cKwt1(c)) => self.w5ckw_condition(*c, controller),  // game/w5c_kwt1.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
@@ -41906,6 +41942,8 @@ impl Game {
                         // Wall of Stolen Identity (game/w3c_c.rs)
                     } else if self.w5cm3.on && self.w5cm3_choked(id) {
                         // Choke (game/w5c_meta3.rs)
+                    } else if self.w5ckw.on && self.w5ckw_held(id) {
+                        // Bombur, Gentle Dreamer (game/w5c_kwt1.rs)
                     } else if self.obj(id).stun > 0 && self.obj(id).tapped {
                         self.obj_mut(id).stun -= 1; // CR 122.1d: a stun counter is removed instead
                     } else if !self.def_of(id).doesnt_untap
@@ -42868,6 +42906,9 @@ impl Game {
             }
         }
         self.mppa_combat_damage(&hit_player, mp_before); // multiplayer (game/mp_pa.rs)
+        if self.w5ckw.on {
+            self.w5ckw_combat_hits(&hit_whom); // Keeper of Fables (game/w5c_kwt1.rs)
+        }
         for p in hitters {
             self.fire(p, When::YourCreaturesDealCombatDamageToPlayer, None);
             // Lane T: "one or more creatures an opponent controls deal combat damage to you".
@@ -43926,6 +43967,9 @@ impl Game {
                 {
                     self.city_blessing[p] = true;
                 }
+            }
+            if self.w5ckw.on {
+                self.w5ckw_storied(); // storied, as ascend (game/w5c_kwt1.rs)
             }
             let mut dies = Vec::new();
             for &id in &self.battlefield {
