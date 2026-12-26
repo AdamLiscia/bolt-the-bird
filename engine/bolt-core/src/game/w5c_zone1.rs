@@ -23,7 +23,7 @@
 //!   the source's power, the number of attacking creatures, or an odd mana value; "if you don't cast
 //!   it, draw a card". A pass casts nothing.
 //! - **Exiled cards to play** ([`W5cZone1Effect::ExileThatPlayersTopGainLifeCastAnyColor`]: Daxos;
-//!   [`W5cZone1Effect::ExileUntilNonlandPlayThisTurn`]: Exploratory Mission).
+//!   [`W5cZone1Effect::ExileTopUntilNonlandPlayThisTurn`]: Exploratory Mission).
 //! - **"If ..." for the rest of an effect** ([`W5cZone1Effect::OnlyIf`]): "if this spell was cast
 //!   from your hand", "if this has N or more quest counters on it".
 //! - **"Can't be blocked by creatures with power N or greater"**
@@ -158,14 +158,17 @@ pub enum W5cZone1Effect {
     ExileThatPlayersTopGainLifeCastAnyColor,
     /// "Exile cards from the top of your library until you exile a nonland card. You may play that
     /// card this turn." (Exploratory Mission)
-    ExileUntilNonlandPlayThisTurn,
+    ExileTopUntilNonlandPlayThisTurn,
     /// The rest of the effects happen only if this holds as it resolves.
     OnlyIf(W5cZ1If),
     /// "They lose life equal to its mana value": the player the trigger is about loses its amount.
     ThatPlayerLosesAmount,
-    /// "Exile target nonland permanent [in this slot] and the top card of your library. For each of
-    /// those cards, its owner may play it until the end of their next turn." (Suspend Aggression)
-    ExileSlotAndTopOwnersPlayUntilTheirNextTurn(u8),
+    /// "Exile target nonland permanent [in this slot] ... its owner may play it until the end of their
+    /// next turn." (Suspend Aggression, with [`Self::ExileYourTopOwnerPlaysUntilTheirNextTurn`])
+    ExileSlotOwnerPlaysUntilTheirNextTurn(u8),
+    /// "... and the top card of your library. For each of those cards, its owner may play it until
+    /// the end of their next turn."
+    ExileYourTopOwnerPlaysUntilTheirNextTurn,
 }
 
 /// A once-each-turn permission being used: the card, its zone-change count, the permanent and its
@@ -552,7 +555,7 @@ impl Game {
                 o.playable_cast_only = true;
                 o.any_color_mana = true;
             }
-            W5cZone1Effect::ExileUntilNonlandPlayThisTurn => {
+            W5cZone1Effect::ExileTopUntilNonlandPlayThisTurn => {
                 while let Some(&c) = self.players[p].library.last() {
                     self.move_to(c, Zone::Exile);
                     if self.obj(c).zone != Zone::Exile {
@@ -571,19 +574,18 @@ impl Game {
                     self.lose_life(q, item.amount);
                 }
             }
-            W5cZone1Effect::ExileSlotAndTopOwnersPlayUntilTheirNextTurn(slot) => {
-                let mut cards = Vec::new();
-                if let Some(c) = Game::slot_object(item, legal, slot) {
+            W5cZone1Effect::ExileSlotOwnerPlaysUntilTheirNextTurn(_)
+            | W5cZone1Effect::ExileYourTopOwnerPlaysUntilTheirNextTurn => {
+                let card = match e {
+                    W5cZone1Effect::ExileSlotOwnerPlaysUntilTheirNextTurn(slot) => {
+                        Game::slot_object(item, legal, slot)
+                    }
+                    _ => self.players[p].library.last().copied(),
+                };
+                if let Some(c) = card {
                     self.move_to(c, Zone::Exile);
-                    cards.push(c);
-                }
-                if let Some(&c) = self.players[p].library.last() {
-                    self.move_to(c, Zone::Exile);
-                    cards.push(c);
-                }
-                for c in cards {
                     if self.obj(c).zone != Zone::Exile {
-                        continue; // a token ceased to exist
+                        return; // a token ceased to exist
                     }
                     let owner = self.obj(c).owner;
                     let until = self.next_turn_of(owner);

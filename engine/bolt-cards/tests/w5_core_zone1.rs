@@ -408,7 +408,7 @@ fn daxos_exile_gains_life_and_permits_a_cast_only() {
 #[test]
 fn exile_until_nonland_permits_that_card_this_turn() {
     let mut g = game_with(2, 1);
-    let s = sorcery(&mut g, W5cZone1Effect::ExileUntilNonlandPlayThisTurn);
+    let s = sorcery(&mut g, W5cZone1Effect::ExileTopUntilNonlandPlayThisTurn);
     let bolt = top(&mut g, 0, "Lightning Bolt");
     let a = top(&mut g, 0, "Plains");
     let b = top(&mut g, 0, "Island");

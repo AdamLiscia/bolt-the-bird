@@ -200,7 +200,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let fx = vec![
                     Effect::QuestCounterSelf,
-                    lane(W5cZone1Effect::ExileUntilNonlandPlayThisTurn),
+                    lane(W5cZone1Effect::ExileTopUntilNonlandPlayThisTurn),
                     lane(W5cZone1Effect::OnlyIf(W5cZ1If::SourceQuestAtLeast(5))),
                     Effect::AddMana { color: Color::Red, n: 2 },
                 ];
@@ -313,8 +313,9 @@ pub fn script(name: &str) -> Option<Script> {
                     nonland_permanents: true,
                     ..Filter::ANY
                 };
-                let e = lane(W5cZone1Effect::ExileSlotAndTopOwnersPlayUntilTheirNextTurn(0));
-                spell(d, vec![nonland], vec![e]);
+                let target = lane(W5cZone1Effect::ExileSlotOwnerPlaysUntilTheirNextTurn(0));
+                let top = lane(W5cZone1Effect::ExileYourTopOwnerPlaysUntilTheirNextTurn);
+                spell(d, vec![nonland], vec![target, top]);
             },
         ),
         _ => None,
