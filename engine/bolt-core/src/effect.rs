@@ -4319,6 +4319,8 @@ pub enum Effect {
     LaneW5cZone1(crate::game::w5c_zone1::W5cZone1Effect),
     /// Push 5 core, lane branch: "if ..., otherwise", optional sacrifices (game/w5c_branch.rs).
     LaneW5cBranch(crate::game::w5c_branch::W5cBranchEffect),
+    /// Push 5 core, lane kwt1 (game/w5c_kwt1.rs).
+    LaneW5cKwt1(crate::game::w5c_kwt1::W5cKwt1Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5363,6 +5365,8 @@ pub enum StaticCondition {
     W5cOth4OtherCreatureEntered,
     /// Push 5 core, round 2, lane oth5: "as long as it's attacking" (game/w5c_oth5.rs).
     W5cOth5(crate::game::w5c_oth5::W5cOth5While),
+    /// Push 5 core, lane kwt1: you have an enduring story (game/w5c_kwt1.rs).
+    W5cKwt1EnduringStory,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -5842,6 +5846,8 @@ pub enum Condition {
     /// Push 5 core, lane branch: what happened this turn, the source spell, the top card
     /// (game/w5c_branch.rs).
     W5cBranch(crate::game::w5c_branch::W5cBranchIf),
+    /// Push 5 core, lane kwt1: dilemmas, an enduring story (game/w5c_kwt1.rs).
+    W5cKwt1(crate::game::w5c_kwt1::W5cKwt1Cond),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6946,6 +6952,8 @@ pub enum When {
     LaneW5cKwt2(crate::game::w5c_kwt2::W5cKwt2When),
     /// Push 5 core, lane zone1 (game/w5c_zone1.rs).
     LaneW5cZone1(crate::game::w5c_zone1::W5cZone1When),
+    /// Push 5 core, lane kwt1: new trigger shapes (game/w5c_kwt1.rs).
+    LaneW5cKwt1(crate::game::w5c_kwt1::W5cKwt1When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

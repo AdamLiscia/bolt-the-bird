@@ -273,6 +273,8 @@ pub mod w5c_copy;
 pub mod w5c_kwt2;
 // Push 5 core, lane zone1: casting from a hand, library, graveyard or exile (game/w5c_zone1.rs).
 pub mod w5c_zone1;
+// Push 5 core, lane kwt1: dilemmas, an enduring story, new trigger shapes (game/w5c_kwt1.rs).
+pub mod w5c_kwt1;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3896,6 +3898,8 @@ pub struct Game {
     pub w5ckwt2: w5c_kwt2::W5cKwt2State,
     /// Push 5 core, lane zone1's state (game/w5c_zone1.rs).
     pub w5cz1: w5c_zone1::W5cZone1State,
+    /// Push 5 core, lane kwt1's state (game/w5c_kwt1.rs).
+    pub w5ckw: w5c_kwt1::W5cKwt1State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4454,6 +4458,7 @@ impl Game {
             w5cch: w5c_choice::W5cChoiceState::default(),
             w5ckwt2: w5c_kwt2::W5cKwt2State::default(),
             w5cz1: w5c_zone1::W5cZone1State::default(),
+            w5ckw: w5c_kwt1::W5cKwt1State::default(),
         }
     }
 
@@ -4491,6 +4496,9 @@ impl Game {
         });
         for a in lone {
             self.fire_source(a, When::AttacksAndIsntBlocked);
+        }
+        if self.w5ckw.on {
+            self.w5ckw_unblocked(); // Guiltfeeder (game/w5c_kwt1.rs)
         }
         let unblocked: Vec<ObjId> = self.combat.as_ref().map_or(Vec::new(), |c| {
             c.attackers
@@ -4698,6 +4706,7 @@ impl Game {
         self.w5cch_note_def(def); // game/w5c_choice.rs
         self.w5ckwt2_note_def(def); // game/w5c_kwt2.rs
         self.w5cz1_note_def(def); // game/w5c_zone1.rs
+        self.w5ckw_note_def(def); // game/w5c_kwt1.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -6056,6 +6065,8 @@ impl Game {
                                 self.w5co4_other_entered(src)
                             }
                             Some(StaticCondition::W5cOth5(w)) => self.w5co5_while(w, src), // game/w5c_oth5.rs
+                            // Storied (game/w5c_kwt1.rs)
+                            Some(StaticCondition::W5cKwt1EnduringStory) => self.w5ckw_story(so.controller),
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -10697,7 +10708,11 @@ impl Game {
                 self.enter_add_counters(id, extra);
             }
             self.lpv_entered(id); // lane V: bloodthirst, Welcoming Vampire
-                                  // Hall of the Bandit Lord: a creature spell its mana paid for gains haste.
+            if self.w5ckw.on {
+                // After the counters it enters with: an "if it's 1/1" sees them (CR 614.12, 603.4).
+                self.w5ckw_entered(id); // game/w5c_kwt1.rs
+            }
+            // Hall of the Bandit Lord: a creature spell its mana paid for gains haste.
             if let Some(pos) = self.haste_from_mana.iter().position(|&e| e == (id, zcc)) {
                 self.haste_from_mana.remove(pos);
                 self.obj_mut(id).suspend_haste = true;
@@ -16273,7 +16288,10 @@ impl Game {
             self.w4cp910_activated(controller, id, None); // game/w4c_p910.rs
         }
         self.fire_you_activate(controller, id); // a loyalty ability is activated too
-                                                // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
+        if self.w5ckw.on {
+            self.w5ckw_loyalty_activated(controller, id, cost); // game/w5c_kwt1.rs
+        }
+        // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
         let cost = if cost > 0 {
             let c = (cost + self.s16_laezel_plus(controller, id)) * self.doubling(self.obj(id).controller); // Lae'zel
             self.vorinclex_scale(self.obj(id).controller, c) // lane T: Vorinclex
@@ -22217,6 +22235,9 @@ impl Game {
         if self.w5cm3.on {
             self.w5cm3_spell_cast(p, spell_mv); // Eidolon of the Great Revel (game/w5c_meta3.rs)
         }
+        if self.w5ckw.on {
+            self.w5ckw_spell_cast(p, card, &item, spell_mv, !noncreature); // dilemmas, casts (game/w5c_kwt1.rs)
+        }
         // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
         let spent = self.obj(card).mana_spent;
         let mut i = before;
@@ -23162,14 +23183,17 @@ impl Game {
                     .chain(disguise)
                     .chain(tarrasque)
                     .chain(rith)
-                    .chain(self.g9_granted_ward(id))
-                    // Giant Ankheg (game/grow9.rs)
+                    .chain(self.g9_granted_ward(id)) // Giant Ankheg (game/grow9.rs)
                     .chain(if self.w5cmod3.on {
-                        self.w5cmod3_ward(id)
+                        self.w5cmod3_ward(id) // Hall of Storm Giants (game/w5c_mod3.rs)
                     } else {
                         Vec::new()
                     })
-                // Hall of Storm Giants (game/w5c_mod3.rs)
+                    .chain(if self.w5ckw.on {
+                        self.w5ckw_granted_ward(id) // Thorin Oakenshield (game/w5c_kwt1.rs)
+                    } else {
+                        Vec::new()
+                    })
                 {
                     // Codsworth: commanders' ward (game/lp_f.rs)
                     self.triggered.push(StackItem {
@@ -27111,8 +27135,12 @@ impl Game {
                 let zcc = self.obj(item.source).zcc;
                 self.modes_chosen_ever.push((item.source, zcc, m));
             }
+            let chooser = item.controller;
             self.triggered.insert(0, item);
             self.triggered_scanned += 1; // already looked at by Roaming Throne
+            if self.w5ckw.on {
+                self.w5ckw_trigger_mode_chosen(chooser); // a dilemma (game/w5c_kwt1.rs)
+            }
             self.give_priority(then);
             return;
         }
@@ -30342,6 +30370,11 @@ impl Game {
             })
             .sum::<u32>()
             + self.lptax_attack_generic(defender) // Archangel of Tithes (game/lp_tax.rs)
+            + if self.w5ckw.on {
+                self.w5ckw_attack_tax(defender, at_planeswalker) // Dáin (game/w5c_kwt1.rs)
+            } else {
+                0
+            }
     }
 
     /// Professor Onyx's −8: the next of `left` more rounds for `p` (asked only with a card in hand).
@@ -37526,6 +37559,7 @@ impl Game {
             Effect::LaneW5cKwt2(e) => self.w5ckwt2_effect(item, legal, e),    // game/w5c_kwt2.rs
             Effect::LaneW5cZone1(e) => self.w5cz1_effect(item, legal, e),     // game/w5c_zone1.rs
             Effect::LaneW5cBranch(e) => self.w5cbr_effect(item, legal, e),    // game/w5c_branch.rs
+            Effect::LaneW5cKwt1(e) => self.w5ckw_effect(item, legal, e),      // game/w5c_kwt1.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -41492,6 +41526,7 @@ impl Game {
             Some(Condition::W5cCnt1(c)) => self.w5ccnt1_condition(*c, controller, source), // game/w5c_cnt1.rs
             Some(Condition::W5cKwt2(c)) => self.w5ckwt2_condition(*c, source),    // game/w5c_kwt2.rs
             Some(Condition::W5cBranch(c)) => self.w5cbr_condition(*c, controller, source), // game/w5c_branch.rs
+            Some(Condition::W5cKwt1(c)) => self.w5ckw_condition(*c, controller),  // game/w5c_kwt1.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
@@ -42747,6 +42782,8 @@ impl Game {
                         // Wall of Stolen Identity (game/w3c_c.rs)
                     } else if self.w5cm3.on && self.w5cm3_choked(id) {
                         // Choke (game/w5c_meta3.rs)
+                    } else if self.w5ckw.on && self.w5ckw_held(id) {
+                        // Bombur, Gentle Dreamer (game/w5c_kwt1.rs)
                     } else if self.obj(id).stun > 0 && self.obj(id).tapped {
                         self.obj_mut(id).stun -= 1; // CR 122.1d: a stun counter is removed instead
                     } else if !self.def_of(id).doesnt_untap
@@ -43724,6 +43761,9 @@ impl Game {
             }
         }
         self.mppa_combat_damage(&hit_player, mp_before); // multiplayer (game/mp_pa.rs)
+        if self.w5ckw.on {
+            self.w5ckw_combat_hits(&hit_whom); // Keeper of Fables (game/w5c_kwt1.rs)
+        }
         for p in hitters {
             self.fire(p, When::YourCreaturesDealCombatDamageToPlayer, None);
             // Lane T: "one or more creatures an opponent controls deal combat damage to you".
@@ -44866,6 +44906,9 @@ impl Game {
                 {
                     self.city_blessing[p] = true;
                 }
+            }
+            if self.w5ckw.on {
+                self.w5ckw_storied(); // storied, as ascend (game/w5c_kwt1.rs)
             }
             let mut dies = Vec::new();
             for &id in &self.battlefield {

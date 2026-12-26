@@ -1473,6 +1473,7 @@ mod tests {
             scripts::W5_KWT2_SCRIPTED,
             scripts::W5_ZONE1_SCRIPTED,
             scripts::W5_BRANCH_SCRIPTED,
+            scripts::W5_KWT1_SCRIPTED,
             scripts::W4_C_P2_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,
