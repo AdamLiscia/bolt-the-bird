@@ -342,6 +342,9 @@ pub struct Filter {
     /// Push 5 core round 2, lane oth2: "creature or Spacecraft", "creature or enchantment card" ...,
     /// in `Game::filter_extras_ok` (game/w5c_oth2.rs).
     pub w5c_oth2: crate::game::w5c_oth2::W5cOth2Only,
+    /// Push 5 core, lane oth3: one more check on the object, in `Game::filter_extras_ok`
+    /// (game/w5c_oth3.rs).
+    pub w5c_oth3: crate::game::w5c_oth3::W5cOth3Only,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -546,6 +549,7 @@ impl Filter {
         w5c_stdm2: crate::game::w5c_stdm2::W5cStdm2Only::Any,
         w5c_attack: crate::game::w5c_attack::W5cAttackOnly::Any,
         w5c_oth2: crate::game::w5c_oth2::W5cOth2Only::Any,
+        w5c_oth3: crate::game::w5c_oth3::W5cOth3Only::Any,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4286,6 +4290,8 @@ pub enum Effect {
     LaneW5cCost2(crate::game::w5c_cost2::W5cCost2Effect),
     /// Push 5 core round 2, lane oth2 (game/w5c_oth2.rs).
     LaneW5cOth2(crate::game::w5c_oth2::W5cOth2Effect),
+    /// Push 5 core, lane oth3: restricted and kept mana (game/w5c_oth3.rs).
+    LaneW5cOth3(crate::game::w5c_oth3::W5cOth3Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4315,6 +4321,8 @@ pub enum RestrictedManaUse {
     G13BlackCreatureSpell,
     /// Push 5 core, lane meta1: instant and sorcery spells (Great Hall of the Biblioplex).
     W5cMetaInstantOrSorcerySpell,
+    /// Push 5 core, lane oth3's restrictions (game/w5c_oth3.rs).
+    W5cOth3(crate::game::w5c_oth3::W5cOth3Use),
 }
 
 /// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.
@@ -5416,6 +5424,8 @@ pub enum Pick {
     /// Push 5 core, lane attack: this pick, and taking one isn't optional when one can be taken
     /// ("return a creature card from your graveyard"; game/w5c_attack.rs).
     W5cAttackMust(&'static Pick),
+    /// Push 5 core, lane oth3: a land card or a card with {X} in its mana cost (game/w5c_oth3.rs).
+    W5cOth3LandOrX,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5472,6 +5482,9 @@ pub enum LookRest {
     /// Push 5 core, lane meta5: two must be taken (one at a time) if they can; the rest on the
     /// bottom of the library in a random order.
     W5cMeta5BottomRandomTakeTwo,
+    /// Push 5 core, lane oth3: up to two taken (one at a time, each optional); the rest on the
+    /// bottom of the library in a random order (game/w5c_oth3.rs).
+    W5cOth3BottomRandomUpToTwo,
 }
 
 /// An intervening "if" clause, checked when the ability triggers and again on resolution

@@ -32,8 +32,8 @@ impl Game {
         self.rmana.pool.push((p, use_, mask, n, turn, step));
     }
 
-    /// Whether `use_` mana may pay for `spell`.
-    fn restricted_mana_ok(&self, use_: RestrictedManaUse, spell: PayFor) -> bool {
+    /// Whether `p`'s `use_` mana may pay for `spell`.
+    fn restricted_mana_ok(&self, p: PlayerId, use_: RestrictedManaUse, spell: PayFor) -> bool {
         match (use_, spell) {
             (RestrictedManaUse::DragonSpell | RestrictedManaUse::DragonSpellOrAbility, PayFor::Spell(c)) => {
                 self.has_subtype(c, "Dragon")
@@ -56,6 +56,8 @@ impl Game {
                 let d = self.def_of(c);
                 d.types.creature && (d.cost.mana_value() >= 4 || d.cost.x > 0)
             }
+            // Push 5 core, lane oth3 (game/w5c_oth3.rs).
+            (RestrictedManaUse::W5cOth3(u), spell) => self.w5co3_mana_ok(p, u, spell),
             _ => false,
         }
     }
@@ -66,7 +68,7 @@ impl Game {
         let (turn, step) = (self.turn, self.step);
         let mut used = vec![0; self.rmana.pool.len()];
         for (i, e) in self.rmana.pool.iter().enumerate() {
-            if e.0 != p || e.4 != turn || e.5 != step || !self.restricted_mana_ok(e.1, spell) {
+            if e.0 != p || e.4 != turn || e.5 != step || !self.restricted_mana_ok(p, e.1, spell) {
                 continue;
             }
             let (mask, mut left) = (e.2, e.3);
@@ -86,7 +88,12 @@ impl Game {
             for (k, pips) in cost.twobrid.iter_mut().enumerate() {
                 take(pips, mask[k]);
             }
-            take(&mut cost.generic, true);
+            // Lane oth3 only (game/w5c_oth3.rs): its colorless entries pay {C} pips and its
+            // NotGeneric entries skip generic. Every other use pays exactly as before.
+            if matches!(e.1, RestrictedManaUse::W5cOth3(_)) {
+                take(&mut cost.colorless, mask == [false; 5]);
+            }
+            take(&mut cost.generic, !Game::w5co3_no_generic(e.1));
             used[i] = e.3 - left;
         }
         used

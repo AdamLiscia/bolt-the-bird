@@ -5347,6 +5347,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w5_cost1::script(name))
         .or_else(|| w5_cost2::script(name))
         .or_else(|| w5_oth2::script(name))
+        .or_else(|| w5_oth3::script(name))
         .or_else(|| w4_c_p2::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
@@ -5961,6 +5962,8 @@ mod w5_cost2;
 pub use w5_cost2::W5_COST2_SCRIPTED;
 mod w5_oth2;
 pub use w5_oth2::W5_OTH2_SCRIPTED;
+mod w5_oth3;
+pub use w5_oth3::W5_OTH3_SCRIPTED;
 mod w4_c_p2;
 pub use w4_c_p2::W4_C_P2_SCRIPTED;
 mod w3_tok;
@@ -9954,6 +9957,7 @@ mod one_script_per_card {
             ("w5_cost1", W5_COST1_SCRIPTED),
             ("w5_cost2", W5_COST2_SCRIPTED),
             ("w5_oth2", W5_OTH2_SCRIPTED),
+            ("w5_oth3", W5_OTH3_SCRIPTED),
             ("w4_c_p2", W4_C_P2_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
