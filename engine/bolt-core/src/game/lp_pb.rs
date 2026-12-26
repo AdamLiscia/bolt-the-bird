@@ -1233,6 +1233,7 @@ impl Game {
                 LpPbWhy::W5cMod1(k) => self.w5cmod1_decide(source, player, k, a), // game/w5c_mod1.rs
                 LpPbWhy::W5cMod2(k) => self.w5cmod2_decide(source, player, k, a), // game/w5c_mod2.rs
                 LpPbWhy::W5cOth5(k) => self.w5co5_decide(source, player, k, a), // game/w5c_oth5.rs
+                LpPbWhy::W5cChoice(k) => self.w5cch_decide(source, player, k, a), // game/w5c_choice.rs
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
@@ -1384,6 +1385,7 @@ impl Game {
                 LpPbWhy::W5cMod1(k) => self.w5cmod1_legal(*player, *k),
                 LpPbWhy::W5cMod2(k) => self.w5cmod2_legal(*player, *k),
                 LpPbWhy::W5cOth5(k) => self.w5co5_legal(*k),
+                LpPbWhy::W5cChoice(k) => self.w5cch_legal(*player, *source, *k),
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()

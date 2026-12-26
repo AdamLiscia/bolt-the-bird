@@ -4311,6 +4311,8 @@ pub enum Effect {
     LaneW5cCnt2(crate::game::w5c_cnt2::W5cCnt2Effect),
     /// Push 5 core, lane copy (game/w5c_copy.rs).
     LaneW5cCopy(crate::game::w5c_copy::W5cCopyEffect),
+    /// Push 5 core round 2, lane choice (game/w5c_choice.rs).
+    LaneW5cChoice(crate::game::w5c_choice::W5cChoiceEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6912,6 +6914,8 @@ pub enum When {
     LaneW5cCopy(crate::game::w5c_copy::W5cCopyWhen),
     /// Push 5 core, lane meta6 (game/w5c_meta6.rs).
     LaneW5cMeta6(crate::game::w5c_meta6::W5cMeta6When),
+    /// Push 5 core round 2, lane choice (game/w5c_choice.rs).
+    LaneW5cChoice(crate::game::w5c_choice::W5cChoiceWhen),
     /// Push 5 core, lane meta1's triggers (game/w5c_meta.rs).
     LaneW5cMeta(crate::game::w5c_meta::W5cMetaWhen),
     /// Push 5 core, lane mod1's triggers (game/w5c_mod1.rs).

@@ -232,6 +232,8 @@ pub mod w5c_meta;
 pub mod w5c_cond;
 // Push 5 core, lane mod2: the Modern meta decks' parked pieces (game/w5c_mod2.rs).
 pub mod w5c_mod2;
+// Push 5 core, lane choice: player choices from existing decisions (game/w5c_choice.rs).
+pub mod w5c_choice;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
 // Push 5 core, lane mod1: Modern meta pieces (game/w5c_mod1.rs).
@@ -2835,6 +2837,8 @@ pub enum LpPbWhy {
     W5cMod2(w5c_mod2::W5cMod2Ask),
     /// Push 5 core, round 2, lane oth5 (game/w5c_oth5.rs).
     W5cOth5(w5c_oth5::W5cOth5Ask),
+    /// Push 5 core round 2, lane choice (game/w5c_choice.rs).
+    W5cChoice(w5c_choice::W5cChoiceAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3878,6 +3882,8 @@ pub struct Game {
     pub w5ccnt2: w5c_cnt2::W5cCnt2State,
     /// Push 5 core, lane copy's state (game/w5c_copy.rs).
     pub w5ccopy: w5c_copy::W5cCopyState,
+    /// Push 5 core, lane choice's state (game/w5c_choice.rs).
+    pub w5cch: w5c_choice::W5cChoiceState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4432,6 +4438,7 @@ impl Game {
             w5ccnt1: w5c_cnt1::W5cCnt1State::default(),
             w5ccnt2: w5c_cnt2::W5cCnt2State::default(),
             w5ccopy: w5c_copy::W5cCopyState::default(),
+            w5cch: w5c_choice::W5cChoiceState::default(),
         }
     }
 
@@ -4672,6 +4679,7 @@ impl Game {
         self.w5ccnt1_note_def(def); // game/w5c_cnt1.rs
         self.w5ccnt2_note_def(def); // game/w5c_cnt2.rs
         self.w5ccopy_note_def(def); // game/w5c_copy.rs
+        self.w5cch_note_def(def); // game/w5c_choice.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8837,6 +8845,9 @@ impl Game {
         }
         if self.w5cmod1.on {
             pinned.extend(self.w5cmod1_pinned(viewer)); // chosen or looked at (game/w5c_mod1.rs)
+        }
+        if self.w5cch.on {
+            pinned.extend(self.w5cch_pinned(viewer)); // looked at (game/w5c_choice.rs)
         }
         pinned.extend(self.w4cp3.cards()); // revealed or exiled face up (game/w4c_p3.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
@@ -18770,8 +18781,12 @@ impl Game {
             .copied()
             .filter(|&e| self.obj(e).attached_to == Some((c, zcc)))
             .collect();
+        let before = self.triggered.len();
         for e in gear {
             self.fire_source(e, When::EquippedAttacks);
+        }
+        if self.w5cch.on {
+            self.w5cch_equipped_attacked(c, before); // Hunter's Axe (game/w5c_choice.rs)
         }
         self.lpf_creature_attacks(c); // Nahiri (game/lp_f.rs)
         self.lpa_commander_event(c); // Tome of Legends (game/lp_a.rs)
@@ -21900,6 +21915,9 @@ impl Game {
                         self.triggered.push(t);
                     }
                 }
+            }
+            if self.w5cch.on {
+                self.w5cch_opponent_cast(p, card, mv); // Gollum (game/w5c_choice.rs)
             }
         }
         for (owner, kind, card) in self.emblems.clone() {
@@ -37405,6 +37423,7 @@ impl Game {
             Effect::LaneW5cCnt1(e) => self.w5ccnt1_effect(item, legal, e),    // game/w5c_cnt1.rs
             Effect::LaneW5cCnt2(e) => self.w5ccnt2_effect(item, legal, e),    // game/w5c_cnt2.rs
             Effect::LaneW5cCopy(e) => self.w5ccopy_effect(item, legal, e),    // game/w5c_copy.rs
+            Effect::LaneW5cChoice(e) => self.w5cch_effect(item, legal, e),    // game/w5c_choice.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
