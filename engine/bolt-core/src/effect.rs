@@ -4266,6 +4266,8 @@ pub enum Effect {
     LaneW5cMod3(crate::game::w5c_mod3::W5cMod3Effect),
     /// Push 5 core, round 2 lane stdm2 (game/w5c_stdm2.rs).
     LaneW5cStdm2(crate::game::w5c_stdm2::W5cStdm2Effect),
+    /// Push 5 core, lane scope: monstrosity N (game/w5c_scope.rs).
+    LaneW5cScope(crate::game::w5c_scope::W5cScopeEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5087,6 +5089,8 @@ pub enum Scope {
     /// Push 5 core, lane mod2: other creatures you control with any of these subtypes, each counted
     /// once (Kaheera: "Each other creature you control that's a Cat, Elemental, ..."; game/w5c_mod2.rs).
     W5cMod2OtherYourAnyOf(&'static [&'static str]),
+    /// Push 5 core, lane scope: permanents in any of these, each once (game/w5c_scope.rs).
+    W5cScope(&'static [crate::game::w5c_scope::W5cScopeOf]),
 }
 
 /// What a scaled static ability counts.
@@ -5279,6 +5283,8 @@ pub enum StaticCondition {
     /// Push 5 core, round 2 lane stdm2: "as long as you haven't cast a spell this turn", "as long as
     /// you've lost life this turn" (game/w5c_stdm2.rs).
     W5cStdm2(crate::game::w5c_stdm2::W5cStdm2Static),
+    /// Push 5 core, lane scope: "As long as this creature is monstrous" (game/w5c_scope.rs).
+    W5cScopeMonstrous,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).

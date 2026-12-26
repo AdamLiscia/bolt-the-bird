@@ -240,6 +240,8 @@ pub mod w5c_mod1;
 pub mod w5c_mod3;
 // Push 5 core, round 2 lane stdm2: Standard meta pieces (game/w5c_stdm2.rs).
 pub mod w5c_stdm2;
+// Push 5 core, lane scope: static scopes and keyword forms (game/w5c_scope.rs).
+pub mod w5c_scope;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3824,6 +3826,8 @@ pub struct Game {
     pub w5cmod3: w5c_mod3::W5cMod3State,
     /// Push 5 core, round 2 lane stdm2's state (game/w5c_stdm2.rs).
     pub w5csm2: w5c_stdm2::W5cStdm2State,
+    /// Push 5 core, lane scope's state (game/w5c_scope.rs).
+    pub w5csc: w5c_scope::W5cScopeState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4366,6 +4370,7 @@ impl Game {
             w5cmod2: w5c_mod2::W5cMod2State::default(),
             w5cmod3: w5c_mod3::W5cMod3State::default(),
             w5csm2: w5c_stdm2::W5cStdm2State::default(),
+            w5csc: w5c_scope::W5cScopeState::default(),
         }
     }
 
@@ -4595,6 +4600,7 @@ impl Game {
         self.w5cmod2_note_def(def); // game/w5c_mod2.rs
         self.w5cmod3_note_def(def); // game/w5c_mod3.rs
         self.w5csm2_note_def(def); // game/w5c_stdm2.rs
+        self.w5csc_note_def(def); // game/w5c_scope.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5780,6 +5786,8 @@ impl Game {
                                     && src != id
                                     && subs.iter().any(|s| self.w3ck_lord_subtype(id, s))
                             }
+                            // Push 5 core, lane scope (game/w5c_scope.rs).
+                            Scope::W5cScope(of) => self.w5csc_in_scope(src, id, of),
                         };
                         if !applies {
                             // The condition only matters where the scope does; reading it anyway
@@ -5879,6 +5887,7 @@ impl Game {
                             Some(StaticCondition::W3cFArtifactEntered) => {
                                 self.w3cf.artifact_entered[so.controller] == self.turn
                             }
+                            Some(StaticCondition::W5cScopeMonstrous) => self.w5csc_monstrous(src), // game/w5c_scope.rs
                             // Ice-Fang Coatl (game/w5c_small.rs)
                             Some(StaticCondition::W5cSmallCountAtLeast(c, n)) => {
                                 self.w3ca_scale(c, src, src) >= n
@@ -12601,7 +12610,8 @@ impl Game {
                 let flash_sd = self
                     .permanents(p)
                     .any(|x| self.def_of(x).flash_sorceries_and_dragons);
-                if (sorcery_timing || flash_all || o.instant || flash_sd)
+                let scope_flash = self.w5csc.on && self.w5csc_flash_half(p, o.instant); // game/w5c_scope.rs
+                if (sorcery_timing || flash_all || o.instant || flash_sd || scope_flash)
                     && self.trigger_can_target(&Game::casting(c, p), &o.spell)
                     && self.mode_affordable(p, c, omen_mode)
                 {
@@ -12612,7 +12622,8 @@ impl Game {
                 continue; // a land with an Adventure (Midgar): only its spell half is cast
             }
             // A modal double-faced card's nonland back face, cast from hand (game/zones.rs).
-            if self.back_face_castable(p, c, sorcery_timing || flash_all) {
+            let back_flash = self.w5csc.on && self.w5csc_flash_back(p, c); // game/w5c_scope.rs
+            if self.back_face_castable(p, c, sorcery_timing || flash_all || back_flash) {
                 v.push(Action::CastModal(c, 1));
             }
             if !self.w4fc_ok(c, FreeFace::Front) {
@@ -12647,7 +12658,8 @@ impl Game {
                 || (def.lp_pd.flash_if_graveyard_mana_values > 0
                     && self.lppd_graveyard_mana_values(p) >= def.lp_pd.flash_if_graveyard_mana_values) // Graveyard Shift
                 || (self.lppb.g9.flash_seen && self.g9_flash(p, c)) // Radagast, Yeva (game/grow9.rs)
-                || (self.grpd.on && self.grpd12_flash(p, c)); // Bard's Company (game/gr_pd12.rs)
+                || (self.grpd.on && self.grpd12_flash(p, c)) // Bard's Company (game/gr_pd12.rs)
+                || (self.w5csc.on && self.w5csc_flash(p, c)); // Shimmer Myr, Raff Capashen (game/w5c_scope.rs)
 
             // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
@@ -18565,6 +18577,9 @@ impl Game {
         }
         if self.w5cm3.on && self.w5cm3_cant_block(blocker, attacker) {
             return false; // Brazen Borrower (game/w5c_meta3.rs)
+        }
+        if self.w5csc.on && self.w5csc_cant_block(blocker, attacker) {
+            return false; // Goblin King's mountainwalk, Ant-Man (game/w5c_scope.rs)
         }
         if self.lps_cant_attack_or_block(blocker) {
             return false; // Heliod's Punishment (game/lp_s.rs)
@@ -36977,6 +36992,7 @@ impl Game {
             Effect::LaneW5cMod2(e) => self.w5cmod2_effect(item, legal, e),    // game/w5c_mod2.rs
             Effect::LaneW5cMod3(e) => self.w5cmod3_effect(item, legal, e),    // game/w5c_mod3.rs
             Effect::LaneW5cStdm2(e) => self.w5csm2_effect(item, legal, e),    // game/w5c_stdm2.rs
+            Effect::LaneW5cScope(e) => self.w5csc_effect(item, legal, e),     // game/w5c_scope.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -42158,6 +42174,9 @@ impl Game {
                         }
                     }
                     self.lpgu_untap_artifacts_on_others_untap(o); // Unwinding Clock (game/lp_gu.rs)
+                    if self.w5csc.on {
+                        self.w5csc_untap_on_others(o); // Murkfiend Liege (game/w5c_scope.rs)
+                    }
                 }
                 // CR 502.3: untap everything the active player controls. No priority (CR 502.4).
                 // Winter Moon (pool-grow): its tapped nonbasic lands wait for the one choice.
