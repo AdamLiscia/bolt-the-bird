@@ -210,6 +210,9 @@ pub enum Reduction {
     PerYouControl(&'static str),
     /// ... {1} less for each instant and sorcery card in your graveyard.
     PerInstantSorceryInGraveyard,
+    /// ... {X} less, X the cards in your graveyard that are instant cards, sorcery cards and/or
+    /// have an Adventure (Hearth Elemental; core lane stdm1).
+    W5cStdm1PerInstantSorceryOrAdventureInGraveyard,
     /// ... {X} less, X the total power of creatures you control.
     TotalPowerOfYourCreatures,
     /// ... {1} less for each attacking creature you control.
@@ -4422,6 +4425,8 @@ pub struct LpPbExt {
     pub w5c_cond: crate::game::w5c_cond::W5cCondExt,
     /// Push 5 core, lane post1 (game/w5c_post1.rs).
     pub w5c_post1: crate::game::w5c_post1::W5cPost1Ext,
+    /// Push 5 core, lane stdm1 (game/w5c_stdm1.rs).
+    pub w5c_stdm1: crate::game::w5c_stdm1::W5cStdm1Ext,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).

@@ -467,8 +467,8 @@ impl Game {
     /// Hungering Hydra: "This creature can't be blocked by more than one creature." Whether
     /// `attacker` (with that ability) already has a blocker other than `blocker`.
     pub(super) fn lph_blocker_limit_reached(&self, blocker: ObjId, attacker: ObjId) -> bool {
-        self.def_of(attacker).zones.lph_max_one_blocker
-            && !self.lost_abilities(attacker)
+        ((self.def_of(attacker).zones.lph_max_one_blocker && !self.lost_abilities(attacker))
+            || (self.w5csm.on && self.w5csm_max_one_blocker(attacker))) // game/w5c_stdm1.rs
             && self
                 .combat
                 .as_ref()

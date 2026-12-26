@@ -390,6 +390,8 @@ pub enum LpPdCheck {
     W5cM6TriggeredOrColorlessSpell,
     /// "creature with no counters on it" (push 5 core, lane meta6).
     W5cM6NoCounters,
+    /// Push 5 core, lane stdm1 (game/w5c_stdm1.rs).
+    W5cStdm1(crate::game::w5c_stdm1::W5cStdm1Check),
 }
 
 impl Filter {
@@ -4242,6 +4244,8 @@ pub enum Effect {
     LaneW5cCond(crate::game::w5c_cond::W5cCondEffect),
     /// Push 5 core, lane post1: speed (game/w5c_post1.rs).
     LaneW5cPost1(crate::game::w5c_post1::W5cPost1Effect),
+    /// Push 5 core, lane stdm1: Standard meta cards' last pieces (game/w5c_stdm1.rs).
+    LaneW5cStdm1(crate::game::w5c_stdm1::W5cStdm1Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5244,6 +5248,8 @@ pub enum StaticCondition {
     W5cSmallCountAtLeast(&'static crate::game::w3c_a::W3cACount, i32),
     /// Push 5 core, lane meta1: card types among cards exiled with the source (game/w5c_meta.rs).
     W5cMeta(crate::game::w5c_meta::W5cMetaStaticCond),
+    /// Push 5 core, lane stdm1 (game/w5c_stdm1.rs).
+    W5cStdm1(crate::game::w5c_stdm1::W5cStdm1StaticCond),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -6784,6 +6790,8 @@ pub enum When {
     LaneW5cMeta6(crate::game::w5c_meta6::W5cMeta6When),
     /// Push 5 core, lane meta1's triggers (game/w5c_meta.rs).
     LaneW5cMeta(crate::game::w5c_meta::W5cMetaWhen),
+    /// Push 5 core, lane stdm1's triggers (game/w5c_stdm1.rs).
+    LaneW5cStdm1(crate::game::w5c_stdm1::W5cStdm1When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
