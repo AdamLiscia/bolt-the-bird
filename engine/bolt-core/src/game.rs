@@ -232,6 +232,8 @@ pub mod w5c_meta;
 pub mod w5c_cond;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
+// Push 5 core, lane copy: ability copies, gravestorm, populate with a rider (game/w5c_copy.rs).
+pub mod w5c_copy;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3801,6 +3803,8 @@ pub struct Game {
     pub w5ccond: w5c_cond::W5cCondState,
     /// Push 5 core, lane post1's state (game/w5c_post1.rs).
     pub w5cp1: w5c_post1::W5cPost1State,
+    /// Push 5 core, lane copy's state (game/w5c_copy.rs).
+    pub w5ccopy: w5c_copy::W5cCopyState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4339,6 +4343,7 @@ impl Game {
             w5cm: w5c_meta::W5cMetaState::default(),
             w5ccond: w5c_cond::W5cCondState::default(),
             w5cp1: w5c_post1::W5cPost1State::default(),
+            w5ccopy: w5c_copy::W5cCopyState::default(),
         }
     }
 
@@ -4563,6 +4568,7 @@ impl Game {
         self.w5cm_note_def(def); // game/w5c_meta.rs
         self.w5ccond_note_def(def); // game/w5c_cond.rs
         self.w5cp1_note_def(def); // game/w5c_post1.rs
+        self.w5ccopy_note_def(def); // game/w5c_copy.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -9071,6 +9077,9 @@ impl Game {
         if self.w4cp910.on && from == Zone::Battlefield && to != Zone::Battlefield {
             self.w4cp910_leaving(id); // game/w4c_p910.rs
         }
+        if self.w5ccopy.on && from == Zone::Battlefield && to == Zone::Graveyard {
+            self.w5ccopy_to_graveyard(); // gravestorm (game/w5c_copy.rs)
+        }
         if from == Zone::Battlefield && to == Zone::Graveyard {
             self.lppa_dying(id); // Baeloth: a goaded attacking or blocking creature (game/lp_pa.rs)
         }
@@ -10494,6 +10503,12 @@ impl Game {
             } else {
                 bonus
             };
+            // Enters with counters equal to the mana spent to cast it (game/w5c_copy.rs).
+            let bonus = if self.w5ccopy.on {
+                bonus + self.w5ccopy_enters(id, from)
+            } else {
+                bonus
+            };
             // Every counter replacement, Lae'zel's included (game/lp_hs.rs).
             let n = if bonus > 0 {
                 self.enter_plus_counters(id, bonus)
@@ -11659,6 +11674,9 @@ impl Game {
         if f.w5c_cond != w5c_cond::W5cCondCheck::None && !self.w5ccond_check(f.w5c_cond, controller, id) {
             return false; // game/w5c_cond.rs
         }
+        if f.w5c_copy != w5c_copy::W5cCopyOnly::None && !self.w5ccopy_target_ok(f.w5c_copy, id) {
+            return false; // game/w5c_copy.rs
+        }
         if f.lppa_owner_poison_at_least > 0
             && self.players[self.obj(id).owner].poison < f.lppa_owner_poison_at_least
         {
@@ -12555,6 +12573,9 @@ impl Game {
                 && !(p != self.active && self.step == Step::DeclareBlockers)
             {
                 continue; // Illusionist's Gambit
+            }
+            if self.w5ccopy.on && self.w5ccopy_cant_cast_now(c) {
+                continue; // Mirror Match (game/w5c_copy.rs)
             }
             // An X spell's targets can depend on X (Stolen by the Fae), and a kicked spell can have
             // its own targets (Tear Asunder): those are checked per way of casting below.
@@ -17329,6 +17350,9 @@ impl Game {
                     t.x = x; // Shark Typhoon: "an X/X Shark", the cycling cost's X
                 }
             }
+            if self.w5ccopy.on {
+                self.w5ccopy_cycled(p, id, &a); // "Whenever you cycle a card" (game/w5c_copy.rs)
+            }
         }
         if a.plot && self.obj(id).zone == Zone::Hand {
             self.move_to(id, Zone::Exile); // plot: exiled from your hand
@@ -21806,6 +21830,9 @@ impl Game {
         }
         if instant_or_sorcery && (!self.lppa.watch.is_empty() || !self.lppa.storm_emblems.is_empty()) {
             self.lppa_instant_sorcery_cast(p, card, veyran_from); // Prismari, Ral, Veyran (game/lp_pa.rs)
+        }
+        if instant_or_sorcery && !self.w5ccopy.next_storm.is_empty() {
+            self.w5ccopy_instant_sorcery_cast(p, card); // granted storm (game/w5c_copy.rs)
         }
         self.passes = 0;
         let sacrifice = self.def_of(card).flashback_sacrifice;
@@ -36716,6 +36743,7 @@ impl Game {
             Effect::LaneW5cMeta(e) => self.w5cm_effect(item, legal, e),       // game/w5c_meta.rs
             Effect::LaneW5cCond(e) => self.w5ccond_effect(item, e),           // game/w5c_cond.rs
             Effect::LaneW5cPost1(e) => self.w5cp1_effect(item, legal, e),     // game/w5c_post1.rs
+            Effect::LaneW5cCopy(e) => self.w5ccopy_effect(item, legal, e),    // game/w5c_copy.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -36845,6 +36873,9 @@ impl Game {
                         && (self.power(c) > self.power(src) || self.toughness(c) > self.toughness(src))
                     {
                         self.add_counters(src, 1);
+                        if self.w5ccopy.on {
+                            self.w5ccopy_evolved(src); // "Whenever this creature evolves" (game/w5c_copy.rs)
+                        }
                     }
                 }
             }
