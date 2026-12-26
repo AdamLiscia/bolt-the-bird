@@ -174,6 +174,7 @@ pub use game::w5c_stdm1::{W5cStdm1Check, W5cStdm1Effect, W5cStdm1Ext, W5cStdm1St
 pub use game::w5c_zone1::{
     W5cZ1If, W5cZ1Mv, W5cZ1Once, W5cZ1Pool, W5cZ1Then, W5cZ1Zone, W5cZone1Effect, W5cZone1Ext, W5cZone1When,
 };
+pub use game::w5c_zone2::{W5cZ2Bound, W5cZ2Hold, W5cZ2Top, W5cZone2Effect, W5cZone2Ext};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

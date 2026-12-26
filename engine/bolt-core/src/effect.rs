@@ -4321,6 +4321,9 @@ pub enum Effect {
     LaneW5cBranch(crate::game::w5c_branch::W5cBranchEffect),
     /// Push 5 core, lane kwt1 (game/w5c_kwt1.rs).
     LaneW5cKwt1(crate::game::w5c_kwt1::W5cKwt1Effect),
+    /// Push 5 core, round 2, lane zone2: casts and plays from a library, a graveyard or exile
+    /// (game/w5c_zone2.rs).
+    LaneW5cZone2(crate::game::w5c_zone2::W5cZone2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
