@@ -643,6 +643,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 mine(d);
+                d.lp_pb.w5c_branch.watch_subtypes = &["Klingon"];
                 on(d, When::AnotherCreatureDies, vec![], vec![Effect::CountersSelf { n: 1 }]);
                 let klingon = branch(W5cBranchTest::ExtraHadSubtype("Klingon"), vec![draw(1), lose(1)], vec![]);
                 let trample = Effect::GrantSelf { keywords: Keywords::TRAMPLE };
@@ -687,6 +688,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 mine(d);
+                d.lp_pb.w5c_branch.watch_subtypes = &["Vehicle"];
                 d.extra_cost = Some(ExtraCost::SacrificeArtifactOrCreature);
                 let creature_or_vehicle = Filter { artifacts: true, grpc_creature_or_vehicle: true, ..CREATURE };
                 let vehicle = branch(W5cBranchTest::ExtraHadSubtype("Vehicle"), vec![draw(1)], vec![]);

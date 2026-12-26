@@ -229,8 +229,9 @@ pub mod w5c_meta4;
 // Push 5 core, lane meta1: the Standard meta decks' last pieces (game/w5c_meta.rs).
 pub mod w5c_meta;
 // Push 5 core, lane cond: conditions, target checks, cost reductions (game/w5c_cond.rs).
-pub mod w5c_branch;
 pub mod w5c_cond;
+// Push 5 core, lane branch: "if X, instead Y" branches and this-turn history (game/w5c_branch.rs).
+pub mod w5c_branch;
 // Push 5 core, lane post1: speed, can't attack unless, defender, conditional base P/T (game/w5c_post1.rs).
 pub mod w5c_post1;
 use crate::effect::Dungeon;
@@ -9109,6 +9110,9 @@ impl Game {
             Vec::new()
         };
         let was_artifact = from == Zone::Battlefield && self.types_of(id).artifact;
+        if self.w5cbr.on && from == Zone::Battlefield {
+            self.w5cbr_leaving(id); // its subtypes as it leaves (game/w5c_branch.rs)
+        }
         let list = self.zone_list(owner, from);
         let pos = list.iter().position(|&x| x == id).expect("object is in its zone");
         list.remove(pos);

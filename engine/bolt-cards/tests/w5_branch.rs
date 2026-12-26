@@ -402,6 +402,26 @@ fn proctor_of_potential_returns_with_finality_after_a_surveil() {
     assert!(g.objects[dead.0 as usize].finality);
 }
 
+/// The finality counter is on that object only: bounced and cast again, it's a new object with
+/// none (CR 400.7).
+#[test]
+fn proctor_of_potential_recast_after_a_bounce_has_no_finality() {
+    supported("Proctor of Potential");
+    supported("Unsummon");
+    let mut g = game_with(2, 3);
+    put(&mut g, 0, "Proctor of Potential");
+    let dead = graveyard(&mut g, 0, "Proctor of Potential");
+    cast(&mut g, 0, "Grizzly Bears", first); // surveil 1
+    act(&mut g, Action::Activate(dead, 0));
+    run(&mut g, first);
+    assert!(g.objects[dead.0 as usize].finality);
+    cast(&mut g, 0, "Unsummon", pick(vec![Target::Object(dead)]));
+    assert_eq!(zone(&g, dead), Zone::Hand);
+    cast_with(&mut g, dead, first);
+    assert_eq!(zone(&g, dead), Zone::Battlefield);
+    assert!(!g.objects[dead.0 as usize].finality);
+}
+
 #[test]
 fn desperate_futurescribe_pumps_or_counters() {
     supported("Desperate Futurescribe");
@@ -953,6 +973,20 @@ fn gowron_draws_for_a_sacrificed_klingon() {
     act(&mut g, Action::ActivateWith(gowron, 0, bear));
     run(&mut g, first);
     assert_eq!(zone(&g, bear), Zone::Graveyard);
+    assert_eq!((library(&g, 0), g.players[0].life), (lib - 1, 39));
+}
+
+/// A changeling is every creature type, so it was a Klingon as it was sacrificed.
+#[test]
+fn gowron_draws_for_a_sacrificed_changeling() {
+    supported("Gowron, Eager for Battle");
+    let mut g = game_with(2, 1);
+    let gowron = put(&mut g, 0, "Gowron, Eager for Battle");
+    let entity = put(&mut g, 0, "Mirror Entity");
+    let lib = library(&g, 0);
+    act(&mut g, Action::ActivateWith(gowron, 0, entity));
+    run(&mut g, first);
+    assert_eq!(zone(&g, entity), Zone::Graveyard);
     assert_eq!((library(&g, 0), g.players[0].life), (lib - 1, 39));
 }
 

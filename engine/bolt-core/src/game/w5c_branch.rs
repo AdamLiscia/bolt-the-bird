@@ -30,6 +30,11 @@
 //! Caps:
 //! - "Entered the battlefield under your control this turn" reads the card's (or token's) printed
 //!   card types and subtypes, not ones a continuous effect gave it.
+//! - [`W5cBranchSlot::DealtDamageThisTurn`] reads damage marked on the creature, so a creature
+//!   dealt damage only by a source with infect or wither (-1/-1 counters, no marked damage) reads
+//!   as not dealt damage.
+//! - [`W5cBranchTest::ExtraHadSubtype`] reads only a permanent that left the battlefield (a
+//!   sacrificed one), with the subtypes its card asks for in [`W5cBranchExt::watch_subtypes`].
 
 use super::*;
 
@@ -38,6 +43,9 @@ use super::*;
 pub struct W5cBranchExt {
     /// The card uses this lane's conditions or effects: turns the lane's tracking on for the game.
     pub on: bool,
+    /// Subtypes a [`W5cBranchTest::ExtraHadSubtype`] on this card asks about (Gowron: "Klingon"),
+    /// recorded as any permanent leaves the battlefield.
+    pub watch_subtypes: &'static [&'static str],
 }
 
 /// Which permanents or cards: any of the card types, subtypes and "token" listed (nothing listed:
@@ -100,9 +108,10 @@ pub enum W5cBranchIf {
     SourceAttackedThisTurn,
     /// The source, a spell, is the first spell its controller cast this game.
     FirstSpellThisGame,
-    /// The source, a spell, was cast from a graveyard.
+    /// The source, a spell, was cast from a graveyard (as a branch test: never for a copy).
     CastFromGraveyard,
-    /// The source, a spell, was cast from anywhere other than its owner's hand.
+    /// The source, a spell, was cast from anywhere other than its owner's hand (as a branch test:
+    /// never for a copy, which wasn't cast).
     CastNotFromHand,
     /// An opponent has more cards in hand than you.
     OpponentHasMoreCards,
@@ -141,8 +150,9 @@ pub enum W5cBranchSlot {
 pub enum W5cBranchTest {
     Is(W5cBranchIf),
     Slot(u8, W5cBranchSlot),
-    /// The creature sacrificed or card discarded for the cost (`StackItem::extra`) had this
-    /// subtype, as it last existed ("If you sacrificed a Klingon this way").
+    /// The permanent sacrificed for the cost (`StackItem::extra`) had this subtype as it last
+    /// existed on the battlefield ("If you sacrificed a Klingon this way"); the card lists it in
+    /// [`W5cBranchExt::watch_subtypes`].
     ExtraHadSubtype(&'static str),
     Not(&'static W5cBranchTest),
 }
@@ -205,6 +215,11 @@ pub struct W5cBranchState {
     pub first_spell: Seats<Option<(ObjId, u32)>>,
     /// The permanent sacrificed last.
     pub sacrificed: Option<ObjId>,
+    /// The subtypes cards in the game ask about as a permanent leaves ([`W5cBranchExt::watch_subtypes`]).
+    pub watch: Vec<&'static str>,
+    /// Each permanent that left the battlefield, with the watched subtypes it had just before it
+    /// left (`Game::has_subtype`: changelings and granted types count).
+    pub left_with: Vec<(ObjId, &'static str)>,
 }
 
 impl Game {
@@ -214,6 +229,26 @@ impl Game {
         self.w5cbr.on |= std::iter::once(d)
             .chain(d.back.as_deref())
             .any(|f| f.lp_pb.w5c_branch.on);
+        let subs: Vec<&'static str> = std::iter::once(d)
+            .chain(d.back.as_deref())
+            .flat_map(|f| f.lp_pb.w5c_branch.watch_subtypes.iter().copied())
+            .collect();
+        for sub in subs {
+            if !self.w5cbr.watch.contains(&sub) {
+                self.w5cbr.watch.push(sub);
+            }
+        }
+    }
+
+    /// A permanent is about to leave the battlefield: the watched subtypes it has now.
+    pub(super) fn w5cbr_leaving(&mut self, id: ObjId) {
+        self.w5cbr.left_with.retain(|&(x, _)| x != id);
+        for i in 0..self.w5cbr.watch.len() {
+            let sub = self.w5cbr.watch[i];
+            if self.has_subtype(id, sub) {
+                self.w5cbr.left_with.push((id, sub));
+            }
+        }
     }
 
     // ---- tracking (each called only while `w5cbr.on`) ----
@@ -422,12 +457,15 @@ impl Game {
 
     fn w5cbr_test(&self, item: &StackItem, legal: &[bool], test: &W5cBranchTest) -> bool {
         match test {
+            // A copy of a spell wasn't cast (CR 707.10): "if this spell was cast from ..." is false.
+            W5cBranchTest::Is(c @ (W5cBranchIf::CastFromGraveyard | W5cBranchIf::CastNotFromHand)) => {
+                item.kind == StackKind::Spell && self.w5cbr_condition(*c, item.controller, item.source)
+            }
             W5cBranchTest::Is(c) => self.w5cbr_condition(*c, item.controller, item.source),
             W5cBranchTest::Slot(s, check) => self.w5cbr_slot(item, legal, *s, *check),
-            W5cBranchTest::ExtraHadSubtype(sub) => item.extra.is_some_and(|x| {
-                let o = self.obj(x);
-                self.def_of(x).subtypes.iter().any(|s| *s == *sub) || o.last_subtypes.contains(sub)
-            }),
+            W5cBranchTest::ExtraHadSubtype(sub) => item
+                .extra
+                .is_some_and(|x| self.w5cbr.left_with.contains(&(x, *sub))),
             W5cBranchTest::Not(t) => !self.w5cbr_test(item, legal, t),
         }
     }
@@ -504,7 +542,8 @@ impl Game {
                 if self.obj(src).zone != Zone::Graveyard || !fresh {
                     return;
                 }
-                self.obj_mut(src).enters_with_finality = true;
+                // Only `finality`: `enters_with_finality` is cleared by spell resolution alone, so it
+                // would follow the card to its next cast (CR 400.7).
                 self.move_to(src, Zone::Battlefield);
                 if self.obj(src).zone == Zone::Battlefield {
                     self.obj_mut(src).finality = true;
